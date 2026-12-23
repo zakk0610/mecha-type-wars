@@ -69,5 +69,5 @@
   3. `docs/skills/tug-of-war-td-design.md`：改良版《貓咪大戰爭》橫向對推架構、同兵種 3 台上限轉全體齊射、KB 血量門檻拋物線擊退、魔王紅圈破盾 QTE 與空投 3 選 1 晶片。
   4. `docs/skills/mecha-art-audio-pipeline.md`：既有 2D 賽璐珞去背與純 Web Audio 規範，補上 Vite ES Module WebP 靜態匯入與單檔離線打包實戰要點。
   5. `docs/skills/frontend-game-perf-hygiene.md`：Canvas 2D 熱迴圈效能不變量、HUD `scaleX/scaleY` 零重排快取、UTF-8 安全存檔代碼與 `normalizeSave` 清理、自動化文案守門測試與雙模式打包。
-- **連動同步**：於 `AGENTS.md` 新增 §5 `docs/skills/` 任務路由表，並更新 `README.md` 索引連結。
+- **連動同步**：將 `DEVLOG.md` 以 `git mv` 移至 `docs/DEVLOG.md`（根目錄僅留入口與設定檔），於 `AGENTS.md` 新增 §5 `docs/skills/` 任務路由表並同步更新 `README.md` 連結。
 

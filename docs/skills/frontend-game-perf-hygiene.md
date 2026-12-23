@@ -12,12 +12,14 @@
 - 每次 `requestAnimationFrame` 必加時間步長上限：`const dt = Math.min(0.05, (now - lastTime) / 1000)`，防止切換分頁回來瞬間穿牆或暴斃。
 - HiDPI 縮放上限夾在 `Math.min(window.devicePixelRatio || 1, 2)`，避免 3x 行動裝置像素數暴增拖垮繪製。
 
-### 1.2 熱迴圈兩大禁令
+### 1.2 熱迴圈三大禁令
 - **嚴禁於每幀粒子／單位繪製迴圈內使用 `ctx.shadowBlur`**（軟體光柵成本極高，改以預繪漸層圓或實心外輪廓模擬發光）。
 - **嚴禁在粒子／浮字 `for` 迴圈內逐顆呼叫 `ctx.save()` / `ctx.restore()`**：將共用狀態（對齊、描邊寬度、顏色）提到迴圈外，整批只包一次 `save()/restore()`。
+- **嚴禁於 `render()` 每幀呼叫 `resize()` 或 `getBoundingClientRect()`**：畫布尺寸應透過 `ResizeObserver` 或 `window.resize` 事件快取，避免每幀觸發強制同步版面重排（Forced Synchronous Layout）。
 
-### 1.3 延遲計時器雙重防護
+### 1.3 延遲計時器雙重防護與無頭可測性
 - 凡排程延遲命中、震波、魔王登場或連段音效，皆應於換關／暫停／結束時主動取消（或綁定於模擬時間 `this.time` 而非裸 `setTimeout`）；若使用非同步回呼，進入時必二次檢查 `this.running` 與目標 `hp > 0`。
+- **引擎層無頭可測**：`src/engine/*` 存取 `window` / `document` / `Image` 前一律檢查 `typeof window !== 'undefined'`（或對應全域物件存在），確保純 Node.js `node:test` 單元測試可直接驅動引擎邏輯。
 
 ---
 
