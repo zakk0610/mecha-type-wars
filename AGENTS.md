@@ -4,6 +4,7 @@
 
 ## 1. Git 工作流與推送門檻
 - **直接開發於 `main`**，不開 PR、不留未清理的臨時分支。
+- **開工前先同步規範**：開始寫程式或生圖前，先執行 `git pull --rebase`，確認最新版 `AGENTS.md`、`DEVLOG.md` 與 `docs/skills/`。
 - **推上前必先取得使用者明確同意**：先在本機完成 commit 與全部驗證，列出摘要與測試結果後再推送。
 - **Rebase 後必重測**：取得同意後，若 `git rebase origin/main` 拉入遠端新 commit，不可沿用舊測試結果，須重跑驗證再 push。
 - **推上後確認 CI 綠燈**：使用 `gh run list --limit 3` 並將 `gh run watch <run-id> --exit-status` 導向暫存檔（失敗時再印尾段），確認 `CI` 與 `Deploy to GitHub Pages` 皆通過才回報結案。
@@ -19,10 +20,10 @@ npm run lint && npm run test:unit:dot && npm run build && npm run build:single
 - **Subagent 模型分流**：規則核對／檢索型（`professional-copy-reader`、`research`）優先用 `Model: "flash"`；深層架構推理、視覺或實機效能診斷（`web-perf-expert`、`game-studio-subagents`）維持 `Model: "inherit"`。
 
 ## 3. 核心效能與執行期不變量（避免回歸）
-- **跨更新率 Canvas / VFX**：動畫與粒子迴圈必須以 `dtMs` 正規化（確保 60Hz / 120Hz 一致）；熱迴圈禁止使用 Canvas `shadowBlur` 或逐顆粒子呼叫 `ctx.save()/restore()`。
+- **跨更新率 Canvas / VFX**：動畫與粒子迴圈必須以 `dtMs` 正規化（確保 60Hz / 120Hz 一致）；熱迴圈禁止使用 Canvas `shadowBlur`、逐顆粒子呼叫 `ctx.save()/restore()`，或於 `render()` 每幀呼叫 `resize()`／`getBoundingClientRect()`（畫布尺寸須改以 `ResizeObserver` / `window.resize` 快取）。
 - **HUD 零待機重排（Reflow）**：血條、能量爐、冷卻遮罩優先使用 `transform: scaleX()` / `scaleY()` 與 DOM 快取，禁止於每幀重建 `innerHTML`。
 - **延遲計時器雙重防護**：凡排程延遲命中、震波、魔王進場或波次計時器，須於換關／暫停／結束時主動取消，且回呼內再次檢查戰鬥是否結束與目標是否存活。
-- **存檔與輸入衛生**：`localStorage` 僅存精簡玩家進度（不重複寫入靜態題庫／圖鑑），任何自 `localStorage` 或存檔代碼匯入的資料皆須經過清理驗證（sanitize）。
+- **存檔與輸入衛生**：`localStorage` 僅存精簡玩家進度（不重複寫入靜態題庫／圖鑑），任何自 `localStorage` 或存檔代碼匯入的資料皆須經過清理驗證（sanitize）；引擎層（`src/engine/*`）存取 `window` / `document` 前須檢查 `typeof window !== 'undefined'`，確保 Node 單元測試無頭可測。
 
 ## 4. 兒童 UX、文案與 v2 美術／音效紅線（詳見全域 Skill `tw-kids-game-ux-guardrails`）
 - **符號／圖形優先**：難度用 `⭐ / ⭐⭐ / ⭐⭐⭐`（不標歲數）、狀態改圖示／圓點／水波遮罩、主分頁極簡 2 字（`出擊`、`強化`、`裝備`、`存檔`）、戰鬥浮字 ≤ 6–8 字、同卡標題與說明及同螢幕皆零重複。
