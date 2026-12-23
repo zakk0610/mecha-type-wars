@@ -1,6 +1,9 @@
 # Mecha Type Wars — v2 2D 精靈圖產線與純 Web Audio 音效規範
 
-本文件整理自實戰驗證的 2D Q 版精靈圖產線與零外部音檔 Web Audio 規範，專供《機甲打字大戰爭》v2 美術重製（1 / 5 / 10 級機甲進化、猛獸機械敵軍）與配樂／TTS 語音調校使用。
+> **跨專案可攜度**：★★★★★（適用於所有 2D 賽璐珞 Q 版精靈圖產線、離線單檔 WebP 打包與純 Web Audio／TTS 遊戲音訊）  
+> **本專案參照實作**：[`src/engine/sprites.js`](../../src/engine/sprites.js)、[`src/engine/audio.js`](../../src/engine/audio.js)、[`vite.config.js`](../../vite.config.js)
+
+本文件整理自實戰驗證的 2D Q 版精靈圖產線與零外部音檔 Web Audio 規範，專供《機甲打字大戰爭》v2 美術重製（1 / 5 / 10 級機甲進化、猛獸機械敵軍）與配樂／TTS 語音調校使用，亦可直接供其他 2D 網頁遊戲專案借鏡。
 
 ---
 
@@ -28,6 +31,11 @@
 - **四區明度差與實景 QA**：
   - 深色金屬／黑曜裝甲底色亮度維持 `V ≥ 26%`（並配清晰高光），相鄰部位維持 `|ΔV| ≥ 20%`，避免縮小時糊成黑團。
   - 鎖定立繪前，必執行 **25% 縮圖灰階測試（Squint Test）** 與**實戰背景合成檢核**，確認不被戰場天空／地面吃色。
+
+### 1.5 Vite ES Module 靜態匯入與單檔離線打包（實戰參考）
+- 所有精靈圖壓縮為 `.webp` 後放於 `src/assets/sprites/`，並以 **ES Module 靜態 `import`**（見 [`src/engine/sprites.js`](../../src/engine/sprites.js)）載入，而非手寫 `/public/...` 字串路徑。
+- 搭配 `vite.config.js` 的 `assetsInlineLimit: 100000` 與 `vite-plugin-singlefile`，可同時產出 GitHub Pages 版與單檔離線 HTML（本專案 14 張精靈圖合計約 245 KB，完整單檔離線版僅約 424 KB）。
+- `preloadAllSprites()` 與 `getSprite(key)` 內須防呆檢查 `typeof Image === 'undefined'` 與 `img.complete && img.naturalWidth > 0`，確保 Node.js 單元測試環境與首幀未載完時都不報錯。
 
 ---
 

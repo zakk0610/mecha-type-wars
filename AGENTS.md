@@ -30,4 +30,10 @@ npm run lint && npm run test:unit:dot && npm run build && npm run build:single
 - **禁用術語**：介面禁用 `Lv.`、`EXP`、`HP`、`BOSS`、`OVERDRIVE`、`ATK/DEF`、`T1/T2`、`引繼碼`、`洗點`，並避免大陸用語（如「同屏」改「同螢幕」）。
 - **漸進解鎖與王道命名**：開局不一次開放所有機甲／大砲；機甲、招式與敵方命名採 4–7 字純中文、帥氣響亮、避免跨單位撞詞，且規劃 1/5/10 級視覺進化。
 - **文案減法閘門**：完成新介面後，主動召喚 `professional-copy-reader` 審閱並清乾淨贅字。
-- **v2 精靈圖產線與純 Web Audio 規範**：產出 2D 賽璐珞去背精靈圖或設計合成 BGM／TTS 降噪時，必讀並遵守 [docs/skills/mecha-art-audio-pipeline.md](docs/skills/mecha-art-audio-pipeline.md)。
+
+## 5. 專案 Skill 路由表（`docs/skills/`，同步供其他專案學習複用）
+動工前依領域必讀對應文件（總索引見 [docs/skills/README.md](docs/skills/README.md)）：
+- **大千式注音／英文鍵碼與出題衝突**：[docs/skills/tw-typing-input-system.md](docs/skills/tw-typing-input-system.md)
+- **橫向對推戰鬥機制、KB 擊退、防滾雪球與進化數值**：[docs/skills/tug-of-war-td-design.md](docs/skills/tug-of-war-td-design.md)
+- **2D 賽璐珞去背精靈圖、WebP 單檔打包與純 Web Audio／TTS**：[docs/skills/mecha-art-audio-pipeline.md](docs/skills/mecha-art-audio-pipeline.md)
+- **Canvas 2D 效能、HUD 零重排、存檔清理與文案自動化守門**：[docs/skills/frontend-game-perf-hygiene.md](docs/skills/frontend-game-perf-hygiene.md)

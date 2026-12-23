@@ -59,3 +59,15 @@
   - 清除裝備頁 `主堡` 與 `拆塔／控場` 術語，統一全站使用 `基地大砲` 與 `能量爐`；去除機甲角色與說明同卡重複字，並將匯入壞代碼的英文例外收斂為繁體中文提示。
 - **驗證與回歸測試**：新增 `tests/unit/battle-v2.test.mjs` 涵蓋漸進解鎖、冷卻不出題、KB 彈飛物理、空投晶片 3 選 1，並擴充 `copy-guard.test.mjs` 封鎖舊命名；Rebase 後全套 `lint`、單元測試、雙模式打包重測通過。
 
+---
+
+## 2026-12-23｜建立跨專案可攜式 `docs/skills/` 實戰規範庫
+
+- **定位與切分原則**：將本專案驗證過的具體工程模式、演算法與數值公式沉澱為 4 份模組化規範（不重複抄寫全域通用 Skill），並附上跨專案可攜度評級與原始碼參照路徑，方便未來其他遊戲專案直接吸收：
+  1. `docs/skills/README.md`：總索引、分工原則與跨專案吸收三步驟指南。
+  2. `docs/skills/tw-typing-input-system.md`：41 鍵台灣大千式注音／QWERTY `KeyboardEvent.code` 免切輸入法、零字首衝突、冷卻隱題與單鍵微回饋／錯鍵追蹤。
+  3. `docs/skills/tug-of-war-td-design.md`：改良版《貓咪大戰爭》橫向對推架構、同兵種 3 台上限轉全體齊射、KB 血量門檻拋物線擊退、魔王紅圈破盾 QTE 與空投 3 選 1 晶片。
+  4. `docs/skills/mecha-art-audio-pipeline.md`：既有 2D 賽璐珞去背與純 Web Audio 規範，補上 Vite ES Module WebP 靜態匯入與單檔離線打包實戰要點。
+  5. `docs/skills/frontend-game-perf-hygiene.md`：Canvas 2D 熱迴圈效能不變量、HUD `scaleX/scaleY` 零重排快取、UTF-8 安全存檔代碼與 `normalizeSave` 清理、自動化文案守門測試與雙模式打包。
+- **連動同步**：於 `AGENTS.md` 新增 §5 `docs/skills/` 任務路由表，並更新 `README.md` 索引連結。
+

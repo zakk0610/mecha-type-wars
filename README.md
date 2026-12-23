@@ -20,5 +20,6 @@ npm run build           # 建置 GitHub Pages 靜態檔案（dist/）
 npm run build:single    # 建置單檔離線試玩版（dist-single/index.html）
 ```
 
-## 開發紀錄與 v2 藍圖
-詳見 [DEVLOG.md](./DEVLOG.md)。
+## 開發紀錄與可攜式 Skill 庫
+- 開發紀錄與演進：詳見 [DEVLOG.md](./DEVLOG.md)。
+- 專案實戰 Skill 庫（供本專案防呆與跨專案學習複用）：詳見 [docs/skills/README.md](./docs/skills/README.md)。

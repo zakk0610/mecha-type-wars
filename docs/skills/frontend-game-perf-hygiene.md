@@ -1,0 +1,67 @@
+# 純前端 Canvas 2D 遊戲效能、存檔衛生與自動化守門規範
+
+> **跨專案可攜度**：★★★★★（適用於所有 Vite + Vanilla ESM + Canvas 2D 純前端網頁遊戲與 GitHub Pages 單人專案）  
+> **本專案參照實作**：[`src/engine/renderer.js`](../../src/engine/renderer.js)、[`src/main.js`](../../src/main.js)、[`src/engine/storage.js`](../../src/engine/storage.js)、[`tests/unit/copy-guard.test.mjs`](../../tests/unit/copy-guard.test.mjs)、[`vite.config.js`](../../vite.config.js)
+
+---
+
+## 1. Canvas 2D 與動畫迴圈效能不變量
+
+### 1.1 跨更新率（60Hz / 120Hz / 144Hz）一致
+- 所有移動、冷卻、粒子壽命、抖動與特效都必須以 `dt`（秒或 `dtMs`）推進，**禁止假設每幀固定 16.6ms**。
+- 每次 `requestAnimationFrame` 必加時間步長上限：`const dt = Math.min(0.05, (now - lastTime) / 1000)`，防止切換分頁回來瞬間穿牆或暴斃。
+- HiDPI 縮放上限夾在 `Math.min(window.devicePixelRatio || 1, 2)`，避免 3x 行動裝置像素數暴增拖垮繪製。
+
+### 1.2 熱迴圈兩大禁令
+- **嚴禁於每幀粒子／單位繪製迴圈內使用 `ctx.shadowBlur`**（軟體光柵成本極高，改以預繪漸層圓或實心外輪廓模擬發光）。
+- **嚴禁在粒子／浮字 `for` 迴圈內逐顆呼叫 `ctx.save()` / `ctx.restore()`**：將共用狀態（對齊、描邊寬度、顏色）提到迴圈外，整批只包一次 `save()/restore()`。
+
+### 1.3 延遲計時器雙重防護
+- 凡排程延遲命中、震波、魔王登場或連段音效，皆應於換關／暫停／結束時主動取消（或綁定於模擬時間 `this.time` 而非裸 `setTimeout`）；若使用非同步回呼，進入時必二次檢查 `this.running` 與目標 `hp > 0`。
+
+---
+
+## 2. HUD 零待機重排（Zero-Reflow）原則
+
+戰鬥中 HUD 每秒可能刷新數十次，若直接整包重建 `innerHTML`，除了造成版面重排（Layout Thrashing），還會打斷按鈕點擊與 CSS 轉場動畫。
+
+- **DOM 快取更新**：進戰鬥前建一次卡片 DOM 並保存節點參照，戰鬥中只比對差異更新文字、class 與 CSS `transform`。
+- **純合成層進度條**：血條、能量爐與卡片水波冷卻遮罩一律優先用 `transform: scaleX()` / `scaleY()`（搭配 `transform-origin: bottom`），不改動 `height` / `width` / `top`。
+- **卡片狀態切分清晰**：冷卻中卡片隱藏文字題目改顯遮罩，避免 DOM 尺寸跳動。
+
+---
+
+## 3. 純前端存檔衛生與跨裝置存檔代碼
+
+參考 [`src/engine/storage.js`](../../src/engine/storage.js)：
+
+1. **精簡儲存原則**：`localStorage` 只存玩家進度（等級、資源、解鎖 ID、設定、弱鍵統計），**絕不重複寫入靜態關卡／圖鑑／題庫設定**，避免日後改數值被舊存檔覆蓋。
+2. **UTF-8 安全存檔代碼**：使用 `TextEncoder` / `TextDecoder` 搭配 `btoa` / `atob`（不要直接 `btoa(json)`，遇中文暱稱會噴例外），並加上版本前綴（如 `MTW1-`）便於識別與未來升版遷移。
+3. **強制 `normalizeSave` 清理閘門**：
+   - 無論從 `localStorage` 讀取或玩家貼上存檔代碼匯入，皆須通過同一支 `normalizeSave()`：
+     - 數值一律 `clampInt(val, min, max, fallback)`，防 `NaN`、`Infinity` 或負數注入。
+     - 陣列類欄位（天賦、解鎖單位、出戰編隊）一律去重並以靜態白名單過濾。
+     - 壞格式或損毀代碼拋出**友善繁體中文錯誤訊息**，不裸露英文 `SyntaxError` 或 `DOMException`。
+
+---
+
+## 4. 自動化文案與資料守門（Zero-Dependency Unit Tests）
+
+用 Node.js 內建 `node:test` ＋ `node:assert/strict`（零額外測試框架依賴），在每次 `npm run test:unit:dot` 封鎖高風險回歸：
+
+- **文案守門測試（`copy-guard.test.mjs`）**：掃描所有面向使用者的檔案（排除註解行），以正則封鎖禁用術語（`Lv.`、`EXP`、`BOSS`、`OVERDRIVE`、年齡標籤、已淘汰舊名稱等），確保人工審稿結論永久自動化生效。
+- **靜態資料完整性測試（`gamedata.test.mjs`）**：驗證關卡波次引用的敵人 ID、天賦節點 ID、解鎖階段皆有效且無斷鏈。
+- **存檔遷移與邊界測試（`storage.test.mjs`）**：驗證 v1 舊存檔遷移、壞代碼拒絕、超界數值夾限與金幣解鎖邏輯。
+
+---
+
+## 5. 雙模式打包與推前防呆
+
+- **雙模式建置（[`vite.config.js`](../../vite.config.js)）**：
+  - `npm run build`：產出標準 `dist/` 部署至 GitHub Pages（`base: './'`）。
+  - `npm run build:single`：以 `SINGLE_FILE=true` 搭配 `vite-plugin-singlefile` 與 `assetsInlineLimit: 100000`，將所有 JS、CSS 與 WebP 精靈圖壓成單一離線 HTML（`dist-single/index.html`），方便無網路教室或家長直接雙擊離線試玩。
+- **提交前單一指令全驗**：
+  ```bash
+  npm run lint && npm run test:unit:dot && npm run build && npm run build:single
+  ```
+- **搭配 `.githooks/pre-push` 與 GitHub Actions CI**：本機推前與雲端部署雙層把關，零手動漏測。
