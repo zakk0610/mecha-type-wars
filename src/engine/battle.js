@@ -759,7 +759,7 @@ export class BattleEngine {
     return best;
   }
 
-  damageEnemy(e, rawDmg, color = '#ffffff') {
+  damageEnemy(e, rawDmg, _color = '#ffffff') {
     if (e.hp <= 0) return;
     const dmg = e.armored ? Math.max(4, Math.round(rawDmg * 0.72)) : rawDmg;
     e.hp -= dmg;

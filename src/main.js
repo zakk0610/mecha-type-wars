@@ -183,7 +183,7 @@ function renderPilotTab(container) {
 
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">📊 機師能力　剩餘 <span style="color:#4ade80">${availStat}</span> 點</h3>
+        <h3 class="panel-title">📊 機師能力 ・ 剩餘 <span style="color:#4ade80">${availStat}</span> 點</h3>
         <button class="btn-ghost" id="btn-reset-stats">🔄 重新分配</button>
       </div>
       <div class="stat-grid">
@@ -209,7 +209,7 @@ function renderPilotTab(container) {
 
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">🌟 特殊技能　剩餘 <span style="color:#facc15">${availTalent}</span> 點</h3>
+        <h3 class="panel-title">🌟 特殊技能 ・ 剩餘 <span style="color:#facc15">${availTalent}</span> 點</h3>
         <button class="btn-ghost" id="btn-reset-talents">🔄 重新分配</button>
       </div>
       <div class="talent-grid">

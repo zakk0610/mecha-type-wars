@@ -162,7 +162,13 @@ const ZH_BOSS_WORDS = [
   { d: '飛彈 ㄈㄟㄉㄢˋ', k: 'ㄈㄟㄉㄢˋ', s: '飛彈' },
   { d: '必殺 ㄅㄧˋㄕㄚ', k: 'ㄅㄧˋㄕㄚ', s: '必殺' },
   { d: '王牌 ㄨㄤˊㄆㄞˊ', k: 'ㄨㄤˊㄆㄞˊ', s: '王牌' },
-  { d: '反擊 ㄈㄢˇㄐㄧˊ', k: 'ㄈㄢˇㄐㄧˊ', s: '反擊' },
+  { d: '突擊 ㄊㄨˊㄐㄧˊ', k: 'ㄊㄨˊㄐㄧˊ', s: '突擊' },
+  { d: '電漿 ㄉㄧㄢˋㄐㄧㄤ', k: 'ㄉㄧㄢˋㄐㄧㄤ', s: '電漿' },
+  { d: '重砲 ㄓㄨㄥˋㄆㄠˋ', k: 'ㄓㄨㄥˋㄆㄠˋ', s: '重砲' },
+  { d: '星辰 ㄒㄧㄥㄔㄣˊ', k: 'ㄒㄧㄥㄔㄣˊ', s: '星辰' },
+  { d: '雷霆 ㄌㄟˊㄊㄧㄥˊ', k: 'ㄌㄟˊㄊㄧㄥˊ', s: '雷霆' },
+  { d: '護盾 ㄏㄨˋㄉㄨㄣˋ', k: 'ㄏㄨˋㄉㄨㄣˋ', s: '護盾' },
+  { d: '機甲 ㄐㄧㄐㄧㄚˇ', k: 'ㄐㄧㄐㄧㄚˇ', s: '機甲' },
 ];
 
 const EN_SINGLE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
@@ -192,7 +198,7 @@ const EN_BOSS = [
  * @param {boolean} isBoss
  */
 export function generateUniquePrompt(lang, difficulty, weight, usedFirstCodes, isBoss = false) {
-  let pool = [];
+  let pool;
 
   if (lang === 'zh') {
     if (isBoss) {

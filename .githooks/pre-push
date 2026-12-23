@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "[pre-push] Running ESLint..."
+npm run lint
+
+echo "[pre-push] Running unit tests..."
+npm run test:unit:dot
+
+echo "[pre-push] Running production & single-file build..."
+npm run build
+npm run build:single
+
+echo "[pre-push] All checks passed!"
