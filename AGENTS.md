@@ -8,7 +8,7 @@
 - **推上前必先取得使用者明確同意**：先在本機完成 commit 與全部驗證，列出摘要與測試結果後再推送。
 - **Rebase 後必重測**：取得同意後，若 `git rebase origin/main` 拉入遠端新 commit，不可沿用舊測試結果，須重跑驗證再 push。
 - **推上後確認 CI 綠燈**：使用 `gh run list --limit 3` 並將 `gh run watch <run-id> --exit-status` 導向暫存檔（失敗時再印尾段），確認 `CI` 與 `Deploy to GitHub Pages` 皆通過才回報結案。
-- **連動文件主動同步**：每次重要功能、架構決策、審閱結論或版本演進，皆於同一波改動主動更新 `docs/DEVLOG.md`（及相關 `README.md`、`AGENTS.md`、`docs/skills/`），不反問使用者；對話收尾若有新雷點或可重用流程，主動摘要提醒可輸入 `/learn` 持久化。
+- **連動文件主動同步（`docs/DEVLOG.md` 只增不刪）**：為保留完整歷程供日後審視，**每次企劃更改、玩法／數值／美術方向調整、架構決策、審閱結論或版本演進**，皆於同一波改動主動**追加**記錄至 `docs/DEVLOG.md`（嚴禁覆寫或刪除歷史段落），並同步相關 `README.md`、`AGENTS.md`、`docs/skills/`，不反問使用者；對話收尾若有新雷點或可重用流程，主動摘要提醒可輸入 `/learn` 持久化。
 - **禁止提交垃圾檔**：絕不提交 `node_modules/`、`dist/`、`dist-single/`。
 
 ## 2. 提交與推送前必跑驗證（零例外）
