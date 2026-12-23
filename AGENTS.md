@@ -5,19 +5,28 @@
 ## 1. Git 工作流與推送門檻
 - **直接開發於 `main`**，不開 PR、不留未清理的臨時分支。
 - **推上前必先取得使用者明確同意**：先在本機完成 commit 與全部驗證，列出摘要與測試結果後再推送。
-- **推上後確認 CI 綠燈**：使用 `gh run list --limit 3` 確認 `CI` 與 `Deploy to GitHub Pages` 皆通過才回報結案。
-- **同步維護 `DEVLOG.md`**：每次重要功能、架構決策、審閱結論或版本演進，皆於同一波改動主動更新 `DEVLOG.md`。
+- **Rebase 後必重測**：取得同意後，若 `git rebase origin/main` 拉入遠端新 commit，不可沿用舊測試結果，須重跑驗證再 push。
+- **推上後確認 CI 綠燈**：使用 `gh run list --limit 3` 並將 `gh run watch <run-id> --exit-status` 導向暫存檔（失敗時再印尾段），確認 `CI` 與 `Deploy to GitHub Pages` 皆通過才回報結案。
+- **連動文件主動同步**：每次重要功能、架構決策、審閱結論或版本演進，皆於同一波改動主動更新 `DEVLOG.md`（及相關 `README.md`、`AGENTS.md`、`docs/skills/`），不反問使用者；對話收尾若有新雷點或可重用流程，主動摘要提醒可輸入 `/learn` 持久化。
 - **禁止提交垃圾檔**：絕不提交 `node_modules/`、`dist/`、`dist-single/`。
 
 ## 2. 提交與推送前必跑驗證（零例外）
-任何對 `index.html`、`src/`、`tests/` 的修改，必跑：
+任何對 `index.html`、`src/`、`tests/` 的修改（含單行數值或文案微調），必跑：
 ```bash
 npm run lint && npm run test:unit:dot && npm run build && npm run build:single
 ```
-修復 Bug 或新增執行期規則時，須於同 commit 補齊 `tests/unit/*.test.mjs` 回歸測試。
+- 修復 Bug 或新增執行期規則時，須於同 commit 補齊 `tests/unit/*.test.mjs` 回歸測試。
+- **Subagent 模型分流**：規則核對／檢索型（`professional-copy-reader`、`research`）優先用 `Model: "flash"`；深層架構推理、視覺或實機效能診斷（`web-perf-expert`、`game-studio-subagents`）維持 `Model: "inherit"`。
 
-## 3. 兒童 UX 與文案紅線（詳見全域 Skill `tw-kids-game-ux-guardrails`）
-- **符號／圖形優先**：難度用 `⭐ / ⭐⭐ / ⭐⭐⭐`（不標歲數）、狀態改圖示／圓點／水波遮罩、主分頁極簡 2 字（`出擊`、`強化`、`裝備`、`存檔`）、戰鬥浮字 ≤ 6–8 字、同螢幕零重複。
-- **禁用術語**：介面禁用 `Lv.`、`EXP`、`HP`、`BOSS`、`OVERDRIVE`、`ATK/DEF`、`T1/T2`、`引繼碼`、`洗點`。
-- **漸進解鎖與王道命名**：開局不一次開放所有機甲／大砲；機甲與敵方命名須帥氣響亮且有 1/5/10 級視覺進化。
+## 3. 核心效能與執行期不變量（避免回歸）
+- **跨更新率 Canvas / VFX**：動畫與粒子迴圈必須以 `dtMs` 正規化（確保 60Hz / 120Hz 一致）；熱迴圈禁止使用 Canvas `shadowBlur` 或逐顆粒子呼叫 `ctx.save()/restore()`。
+- **HUD 零待機重排（Reflow）**：血條、能量爐、冷卻遮罩優先使用 `transform: scaleX()` / `scaleY()` 與 DOM 快取，禁止於每幀重建 `innerHTML`。
+- **延遲計時器雙重防護**：凡排程延遲命中、震波、魔王進場或波次計時器，須於換關／暫停／結束時主動取消，且回呼內再次檢查戰鬥是否結束與目標是否存活。
+- **存檔與輸入衛生**：`localStorage` 僅存精簡玩家進度（不重複寫入靜態題庫／圖鑑），任何自 `localStorage` 或存檔代碼匯入的資料皆須經過清理驗證（sanitize）。
+
+## 4. 兒童 UX、文案與 v2 美術／音效紅線（詳見全域 Skill `tw-kids-game-ux-guardrails`）
+- **符號／圖形優先**：難度用 `⭐ / ⭐⭐ / ⭐⭐⭐`（不標歲數）、狀態改圖示／圓點／水波遮罩、主分頁極簡 2 字（`出擊`、`強化`、`裝備`、`存檔`）、戰鬥浮字 ≤ 6–8 字、同卡標題與說明及同螢幕皆零重複。
+- **禁用術語**：介面禁用 `Lv.`、`EXP`、`HP`、`BOSS`、`OVERDRIVE`、`ATK/DEF`、`T1/T2`、`引繼碼`、`洗點`，並避免大陸用語（如「同屏」改「同螢幕」）。
+- **漸進解鎖與王道命名**：開局不一次開放所有機甲／大砲；機甲、招式與敵方命名採 4–7 字純中文、帥氣響亮、避免跨單位撞詞，且規劃 1/5/10 級視覺進化。
 - **文案減法閘門**：完成新介面後，主動召喚 `professional-copy-reader` 審閱並清乾淨贅字。
+- **v2 精靈圖產線與純 Web Audio 規範**：產出 2D 賽璐珞去背精靈圖或設計合成 BGM／TTS 降噪時，必讀並遵守 [docs/skills/mecha-art-audio-pipeline.md](docs/skills/mecha-art-audio-pipeline.md)。
