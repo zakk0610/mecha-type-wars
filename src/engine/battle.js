@@ -79,9 +79,10 @@ export class BattleEngine {
     this.redOverdriveTimer = 0;
     this.enlargeHint = false;
 
-    // Boss tracking
+    // Boss & dynamic BGM tracking
     this.bossSpawned = false;
     this.bossInterrupt = null; // { active, bossUid, prompt, timer, maxTimer }
+    this.pinchActive = false;
 
     // Waves schedule
     this.waveStates = stage.waves.map((w) => ({
@@ -160,9 +161,29 @@ export class BattleEngine {
     card.prompt = generateUniquePrompt(lang, difficulty, card.def.weight, used, false);
   }
 
+  isPinchActive() {
+    const playerLow = this.playerBaseMaxHp > 0 && this.playerBaseHp / this.playerBaseMaxHp <= 0.35;
+    const enemyLow = this.enemyBaseMaxHp > 0 && this.enemyBaseHp / this.enemyBaseMaxHp <= 0.25;
+    const bossAlive = this.enemies.some((e) => e.isBoss && e.hp > 0);
+    return playerLow || enemyLow || bossAlive;
+  }
+
+  syncBgmMode() {
+    const nextPinch = this.isPinchActive();
+    if (nextPinch !== this.pinchActive) {
+      this.pinchActive = nextPinch;
+      if (!this.paused && this.running) {
+        sound.setBgmMode(nextPinch ? 'pinch' : 'battle');
+      }
+    }
+  }
+
   start() {
     this.running = true;
     this.lastTime = performance.now();
+    this.pinchActive = this.isPinchActive();
+    sound.unlockAudio();
+    sound.startStageBgm(this.stage, this.pinchActive ? 'pinch' : 'battle');
     this.emitHud();
     const tick = (now) => {
       if (!this.running) return;
@@ -211,6 +232,7 @@ export class BattleEngine {
     this.pendingChipChoices = choices;
     this.paused = true;
     sound.airdrop();
+    sound.setBgmMode('lobby');
     if (this.callbacks.onAirdropChoices) {
       this.callbacks.onAirdropChoices(choices);
     }
@@ -255,6 +277,8 @@ export class BattleEngine {
     sound.summon(true);
     this.pendingChipChoices = null;
     this.paused = false;
+    this.pinchActive = this.isPinchActive();
+    sound.setBgmMode(this.pinchActive ? 'pinch' : 'battle');
     this.lastTime = performance.now();
     this.emitHud();
     return true;
@@ -663,6 +687,7 @@ export class BattleEngine {
     this.time += dt;
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     if (this.redOverdriveTimer > 0) this.redOverdriveTimer = Math.max(0, this.redOverdriveTimer - dt);
+    this.syncBgmMode();
 
     // Passive energy & cannon charge
     this.energy = Math.min(this.getMaxEnergy(), this.energy + this.getEnergyRate() * dt);
@@ -1002,6 +1027,8 @@ export class BattleEngine {
 
     if (this.enemyBaseHp <= 0) {
       this.finishBattle(true);
+    } else {
+      this.syncBgmMode();
     }
   }
 
@@ -1022,11 +1049,15 @@ export class BattleEngine {
 
     if (this.playerBaseHp <= 0) {
       this.finishBattle(false);
+    } else {
+      this.syncBgmMode();
     }
   }
 
   finishBattle(victory) {
     this.stop();
+    sound.setBgmMode('lobby');
+    sound.duckBgmForSpeech(1400);
     if (victory) sound.victory();
     else sound.defeat();
 

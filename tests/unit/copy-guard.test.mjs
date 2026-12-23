@@ -11,6 +11,8 @@ const USER_FACING_FILES = [
   'src/engine/renderer.js',
   'src/engine/battle.js',
   'src/engine/storage.js',
+  'src/engine/audio.js',
+  'src/engine/bgmTracks.js',
 ];
 
 const FORBIDDEN_PATTERNS = [

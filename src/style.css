@@ -103,6 +103,23 @@ body {
   transition: transform 0.1s, background 0.15s;
 }
 .icon-btn:hover { background: #475569; transform: translateY(-1px); }
+.icon-btn.is-off {
+  position: relative;
+  opacity: 0.55;
+  border-color: #ef4444;
+}
+.icon-btn.is-off::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 72%;
+  height: 2.5px;
+  background: #ef4444;
+  border-radius: 999px;
+  transform: translate(-50%, -50%) rotate(-35deg);
+  pointer-events: none;
+}
 
 /* Tabs */
 .tabs {

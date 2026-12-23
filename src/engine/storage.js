@@ -39,6 +39,7 @@ export function createDefaultSave() {
       lang: 'zh', // 'zh' | 'en'
       difficulty: 'starter', // 'starter' | 'combo' | 'word'
       muted: false,
+      bgm: true,
       tts: true,
     },
     keyStats: {},
@@ -114,6 +115,7 @@ function normalizeSave(parsed) {
     lang: rawSettings.lang === 'en' ? 'en' : 'zh',
     difficulty: ['starter', 'combo', 'word'].includes(rawSettings.difficulty) ? rawSettings.difficulty : 'starter',
     muted: Boolean(rawSettings.muted),
+    bgm: rawSettings.bgm === undefined ? true : Boolean(rawSettings.bgm),
     tts: rawSettings.tts === undefined ? true : Boolean(rawSettings.tts),
   };
 

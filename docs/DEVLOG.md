@@ -108,3 +108,22 @@
 - [ ] **純鍵盤升級能量爐**：新增 `Enter` 鍵在能量達標時直接升級能量爐，並於按鈕提示。
 - [ ] **實機瀏覽器截圖 QA**：啟動本機伺服器於 headless Chrome 擷取第 1 關／第 5 關／空投 3 選 1 畫面，實測確認大小、接地線、砲台位置與血條對齊。
 - [ ] **（可選 v2.2）純 Web Audio 戰鬥／大廳 BGM 試聽頁 ＋ 10 級專屬覺醒立繪**。
+
+---
+
+## 2026-12-23｜v2.1：純 Web Audio 動態戰鬥 BGM、Pinch 危機加速、TTS 降音與試聽室
+
+- **零音檔 64 步動態配樂引擎（`src/engine/bgmTracks.js` ＋ `src/engine/audio.js`）**：
+  - 依 `docs/skills/mecha-art-audio-pipeline.md` §2 規範，以 100% Web Audio API 實作 4 首 64 步（4 小節 16 分音符）王道機甲原創配樂，並對應全部 5 個關卡與大廳：
+    - `meadow`（**綠野出擊**｜C 大調 132 BPM｜大廳與第 1 關）
+    - `canyon`（**鋼鐵突擊**｜D 小調 136 BPM｜第 2、4 關）
+    - `skybridge`（**疾風空戰**｜E 小調 140 BPM｜第 3 關）
+    - `fortress`（**黑曜決戰**｜C 小調 130 BPM｜第 5 關）
+  - **動態濾波與 Pinch 危機加速**：採用 25ms Lookahead Scheduler，戰鬥中於我方基地血量 ≤ 35%、敵方基地血量 ≤ 25% 或大魔王登場在場時自動切換 `pinch` 模式（`+7% BPM` ＋ `1.25×` 濾波亮度）；大廳整備與戰中空投 3 選 1 暫停期間自動切為 `460 Hz` 溫暖低通柔音；切分頁（`visibilitychange`）自動暫停／恢復排程。
+  - **TTS 唸字音量避讓（`duckBgmForSpeech`）與 iPadOS 相容**：`sound.speak()` 唸出國字／英文單字時平滑將 BGM 降至 24% 並於朗讀結束（附安全逾時保底）平滑回復；首次點擊／按鍵觸發 `unlockAudio()`（含 `navigator.audioSession.type = 'playback'` 與靜音緩衝解鎖），兼顧 iPadOS／Safari 與 Node 無頭測試。
+- **介面與存檔整合（`src/main.js`、`src/engine/storage.js`、`src/style.css`）**：
+  - 頂欄與戰鬥 HUD 新增純圖示音樂開關 `🎵`（關閉態採紅色斜線視覺，戰鬥點擊後自動 `blur()` 防空白鍵誤觸），`save.settings.bgm` 支援舊存檔向後相容預設開啟與存檔代碼同步。
+- **試聽先行與文案三審（`professional-copy-reader`）**：
+  - 產出與引擎同源之互動 HTML 試聽室 `bgm_audition.html`，支援 4 曲即時切換、戰鬥／危機加速／大廳柔音切換與國／英 TTS 避讓測試。
+  - 依唯讀審閱報告修正頂欄總靜音提示為 `全部聲音`、移除 `fortress` 標籤「決戰」重複字、將試聽室「降噪」與工程括號精簡為 `音量 24%`、`⚔️ 戰鬥`、`🔥 危機加速`、`🎧 大廳柔音`。
+- **回歸測試與雙模式驗證**：新增 `tests/unit/audio-bgm.test.mjs` 並將音訊模組納入 `copy-guard.test.mjs`；全套 `npm run lint`、18 項單元測試、`npm run build` 與 `npm run build:single`（451 KB 單檔離線版）全數通過。

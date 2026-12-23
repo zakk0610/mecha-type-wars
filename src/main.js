@@ -28,7 +28,8 @@ import { VirtualKeyboardUI } from './ui/keyboard.js';
 const appEl = document.getElementById('app');
 
 let save = loadSave();
-sound.muted = save.settings.muted;
+sound.setMuted(save.settings.muted);
+sound.setBgmEnabled(save.settings.bgm);
 sound.ttsEnabled = save.settings.tts;
 preloadAllSprites();
 
@@ -37,6 +38,19 @@ let activeBattle = null;
 let virtualKb = null;
 let battleKeyListener = null;
 let activeAirdropModal = null;
+
+function bindFirstGestureAudioUnlock() {
+  const onFirstGesture = () => {
+    sound.unlockAudio();
+    if (!activeBattle && !save.settings.muted && save.settings.bgm) {
+      sound.startBgm('meadow', 'lobby');
+    }
+  };
+  window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
+  window.addEventListener('keydown', onFirstGesture, { once: true, passive: true });
+  window.addEventListener('touchstart', onFirstGesture, { once: true, passive: true });
+}
+bindFirstGestureAudioUnlock();
 
 function saveAndRender() {
   persistSave(save);
@@ -71,7 +85,8 @@ function renderHome() {
         <span class="pill pill-lv">🧑‍🚀 ${save.level} 級</span>
         <span class="pill pill-gold">💰 ${save.gold}</span>
         <span class="pill pill-star">⭐ ${totalStars}/${STAGES.length * 3}</span>
-        <button class="icon-btn" id="btn-mute" title="音效">${save.settings.muted ? '🔇' : '🔊'}</button>
+        <button class="icon-btn ${save.settings.bgm ? '' : 'is-off'}" id="btn-bgm" title="背景音樂">🎵</button>
+        <button class="icon-btn" id="btn-mute" title="全部聲音">${save.settings.muted ? '🔇' : '🔊'}</button>
         <button class="icon-btn" id="btn-tts" title="唸字">${save.settings.tts ? '🗣️' : '🤫'}</button>
       </div>
     </header>
@@ -89,9 +104,22 @@ function renderHome() {
     <main id="tab-content"></main>
   `;
 
+  document.getElementById('btn-bgm').onclick = () => {
+    save.settings.bgm = !save.settings.bgm;
+    sound.unlockAudio();
+    sound.setBgmEnabled(save.settings.bgm);
+    if (save.settings.bgm && !save.settings.muted) {
+      sound.startBgm('meadow', 'lobby');
+    }
+    saveAndRender();
+  };
   document.getElementById('btn-mute').onclick = () => {
     save.settings.muted = !save.settings.muted;
-    sound.muted = save.settings.muted;
+    sound.unlockAudio();
+    sound.setMuted(save.settings.muted);
+    if (!save.settings.muted && save.settings.bgm) {
+      sound.startBgm('meadow', 'lobby');
+    }
     saveAndRender();
   };
   document.getElementById('btn-tts').onclick = () => {
@@ -478,6 +506,9 @@ function renderSaveTab(container) {
     const raw = document.getElementById('import-box').value;
     try {
       save = importSaveCode(raw);
+      sound.setMuted(save.settings.muted);
+      sound.setBgmEnabled(save.settings.bgm);
+      sound.ttsEnabled = save.settings.tts;
       alert('匯入成功！');
       renderHome();
     } catch (err) {
@@ -495,6 +526,7 @@ function startBattle(stage) {
       <div class="battle-hud">
         <div class="hud-group">
           <button class="icon-btn" id="btn-exit-battle">⬅️ 離開</button>
+          <button class="icon-btn ${save.settings.bgm ? '' : 'is-off'}" id="btn-battle-bgm" title="背景音樂">🎵</button>
           <strong style="font-size:15px;color:#fde047;">${stage.name}</strong>
           <span class="pill pill-lv" id="hud-combo">🔥 0</span>
         </div>
@@ -664,6 +696,18 @@ function startBattle(stage) {
 
   walletBtn.onclick = () => activeBattle && activeBattle.upgradeWallet();
   cannonBtn.onclick = () => activeBattle && activeBattle.fireBaseCannon();
+  const battleBgmBtn = document.getElementById('btn-battle-bgm');
+  battleBgmBtn.onclick = () => {
+    save.settings.bgm = !save.settings.bgm;
+    sound.unlockAudio();
+    sound.setBgmEnabled(save.settings.bgm);
+    if (save.settings.bgm && !save.settings.muted && activeBattle) {
+      sound.startStageBgm(stage, activeBattle.isPinchActive() ? 'pinch' : 'battle');
+    }
+    battleBgmBtn.classList.toggle('is-off', !save.settings.bgm);
+    battleBgmBtn.blur();
+    persistSave(save);
+  };
   document.getElementById('btn-exit-battle').onclick = () => {
     closeAirdropModal();
     if (activeBattle) {
@@ -672,6 +716,7 @@ function startBattle(stage) {
     }
     cleanupBattleListeners();
     persistSave(save);
+    sound.startBgm('meadow', 'lobby');
     renderHome();
   };
 
@@ -783,12 +828,14 @@ function showResultModal(stage, res, leveledUp, unlocks) {
     modal.remove();
     activeBattle = null;
     activeTab = 'pilot';
+    sound.startBgm('meadow', 'lobby');
     renderHome();
   };
   modal.querySelector('#btn-to-home').onclick = () => {
     modal.remove();
     activeBattle = null;
     activeTab = 'stages';
+    sound.startBgm('meadow', 'lobby');
     renderHome();
   };
 }
