@@ -71,7 +71,7 @@ export function exportSaveCode(save) {
 
 export function importSaveCode(code) {
   const trimmed = (code || '').trim();
-  if (!trimmed.startsWith('MTW1-')) throw new Error('無效的機師引繼碼格式');
+  if (!trimmed.startsWith('MTW1-')) throw new Error('存檔代碼格式不正確');
   const bin = atob(trimmed.slice(5));
   const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   const json = new TextDecoder().decode(bytes);

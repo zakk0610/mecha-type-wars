@@ -14,7 +14,7 @@ export class VirtualKeyboardUI {
 
     this.hintBannerEl = document.createElement('div');
     this.hintBannerEl.className = 'kb-hint-banner';
-    this.hintBannerEl.textContent = '💡 雙手放鍵盤上！直接打出上方卡片的注音或英文字母即可出擊！';
+    this.hintBannerEl.textContent = '💡 按發光的按鍵派機甲！';
     this.containerEl.appendChild(this.hintBannerEl);
 
     const grid = document.createElement('div');
@@ -51,7 +51,7 @@ export class VirtualKeyboardUI {
     spaceBtn.type = 'button';
     spaceBtn.className = 'kb-key kb-space';
     spaceBtn.dataset.code = 'Space';
-    spaceBtn.innerHTML = `<span class="kb-space-label">空白鍵 SPACE：發射主堡巨砲！</span>`;
+    spaceBtn.innerHTML = `<span class="kb-space-label">空白鍵・發射大砲</span>`;
     spaceBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.onKeyVirtualPress('Space');
@@ -92,11 +92,11 @@ export class VirtualKeyboardUI {
       const info = CODE_TO_KEY[primaryCode];
       const symbol = lang === 'zh' ? info.zh : info.en;
       const fingerName = FINGER_LABELS[info.finger] || '';
-      this.hintBannerEl.innerHTML = `🎯 下一個按鍵：<strong class="kb-banner-key">${symbol}</strong>（鍵盤位置 <b>${info.en}</b>・建議用 <b>${fingerName}</b>）`;
+      this.hintBannerEl.innerHTML = `🎯 下一個：<strong class="kb-banner-key">${symbol}</strong>（${fingerName}）`;
     } else if (cannonReady) {
-      this.hintBannerEl.innerHTML = `⚡ 主堡巨砲充能完畢！按 <b>空白鍵 SPACE</b> 橫掃敵軍，或打卡片字派兵！`;
+      this.hintBannerEl.innerHTML = `⚡ 大砲好了！按 <b>空白鍵</b> 發射！`;
     } else {
-      this.hintBannerEl.textContent = '💡 看上面亮起的機甲卡，按下對應發光的按鍵即可出擊！';
+      this.hintBannerEl.textContent = '💡 按發光的按鍵派機甲！';
     }
   }
 

@@ -253,7 +253,6 @@ export class BattleEngine {
     // Red Overdrive Talent (a1): 5-combo triggers +30% ASPD for 5s!
     if (this.hasTalent('a1') && this.combo > 0 && this.combo % 5 === 0) {
       this.redOverdriveTimer = 5.0;
-      this.spawnText(150, 120, '🔥 連擊紅光覺醒！', '#f87171', 18);
     }
 
     prompt.progress += 1;
@@ -325,7 +324,7 @@ export class BattleEngine {
       sound.summon(card.def.isAce);
       if (card.def.isAce) {
         this.triggerShake(10, 0.3);
-        this.spawnText(140, this.renderer.groundY - 80, `🌟 ${card.def.name} 出擊！`, '#facc15', 20);
+        this.spawnText(140, this.renderer.groundY - 80, '🌟 王牌出擊！', '#facc15', 20);
       }
       // Existing units of same type also get mini boost shot!
       if (activeCount > 0) {
@@ -379,7 +378,7 @@ export class BattleEngine {
 
     if (!mini) {
       const lead = units[0];
-      this.spawnText(lead.x, this.renderer.groundY - 82, '⚡ 超載齊射 OVERDRIVE!', '#fde047', 18);
+      this.spawnText(lead.x, this.renderer.groundY - 82, '⚡ 全體齊射！', '#fde047', 18);
     }
   }
 
@@ -396,7 +395,7 @@ export class BattleEngine {
       boss.freezeTimer = Math.max(boss.freezeTimer, 3.5 + this.stunBonus);
       boss.x = Math.min(930, boss.x + 110);
       this.damageEnemy(boss, Math.round(boss.maxHp * 0.14), '#facc15');
-      this.spawnText(boss.x, this.renderer.groundY - 105, '💥 破盾斷招！全軍反推！', '#fde047', 22);
+      this.spawnText(boss.x, this.renderer.groundY - 105, '💥 打暈了！', '#fde047', 22);
       this.spawnExplosion(boss.x, this.renderer.groundY - 35, '#facc15', 24);
     }
   }
@@ -411,7 +410,7 @@ export class BattleEngine {
     this.energy -= cost;
     this.walletLevel += 1;
     sound.summon(false);
-    this.spawnText(80, this.renderer.groundY - 120, `🔋 能量爐 Lv.${this.walletLevel}！`, '#4ade80', 17);
+    this.spawnText(80, this.renderer.groundY - 120, `🔋 能量爐 ${this.walletLevel} 級！`, '#4ade80', 17);
     this.emitHud();
     return true;
   }
@@ -448,7 +447,7 @@ export class BattleEngine {
       }
     });
 
-    this.spawnText(380, 120, `${this.turretDef.icon} ${this.turretDef.name} 發射！`, this.turretDef.color, 22);
+    this.spawnText(380, 120, `${this.turretDef.icon} 大砲發射！`, this.turretDef.color, 22);
     this.emitHud();
     return true;
   }
@@ -779,7 +778,7 @@ export class BattleEngine {
       a.hp = 1;
       a.survivedOnce = true;
       a.invulnTimer = 1.5;
-      this.spawnText(a.x, this.renderer.groundY - 58, '🛡️ 殘血存活！', '#38bdf8', 15);
+      this.spawnText(a.x, this.renderer.groundY - 58, '🛡️ 撐住了！', '#38bdf8', 15);
     }
   }
 
@@ -797,7 +796,7 @@ export class BattleEngine {
         a.x = Math.max(50, a.x - 160);
       });
       this.spawnEnemy(this.stage.bossType || 'boss', this.stage.bossScaleBoost || 1.0, true);
-      this.spawnText(560, 115, '⚠️ 關卡大 BOSS 登場！', '#f43f5e', 24);
+      this.spawnText(560, 115, '⚠️ 大魔王登場！', '#f43f5e', 24);
     }
 
     if (this.enemyBaseHp <= 0) {
@@ -818,7 +817,7 @@ export class BattleEngine {
       this.enemies.forEach((e) => {
         e.x = Math.min(930, e.x + 220);
       });
-      this.spawnText(260, 125, '🛡️ 基地緊急震退波發動！', '#38bdf8', 20);
+      this.spawnText(260, 125, '🛡️ 基地震退！', '#38bdf8', 20);
     }
 
     if (this.playerBaseHp <= 0) {

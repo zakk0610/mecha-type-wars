@@ -48,12 +48,11 @@ function renderHome() {
       <div class="brand">
         <span class="brand-logo">🤖</span>
         <div>
-          <h1>Q版機甲大戰爭 Mecha Type Wars</h1>
-          <div class="brand-sub">注音／英文漸進打字 × 橫向機甲對推塔防</div>
+          <h1>機甲打字大戰爭</h1>
         </div>
       </div>
       <div class="pilot-pill-row">
-        <span class="pill pill-lv">🧑‍🚀 Lv.${save.level}</span>
+        <span class="pill pill-lv">🧑‍🚀 ${save.level} 級</span>
         <span class="pill pill-gold">💰 ${save.gold} 零件</span>
         <span class="pill pill-star">⭐ ${totalStars} / ${STAGES.length * 3}</span>
         <button class="icon-btn" id="btn-mute">${save.settings.muted ? '🔇 靜音' : '🔊 音效'}</button>
@@ -64,11 +63,11 @@ function renderHome() {
     <nav class="tabs">
       <button class="tab-btn ${activeTab === 'stages' ? 'active' : ''}" data-tab="stages">🗺️ 出擊關卡</button>
       <button class="tab-btn ${activeTab === 'pilot' ? 'active' : ''}" data-tab="pilot">
-        🧑‍🚀 機師升級＆天賦
+        🧑‍🚀 機師強化
         ${availStat + availTalent > 0 ? `<span class="badge-dot">+${availStat + availTalent}</span>` : ''}
       </button>
-      <button class="tab-btn ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar">🔧 機甲整備庫</button>
-      <button class="tab-btn ${activeTab === 'save' ? 'active' : ''}" data-tab="save">💾 存檔引繼</button>
+      <button class="tab-btn ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar">🔧 我的機甲</button>
+      <button class="tab-btn ${activeTab === 'save' ? 'active' : ''}" data-tab="save">💾 存檔</button>
     </nav>
 
     <main id="tab-content"></main>
@@ -104,15 +103,15 @@ function renderStagesTab(container) {
   container.innerHTML = `
     <div class="typing-bar">
       <div class="seg-group">
-        <span class="seg-label">⌨️ 練習語言：</span>
-        <button class="seg-btn ${lang === 'zh' ? 'active' : ''}" data-lang="zh">ㄅㄆㄇ 注音（免切輸入法）</button>
+        <span class="seg-label">⌨️ 語言：</span>
+        <button class="seg-btn ${lang === 'zh' ? 'active' : ''}" data-lang="zh">ㄅㄆㄇ 注音</button>
         <button class="seg-btn ${lang === 'en' ? 'active' : ''}" data-lang="en">ABC 英文</button>
       </div>
       <div class="seg-group">
-        <span class="seg-label">🎯 打字難度：</span>
-        <button class="seg-btn ${difficulty === 'starter' ? 'active' : ''}" data-diff="starter">幼幼找鍵 (6歲)</button>
-        <button class="seg-btn ${difficulty === 'combo' ? 'active' : ''}" data-diff="combo">雙拼 / 短字 (7-9歲)</button>
-        <button class="seg-btn ${difficulty === 'word' ? 'active' : ''}" data-diff="word">國字 / 單字 (10-12歲)</button>
+        <span class="seg-label">🎯 難度：</span>
+        <button class="seg-btn ${difficulty === 'starter' ? 'active' : ''}" data-diff="starter">單鍵入門</button>
+        <button class="seg-btn ${difficulty === 'combo' ? 'active' : ''}" data-diff="combo">短詞練習</button>
+        <button class="seg-btn ${difficulty === 'word' ? 'active' : ''}" data-diff="word">詞彙挑戰</button>
       </div>
     </div>
 
@@ -130,7 +129,7 @@ function renderStagesTab(container) {
               <p class="stage-sub">${st.subtitle}</p>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:12px;font-weight:800;color:#b45309;">過關獎勵 💰 ${st.rewardGold}</span>
+              <span style="font-size:12px;font-weight:800;color:#b45309;">獎勵 💰 ${st.rewardGold}</span>
               <button class="btn-primary" data-start-stage="${st.id}">🚀 出擊！</button>
             </div>
           </div>
@@ -175,17 +174,17 @@ function renderPilotTab(container) {
   container.innerHTML = `
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">🧑‍🚀 王牌機師等級：Lv.${save.level}</h3>
-        <span style="font-size:13px;color:#bae6fd;font-weight:700;">每次打對字 +1 EXP（敗場也 100% 保留經驗值！）</span>
+        <h3 class="panel-title">🧑‍🚀 機師經驗</h3>
+        <span style="font-size:13px;color:#bae6fd;font-weight:700;">打對就加經驗，輸了也不會扣！</span>
       </div>
       <div class="exp-bar-wrap"><div class="exp-bar-fill" style="width:${pct}%"></div></div>
-      <div style="font-size:12px;color:#94a3b8;text-align:right;">EXP ${save.exp} / ${nextExp}</div>
+      <div style="font-size:12px;color:#94a3b8;text-align:right;">經驗 ${save.exp} / ${nextExp}</div>
     </div>
 
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">📊 四大基本屬性自由配點（剩餘點數：<span style="color:#4ade80">${availStat}</span>）</h3>
-        <button class="btn-ghost" id="btn-reset-stats">🔄 免費重置屬性</button>
+        <h3 class="panel-title">📊 機師能力　剩餘 <span style="color:#4ade80">${availStat}</span> 點</h3>
+        <button class="btn-ghost" id="btn-reset-stats">🔄 重新分配</button>
       </div>
       <div class="stat-grid">
         ${PILOT_STATS.map((st) => {
@@ -200,7 +199,7 @@ function renderPilotTab(container) {
                 <div class="stat-desc">${st.desc}</div>
               </div>
               <button class="btn-gold" data-add-stat="${st.id}" ${availStat <= 0 ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                ＋ 投入 1 點
+                ＋ 加 1 點
               </button>
             </div>
           `;
@@ -210,8 +209,8 @@ function renderPilotTab(container) {
 
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">🌟 三大流派天賦樹（剩餘天賦點：<span style="color:#facc15">${availTalent}</span>）</h3>
-        <button class="btn-ghost" id="btn-reset-talents">🔄 免費洗點</button>
+        <h3 class="panel-title">🌟 特殊技能　剩餘 <span style="color:#facc15">${availTalent}</span> 點</h3>
+        <button class="btn-ghost" id="btn-reset-talents">🔄 重新分配</button>
       </div>
       <div class="talent-grid">
         ${TALENT_TREES.map((tree) => `
@@ -224,8 +223,8 @@ function renderPilotTab(container) {
               return `
                 <div class="talent-node ${unlocked ? 'unlocked' : canUnlock ? '' : 'locked'}" data-talent="${node.id}">
                   <div class="talent-node-title">
-                    <span>T${node.tier}. ${node.name}</span>
-                    <span>${unlocked ? '✅ 已啟動' : canUnlock ? '✨ 點擊學習' : '🔒 未解鎖'}</span>
+                    <span>${node.name}</span>
+                    <span>${unlocked ? '✅ 已學會' : canUnlock ? '✨ 學習' : '🔒 鎖定'}</span>
                   </div>
                   <div class="talent-node-desc">${node.desc}</div>
                 </div>
@@ -238,12 +237,12 @@ function renderPilotTab(container) {
 
     ${weakKeys.length > 0 ? `
       <div class="panel">
-        <h3 class="panel-title" style="margin-bottom:8px;">🎯 家長儀表板：常按錯的鍵位統計</h3>
+        <h3 class="panel-title" style="margin-bottom:8px;">🎯 常按錯的按鍵</h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${weakKeys.map(([code, st]) => {
             const k = CODE_TO_KEY[code];
             const label = k ? `${k.zh} / ${k.en}` : code;
-            return `<span class="pill" style="border-color:#f87171;">${label}（錯 ${st.misses} 次 / 對 ${st.hits} 次）</span>`;
+            return `<span class="pill" style="border-color:#f87171;">${label} 錯 ${st.misses}・對 ${st.hits}</span>`;
           }).join('')}
         </div>
       </div>
@@ -287,7 +286,7 @@ function renderHangarTab(container) {
   container.innerHTML = `
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">🏰 基地屋頂主堡砲塔（3 選 1・戰鬥中按空白鍵發射）</h3>
+        <h3 class="panel-title">🏰 選擇主堡大砲</h3>
       </div>
       <div class="turret-grid">
         ${BASE_TURRETS.map((t) => `
@@ -301,8 +300,8 @@ function renderHangarTab(container) {
 
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">🤖 圓潤 Q 版機甲整備庫（升至 Lv.5 / Lv.10 外型帥氣進化！）</h3>
-        <span style="font-size:13px;color:#bae6fd;font-weight:700;">目前出戰編隊：${save.deck.length} / 5 台</span>
+        <h3 class="panel-title">🤖 我的機甲（5 級、10 級外型進化！）</h3>
+        <span style="font-size:13px;color:#bae6fd;font-weight:700;">出戰中：${save.deck.length} / 5</span>
       </div>
       <div class="hangar-grid">
         ${MECHA_UNITS.map((u) => {
@@ -315,19 +314,19 @@ function renderHangarTab(container) {
             <div class="unit-card-hangar ${inDeck ? 'in-deck' : ''}">
               <div style="display:flex;justify-content:space-between;align-items:center;">
                 <span style="font-weight:900;font-size:16px;">${u.name}</span>
-                <span style="background:${u.color};color:#fff;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:900;">Lv.${lv}</span>
+                <span style="background:${u.color};color:#fff;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:900;">${lv} 級</span>
               </div>
-              <div style="font-size:12px;font-weight:800;color:#2563eb;">型態：${evoTitle}（${u.role}）</div>
+              <div style="font-size:12px;font-weight:800;color:#2563eb;">${evoTitle}・${u.role}</div>
               <div style="font-size:12px;color:#475569;">${u.desc}</div>
               <div style="font-size:12px;font-weight:700;color:#0f172a;">
-                召喚能量 ⚡${u.cost} ｜ 血量 ${Math.round(u.baseHp * (1 + (lv - 1) * 0.14))} ｜ 攻擊 ${Math.round(u.baseAtk * (1 + (lv - 1) * 0.14))}
+                ⚡ ${u.cost} ｜ ❤️ ${Math.round(u.baseHp * (1 + (lv - 1) * 0.14))} ｜ ⚔️ ${Math.round(u.baseAtk * (1 + (lv - 1) * 0.14))}
               </div>
               <div style="display:flex;gap:8px;margin-top:4px;">
                 <button class="btn-gold" style="flex:1;" data-upgrade="${u.id}" ${save.gold < upCost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                  ⬆️ 升級 (💰${upCost})
+                  ⬆️ 升級 💰${upCost}
                 </button>
                 <button class="btn-ghost" data-toggle-deck="${u.id}" style="background:${inDeck ? '#2563eb' : '#475569'};color:#fff;">
-                  ${inDeck ? '✅ 出戰中' : '加入編隊'}
+                  ${inDeck ? '✅ 出戰中' : '派它出戰'}
                 </button>
               </div>
             </div>
@@ -363,12 +362,10 @@ function renderHangarTab(container) {
       const id = b.dataset.toggleDeck;
       if (save.deck.includes(id)) {
         if (save.deck.length <= 5) {
-          // Swap logic: remind user to click an inactive mecha to swap in
-          alert('編隊固定為 5 台機甲！請直接點擊「未出戰」的那台機甲，會自動替換最後一格，或先加入再調整。');
+          alert('一次要派 5 台機甲喔！想更換請直接按其他機甲的「派它出戰」。');
           return;
         }
       } else {
-        // Replace the 4th slot (keep shield & ace handy) or rotate cleanly
         save.deck = [...save.deck.slice(0, 4), id];
         sound.keyHit(3);
         saveAndRender();
@@ -381,19 +378,19 @@ function renderSaveTab(container) {
   const code = exportSaveCode(save);
   container.innerHTML = `
     <div class="panel">
-      <h3 class="panel-title">💾 機師本機存檔 ＆ 跨電腦引繼碼</h3>
+      <h3 class="panel-title">💾 備份與轉移存檔</h3>
       <p style="font-size:13px;color:#cbd5e1;line-height:1.6;">
-        你的等級、天賦配點、機甲進化與三星紀錄會自動儲存在這台瀏覽器中。如果想把進度帶到別台電腦玩，複製下方引繼碼貼過去即可！
+        進度會自動存在這台電腦。想換電腦玩，複製下方存檔代碼貼過去即可！
       </p>
       <div style="margin-bottom:10px;">
-        <div style="font-size:13px;font-weight:800;margin-bottom:4px;">📤 我的存檔引繼碼：</div>
+        <div style="font-size:13px;font-weight:800;margin-bottom:4px;">📤 我的存檔代碼：</div>
         <textarea class="save-box" id="export-box" readonly>${code}</textarea>
-        <button class="btn-primary" id="btn-copy-save" style="margin-top:6px;">📋 複製引繼碼</button>
+        <button class="btn-primary" id="btn-copy-save" style="margin-top:6px;">📋 複製代碼</button>
       </div>
       <hr style="border-color:#334155;margin:14px 0;" />
       <div>
-        <div style="font-size:13px;font-weight:800;margin-bottom:4px;">📥 匯入別台電腦的引繼碼：</div>
-        <textarea class="save-box" id="import-box" placeholder="貼上 MTW1-... 開頭的引繼碼"></textarea>
+        <div style="font-size:13px;font-weight:800;margin-bottom:4px;">📥 匯入存檔代碼：</div>
+        <textarea class="save-box" id="import-box" placeholder="貼上 MTW1-... 開頭的存檔代碼"></textarea>
         <button class="btn-gold" id="btn-import-save" style="margin-top:6px;">✅ 匯入存檔</button>
       </div>
     </div>
@@ -403,7 +400,7 @@ function renderSaveTab(container) {
     const box = document.getElementById('export-box');
     box.select();
     navigator.clipboard?.writeText(box.value).catch(() => {});
-    alert('已複製機師引繼碼！');
+    alert('已複製存檔代碼！');
   };
 
   document.getElementById('btn-import-save').onclick = () => {
@@ -426,14 +423,14 @@ function startBattle(stage) {
     <div class="battle-shell">
       <div class="battle-hud">
         <div class="hud-group">
-          <button class="icon-btn" id="btn-exit-battle">⬅️ 撤退回基地</button>
+          <button class="icon-btn" id="btn-exit-battle">⬅️ 離開</button>
           <strong style="font-size:15px;color:#fde047;">${stage.name}</strong>
           <span class="pill pill-lv" id="hud-combo">🔥 0 連擊</span>
         </div>
         <div class="hud-group">
           <div class="energy-box" id="hud-energy">⚡ 90 / 240</div>
-          <button class="wallet-btn" id="btn-wallet">🔋 升能量爐 (75)</button>
-          <button class="cannon-btn" id="btn-cannon">⚡ 主堡巨砲 0%</button>
+          <button class="wallet-btn" id="btn-wallet">🔋 升級 ⚡75</button>
+          <button class="cannon-btn" id="btn-cannon">⚡ 主堡大砲 0%</button>
         </div>
       </div>
 
@@ -472,16 +469,16 @@ function startBattle(stage) {
       comboEl.textContent = `🔥 ${hud.combo} 連擊`;
 
       if (hud.walletLevel >= hud.maxWalletLevel) {
-        walletBtn.textContent = `🔋 能量爐 MAX`;
+        walletBtn.textContent = `🔋 能量已滿級`;
         walletBtn.disabled = true;
       } else {
-        walletBtn.textContent = `🔋 升 Lv.${hud.walletLevel + 1} (⚡${hud.walletCost})`;
+        walletBtn.textContent = `🔋 升級 ⚡${hud.walletCost}`;
         walletBtn.disabled = hud.energy < hud.walletCost;
       }
 
       const pct = Math.floor(hud.cannonRatio * 100);
       cannonBtn.textContent = hud.cannonReady
-        ? `${hud.turretDef.icon} 按空白鍵發射！`
+        ? `${hud.turretDef.icon} 發射大砲！`
         : `${hud.turretDef.icon} 充能 ${pct}%`;
       cannonBtn.classList.toggle('ready', hud.cannonReady);
 
@@ -500,16 +497,15 @@ function startBattle(stage) {
         }).join('');
 
         const statusText = isCapped
-          ? `⚡ 滿編 (${c.activeCount}/${hud.unitCapPerType}) 打字超載齊射！`
+          ? '⚡ 滿員・打字齊射！'
           : c.cooldown > 0
-            ? `冷卻 ${c.cooldown.toFixed(1)}s`
+            ? `${c.cooldown.toFixed(1)} 秒`
             : `場上 ${c.activeCount}/${hud.unitCapPerType}`;
 
         return `
           <div class="${cls}" data-card-idx="${idx}">
             <div class="b-card-top">
               <span style="color:${c.def.color}">⚡${c.cost}</span>
-              <span>Lv.${c.lv}</span>
             </div>
             <div class="b-card-name">${c.def.name}</div>
             <div class="b-card-prompt">${chips}</div>
@@ -580,21 +576,21 @@ function showResultModal(stage, res, leveledUp) {
   modal.innerHTML = `
     <div class="modal-card">
       <h2 style="color:${res.victory ? '#fde047' : '#f87171'}">
-        ${res.victory ? '🎉 任務勝利！拆爆敵方主堡！' : '🛡️ 防線被突破了！'}
+        ${res.victory ? '🎉 任務勝利！' : '🛡️ 防線被突破了！'}
       </h2>
       <div style="font-size:26px;margin-bottom:8px;">${starStr}</div>
-      ${!res.victory ? `<div style="font-size:13px;color:#38bdf8;font-weight:700;margin-bottom:8px;">別氣餒！剛才打字賺到的經驗值與零件 100% 保留，升級點天賦再報仇！</div>` : ''}
-      ${leveledUp > 0 ? `<div style="font-size:15px;color:#4ade80;font-weight:900;margin-bottom:6px;">🆙 機師升級了！現在 Lv.${save.level}（快去點屬性與天賦！）</div>` : ''}
+      ${!res.victory ? `<div style="font-size:13px;color:#38bdf8;font-weight:700;margin-bottom:8px;">經驗和零件都有保留，升級後再來挑戰！</div>` : ''}
+      ${leveledUp > 0 ? `<div style="font-size:15px;color:#4ade80;font-weight:900;margin-bottom:6px;">🆙 機師升到 ${save.level} 級了！</div>` : ''}
       <div class="modal-stats">
         <div>💰 獲得零件：+${res.goldReward}</div>
-        <div>✨ 獲得經驗：+${res.earnedExp} EXP</div>
+        <div>✨ 獲得經驗：+${res.earnedExp}</div>
         <div>🎯 打字正確率：${res.accuracy}%</div>
-        <div>🔥 最高連擊：${res.maxCombo} 連擊</div>
+        <div>🔥 最高連擊：${res.maxCombo}</div>
       </div>
       <div class="modal-actions">
         <button class="btn-primary" id="btn-retry">🔄 再玩一次</button>
-        <button class="btn-gold" id="btn-to-pilot">🧑‍🚀 升級機師/機甲</button>
-        <button class="btn-ghost" id="btn-to-home">🗺️ 回關卡地圖</button>
+        <button class="btn-gold" id="btn-to-pilot">🧑‍🚀 強化機師</button>
+        <button class="btn-ghost" id="btn-to-home">🗺️ 選關卡</button>
       </div>
     </div>
   `;

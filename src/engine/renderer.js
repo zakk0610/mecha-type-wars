@@ -155,7 +155,7 @@ export class BattleRenderer {
       ctx.fillStyle = '#fff';
       ctx.font = '800 13px "Noto Sans TC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`🔥 連擊紅光覺醒！攻速 +30%`, W / 2, 26);
+      ctx.fillText(`🔥 連擊加速中！`, W / 2, 26);
       ctx.restore();
     }
 
@@ -627,7 +627,7 @@ export class BattleRenderer {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fde047';
     ctx.font = '800 13px "Noto Sans TC", sans-serif';
-    ctx.fillText(`⚠️ BOSS 蓄力中！快打「金色斷招詞」破盾暈眩！ (${Math.ceil(bi.timer)}秒)`, W / 2, by + 20);
+    ctx.fillText(`⚠️ 快打字打暈大魔王！${Math.ceil(bi.timer)}秒`, W / 2, by + 20);
 
     // Render keys with progress highlight
     const p = bi.prompt;
