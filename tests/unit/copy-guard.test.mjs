@@ -25,6 +25,10 @@ const FORBIDDEN_PATTERNS = [
   /\(6歲\)/,
   /\(7-9歲\)/,
   /\(10-12歲\)/,
+  /蛋頭盾牌機/,
+  /豆豆光束機/,
+  /圓肚飛彈機/,
+  /天線寶寶機/,
 ];
 
 test('user-facing UI copy contains zero forbidden jargon or age-labeled difficulty strings', () => {

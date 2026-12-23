@@ -44,4 +44,24 @@ test('save export/import roundtrip preserves pilot progression and rejects bad c
   assert.deepEqual(restored.talents, ['a1', 'c1']);
 
   assert.throws(() => importSaveCode('INVALID-CODE'), /格式不正確/);
+  assert.throws(() => importSaveCode('MTW1-!!!not-base64!!!'), /存檔代碼無效/);
+});
+
+test('save import sanitizes out-of-range numbers, unknown talents, and invalid settings', () => {
+  const dirty = {
+    level: -5,
+    gold: -999,
+    talents: ['a1', 'HACKED_TALENT', 'a1'],
+    stageStars: { 1: 99, 2: -3 },
+    settings: { lang: 'jp', difficulty: 'insane' },
+  };
+  const code = exportSaveCode(dirty);
+  const clean = importSaveCode(code);
+  assert.equal(clean.level, 1);
+  assert.equal(clean.gold, 0);
+  assert.deepEqual(clean.talents, ['a1']);
+  assert.equal(clean.stageStars[1], 3);
+  assert.equal(clean.stageStars[2], 0);
+  assert.equal(clean.settings.lang, 'zh');
+  assert.equal(clean.settings.difficulty, 'starter');
 });

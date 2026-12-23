@@ -8,7 +8,7 @@ class SoundEngine {
   }
 
   ensureCtx() {
-    if (this.muted) return null;
+    if (this.muted || typeof window === 'undefined') return null;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) this.ctx = new AudioCtx();
@@ -89,6 +89,15 @@ class SoundEngine {
     this.playTone(440, 0.12, 'triangle', 0.16, 880);
     setTimeout(() => this.playTone(660, 0.14, 'triangle', 0.16, 1100), 90);
     setTimeout(() => this.playTone(880, 0.3, 'sawtooth', 0.14, 1560), 180);
+  }
+
+  knockback() {
+    this.playTone(260, 0.12, 'triangle', 0.12, 520);
+  }
+
+  airdrop() {
+    this.playTone(587, 0.1, 'triangle', 0.13, 880);
+    setTimeout(() => this.playTone(880, 0.16, 'sine', 0.14, 1175), 90);
   }
 
   victory() {

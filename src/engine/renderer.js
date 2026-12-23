@@ -1,4 +1,8 @@
-// Crisp HiDPI Canvas 2D Renderer for Rounded Q-Version Chibi Mecha Tug-of-War
+// HiDPI Canvas 2D Renderer (v2) with 2D Cel-Shaded WebP Sprites,
+// 1/5/10 Evolution Auras & Wings, Base Visual Evolution, KB Bounce Arcs,
+// Boss Red-Ring QTE Shield, and Parachute Airdrop Supply Crate.
+
+import { preloadAllSprites, getSprite } from './sprites.js';
 
 const STAGE_THEMES = {
   meadow: { skyTop: '#38bdf8', skyBot: '#e0f2fe', hill: '#86efac', ground: '#4ade80', lane: '#dcfce7', border: '#22c55e' },
@@ -16,6 +20,7 @@ export class BattleRenderer {
     this.height = 310;
     this.groundY = 258;
     this.airY = 128;
+    preloadAllSprites();
   }
 
   resize() {
@@ -30,8 +35,8 @@ export class BattleRenderer {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.width = w;
     this.height = h;
-    this.groundY = h - 48;
-    this.airY = Math.max(92, h * 0.42);
+    this.groundY = h - 46;
+    this.airY = Math.max(92, h * 0.41);
   }
 
   render(state) {
@@ -42,7 +47,6 @@ export class BattleRenderer {
     const theme = STAGE_THEMES[state.stage.theme] || STAGE_THEMES.meadow;
 
     ctx.save();
-    // Screen shake
     if (state.shakeTimer > 0) {
       const mag = state.shakeIntensity * (state.shakeTimer / 0.35);
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
@@ -55,10 +59,9 @@ export class BattleRenderer {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
 
-    // Decorative clouds / stars
     this.drawBackdropDecor(ctx, W, state.time, state.stage.theme);
 
-    // Distant rolling hills / skyline
+    // Distant rolling hills
     ctx.fillStyle = theme.hill;
     ctx.beginPath();
     ctx.moveTo(0, this.groundY);
@@ -76,7 +79,6 @@ export class BattleRenderer {
     ctx.fillStyle = theme.border;
     ctx.fillRect(0, this.groundY - 14, W, 4);
 
-    // Subtle distance markers
     ctx.strokeStyle = 'rgba(15,23,42,0.08)';
     ctx.lineWidth = 2;
     for (let x = 120; x < W - 120; x += 90) {
@@ -86,14 +88,13 @@ export class BattleRenderer {
       ctx.stroke();
     }
 
-    // Map world X [0..1000] -> screen X [72 .. W - 72]
-    const toX = (wx) => 72 + (wx / 1000) * (W - 144);
+    const toX = (wx) => 76 + (wx / 1000) * (W - 152);
 
-    // 3. Bases (Left = Player Fortress, Right = Enemy Base)
+    // 3. Bases
     this.drawPlayerBase(ctx, toX(0), this.groundY, state);
     this.drawEnemyBase(ctx, toX(1000), this.groundY, state);
 
-    // 4. Units (sorted slightly by yOffset for depth)
+    // 4. Units
     const allUnits = [
       ...state.allies.map((u) => ({ ...u, side: 'ally' })),
       ...state.enemies.map((u) => ({ ...u, side: 'enemy' })),
@@ -104,11 +105,16 @@ export class BattleRenderer {
       if (u.side === 'ally') {
         this.drawQMecha(ctx, sx, sy, u, state.time, state.redOverdriveTimer > 0);
       } else {
-        this.drawEnemy(ctx, sx, sy, u, state.time);
+        this.drawEnemy(ctx, sx, sy, u, state.time, state.bossInterrupt);
       }
     }
 
-    // 5. Projectiles & Laser Beams
+    // 5. Falling Airdrop Supply Crate
+    if (state.airdrop) {
+      this.drawAirdrop(ctx, toX(state.airdrop.x), state.airdrop.y, state.airdrop.sway);
+    }
+
+    // 6. Projectiles & Laser Beams
     for (const p of state.projectiles) {
       this.drawProjectile(ctx, toX(p.x), p.y, p);
     }
@@ -116,46 +122,50 @@ export class BattleRenderer {
       this.drawBeam(ctx, toX(b.x1), b.y1, toX(b.x2), b.y2, b);
     }
 
-    // 6. Particles
-    for (const pt of state.particles) {
+    // 7. Particles (single save/restore outside hot loop)
+    if (state.particles.length > 0) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-      ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.arc(toX(pt.x), pt.y, pt.size, 0, Math.PI * 2);
-      ctx.fill();
+      for (const pt of state.particles) {
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(toX(pt.x), pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
-    // 7. Floating Combat Texts
-    ctx.textAlign = 'center';
-    for (const ft of state.floatingTexts) {
+    // 8. Floating Combat Texts (single save/restore outside hot loop)
+    if (state.floatingTexts.length > 0) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
-      ctx.font = `900 ${ft.size || 15}px "Noto Sans TC", sans-serif`;
+      ctx.textAlign = 'center';
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 3.5;
-      ctx.strokeText(ft.text, toX(ft.x), ft.y);
-      ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, toX(ft.x), ft.y);
+      for (const ft of state.floatingTexts) {
+        ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+        ctx.font = `900 ${ft.size || 15}px "Noto Sans TC", sans-serif`;
+        ctx.strokeText(ft.text, toX(ft.x), ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, toX(ft.x), ft.y);
+      }
       ctx.restore();
     }
 
-    // 8. Boss Golden Interrupt Banner (if active!)
+    // 9. Boss Red-Ring QTE Banner
     if (state.bossInterrupt && state.bossInterrupt.active) {
       this.drawBossInterruptBanner(ctx, W, state.bossInterrupt);
     }
 
-    // 9. Red Overdrive Banner indicator
+    // 10. Red Overdrive Banner indicator
     if (state.redOverdriveTimer > 0) {
       ctx.save();
       ctx.fillStyle = 'rgba(239, 68, 68, 0.9)';
-      this.roundRect(ctx, W / 2 - 105, 8, 210, 26, 13);
+      this.roundRect(ctx, W / 2 - 86, 8, 172, 26, 13);
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.font = '800 13px "Noto Sans TC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`🔥 連擊加速中！`, W / 2, 26);
+      ctx.fillText('🔥 連擊加速中！', W / 2, 26);
       ctx.restore();
     }
 
@@ -166,7 +176,7 @@ export class BattleRenderer {
     if (theme === 'fortress') {
       ctx.fillStyle = 'rgba(255,255,255,0.65)';
       for (let i = 0; i < 24; i++) {
-        const x = ((i * 97) % W);
+        const x = (i * 97) % W;
         const y = 18 + ((i * 53) % 110);
         const r = 1 + (i % 2);
         ctx.beginPath();
@@ -190,28 +200,42 @@ export class BattleRenderer {
   drawPlayerBase(ctx, x, gy, state) {
     ctx.save();
     ctx.translate(x, gy);
-    // Main fortress body (rounded futuristic blue-white base)
-    ctx.fillStyle = '#f8fafc';
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 3;
-    this.roundRect(ctx, -46, -108, 68, 108, 14);
-    ctx.fill();
-    ctx.stroke();
 
-    // Blue armor stripe
-    ctx.fillStyle = '#3b82f6';
-    this.roundRect(ctx, -42, -96, 60, 26, 8);
-    ctx.fill();
+    const evo = state.baseEvoStage || 0;
+    const sprite = getSprite('base:player');
+    const size = 126 + evo * 8;
 
-    // Hangar gate
-    ctx.fillStyle = '#1e293b';
-    this.roundRect(ctx, -18, -50, 36, 50, 8);
-    ctx.fill();
-    ctx.fillStyle = '#38bdf8';
-    ctx.globalAlpha = 0.45 + Math.sin(state.time * 4) * 0.2;
-    this.roundRect(ctx, -12, -44, 24, 42, 6);
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    // Base evolution glow aura (Lv.5+ cyan shield, Lv.10+ golden fortress crown)
+    if (evo >= 1) {
+      ctx.save();
+      const grad = ctx.createRadialGradient(-10, -56, 12, -10, -56, 74);
+      grad.addColorStop(0, evo >= 2 ? 'rgba(250, 204, 21, 0.34)' : 'rgba(56, 189, 248, 0.28)');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(-10, -56, 74, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (sprite) {
+      ctx.drawImage(sprite, -size * 0.56, -size + 8, size, size);
+    } else {
+      ctx.fillStyle = '#3b82f6';
+      this.roundRect(ctx, -44, -104, 66, 104, 12);
+      ctx.fill();
+    }
+
+    // Wallet-level energy rings around tower
+    if (state.walletLevel >= 2) {
+      ctx.strokeStyle = state.walletLevel >= 5 ? '#facc15' : '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.globalAlpha = 0.65 + Math.sin(state.time * 5) * 0.25;
+      ctx.beginPath();
+      ctx.ellipse(-18, -68, 22, 6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
 
     // Roof-mounted selectable Base Turret
     const turret = state.turretDef;
@@ -220,405 +244,315 @@ export class BattleRenderer {
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(-12, -112, 16, 0, Math.PI * 2);
+    ctx.arc(-14, -112 - evo * 4, 14, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Cannon barrel
-    this.roundRect(ctx, -4, -120, 30, 14, 5);
+    this.roundRect(ctx, -6, -119 - evo * 4, 28, 12, 5);
     ctx.fill();
     ctx.stroke();
+
     if (ready) {
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(-12, -112, 22 + Math.sin(state.time * 9) * 3, 0, Math.PI * 2);
+      ctx.arc(-14, -112 - evo * 4, 20 + Math.sin(state.time * 9) * 3, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // HP Bar above player base
-    this.drawHpBar(ctx, -12, -142, 74, 10, state.playerBaseHp, state.playerBaseMaxHp, '#22c55e');
+    // Lv.10 Fortress golden apex star
+    if (evo >= 2) {
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(-14, -134, 5 + Math.sin(state.time * 6) * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    this.drawHpBar(ctx, -10, -146, 76, 10, state.playerBaseHp, state.playerBaseMaxHp, '#22c55e');
     ctx.restore();
   }
 
   drawEnemyBase(ctx, x, gy, state) {
     ctx.save();
     ctx.translate(x, gy);
-    // Menacing rounded enemy fortress
-    ctx.fillStyle = '#334155';
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 3;
-    this.roundRect(ctx, -22, -116, 68, 116, 14);
-    ctx.fill();
-    ctx.stroke();
 
-    // Crimson visor/stripe
-    ctx.fillStyle = '#ef4444';
-    this.roundRect(ctx, -18, -96, 58, 22, 6);
-    ctx.fill();
-    // Glowing eye
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.arc(0, -85, 6, 0, Math.PI * 2);
-    ctx.fill();
+    const sprite = getSprite('base:enemy');
+    const size = 132;
+    if (sprite) {
+      ctx.drawImage(sprite, -size * 0.44, -size + 8, size, size);
+    } else {
+      ctx.fillStyle = '#334155';
+      this.roundRect(ctx, -22, -116, 68, 116, 14);
+      ctx.fill();
+    }
 
-    // Enemy spawn gate
-    ctx.fillStyle = '#0f172a';
-    this.roundRect(ctx, -18, -52, 34, 52, 8);
-    ctx.fill();
-
-    // HP Bar above enemy base
-    this.drawHpBar(ctx, 12, -134, 74, 10, state.enemyBaseHp, state.enemyBaseMaxHp, '#ef4444');
+    this.drawHpBar(ctx, 10, -138, 76, 10, state.enemyBaseHp, state.enemyBaseMaxHp, '#ef4444');
     ctx.restore();
   }
 
   drawQMecha(ctx, x, y, u, time, globalOverdrive) {
     ctx.save();
-    const bob = Math.sin(time * 8 + u.uid) * 2.5;
-    const attackKick = u.attackAnim > 0 ? Math.sin(u.attackAnim * Math.PI) * 7 : 0;
-    ctx.translate(x + attackKick, y + bob);
-    const s = u.scale || 1;
-    ctx.scale(s, s);
+    const kbZ = u.kbZ || 0;
+    const kbRot = u.kbRot || 0;
+    const evo = u.evoStage || 0;
+    const evoScale = evo >= 2 ? 1.14 : evo >= 1 ? 1.06 : 1.0;
+    const s = (u.scale || 1) * evoScale;
 
-    const evo = u.evoStage || 0; // 0 = Lv.1, 1 = Lv.5, 2 = Lv.10
+    // Ground contact shadow (shrinks while airborne during KB)
+    const shadowScale = Math.max(0.35, 1 - kbZ / 70);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 2, 22 * s * shadowScale, 6 * s * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Aura if Overdrive or Red Awakening
+    const bob = kbZ > 0 ? 0 : Math.sin(time * 9 + u.uid) * 2.5;
+    const attackKick = u.attackAnim > 0 ? Math.sin(u.attackAnim * Math.PI) * 8 : 0;
+    ctx.translate(x + attackKick, y + bob - kbZ);
+    if (kbRot) ctx.rotate(kbRot);
+
+    // Overdrive / Red Awakening Aura
     if (u.overdriveTimer > 0 || globalOverdrive) {
       ctx.save();
-      ctx.fillStyle = u.overdriveTimer > 0 ? 'rgba(250, 204, 21, 0.35)' : 'rgba(239, 68, 68, 0.28)';
+      ctx.fillStyle = u.overdriveTimer > 0 ? 'rgba(250, 204, 21, 0.36)' : 'rgba(239, 68, 68, 0.3)';
       ctx.beginPath();
-      ctx.arc(0, -24, 30, 0, Math.PI * 2);
+      ctx.arc(0, -30 * s, 34 * s, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // Ace Mecha Rainbow Beam Wings!
-    if (u.typeId === 'ace') {
+    // Lv.5 Evolution: Radiant energy ring behind mecha
+    if (evo >= 1) {
       ctx.save();
-      const wingFlap = Math.sin(time * 6) * 0.1;
-      ctx.rotate(wingFlap);
-      const wingGrad = ctx.createLinearGradient(-46, -54, -6, -18);
-      wingGrad.addColorStop(0, evo >= 2 ? '#f43f5e' : '#38bdf8');
-      wingGrad.addColorStop(0.5, '#a855f7');
-      wingGrad.addColorStop(1, '#38bdf8');
-      ctx.fillStyle = wingGrad;
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = evo >= 2 ? '#facc15' : '#38bdf8';
+      ctx.lineWidth = evo >= 2 ? 3 : 2;
+      ctx.globalAlpha = 0.65 + Math.sin(time * 6 + u.uid) * 0.2;
       ctx.beginPath();
-      ctx.moveTo(-8, -26);
-      ctx.lineTo(-42, -52);
-      ctx.lineTo(-34, -22);
-      ctx.lineTo(-46, -12);
-      ctx.lineTo(-10, -14);
+      ctx.arc(0, -32 * s, 28 * s, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Lv.10 Evolution: Radiant golden/aurora light wings!
+    if (evo >= 2) {
+      ctx.save();
+      const flap = Math.sin(time * 7 + u.uid) * 0.12;
+      ctx.translate(-8 * s, -34 * s);
+      ctx.rotate(flap);
+      const wg = ctx.createLinearGradient(-34 * s, -28 * s, 0, 12 * s);
+      wg.addColorStop(0, 'rgba(250, 204, 21, 0.9)');
+      wg.addColorStop(0.5, 'rgba(56, 189, 248, 0.75)');
+      wg.addColorStop(1, 'rgba(168, 85, 247, 0.5)');
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-34 * s, -26 * s);
+      ctx.lineTo(-22 * s, -4 * s);
+      ctx.lineTo(-32 * s, 10 * s);
+      ctx.lineTo(0, 8 * s);
       ctx.closePath();
       ctx.fill();
-      ctx.stroke();
       ctx.restore();
     }
 
-    // Little stubby chibi feet
-    ctx.fillStyle = '#334155';
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2.2;
-    const step = Math.sin(time * 10 + u.uid) * 3;
-    this.roundRect(ctx, -12 + step, -10, 10, 10, 4);
-    ctx.fill();
-    ctx.stroke();
-    this.roundRect(ctx, 2 - step, -10, 10, 10, 4);
-    ctx.fill();
-    ctx.stroke();
-
-    // Rounded Chibi Body
-    ctx.fillStyle = u.color;
-    this.roundRect(ctx, -15, -28, 30, 22, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    // Chest Core Jewel
-    ctx.fillStyle = evo >= 2 ? '#fde047' : '#e0f2fe';
-    ctx.beginPath();
-    ctx.arc(4, -18, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Big Cute Rounded Chibi Helmet Head
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.arc(0, -37, 15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Helmet Top Crest
-    ctx.fillStyle = u.color;
-    this.roundRect(ctx, -8, -53, 16, 7, 3);
-    ctx.fill();
-    ctx.stroke();
-
-    // Friendly Glowing Visor Eyes
-    ctx.fillStyle = '#0f172a';
-    this.roundRect(ctx, -6, -42, 18, 9, 4);
-    ctx.fill();
-    ctx.fillStyle = u.accent;
-    ctx.beginPath();
-    ctx.arc(0, -37.5, 2.6, 0, Math.PI * 2);
-    ctx.arc(8, -37.5, 2.6, 0, Math.PI * 2);
-    ctx.fill();
-
-    // V-Fin Antenna (Lv.5+ or Ace!)
-    if (evo >= 1 || u.typeId === 'ace') {
-      ctx.strokeStyle = evo >= 2 ? '#facc15' : '#f59e0b';
-      ctx.lineWidth = 3;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(2, -48);
-      ctx.lineTo(-10, -58);
-      ctx.moveTo(2, -48);
-      ctx.lineTo(14, -58);
-      ctx.stroke();
+    // Draw 2D Cel-Shaded Sprite
+    const sprite = getSprite(`ally:${u.typeId}`);
+    const drawSize = 68 * s;
+    if (sprite) {
+      ctx.drawImage(sprite, -drawSize / 2, -drawSize + 6, drawSize, drawSize);
+    } else {
+      ctx.fillStyle = u.color;
+      this.roundRect(ctx, -18 * s, -42 * s, 36 * s, 42 * s, 10);
+      ctx.fill();
     }
 
-    // Unit-specific Weapon / Silhouette
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2.2;
-    if (u.typeId === 'shield') {
-      // Front Shield
-      ctx.fillStyle = evo >= 2 ? '#facc15' : '#38bdf8';
-      this.roundRect(ctx, 10, -34, 11, 28, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(14, -26, 3, 12);
-    } else if (u.typeId === 'beam') {
-      // Beam Rifle (Dual at Lv.10)
-      ctx.fillStyle = '#334155';
-      this.roundRect(ctx, 10, -24, 18, 7, 3);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#bef264';
-      ctx.fillRect(25, -23, 5, 5);
-      if (evo >= 2) {
-        ctx.fillStyle = '#334155';
-        this.roundRect(ctx, 6, -15, 18, 6, 3);
-        ctx.fill();
-        ctx.stroke();
-      }
-    } else if (u.typeId === 'missile') {
-      // Twin Shoulder Missile Pods
-      ctx.fillStyle = '#ea580c';
-      this.roundRect(ctx, -18, -42, 13, 14, 4);
-      ctx.fill();
-      ctx.stroke();
+    // Lv.10 Golden Star Crest above head
+    if (evo >= 2) {
       ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(-11, -35, 3, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (u.typeId === 'saber') {
-      // Glowing Energy Saber
-      ctx.save();
-      ctx.translate(12, -20);
-      ctx.rotate(u.attackAnim > 0 ? 0.9 : -0.45);
-      ctx.fillStyle = '#f43f5e';
-      ctx.shadowColor = '#f43f5e';
-      ctx.shadowBlur = 8;
-      this.roundRect(ctx, 0, -24, 6, 24, 3);
-      ctx.fill();
-      ctx.restore();
-    } else if (u.typeId === 'funnel') {
-      // Orbiting Glowing Funnel Orbs!
-      const orbCount = evo >= 2 ? 3 : 2;
-      for (let i = 0; i < orbCount; i++) {
-        const ang = time * 4 + (i * Math.PI * 2) / orbCount;
-        const ox = Math.cos(ang) * 22;
-        const oy = -34 + Math.sin(ang) * 10;
-        ctx.fillStyle = '#67e8f9';
-        ctx.beginPath();
-        ctx.arc(ox, oy, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-    } else if (u.typeId === 'ace') {
-      // Twin Hi-MAT Beam Cannons
-      ctx.fillStyle = '#1d4ed8';
-      this.roundRect(ctx, 10, -28, 22, 8, 3);
+      ctx.arc(0, -drawSize + 4, 4.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(28, -26, 6, 4);
     }
 
-    // Small HP bar if damaged
+    // HP Bar if damaged
     if (u.hp < u.maxHp) {
-      this.drawHpBar(ctx, 0, -64, 32, 5, u.hp, u.maxHp, '#22c55e');
+      this.drawHpBar(ctx, 0, -drawSize - 6, 36, 5, u.hp, u.maxHp, '#22c55e');
     }
 
     ctx.restore();
   }
 
-  drawEnemy(ctx, x, y, e, time) {
+  drawEnemy(ctx, x, y, e, time, bossInterrupt) {
     ctx.save();
-    const bob = e.flying ? Math.sin(time * 5 + e.uid) * 6 : Math.sin(time * 7 + e.uid) * 2;
-    const kick = e.attackAnim > 0 ? -Math.sin(e.attackAnim * Math.PI) * 6 : 0;
-    ctx.translate(x + kick, y + bob);
+    const kbZ = e.kbZ || 0;
+    const kbRot = e.kbRot || 0;
     const s = e.scale || 1;
-    ctx.scale(s, s);
 
-    // Freeze / Slow visual tint
-    const isFrozen = e.freezeTimer > 0;
-    const isSlowed = e.slowTimer > 0;
-
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2.4;
-
-    if (e.typeId === 'ufo') {
-      // Hovering UFO Saucer
-      ctx.fillStyle = '#a78bfa';
+    // Ground shadow
+    if (!e.flying) {
+      const shadowScale = Math.max(0.35, 1 - kbZ / 70);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
       ctx.beginPath();
-      ctx.ellipse(0, -14, 22, 9, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#34d399';
-      ctx.beginPath();
-      ctx.arc(0, -18, 10, Math.PI, 0);
-      ctx.fill();
-      ctx.stroke();
-    } else if (e.typeId === 'tank') {
-      // Heavy Armored Bulldozer
-      ctx.fillStyle = e.color;
-      this.roundRect(ctx, -20, -34, 40, 26, 8);
-      ctx.fill();
-      ctx.stroke();
-      // Front thick shield
-      ctx.fillStyle = '#fb923c';
-      this.roundRect(ctx, -25, -32, 8, 24, 3);
-      ctx.fill();
-      ctx.stroke();
-      // Treads
-      ctx.fillStyle = '#1e293b';
-      this.roundRect(ctx, -22, -10, 44, 10, 5);
-      ctx.fill();
-    } else if (e.typeId === 'boss') {
-      // Giant Steel Titan Boss!
-      if (e.charging) {
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
-        ctx.beginPath();
-        ctx.arc(0, -28, 36 + Math.sin(time * 14) * 5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = e.color;
-      this.roundRect(ctx, -22, -46, 44, 38, 12);
-      ctx.fill();
-      ctx.stroke();
-      // Giant Horns
-      ctx.fillStyle = '#facc15';
-      ctx.beginPath();
-      ctx.moveTo(-14, -46);
-      ctx.lineTo(-24, -62);
-      ctx.lineTo(-4, -46);
-      ctx.fill();
-      ctx.stroke();
-      // Menacing Mono-Eye
-      ctx.fillStyle = '#0f172a';
-      this.roundRect(ctx, -18, -36, 22, 10, 4);
-      ctx.fill();
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.arc(-10, -31, 4, 0, Math.PI * 2);
-      ctx.fill();
-      // Feet
-      ctx.fillStyle = '#1e293b';
-      this.roundRect(ctx, -18, -10, 14, 10, 4);
-      ctx.fill();
-      this.roundRect(ctx, 4, -10, 14, 10, 4);
-      ctx.fill();
-    } else {
-      // Cube / Runner / Artillery rounded enemy bot
-      ctx.fillStyle = e.color;
-      this.roundRect(ctx, -15, -30, 30, 24, 8);
-      ctx.fill();
-      ctx.stroke();
-      // Angry mono-eye
-      ctx.fillStyle = '#0f172a';
-      this.roundRect(ctx, -13, -24, 16, 8, 3);
-      ctx.fill();
-      ctx.fillStyle = e.accent;
-      ctx.beginPath();
-      ctx.arc(-7, -20, 3, 0, Math.PI * 2);
-      ctx.fill();
-      // Artillery barrel
-      if (e.typeId === 'artillery') {
-        ctx.fillStyle = '#475569';
-        this.roundRect(ctx, -28, -32, 18, 7, 3);
-        ctx.fill();
-        ctx.stroke();
-      }
-      // Wheels / feet
-      ctx.fillStyle = '#1e293b';
-      ctx.beginPath();
-      ctx.arc(-8, -5, 5, 0, Math.PI * 2);
-      ctx.arc(8, -5, 5, 0, Math.PI * 2);
+      ctx.ellipse(x, y + 2, 24 * s * shadowScale, 6.5 * s * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Freeze Ice Block overlay
-    if (isFrozen) {
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.45)';
+    const bob = kbZ > 0 ? 0 : (e.flying ? Math.sin(time * 6 + e.uid) * 6 : Math.sin(time * 8 + e.uid) * 2.2);
+    const kick = e.attackAnim > 0 ? -Math.sin(e.attackAnim * Math.PI) * 7 : 0;
+    ctx.translate(x + kick, y + bob - kbZ);
+    if (kbRot) ctx.rotate(kbRot);
+
+    const drawSize = 68 * s;
+
+    // Boss Red-Ring QTE Shield Dome!
+    if (e.isBoss && e.charging && bossInterrupt && bossInterrupt.active && bossInterrupt.bossUid === e.uid) {
+      const ratio = Math.max(0, bossInterrupt.timer / bossInterrupt.maxTimer);
+      const pulseR = (42 + Math.sin(time * 14) * 5) * Math.min(1.4, s);
+      ctx.save();
+      // Pulsing crimson shield fill
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.24)';
+      ctx.beginPath();
+      ctx.arc(0, -drawSize * 0.48, pulseR, 0, Math.PI * 2);
+      ctx.fill();
+      // Outer warning red ring
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, -drawSize * 0.48, pulseR, 0, Math.PI * 2);
+      ctx.stroke();
+      // Countdown golden progress arc
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(0, -drawSize * 0.48, pulseR + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw 2D Cel-Shaded Enemy Beast Sprite
+    const sprite = getSprite(`enemy:${e.typeId}`);
+    if (sprite) {
+      ctx.drawImage(sprite, -drawSize / 2, -drawSize + (e.flying ? drawSize * 0.35 : 6), drawSize, drawSize);
+    } else {
+      ctx.fillStyle = e.color;
+      this.roundRect(ctx, -18 * s, -42 * s, 36 * s, 42 * s, 10);
+      ctx.fill();
+    }
+
+    // Freeze Ice Block or Slow Ring overlay
+    if (e.freezeTimer > 0) {
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.42)';
       ctx.strokeStyle = '#67e8f9';
-      ctx.lineWidth = 2;
-      this.roundRect(ctx, -22, -46, 44, 46, 8);
+      ctx.lineWidth = 2.5;
+      this.roundRect(ctx, -drawSize * 0.42, -drawSize * 0.88, drawSize * 0.84, drawSize * 0.88, 10);
       ctx.fill();
       ctx.stroke();
-    } else if (isSlowed) {
+    } else if (e.slowTimer > 0) {
       ctx.strokeStyle = '#a855f7';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(0, -18, 22, 0, Math.PI * 2);
+      ctx.arc(0, -drawSize * 0.42, drawSize * 0.4, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     // HP Bar
     if (e.hp < e.maxHp || e.isBoss) {
-      const bw = e.isBoss ? 56 : 32;
-      const by = e.isBoss ? -70 : -44;
+      const bw = e.isBoss ? 68 : 34;
+      const by = -drawSize - 6;
       this.drawHpBar(ctx, 0, by, bw, e.isBoss ? 7 : 5, e.hp, e.maxHp, '#ef4444');
     }
 
     ctx.restore();
   }
 
-  drawProjectile(ctx, x, y, p) {
+  drawAirdrop(ctx, x, y, sway) {
     ctx.save();
-    ctx.fillStyle = p.color;
-    ctx.shadowColor = p.color;
-    ctx.shadowBlur = 8;
+    ctx.translate(x + Math.sin(sway) * 10, y);
+    ctx.rotate(Math.sin(sway) * 0.12);
+
+    // Parachute canopy
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(x, y, p.radius || 5, 0, Math.PI * 2);
+    ctx.arc(0, -28, 22, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Parachute cords
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-18, -28);
+    ctx.lineTo(-10, -6);
+    ctx.moveTo(18, -28);
+    ctx.lineTo(10, -6);
+    ctx.stroke();
+
+    // Glowing Supply Crate
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.5;
+    this.roundRect(ctx, -14, -8, 28, 24, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 13px "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('⚡', 0, 9);
+
+    ctx.restore();
+  }
+
+  drawProjectile(ctx, x, y, p) {
+    const r = p.radius || 5;
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
   drawBeam(ctx, x1, y1, x2, y2, b) {
+    const alpha = Math.max(0, b.life / b.maxLife);
+    const w = b.width || 6;
     ctx.save();
-    ctx.globalAlpha = Math.max(0, b.life / b.maxLife);
-    ctx.strokeStyle = b.color;
-    ctx.lineWidth = b.width || 6;
     ctx.lineCap = 'round';
-    ctx.shadowColor = b.color;
-    ctx.shadowBlur = 12;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
+    // Outer translucent glow pass (no shadowBlur)
+    ctx.globalAlpha = alpha * 0.32;
+    ctx.strokeStyle = b.color;
+    ctx.lineWidth = w * 2.1;
     ctx.stroke();
+    // Main beam pass
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = w;
+    ctx.stroke();
+    // Inner white core
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = Math.max(2, (b.width || 6) * 0.4);
+    ctx.lineWidth = Math.max(2, w * 0.4);
     ctx.stroke();
     ctx.restore();
   }
 
   drawBossInterruptBanner(ctx, W, bi) {
     ctx.save();
-    const boxW = Math.min(420, W - 40);
+    const boxW = Math.min(400, W - 40);
     const bx = W / 2 - boxW / 2;
-    const by = 14;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-    ctx.strokeStyle = '#facc15';
+    const by = 12;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+    ctx.strokeStyle = '#ef4444';
     ctx.lineWidth = 3.5;
     this.roundRect(ctx, bx, by, boxW, 66, 14);
     ctx.fill();
@@ -626,10 +560,9 @@ export class BattleRenderer {
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fde047';
-    ctx.font = '800 13px "Noto Sans TC", sans-serif';
-    ctx.fillText(`⚠️ 快打字打暈大魔王！${Math.ceil(bi.timer)}秒`, W / 2, by + 20);
+    ctx.font = '900 13px "Noto Sans TC", sans-serif';
+    ctx.fillText(`💥 破盾！${Math.ceil(bi.timer)}秒`, W / 2, by + 20);
 
-    // Render keys with progress highlight
     const p = bi.prompt;
     const total = p.keys.length;
     const keySpacing = 36;

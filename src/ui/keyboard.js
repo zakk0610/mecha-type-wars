@@ -51,7 +51,7 @@ export class VirtualKeyboardUI {
     spaceBtn.type = 'button';
     spaceBtn.className = 'kb-key kb-space';
     spaceBtn.dataset.code = 'Space';
-    spaceBtn.innerHTML = `<span class="kb-space-label">空白鍵・發射大砲</span>`;
+    spaceBtn.innerHTML = `<span class="kb-space-label">空白鍵・大砲</span>`;
     spaceBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.onKeyVirtualPress('Space');
@@ -92,9 +92,9 @@ export class VirtualKeyboardUI {
       const info = CODE_TO_KEY[primaryCode];
       const symbol = lang === 'zh' ? info.zh : info.en;
       const fingerName = FINGER_LABELS[info.finger] || '';
-      this.hintBannerEl.innerHTML = `🎯 下一個：<strong class="kb-banner-key">${symbol}</strong>（${fingerName}）`;
+      this.hintBannerEl.innerHTML = `🎯 <strong class="kb-banner-key">${symbol}</strong>（${fingerName}）`;
     } else if (cannonReady) {
-      this.hintBannerEl.innerHTML = `⚡ 大砲好了！按 <b>空白鍵</b> 發射！`;
+      this.hintBannerEl.innerHTML = `💥 大砲就緒！按 <b>空白鍵</b> 發射`;
     } else {
       this.hintBannerEl.textContent = '💡 按發光的按鍵派機甲！';
     }

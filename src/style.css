@@ -856,9 +856,210 @@ textarea.save-box {
   font-size: 12px;
 }
 
+/* ==================== v2 Sprites, Dots, Cooldown Wave & Airdrop Chips ==================== */
+.hangar-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hangar-sprite {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  border-radius: 12px;
+  background: radial-gradient(circle, #e2e8f0 0%, #cbd5e1 100%);
+  padding: 4px;
+  flex-shrink: 0;
+}
+
+.hangar-sprite.evo-mid {
+  box-shadow: 0 0 0 2.5px #38bdf8, 0 0 12px rgba(56, 189, 248, 0.55);
+}
+
+.hangar-sprite.evo-max {
+  box-shadow: 0 0 0 3px #facc15, 0 0 16px rgba(250, 204, 21, 0.75);
+}
+
+.locked-card,
+.locked-unit {
+  opacity: 0.76;
+  filter: saturate(0.45);
+}
+
+.unlock-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed #334155;
+}
+
+.unlock-row-light {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px dashed #cbd5e1;
+}
+
+.unlock-cond {
+  font-size: 12px;
+  font-weight: 800;
+  color: #94a3b8;
+}
+
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: 9px;
+}
+
+/* Battle Card v2: Dots, Sprite Thumb & Water-Wave Cooldown Mask */
+.b-card {
+  overflow: hidden;
+}
+
+.b-card.cooling {
+  border-color: #64748b;
+  background: #e2e8f0;
+}
+
+.cd-wave-mask {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  transform-origin: bottom;
+  will-change: transform;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.45) 0%, rgba(15, 23, 42, 0.7) 100%);
+  border-top: 3px solid rgba(56, 189, 248, 0.85);
+  pointer-events: none;
+  z-index: 4;
+  transition: transform 0.12s linear;
+}
+
+.dot-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.unit-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  display: inline-block;
+  border: 1.5px solid #475569;
+}
+
+.unit-dot.dot-off {
+  background: transparent;
+}
+
+.unit-dot.dot-on {
+  background: #22c55e;
+  border-color: #15803d;
+}
+
+.unit-dot.dot-max {
+  background: #facc15;
+  border-color: #b45309;
+  box-shadow: 0 0 6px rgba(250, 204, 21, 0.9);
+}
+
+.b-card-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+}
+
+.b-card-thumb {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.cd-icon {
+  font-size: 18px;
+  opacity: 0.55;
+}
+
+/* Airdrop 3-Choice Pure-Icon Chip Modal */
+.airdrop-modal {
+  border-color: #facc15;
+  max-width: 440px;
+}
+
+.chip-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.chip-card {
+  position: relative;
+  background: #0f172a;
+  border: 3px solid var(--chip-color, #38bdf8);
+  border-radius: 16px;
+  padding: 18px 8px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: #f8fafc;
+  font-family: inherit;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+
+.chip-card:hover {
+  transform: translateY(-4px) scale(1.04);
+  box-shadow: 0 8px 20px rgba(250, 204, 21, 0.3);
+}
+
+.chip-key {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  background: #334155;
+  color: #fde047;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+
+.chip-icon {
+  font-size: 40px;
+  line-height: 1;
+}
+
+.chip-badge {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--chip-color, #fde047);
+}
+
+.unlock-banner {
+  background: rgba(250, 204, 21, 0.16);
+  border: 2px solid #facc15;
+  border-radius: 12px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #fde047;
+}
+
 @media (max-width: 780px) {
   .kb-key { width: 8.6vw; height: 42px; }
   .kb-zh { font-size: 15px; }
   .battle-cards { gap: 4px; }
   .b-card { padding: 5px 4px; }
+  .b-card-thumb { width: 26px; height: 26px; }
 }

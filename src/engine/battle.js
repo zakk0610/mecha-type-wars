@@ -1,12 +1,14 @@
-// Improved Architecture A Battle Engine:
+// Improved Architecture A Battle Engine (v2):
 // - Side-scrolling Tug-of-War (Battle Cats style)
-// - Hard Cap (3 units per type, 4 with Iron Wall Lv.3) -> Overdrive Barrage when capped!
+// - Hard Cap (3 units per type, 4 with Iron Wall Lv.3) -> Synchronized Barrage when capped!
 // - Per-Key Micro-Feedback (<0.1s Pilot Laser + +1 EXP + multi-key progress NEVER resets!)
-// - Zero Prefix Collision across all 5 unit cards + Boss Golden Interrupt Word
+// - Zero Prefix Collision across active cards + Boss Golden Interrupt Word
+// - v2: Cooldown cards hide prompts; Battle Cats KB parabolic knockback; Boss red-ring shield QTE;
+//   Mid-battle parachute Airdrop Supply Crate (3-choice pure-icon chips).
 
-import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES } from '../data/gameData.js';
+import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, AIRDROP_CHIPS } from '../data/gameData.js';
 import { generateUniquePrompt } from '../data/keyboardMap.js';
-import { getEvolutionStage } from './storage.js';
+import { getEvolutionStage, getBaseEvolutionStage } from './storage.js';
 import { sound } from './audio.js';
 
 export class BattleEngine {
@@ -14,7 +16,7 @@ export class BattleEngine {
     this.stage = stage;
     this.save = save;
     this.renderer = renderer;
-    this.callbacks = callbacks; // { onHudUpdate, onBattleEnd, onKeyFeedback, onExpGain }
+    this.callbacks = callbacks; // { onHudUpdate, onBattleEnd, onKeyFeedback, onExpGain, onAirdropChoices }
 
     this.uidCounter = 1;
     this.running = false;
@@ -32,6 +34,14 @@ export class BattleEngine {
     this.ecoMult = 1 + st.eco * 0.08;
     this.stunBonus = st.spd * 0.35;
     this.unitCapPerType = this.hasTalent('b3') ? 4 : 3;
+    this.baseEvoStage = getBaseEvolutionStage(save.level || 1);
+
+    // Mid-battle airdrop chip modifiers
+    this.chipAtkMult = 1.0;
+    this.chipCdMult = 1.0;
+    this.airdrop = null; // { x, y, targetY, sway }
+    this.nextAirdropAt = 18;
+    this.pendingChipChoices = null;
 
     // Turret
     this.turretDef = BASE_TURRETS.find((t) => t.id === save.selectedTurret) || BASE_TURRETS[0];
@@ -81,8 +91,9 @@ export class BattleEngine {
     }));
     this.endlessTimer = 58;
 
-    // 5 Unit Cards
-    this.cards = save.deck.map((unitId) => {
+    // Active Unit Cards (2..5 depending on unlocked deck)
+    const deckIds = Array.isArray(save.deck) && save.deck.length > 0 ? save.deck : ['shield', 'beam'];
+    this.cards = deckIds.map((unitId) => {
       const def = MECHA_UNITS.find((u) => u.id === unitId) || MECHA_UNITS[0];
       const lv = save.unitLevels[def.id] || 1;
       const cost = def.isAce && this.hasTalent('a2') ? Math.round(def.cost * 0.75) : def.cost;
@@ -116,7 +127,7 @@ export class BattleEngine {
   getUsedFirstCodes(excludeCardIdx = -1, includeBoss = true) {
     const used = new Set();
     this.cards.forEach((c, idx) => {
-      if (idx !== excludeCardIdx && c.prompt && c.prompt.keys[0]) {
+      if (idx !== excludeCardIdx && c.cooldown <= 0 && c.prompt && c.prompt.keys[0]) {
         used.add(c.prompt.keys[0].code);
       }
     });
@@ -129,15 +140,24 @@ export class BattleEngine {
   assignAllPrompts() {
     const { lang, difficulty } = this.save.settings;
     this.cards.forEach((c, idx) => {
+      if (c.cooldown > 0) {
+        c.prompt = null;
+        return;
+      }
       const used = this.getUsedFirstCodes(idx);
       c.prompt = generateUniquePrompt(lang, difficulty, c.def.weight, used, false);
     });
   }
 
   refreshCardPrompt(idx) {
+    const card = this.cards[idx];
+    if (!card || card.cooldown > 0) {
+      if (card) card.prompt = null;
+      return;
+    }
     const { lang, difficulty } = this.save.settings;
     const used = this.getUsedFirstCodes(idx);
-    this.cards[idx].prompt = generateUniquePrompt(lang, difficulty, this.cards[idx].def.weight, used, false);
+    card.prompt = generateUniquePrompt(lang, difficulty, card.def.weight, used, false);
   }
 
   start() {
@@ -165,6 +185,97 @@ export class BattleEngine {
   triggerShake(intensity = 8, duration = 0.25) {
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
     this.shakeTimer = Math.max(this.shakeTimer, duration);
+  }
+
+  // ============================================================
+  // Mid-Battle Airdrop Supply Crate (3-Choice Pure-Icon Chips)
+  // ============================================================
+  spawnAirdrop() {
+    this.airdrop = {
+      x: 420 + Math.random() * 180,
+      y: -36,
+      targetY: (this.renderer?.groundY || 258) - 24,
+      sway: 0,
+    };
+    this.spawnText(this.airdrop.x, 76, '📦 空投補給！', '#fde047', 16);
+  }
+
+  triggerAirdropSelection() {
+    const pool = [...AIRDROP_CHIPS];
+    const choices = [];
+    while (choices.length < 3 && pool.length > 0) {
+      const idx = Math.floor(Math.random() * pool.length);
+      choices.push(pool.splice(idx, 1)[0]);
+    }
+    this.airdrop = null;
+    this.pendingChipChoices = choices;
+    this.paused = true;
+    sound.airdrop();
+    if (this.callbacks.onAirdropChoices) {
+      this.callbacks.onAirdropChoices(choices);
+    }
+  }
+
+  selectAirdropChip(chipId) {
+    if (!this.pendingChipChoices) return false;
+    const picked = this.pendingChipChoices.find((c) => c.id === chipId);
+    if (!picked) return false;
+
+    const gy = this.renderer?.groundY || 258;
+    if (chipId === 'atk') {
+      this.chipAtkMult *= 1.25;
+      this.allies.forEach((a) => {
+        a.atk = Math.round(a.atk * 1.25);
+      });
+      this.spawnText(300, gy - 95, '⚔️ 全軍強化！', '#f87171', 20);
+    } else if (chipId === 'energy') {
+      this.energy = Math.min(this.getMaxEnergy(), this.energy + 120);
+      this.spawnText(160, gy - 95, '⚡ +120！', '#fde047', 20);
+    } else if (chipId === 'heal') {
+      this.playerBaseHp = Math.min(this.playerBaseMaxHp, this.playerBaseHp + 250);
+      this.spawnText(120, gy - 115, '🛡️ 基地修復！', '#4ade80', 20);
+    } else if (chipId === 'cd') {
+      this.chipCdMult *= 0.8;
+      this.cards.forEach((c, idx) => {
+        c.maxCooldown = c.def.cooldown * this.cdMult * this.chipCdMult;
+        if (c.cooldown > 0) {
+          c.cooldown = Math.max(0, c.cooldown * 0.8);
+          if (c.cooldown === 0 && !c.prompt) this.refreshCardPrompt(idx);
+        }
+      });
+      this.spawnText(300, gy - 95, '⏳ 出擊加速！', '#38bdf8', 20);
+    } else if (chipId === 'overdrive') {
+      this.redOverdriveTimer = Math.max(this.redOverdriveTimer, 10.0);
+      this.spawnText(340, gy - 95, '🔥 連擊加速！', '#fb923c', 20);
+    } else if (chipId === 'cannon') {
+      this.cannonCharge = this.turretDef.chargeTime;
+      this.spawnText(180, gy - 115, '💥 大砲就緒！', '#c084fc', 20);
+    }
+
+    sound.summon(true);
+    this.pendingChipChoices = null;
+    this.paused = false;
+    this.lastTime = performance.now();
+    this.emitHud();
+    return true;
+  }
+
+  // ============================================================
+  // Battle Cats Knockback (KB) Parabolic Bounce Physics
+  // ============================================================
+  applyKnockback(unit, side, strength = 1.0) {
+    if (!unit || unit.hp <= 0) return;
+    unit.kbDuration = 0.42;
+    unit.kbTimer = 0.42;
+    unit.kbVx = (side === 'enemy' ? 195 : -170) * strength;
+    unit.kbHeight = 36 * strength;
+    unit.kbZ = 0;
+    unit.kbRot = 0;
+    unit.attackAnim = 0;
+    unit.attackCd = Math.max(unit.attackCd, 0.45);
+    const baseY = unit.flying ? (this.renderer?.airY || 128) : (this.renderer?.groundY || 258);
+    this.spawnExplosion(unit.x, baseY - 22, '#fef08a', 6);
+    sound.knockback();
   }
 
   // ============================================================
@@ -196,7 +307,7 @@ export class BattleEngine {
       }
     }
 
-    // Not locked yet: check Boss Golden Interrupt first, then 5 Unit Cards
+    // Not locked yet: check Boss Golden Interrupt first, then ready Unit Cards
     if (this.bossInterrupt && this.bossInterrupt.active) {
       const bp = this.bossInterrupt.prompt;
       if (bp.keys[bp.progress] && bp.keys[bp.progress].code === code) {
@@ -206,14 +317,20 @@ export class BattleEngine {
       }
     }
 
+    let hasAnyActivePrompt = Boolean(this.bossInterrupt && this.bossInterrupt.active);
     for (let i = 0; i < this.cards.length; i++) {
       const c = this.cards[i];
-      if (c.prompt && c.prompt.keys[c.prompt.progress]?.code === code) {
+      if (c.cooldown > 0 || !c.prompt) continue;
+      hasAnyActivePrompt = true;
+      if (c.prompt.keys[c.prompt.progress]?.code === code) {
         this.lockedTarget = { kind: 'card', index: i };
         this.onCorrectKeystroke(code, c.prompt);
         return;
       }
     }
+
+    // Do not penalize keystrokes if all cards are briefly cooling down
+    if (!hasAnyActivePrompt) return;
 
     // Pressed an unmatched key
     this.onWrongKeystroke(code, null);
@@ -225,7 +342,7 @@ export class BattleEngine {
       return this.bossInterrupt && this.bossInterrupt.active ? this.bossInterrupt.prompt : null;
     }
     const card = this.cards[this.lockedTarget.index];
-    return card ? card.prompt : null;
+    return card && card.cooldown <= 0 ? card.prompt : null;
   }
 
   onCorrectKeystroke(code, prompt) {
@@ -234,11 +351,9 @@ export class BattleEngine {
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.enlargeHint = false;
 
-    // Track per-key accuracy
     if (!this.save.keyStats[code]) this.save.keyStats[code] = { hits: 0, misses: 0 };
     this.save.keyStats[code].hits += 1;
 
-    // 1. Immediate Micro-Feedback (<0.1s): Chime + Pilot Charge Laser + +1 EXP + Bonus Energy!
     sound.keyHit(this.combo);
     this.earnedExp += 1;
     this.callbacks.onExpGain(1);
@@ -247,10 +362,8 @@ export class BattleEngine {
     this.energy = Math.min(this.getMaxEnergy(), this.energy + energyBonus);
     this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + 0.7);
 
-    // Fire crisp Pilot Charge Laser at nearest enemy!
     this.firePilotLaser();
 
-    // Red Overdrive Talent (a1): 5-combo triggers +30% ASPD for 5s!
     if (this.hasTalent('a1') && this.combo > 0 && this.combo % 5 === 0) {
       this.redOverdriveTimer = 5.0;
     }
@@ -258,7 +371,6 @@ export class BattleEngine {
     prompt.progress += 1;
     this.callbacks.onKeyFeedback(code, true);
 
-    // Check if prompt completed!
     if (prompt.progress >= prompt.keys.length) {
       sound.speak(prompt.speakText, prompt.mode);
 
@@ -281,7 +393,6 @@ export class BattleEngine {
     }
     sound.keyMiss();
 
-    // Talent c1 (Error Shield): keep combo & enlarge next key hint!
     if (this.hasTalent('c1')) {
       this.enlargeHint = true;
     } else {
@@ -294,13 +405,15 @@ export class BattleEngine {
 
   firePilotLaser() {
     const target = this.findNearestEnemy(0, 1000, true);
-    const dmg = Math.round((12 + this.save.statPointsSpent.atk * 3) * this.atkMult);
+    const dmg = Math.round((12 + this.save.statPointsSpent.atk * 3) * this.atkMult * this.chipAtkMult);
+    const gy = this.renderer?.groundY || 258;
+    const ay = this.renderer?.airY || 128;
     if (target) {
-      const ty = target.flying ? this.renderer.airY - 14 : this.renderer.groundY - 22;
-      this.beams.push({ x1: 20, y1: this.renderer.groundY - 110, x2: target.x, y2: ty, color: '#38bdf8', width: 4, life: 0.14, maxLife: 0.14 });
+      const ty = (target.flying ? ay - 14 : gy - 22) - (target.kbZ || 0);
+      this.beams.push({ x1: 20, y1: gy - 110, x2: target.x, y2: ty, color: '#38bdf8', width: 4, life: 0.14, maxLife: 0.14 });
       this.damageEnemy(target, dmg, '#38bdf8');
     } else {
-      this.beams.push({ x1: 20, y1: this.renderer.groundY - 110, x2: 1000, y2: this.renderer.groundY - 60, color: '#38bdf8', width: 4, life: 0.14, maxLife: 0.14 });
+      this.beams.push({ x1: 20, y1: gy - 110, x2: 1000, y2: gy - 60, color: '#38bdf8', width: 4, life: 0.14, maxLife: 0.14 });
       this.damageEnemyBase(Math.round(dmg * 0.5));
     }
   }
@@ -309,37 +422,37 @@ export class BattleEngine {
     const card = this.cards[cardIdx];
     const activeCount = this.allies.filter((a) => a.typeId === card.def.id).length;
 
-    // 1. Hard Unit Cap (3 or 4) -> OVERDRIVE BARRAGE!
+    // 1. Hard Unit Cap (3 or 4) -> Synchronized Barrage!
     if (activeCount >= this.unitCapPerType) {
       this.triggerTypeOverdrive(card.def.id);
       this.refreshCardPrompt(cardIdx);
       return;
     }
 
-    // 2. If enough energy & off cooldown -> Summon new Mecha + also fire synchronized burst!
+    // 2. Enough energy & off cooldown -> Summon new Mecha & enter cooldown (hiding prompt until ready!)
     if (this.energy >= card.cost && card.cooldown <= 0) {
       this.energy -= card.cost;
       card.cooldown = card.maxCooldown;
+      card.prompt = null; // Cooldown card does not show a typing prompt!
       this.spawnAlly(card);
       sound.summon(card.def.isAce);
       if (card.def.isAce) {
         this.triggerShake(10, 0.3);
-        this.spawnText(140, this.renderer.groundY - 80, '🌟 王牌出擊！', '#facc15', 20);
+        this.spawnText(140, (this.renderer?.groundY || 258) - 80, '🌟 戰皇出擊！', '#facc15', 20);
       }
-      // Existing units of same type also get mini boost shot!
       if (activeCount > 0) {
         this.triggerTypeOverdrive(card.def.id, true);
       }
-    } else {
-      // Not enough energy/CD yet -> give extra energy boost + overdrive existing units so typing NEVER feels wasted!
-      const boost = 24;
-      this.energy = Math.min(this.getMaxEnergy(), this.energy + boost);
-      this.spawnText(90, this.renderer.groundY - 70, `+${boost}⚡ 充能！`, '#fde047', 15);
-      if (activeCount > 0) {
-        this.triggerTypeOverdrive(card.def.id, true);
-      }
+      return;
     }
 
+    // 3. Not enough energy yet -> grant bonus energy + mini barrage so typing never feels wasted
+    const boost = 24;
+    this.energy = Math.min(this.getMaxEnergy(), this.energy + boost);
+    this.spawnText(90, (this.renderer?.groundY || 258) - 70, `+${boost}⚡`, '#fde047', 15);
+    if (activeCount > 0) {
+      this.triggerTypeOverdrive(card.def.id, true);
+    }
     this.refreshCardPrompt(cardIdx);
   }
 
@@ -353,14 +466,17 @@ export class BattleEngine {
       this.triggerShake(7, 0.2);
     }
 
+    const gy = this.renderer?.groundY || 258;
+    const ay = this.renderer?.airY || 128;
+
     units.forEach((u) => {
       u.overdriveTimer = mini ? 1.2 : 2.8;
       u.attackAnim = 1;
       const target = this.findNearestEnemy(u.x, u.range + 180, u.antiAir);
       if (target) {
         const dmg = Math.round(u.atk * bonusMult);
-        const uy = this.renderer.groundY - 26;
-        const ty = target.flying ? this.renderer.airY - 14 : this.renderer.groundY - 22;
+        const uy = gy - 26 - (u.kbZ || 0);
+        const ty = (target.flying ? ay - 14 : gy - 22) - (target.kbZ || 0);
         this.beams.push({ x1: u.x + 12, y1: uy, x2: target.x, y2: ty, color: '#facc15', width: mini ? 5 : 9, life: 0.24, maxLife: 0.24 });
         if (u.aoe) {
           this.enemies.forEach((e) => {
@@ -378,7 +494,7 @@ export class BattleEngine {
 
     if (!mini) {
       const lead = units[0];
-      this.spawnText(lead.x, this.renderer.groundY - 82, '⚡ 全體齊射！', '#fde047', 18);
+      this.spawnText(lead.x, gy - 82, '⚡ 全體齊射！', '#fde047', 18);
     }
   }
 
@@ -387,16 +503,18 @@ export class BattleEngine {
     const boss = this.enemies.find((e) => e.uid === this.bossInterrupt.bossUid);
     this.bossInterrupt.active = false;
     sound.bossBreak();
-    this.triggerShake(14, 0.35);
+    this.triggerShake(16, 0.4);
 
     if (boss) {
+      const gy = this.renderer?.groundY || 258;
       boss.charging = false;
       boss.chargeTimer = 11;
-      boss.freezeTimer = Math.max(boss.freezeTimer, 3.5 + this.stunBonus);
-      boss.x = Math.min(930, boss.x + 110);
-      this.damageEnemy(boss, Math.round(boss.maxHp * 0.14), '#facc15');
-      this.spawnText(boss.x, this.renderer.groundY - 105, '💥 打暈了！', '#fde047', 22);
-      this.spawnExplosion(boss.x, this.renderer.groundY - 35, '#facc15', 24);
+      boss.freezeTimer = Math.max(boss.freezeTimer, 3.8 + this.stunBonus);
+      this.applyKnockback(boss, 'enemy', 1.25);
+      this.damageEnemy(boss, Math.round(boss.maxHp * 0.15), '#facc15');
+      this.spawnText(boss.x, gy - 110, '💥 破盾暈眩！', '#fde047', 22);
+      this.spawnExplosion(boss.x, gy - 42, '#ef4444', 18);
+      this.spawnExplosion(boss.x, gy - 42, '#facc15', 18);
     }
   }
 
@@ -410,7 +528,7 @@ export class BattleEngine {
     this.energy -= cost;
     this.walletLevel += 1;
     sound.summon(false);
-    this.spawnText(80, this.renderer.groundY - 120, `🔋 能量爐 ${this.walletLevel} 級！`, '#4ade80', 17);
+    this.spawnText(80, (this.renderer?.groundY || 258) - 120, `🔋 能量爐 ${this.walletLevel} 級！`, '#4ade80', 17);
     this.emitHud();
     return true;
   }
@@ -421,12 +539,13 @@ export class BattleEngine {
     sound.cannon(this.turretDef.id);
     this.triggerShake(14, 0.35);
 
-    const dmg = Math.round(this.turretDef.baseDmg * this.defMult * this.atkMult);
+    const gy = this.renderer?.groundY || 258;
+    const dmg = Math.round(this.turretDef.baseDmg * this.defMult * this.atkMult * this.chipAtkMult);
     this.beams.push({
       x1: 20,
-      y1: this.renderer.groundY - 112,
+      y1: gy - 112,
       x2: 990,
-      y2: this.renderer.groundY - 45,
+      y2: gy - 45,
       color: this.turretDef.color,
       width: 28,
       life: 0.42,
@@ -435,19 +554,18 @@ export class BattleEngine {
 
     this.enemies.forEach((e) => {
       if (this.turretDef.id === 'knockback') {
-        e.x = Math.min(940, e.x + (e.isBoss ? 75 : 175));
+        this.applyKnockback(e, 'enemy', e.isBoss ? 0.9 : 1.5);
         this.damageEnemy(e, dmg, '#38bdf8');
       } else if (this.turretDef.id === 'freeze') {
         e.freezeTimer = Math.max(e.freezeTimer, 4.0 + this.stunBonus);
         this.damageEnemy(e, dmg, '#22d3ee');
       } else {
-        // Pierce
         const bonus = e.armored || e.isBoss ? 1.8 : 1.0;
         this.damageEnemy(e, Math.round(dmg * bonus), '#f97316');
       }
     });
 
-    this.spawnText(380, 120, `${this.turretDef.icon} 大砲發射！`, this.turretDef.color, 22);
+    this.spawnText(380, 120, `${this.turretDef.icon} ${this.turretDef.name}！`, this.turretDef.color, 22);
     this.emitHud();
     return true;
   }
@@ -460,6 +578,7 @@ export class BattleEngine {
     const lvMult = 1 + (card.lv - 1) * 0.14;
     const hpBoost = def.id === 'shield' ? this.defMult : 1;
     const maxHp = Math.round(def.baseHp * lvMult * hpBoost);
+    const kbCount = def.kbCount || 2;
     this.allies.push({
       uid: this.uidCounter++,
       typeId: def.id,
@@ -467,7 +586,7 @@ export class BattleEngine {
       yJitter: (Math.random() - 0.5) * 14,
       hp: maxHp,
       maxHp,
-      atk: Math.round(def.baseAtk * lvMult * this.atkMult),
+      atk: Math.round(def.baseAtk * lvMult * this.atkMult * this.chipAtkMult),
       range: def.range,
       speed: def.speed,
       attackInterval: def.attackInterval,
@@ -484,12 +603,22 @@ export class BattleEngine {
       overdriveTimer: 0,
       survivedOnce: false,
       invulnTimer: 0,
+      kbCount,
+      kbRemaining: kbCount - 1,
+      nextKbHp: maxHp * ((kbCount - 1) / kbCount),
+      kbTimer: 0,
+      kbDuration: 0.42,
+      kbVx: 0,
+      kbHeight: 0,
+      kbZ: 0,
+      kbRot: 0,
     });
   }
 
   spawnEnemy(typeKey, scaleBoost = 1.0, isStageBoss = false) {
     const def = ENEMY_TYPES[typeKey] || ENEMY_TYPES.cube;
     const maxHp = Math.round(def.hp * scaleBoost * (isStageBoss && !def.isBoss ? 2.4 : 1));
+    const kbCount = isStageBoss ? Math.max(def.kbCount || 2, 3) : (def.kbCount || 2);
     const e = {
       uid: this.uidCounter++,
       typeId: def.id,
@@ -516,6 +645,15 @@ export class BattleEngine {
       slowTimer: 0,
       charging: false,
       chargeTimer: 7.5,
+      kbCount,
+      kbRemaining: kbCount - 1,
+      nextKbHp: maxHp * ((kbCount - 1) / kbCount),
+      kbTimer: 0,
+      kbDuration: 0.42,
+      kbVx: 0,
+      kbHeight: 0,
+      kbZ: 0,
+      kbRot: 0,
     };
     this.enemies.push(e);
     return e;
@@ -530,10 +668,31 @@ export class BattleEngine {
     this.energy = Math.min(this.getMaxEnergy(), this.energy + this.getEnergyRate() * dt);
     this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + dt);
 
-    // Card cooldowns
-    this.cards.forEach((c) => {
-      if (c.cooldown > 0) c.cooldown = Math.max(0, c.cooldown - dt);
+    // Card cooldowns (refresh prompt the moment cooldown finishes!)
+    let promptChanged = false;
+    this.cards.forEach((c, idx) => {
+      if (c.cooldown > 0) {
+        c.cooldown = Math.max(0, c.cooldown - dt);
+        if (c.cooldown === 0 && !c.prompt) {
+          this.refreshCardPrompt(idx);
+          promptChanged = true;
+        }
+      }
     });
+
+    // Mid-battle Airdrop Supply Crate
+    if (!this.airdrop && !this.pendingChipChoices && this.time >= this.nextAirdropAt) {
+      this.nextAirdropAt = this.time + 28;
+      this.spawnAirdrop();
+    }
+    if (this.airdrop) {
+      this.airdrop.y += 95 * dt;
+      this.airdrop.sway += dt * 4;
+      if (this.airdrop.y >= this.airdrop.targetY) {
+        this.triggerAirdropSelection();
+        return;
+      }
+    }
 
     // Wave spawner
     this.waveStates.forEach((w) => {
@@ -543,14 +702,13 @@ export class BattleEngine {
         w.nextSpawnAt = this.time + w.interval;
       }
     });
-    // Gentle reinforcement if battle lasts long
     if (this.time >= this.endlessTimer) {
       this.endlessTimer += 6.5;
       const pool = this.stage.waves.map((w) => w.type);
       this.spawnEnemy(pool[Math.floor(Math.random() * pool.length)]);
     }
 
-    // Update Boss Golden Interrupt timer
+    // Update Boss Red-Ring QTE Interrupt timer
     if (this.bossInterrupt && this.bossInterrupt.active) {
       this.bossInterrupt.timer -= dt;
       const boss = this.enemies.find((e) => e.uid === this.bossInterrupt.bossUid);
@@ -558,7 +716,6 @@ export class BattleEngine {
         this.bossInterrupt.active = false;
         if (this.lockedTarget?.kind === 'boss') this.lockedTarget = null;
       } else if (this.bossInterrupt.timer <= 0) {
-        // Boss completes charge: knockback wave (forfeits bonus stun, not instant kill)
         this.bossInterrupt.active = false;
         if (this.lockedTarget?.kind === 'boss') this.lockedTarget = null;
         boss.charging = false;
@@ -567,20 +724,35 @@ export class BattleEngine {
         this.triggerShake(12, 0.3);
         this.allies.forEach((a) => {
           if (Math.abs(a.x - boss.x) < 220) {
-            a.x = Math.max(40, a.x - 95);
+            this.applyKnockback(a, 'ally', 1.15);
             this.damageAlly(a, Math.round(boss.atk * 0.8));
           }
         });
-        this.spawnText(boss.x, this.renderer.groundY - 95, '💢 巨獸震波！', '#f87171', 18);
+        this.spawnText(boss.x, (this.renderer?.groundY || 258) - 95, '💢 魔王震波！', '#f87171', 18);
       }
     }
 
     // Update Allies
     const aspdMult = this.redOverdriveTimer > 0 ? 1.3 : 1.0;
+    const gy = this.renderer?.groundY || 258;
     for (const a of this.allies) {
       if (a.attackAnim > 0) a.attackAnim = Math.max(0, a.attackAnim - dt * 4);
       if (a.overdriveTimer > 0) a.overdriveTimer = Math.max(0, a.overdriveTimer - dt);
       if (a.invulnTimer > 0) a.invulnTimer = Math.max(0, a.invulnTimer - dt);
+
+      if (a.kbTimer > 0) {
+        a.kbTimer = Math.max(0, a.kbTimer - dt);
+        const prog = 1 - a.kbTimer / a.kbDuration;
+        a.x = Math.max(35, Math.min(955, a.x + a.kbVx * dt));
+        a.kbZ = Math.sin(prog * Math.PI) * a.kbHeight;
+        a.kbRot = -Math.sin(prog * Math.PI) * 0.45;
+        if (a.kbTimer === 0) {
+          a.kbZ = 0;
+          a.kbRot = 0;
+        }
+        continue;
+      }
+
       if (a.attackCd > 0) a.attackCd -= dt * aspdMult;
 
       const target = this.findNearestEnemy(a.x, a.range, a.antiAir);
@@ -594,7 +766,7 @@ export class BattleEngine {
             this.performAllyAttack(a, target);
           } else {
             this.damageEnemyBase(a.atk);
-            this.spawnExplosion(965, this.renderer.groundY - 40, a.color, 5);
+            this.spawnExplosion(965, gy - 40, a.color, 5);
           }
         }
       } else {
@@ -605,6 +777,20 @@ export class BattleEngine {
     // Update Enemies
     for (const e of this.enemies) {
       if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt * 4);
+
+      if (e.kbTimer > 0) {
+        e.kbTimer = Math.max(0, e.kbTimer - dt);
+        const prog = 1 - e.kbTimer / e.kbDuration;
+        e.x = Math.max(35, Math.min(955, e.x + e.kbVx * dt));
+        e.kbZ = Math.sin(prog * Math.PI) * e.kbHeight;
+        e.kbRot = Math.sin(prog * Math.PI) * 0.45;
+        if (e.kbTimer === 0) {
+          e.kbZ = 0;
+          e.kbRot = 0;
+        }
+        continue;
+      }
+
       if (e.freezeTimer > 0) {
         e.freezeTimer = Math.max(0, e.freezeTimer - dt);
         continue;
@@ -613,7 +799,7 @@ export class BattleEngine {
       const speedMult = e.slowTimer > 0 ? 0.52 : 1.0;
       if (e.attackCd > 0) e.attackCd -= dt * speedMult;
 
-      // Boss Golden Interrupt Word trigger!
+      // Boss Red-Ring QTE trigger!
       if (e.isBoss && !e.charging && (!this.bossInterrupt || !this.bossInterrupt.active)) {
         e.chargeTimer -= dt;
         if (e.chargeTimer <= 0) {
@@ -633,8 +819,7 @@ export class BattleEngine {
         }
       }
 
-      const target = e.flying ? null : this.findNearestAlly(e.x, e.range);
-      const rangedTarget = e.flying ? this.findNearestAlly(e.x, e.range) : target;
+      const rangedTarget = this.findNearestAlly(e.x, e.range);
       const canHitPlayerBase = e.x - 35 <= e.range;
 
       if (rangedTarget || canHitPlayerBase) {
@@ -648,7 +833,7 @@ export class BattleEngine {
                   this.damageAlly(a, e.atk);
                 }
               });
-              this.spawnExplosion(rangedTarget.x, this.renderer.groundY - 22, '#f43f5e', 7);
+              this.spawnExplosion(rangedTarget.x, gy - 22, '#f43f5e', 7);
             } else {
               this.damageAlly(rangedTarget, e.atk);
             }
@@ -690,15 +875,16 @@ export class BattleEngine {
     }
     this.floatingTexts = this.floatingTexts.filter((ft) => ft.life > 0);
 
-    // Periodic HUD sync (every ~0.12s)
-    if (Math.floor(this.time * 8) !== Math.floor((this.time - dt) * 8)) {
+    if (promptChanged || Math.floor(this.time * 8) !== Math.floor((this.time - dt) * 8)) {
       this.emitHud();
     }
   }
 
   performAllyAttack(a, target) {
-    const uy = this.renderer.groundY - 24;
-    const ty = target.flying ? this.renderer.airY - 14 : this.renderer.groundY - 22;
+    const gy = this.renderer?.groundY || 258;
+    const ay = this.renderer?.airY || 128;
+    const uy = gy - 24;
+    const ty = (target.flying ? ay - 14 : gy - 22) - (target.kbZ || 0);
 
     if (a.typeId === 'beam' || a.typeId === 'funnel' || a.typeId === 'ace') {
       sound.laser();
@@ -734,7 +920,7 @@ export class BattleEngine {
     let best = null;
     let bestDist = Infinity;
     for (const e of this.enemies) {
-      if (e.hp <= 0) continue;
+      if (e.hp <= 0 || e.kbTimer > 0) continue;
       if (e.flying && !canHitAir) continue;
       const dist = e.x - fromX;
       if (dist >= -35 && dist <= range && dist < bestDist) {
@@ -749,7 +935,7 @@ export class BattleEngine {
     let best = null;
     let bestDist = Infinity;
     for (const a of this.allies) {
-      if (a.hp <= 0) continue;
+      if (a.hp <= 0 || a.kbTimer > 0) continue;
       const dist = fromX - a.x;
       if (dist >= -30 && dist <= range && dist < bestDist) {
         bestDist = dist;
@@ -763,22 +949,39 @@ export class BattleEngine {
     if (e.hp <= 0) return;
     const dmg = e.armored ? Math.max(4, Math.round(rawDmg * 0.72)) : rawDmg;
     e.hp -= dmg;
+
+    // Battle Cats KB threshold check!
+    while (e.hp > 0 && e.kbRemaining > 0 && e.hp <= e.nextKbHp) {
+      e.kbRemaining -= 1;
+      e.nextKbHp = e.maxHp * (e.kbRemaining / e.kbCount);
+      this.applyKnockback(e, 'enemy', e.isBoss ? 0.85 : 1.0);
+    }
+
     if (e.hp <= 0) {
+      const gy = this.renderer?.groundY || 258;
+      const ay = this.renderer?.airY || 128;
       this.energy = Math.min(this.getMaxEnergy(), this.energy + e.reward);
-      this.spawnExplosion(e.x, e.flying ? this.renderer.airY - 12 : this.renderer.groundY - 22, e.color, e.isBoss ? 22 : 9);
-      this.spawnText(e.x, (e.flying ? this.renderer.airY : this.renderer.groundY) - 42, `+${e.reward}⚡`, '#fde047', 14);
+      this.spawnExplosion(e.x, e.flying ? ay - 12 : gy - 22, e.color, e.isBoss ? 22 : 9);
+      this.spawnText(e.x, (e.flying ? ay : gy) - 42, `+${e.reward}⚡`, '#fde047', 14);
     }
   }
 
   damageAlly(a, dmg) {
-    if (a.invulnTimer > 0) return;
+    if (a.invulnTimer > 0 || a.hp <= 0) return;
     a.hp -= dmg;
-    // Talent b1: Egg-Shield 35% Survive Lethal!
+
+    // Battle Cats KB threshold check for allies!
+    while (a.hp > 0 && a.kbRemaining > 0 && a.hp <= a.nextKbHp) {
+      a.kbRemaining -= 1;
+      a.nextKbHp = a.maxHp * (a.kbRemaining / a.kbCount);
+      this.applyKnockback(a, 'ally', 0.9);
+    }
+
     if (a.hp <= 0 && a.typeId === 'shield' && !a.survivedOnce && this.hasTalent('b1') && Math.random() < 0.35) {
       a.hp = 1;
       a.survivedOnce = true;
       a.invulnTimer = 1.5;
-      this.spawnText(a.x, this.renderer.groundY - 58, '🛡️ 撐住了！', '#38bdf8', 15);
+      this.spawnText(a.x, (this.renderer?.groundY || 258) - 58, '🛡️ 撐住了！', '#38bdf8', 15);
     }
   }
 
@@ -786,14 +989,12 @@ export class BattleEngine {
     if (this.enemyBaseHp <= 0) return;
     this.enemyBaseHp = Math.max(0, this.enemyBaseHp - dmg);
 
-    // Classic Battle Cats Boss Spawn Shockwave!
     if (!this.bossSpawned && this.stage.bossTriggerRatio > 0 && this.enemyBaseHp / this.enemyBaseMaxHp <= this.stage.bossTriggerRatio) {
       this.bossSpawned = true;
       sound.bossSpawn();
       this.triggerShake(16, 0.45);
-      // Knock all allies back slightly like Battle Cats!
       this.allies.forEach((a) => {
-        a.x = Math.max(50, a.x - 160);
+        this.applyKnockback(a, 'ally', 1.4);
       });
       this.spawnEnemy(this.stage.bossType || 'boss', this.stage.bossScaleBoost || 1.0, true);
       this.spawnText(560, 115, '⚠️ 大魔王登場！', '#f43f5e', 24);
@@ -809,13 +1010,12 @@ export class BattleEngine {
     this.playerBaseHp = Math.max(0, this.playerBaseHp - dmg);
     this.triggerShake(6, 0.16);
 
-    // Talent b2: Auto Emergency Shockwave when base HP < 40%!
     if (!this.emergencyWaveUsed && this.hasTalent('b2') && this.playerBaseHp / this.playerBaseMaxHp <= 0.4) {
       this.emergencyWaveUsed = true;
       sound.cannon('knockback');
       this.triggerShake(14, 0.35);
       this.enemies.forEach((e) => {
-        e.x = Math.min(930, e.x + 220);
+        this.applyKnockback(e, 'enemy', 1.6);
       });
       this.spawnText(260, 125, '🛡️ 基地震退！', '#38bdf8', 20);
     }
@@ -885,7 +1085,8 @@ export class BattleEngine {
       if (bc) candidateCodes.add(bc);
     }
     this.cards.forEach((c) => {
-      const cc = c.prompt?.keys[c.prompt.progress]?.code;
+      if (c.cooldown > 0 || !c.prompt) return;
+      const cc = c.prompt.keys[c.prompt.progress]?.code;
       if (cc) candidateCodes.add(cc);
     });
 
@@ -909,6 +1110,7 @@ export class BattleEngine {
         activeCount: this.allies.filter((a) => a.typeId === c.def.id).length,
         isLocked: this.lockedTarget?.kind === 'card' && this.lockedTarget.index === idx,
         canAfford: this.energy >= c.cost && c.cooldown <= 0,
+        cdRatio: c.maxCooldown > 0 ? Math.min(1, c.cooldown / c.maxCooldown) : 0,
       })),
       primaryCode,
       candidateCodes,
