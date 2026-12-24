@@ -117,3 +117,19 @@ test('save settings.bgm defaults to true and migrates legacy saves without bgm f
   const migrated = importSaveCode(legacyCode);
   assert.equal(migrated.settings.bgm, true);
 });
+
+test('SoundEngine.formatSpeechText skips single English letters and lowercases English words', () => {
+  const se = new SoundEngine();
+  assert.equal(se.formatSpeechText('A', 'en'), '');
+  assert.equal(se.formatSpeechText('z', 'en'), '');
+  assert.equal(se.formatSpeechText('CAT', 'en'), 'cat');
+  assert.equal(se.formatSpeechText('HI', 'en'), 'hi');
+  assert.equal(se.formatSpeechText('OK', 'en'), 'okay');
+  assert.equal(se.formatSpeechText('ㄅ', 'zh'), 'ㄅ');
+  assert.equal(se.formatSpeechText('光', 'zh'), '光');
+
+  // Single English letter must not trigger BGM ducking
+  se.speak('A', 'en');
+  assert.equal(se.isDucking, false);
+});
+

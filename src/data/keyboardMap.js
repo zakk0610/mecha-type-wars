@@ -76,6 +76,17 @@ export const FINGER_LABELS = {
   rp: '右手小指',
 };
 
+function normalizeSpeakText(rawSpeak, mode, keyCount) {
+  const trimmed = String(rawSpeak ?? '').trim();
+  if (!trimmed) return '';
+  if (mode === 'en') {
+    if (keyCount <= 1 || /^[a-zA-Z]$/.test(trimmed)) return '';
+    const lower = trimmed.toLowerCase();
+    return lower === 'ok' ? 'okay' : lower;
+  }
+  return trimmed;
+}
+
 // Convert a Bopomofo string (e.g. 'ㄍㄤ') or English string (e.g. 'CAT') to key objects
 export function buildPrompt(display, rawKeys, mode, speakText) {
   const keys = [];
@@ -85,11 +96,12 @@ export function buildPrompt(display, rawKeys, mode, speakText) {
       keys.push({ code, label: mode === 'zh' ? ch : ch.toUpperCase() });
     }
   }
+  const rawSpeak = speakText !== undefined ? speakText : display;
   return {
     display,
     keys,
     progress: 0,
-    speakText: speakText || display,
+    speakText: normalizeSpeakText(rawSpeak, mode, keys.length),
     mode,
   };
 }

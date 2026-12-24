@@ -36,3 +36,31 @@ test('generateUniquePrompt guarantees zero prefix collision across 5 cards + bos
     }
   }
 });
+
+test('English mode only speaks lowercase multi-letter words and skips single-letter TTS', () => {
+  // Single-letter prompts in English should have empty speakText (no "capital A")
+  for (let i = 0; i < 20; i++) {
+    const pStarter = generateUniquePrompt('en', 'starter', 1, new Set(), false);
+    assert.equal(pStarter.keys.length, 1);
+    assert.equal(pStarter.speakText, '');
+
+    const pCombo = generateUniquePrompt('en', 'combo', 1, new Set(), false);
+    assert.equal(pCombo.keys.length, 1);
+    assert.equal(pCombo.speakText, '');
+  }
+
+  // Word prompts in English must have lowercase speakText (never ALL-CAPS)
+  for (const diff of ['starter', 'combo', 'word']) {
+    for (let i = 0; i < 20; i++) {
+      const pWord = generateUniquePrompt('en', diff, 3, new Set(), false);
+      assert.ok(pWord.keys.length >= 2);
+      assert.ok(pWord.speakText.length >= 2);
+      assert.equal(pWord.speakText, pWord.speakText.toLowerCase(), `Expected lowercase speakText, got ${pWord.speakText}`);
+    }
+  }
+
+  // Chinese single Bopomofo still keeps speakText intact
+  const zhSingle = generateUniquePrompt('zh', 'starter', 1, new Set(), false);
+  assert.ok(zhSingle.speakText.length >= 1);
+});
+

@@ -586,14 +586,27 @@ export class SoundEngine {
     });
   }
 
+  formatSpeechText(text, lang = 'zh') {
+    const trimmed = String(text ?? '').trim();
+    if (!trimmed) return '';
+    if (lang === 'en') {
+      const lower = trimmed.toLowerCase();
+      if (/^[a-z]$/.test(lower)) return '';
+      return lower === 'ok' ? 'okay' : lower;
+    }
+    return trimmed;
+  }
+
   speak(text, lang = 'zh') {
-    if (!this.ttsEnabled || this.muted || !text) return;
+    if (!this.ttsEnabled || this.muted) return;
+    const spoken = this.formatSpeechText(text, lang);
+    if (!spoken) return;
     if (typeof window === 'undefined' || !window.speechSynthesis) return;
     try {
-      const estDurationMs = Math.max(850, String(text).length * 360 + 450);
+      const estDurationMs = Math.max(850, spoken.length * 360 + 450);
       this.duckBgmForSpeech(estDurationMs);
       window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
+      const u = new SpeechSynthesisUtterance(spoken);
       u.lang = lang === 'zh' ? 'zh-TW' : 'en-US';
       u.rate = lang === 'zh' ? 1.15 : 1.05;
       u.volume = 0.9;
