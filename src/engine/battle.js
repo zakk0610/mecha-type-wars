@@ -183,6 +183,7 @@ export class BattleEngine {
     this.lastTime = performance.now();
     this.pinchActive = this.isPinchActive();
     sound.unlockAudio();
+    sound.setBgmCombo(this.combo);
     sound.startStageBgm(this.stage, this.pinchActive ? 'pinch' : 'battle');
     this.emitHud();
     const tick = (now) => {
@@ -200,6 +201,7 @@ export class BattleEngine {
 
   stop() {
     this.running = false;
+    sound.setBgmCombo(0);
     if (this.rafId) cancelAnimationFrame(this.rafId);
   }
 
@@ -379,6 +381,7 @@ export class BattleEngine {
     this.save.keyStats[code].hits += 1;
 
     sound.keyHit(this.combo);
+    sound.setBgmCombo(this.combo);
     this.earnedExp += 1;
     this.callbacks.onExpGain(1);
 
@@ -421,6 +424,7 @@ export class BattleEngine {
       this.enlargeHint = true;
     } else {
       this.combo = 0;
+      sound.setBgmCombo(0);
       this.enlargeHint = true;
     }
     this.callbacks.onKeyFeedback(code, false);

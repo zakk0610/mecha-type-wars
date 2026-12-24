@@ -7,6 +7,7 @@ import {
   BGM_PINCH_BPM_MULT,
   BGM_PINCH_CUTOFF_MULT,
   BGM_LOBBY_CUTOFF_HZ,
+  BGM_STEPS,
   midiToFreq,
   getBgmTrackForStage,
 } from '../../src/engine/bgmTracks.js';
@@ -28,42 +29,67 @@ function createStubCallbacks() {
   };
 }
 
-test('all 4 BGM tracks have valid 64-step patterns and every stage maps to a valid track', () => {
-  assert.equal(BGM_TRACK_LIST.length, 4);
+test('all 6 BGM tracks have valid 256-step (16-bar) patterns and every stage maps to a unique track', () => {
+  assert.equal(BGM_TRACK_LIST.length, 6);
+  assert.equal(BGM_STEPS, 256);
   for (const track of BGM_TRACK_LIST) {
-    assert.equal(track.lead.length, 64, `${track.id}.lead must be 64 steps`);
-    assert.equal(track.bass.length, 64, `${track.id}.bass must be 64 steps`);
-    assert.equal(track.arp.length, 64, `${track.id}.arp must be 64 steps`);
-    assert.equal(track.kick.length, 64, `${track.id}.kick must be 64 steps`);
-    assert.equal(track.snare.length, 64, `${track.id}.snare must be 64 steps`);
-    assert.equal(track.hat.length, 64, `${track.id}.hat must be 64 steps`);
+    assert.equal(track.lead.length, 256, `${track.id}.lead must be 256 steps`);
+    assert.equal(track.harmony.length, 256, `${track.id}.harmony must be 256 steps`);
+    assert.equal(track.bass.length, 256, `${track.id}.bass must be 256 steps`);
+    assert.equal(track.arp.length, 256, `${track.id}.arp must be 256 steps`);
+    assert.equal(track.kick.length, 256, `${track.id}.kick must be 256 steps`);
+    assert.equal(track.snare.length, 256, `${track.id}.snare must be 256 steps`);
+    assert.equal(track.hat.length, 256, `${track.id}.hat must be 256 steps`);
+    assert.equal(track.tom.length, 256, `${track.id}.tom must be 256 steps`);
+    assert.equal(track.crash.length, 256, `${track.id}.crash must be 256 steps`);
     assert.ok(track.bpm >= 110 && track.bpm <= 160);
-    assert.ok(track.baseCutoff >= 1000 && track.baseCutoff <= 2000);
+    assert.ok(track.baseCutoff >= 2000 && track.baseCutoff <= 4500);
+    assert.ok(track.lead.filter(Boolean).length >= 80, `${track.id} must have rich 16-bar lead melody`);
+    assert.ok(track.harmony.filter(Boolean).length >= 50, `${track.id} must have dual-voice harmony`);
   }
 
+  const stageTrackIds = new Set();
   for (const stage of STAGES) {
     const id = getBgmTrackForStage(stage);
     assert.ok(BGM_TRACKS[id], `Stage ${stage.id} (${stage.theme}) must map to a valid BGM track`);
+    stageTrackIds.add(id);
   }
+  assert.equal(stageTrackIds.size, STAGES.length, 'Every stage should have its own dedicated BGM track');
 
   assert.equal(Math.round(midiToFreq(69)), 440);
   assert.equal(midiToFreq(0), 0);
 });
 
-test('SoundEngine computes Pinch (+7% BPM, 1.25x cutoff) and Lobby (460Hz) parameters safely in headless Node', () => {
+test('SoundEngine computes Pinch, dedicated Lobby vs battle-pause cutoff, and Combo tiers safely in headless Node', () => {
   const se = new SoundEngine();
-  se.setBgmTrack('meadow');
 
+  // Dedicated lobby track stays crisp in lobby mode
+  se.setBgmTrack('lobby');
+  se.setBgmMode('lobby');
+  assert.equal(se.getEffectiveCutoff(), BGM_TRACKS.lobby.lobbyCutoff);
+
+  // Battle track in lobby mode (airdrop pause / modal) muffles to 460Hz
+  se.setBgmTrack('meadow');
   se.setBgmMode('battle');
   assert.equal(se.getEffectiveBpm(), BGM_TRACKS.meadow.bpm);
   assert.equal(se.getEffectiveCutoff(), BGM_TRACKS.meadow.baseCutoff);
 
   se.setBgmMode('pinch');
   assert.equal(se.getEffectiveBpm(), Number((BGM_TRACKS.meadow.bpm * BGM_PINCH_BPM_MULT).toFixed(2)));
-  assert.equal(se.getEffectiveCutoff(), Math.round(BGM_TRACKS.meadow.baseCutoff * BGM_PINCH_CUTOFF_MULT));
+  assert.equal(se.getEffectiveCutoff(), Math.min(5200, Math.round(BGM_TRACKS.meadow.baseCutoff * BGM_PINCH_CUTOFF_MULT)));
 
   se.setBgmMode('lobby');
   assert.equal(se.getEffectiveCutoff(), BGM_LOBBY_CUTOFF_HZ);
+
+  // Combo tiers: 0 (<5), 1 (5..9), 2 (>=10)
+  se.setBgmCombo(0);
+  assert.equal(se.getBgmComboTier(), 0);
+  se.setBgmCombo(5);
+  assert.equal(se.getBgmComboTier(), 1);
+  se.setBgmCombo(10);
+  assert.equal(se.getBgmComboTier(), 2);
+  se.setBgmCombo(-3);
+  assert.equal(se.bgmCombo, 0);
 
   // Headless safety & ducking cleanup
   assert.doesNotThrow(() => {
@@ -77,14 +103,27 @@ test('SoundEngine computes Pinch (+7% BPM, 1.25x cutoff) and Lobby (460Hz) param
   });
 });
 
-test('BattleEngine switches BGM mode to pinch on low HP or boss spawn, and muffles during airdrop pause', () => {
+test('BattleEngine switches BGM mode to pinch, muffles during airdrop pause, and syncs BGM combo tier', () => {
   const save = createDefaultSave();
   const engine = new BattleEngine(STAGES[4], save, createStubRenderer(), createStubCallbacks());
   engine.running = true;
+  sound.setBgmCombo(0);
   sound.startStageBgm(STAGES[4], 'battle');
   assert.equal(sound.bgmTrackId, 'fortress');
   assert.equal(sound.bgmMode, 'battle');
   assert.equal(engine.isPinchActive(), false);
+
+  // Typing 5 correct keystrokes raises BGM combo tier to 1; wrong keystroke resets it
+  const stubPrompt = { keys: ['KeyA', 'KeyB', 'KeyC', 'KeyD', 'KeyE', 'KeyF'], progress: 0, speakText: '', mode: 'en' };
+  engine.lockedTarget = { kind: 'card', index: 0 };
+  for (let i = 0; i < 5; i++) {
+    engine.onCorrectKeystroke(stubPrompt.keys[i], stubPrompt);
+  }
+  assert.equal(sound.bgmCombo, 5);
+  assert.equal(sound.getBgmComboTier(), 1);
+  engine.onWrongKeystroke('KeyZ', 'KeyF');
+  assert.equal(sound.bgmCombo, 0);
+  assert.equal(sound.getBgmComboTier(), 0);
 
   // Drop player base HP below 35% -> Pinch activates
   engine.damagePlayerBase(Math.ceil(engine.playerBaseMaxHp * 0.7));

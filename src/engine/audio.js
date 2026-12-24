@@ -1,4 +1,4 @@
-// Procedural Web Audio API Sound Effects + Dynamic 64-Step BGM + Web Speech TTS Ducking
+// Procedural Web Audio API Sound Effects + 16-Bar Mario × Mega Man Chiptune BGM + Web Speech TTS Ducking
 // Zero external audio assets; iPadOS / Safari audioSession & unlock ready; Node headless safe.
 
 import {
@@ -6,14 +6,15 @@ import {
   BGM_PINCH_BPM_MULT,
   BGM_PINCH_CUTOFF_MULT,
   BGM_LOBBY_CUTOFF_HZ,
+  BGM_STEPS,
   midiToFreq,
   getBgmTrackForStage,
 } from './bgmTracks.js';
 
 const SCHEDULER_INTERVAL_MS = 25;
 const LOOKAHEAD_SEC = 0.12;
-const BGM_VOLUME_BATTLE = 0.28;
-const BGM_VOLUME_LOBBY = 0.2;
+const BGM_VOLUME_BATTLE = 0.3;
+const BGM_VOLUME_LOBBY = 0.22;
 const DUCK_TARGET_GAIN = 0.24;
 
 export class SoundEngine {
@@ -23,7 +24,13 @@ export class SoundEngine {
     this.bgmEnabled = true;
     this.ttsEnabled = true;
 
-    // Audio bus nodes (lazily created with AudioContext)
+    // Audio bus nodes & periodic waves (lazily created with AudioContext)
+    this.waves = {};
+    this.bgmMasterBus = null;
+    this.echoSend = null;
+    this.echoDelayL = null;
+    this.echoDelayR = null;
+    this.echoWetGain = null;
     this.bgmFilter = null;
     this.bgmDuckGain = null;
     this.bgmMasterGain = null;
@@ -32,8 +39,9 @@ export class SoundEngine {
     // BGM sequencer state
     this.bgmPlaying = false;
     this.bgmWantPlay = false;
-    this.bgmTrackId = 'meadow';
+    this.bgmTrackId = 'lobby';
     this.bgmMode = 'lobby'; // 'lobby' | 'battle' | 'pinch'
+    this.bgmCombo = 0;
     this.bgmStep = 0;
     this.bgmNextNoteTime = 0;
     this.bgmTimerId = null;
@@ -48,6 +56,17 @@ export class SoundEngine {
     this.pausedByVisibility = false;
   }
 
+  getBgmComboTier() {
+    if (this.bgmCombo >= 10) return 2;
+    if (this.bgmCombo >= 5) return 1;
+    return 0;
+  }
+
+  setBgmCombo(combo = 0) {
+    const next = Math.max(0, Math.floor(Number(combo) || 0));
+    this.bgmCombo = next;
+  }
+
   getEffectiveBpm(track = BGM_TRACKS[this.bgmTrackId] || BGM_TRACKS.meadow) {
     if (this.bgmMode === 'pinch') {
       return Number((track.bpm * BGM_PINCH_BPM_MULT).toFixed(2));
@@ -56,8 +75,12 @@ export class SoundEngine {
   }
 
   getEffectiveCutoff(track = BGM_TRACKS[this.bgmTrackId] || BGM_TRACKS.meadow) {
-    if (this.bgmMode === 'lobby') return BGM_LOBBY_CUTOFF_HZ;
-    if (this.bgmMode === 'pinch') return Math.round(track.baseCutoff * BGM_PINCH_CUTOFF_MULT);
+    if (this.bgmMode === 'lobby') {
+      return track.isLobbyTrack ? (track.lobbyCutoff || track.baseCutoff) : BGM_LOBBY_CUTOFF_HZ;
+    }
+    if (this.bgmMode === 'pinch') {
+      return Math.min(5200, Math.round(track.baseCutoff * BGM_PINCH_CUTOFF_MULT));
+    }
     return track.baseCutoff;
   }
 
@@ -136,11 +159,94 @@ export class SoundEngine {
     return this.ctx;
   }
 
+  _createPulseWave(ctx, duty) {
+    if (typeof ctx.createPeriodicWave !== 'function') return null;
+    const harmonics = 28;
+    const real = new Float32Array(harmonics + 1);
+    const imag = new Float32Array(harmonics + 1);
+    for (let n = 1; n <= harmonics; n++) {
+      const lanczos = Math.sin((n * Math.PI) / harmonics) / ((n * Math.PI) / harmonics);
+      imag[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty) * lanczos;
+    }
+    return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+  }
+
+  _createNesTriangleWave(ctx) {
+    if (typeof ctx.createPeriodicWave !== 'function') return null;
+    const harmonics = 12;
+    const real = new Float32Array(harmonics + 1);
+    const imag = new Float32Array(harmonics + 1);
+    for (let n = 1; n <= harmonics; n++) {
+      if (n % 2 === 1) {
+        const sign = ((n - 1) / 2) % 2 === 0 ? 1 : -1;
+        imag[n] = (sign * 1.0) / (n * n);
+      } else if (n === 2) {
+        imag[n] = 0.14;
+      }
+    }
+    return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+  }
+
+  _createPanner(ctx, panValue = 0) {
+    if (typeof ctx.createStereoPanner === 'function') {
+      const p = ctx.createStereoPanner();
+      p.pan.setValueAtTime(panValue, ctx.currentTime);
+      return p;
+    }
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(1.0, ctx.currentTime);
+    return g;
+  }
+
   _initBgmBus(ctx) {
+    this.waves.pulse12 = this._createPulseWave(ctx, 0.125);
+    this.waves.pulse25 = this._createPulseWave(ctx, 0.25);
+    this.waves.pulse50 = this._createPulseWave(ctx, 0.5);
+    this.waves.nesTri = this._createNesTriangleWave(ctx);
+
+    this.bgmMasterBus = ctx.createGain();
+    this.bgmMasterBus.gain.setValueAtTime(1.0, ctx.currentTime);
+
+    // Classic tempo-synced stereo ping-pong echo (warm lowpassed)
+    this.echoSend = ctx.createGain();
+    this.echoSend.gain.setValueAtTime(1.0, ctx.currentTime);
+    this.echoWetGain = ctx.createGain();
+    this.echoWetGain.gain.setValueAtTime(0.18, ctx.currentTime);
+
+    if (typeof ctx.createDelay === 'function') {
+      this.echoDelayL = ctx.createDelay(1.0);
+      this.echoDelayR = ctx.createDelay(1.0);
+      this.echoDelayL.delayTime.setValueAtTime(0.28, ctx.currentTime);
+      this.echoDelayR.delayTime.setValueAtTime(0.42, ctx.currentTime);
+
+      const echoFbL = ctx.createGain();
+      const echoFbR = ctx.createGain();
+      echoFbL.gain.setValueAtTime(0.26, ctx.currentTime);
+      echoFbR.gain.setValueAtTime(0.22, ctx.currentTime);
+
+      const echoLP = ctx.createBiquadFilter();
+      echoLP.type = 'lowpass';
+      echoLP.frequency.setValueAtTime(2200, ctx.currentTime);
+
+      const panL = this._createPanner(ctx, -0.52);
+      const panR = this._createPanner(ctx, 0.52);
+
+      this.echoSend.connect(echoLP);
+      echoLP.connect(this.echoDelayL);
+      this.echoDelayL.connect(echoFbL);
+      echoFbL.connect(this.echoDelayR);
+      this.echoDelayR.connect(echoFbR);
+      echoFbR.connect(this.echoDelayL);
+      this.echoDelayL.connect(panL);
+      this.echoDelayR.connect(panR);
+      panL.connect(this.echoWetGain);
+      panR.connect(this.echoWetGain);
+    }
+
     this.bgmFilter = ctx.createBiquadFilter();
     this.bgmFilter.type = 'lowpass';
     this.bgmFilter.frequency.setValueAtTime(this.getEffectiveCutoff(), ctx.currentTime);
-    this.bgmFilter.Q.setValueAtTime(0.9, ctx.currentTime);
+    this.bgmFilter.Q.setValueAtTime(0.75, ctx.currentTime);
 
     this.bgmDuckGain = ctx.createGain();
     this.bgmDuckGain.gain.setValueAtTime(1.0, ctx.currentTime);
@@ -149,13 +255,27 @@ export class SoundEngine {
     const initVol = this.bgmMode === 'lobby' ? BGM_VOLUME_LOBBY : BGM_VOLUME_BATTLE;
     this.bgmMasterGain.gain.setValueAtTime(this.muted || !this.bgmEnabled ? 0.0001 : initVol, ctx.currentTime);
 
+    this.bgmMasterBus.connect(this.bgmFilter);
+    this.echoWetGain.connect(this.bgmFilter);
     this.bgmFilter.connect(this.bgmDuckGain);
-    this.bgmDuckGain.connect(this.bgmMasterGain);
+
+    if (typeof ctx.createDynamicsCompressor === 'function') {
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.setValueAtTime(-14, ctx.currentTime);
+      comp.knee.setValueAtTime(12, ctx.currentTime);
+      comp.ratio.setValueAtTime(4, ctx.currentTime);
+      comp.attack.setValueAtTime(0.005, ctx.currentTime);
+      comp.release.setValueAtTime(0.12, ctx.currentTime);
+      this.bgmDuckGain.connect(comp);
+      comp.connect(this.bgmMasterGain);
+    } else {
+      this.bgmDuckGain.connect(this.bgmMasterGain);
+    }
     this.bgmMasterGain.connect(ctx.destination);
 
-    // Pre-generate 0.5s white noise buffer once for zero-allocation drum synthesis
+    // Pre-generate 0.7s white noise buffer once for zero-allocation drum/crash synthesis
     const sampleRate = ctx.sampleRate || 44100;
-    const len = Math.floor(sampleRate * 0.5);
+    const len = Math.floor(sampleRate * 0.7);
     const buffer = ctx.createBuffer(1, len, sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < len; i++) {
@@ -167,8 +287,9 @@ export class SoundEngine {
   _applyBusParams(rampSec = 0.22) {
     if (!this.ctx || !this.bgmFilter || !this.bgmMasterGain) return;
     const now = this.ctx.currentTime;
-    const targetCutoff = this.getEffectiveCutoff();
-    const targetQ = this.bgmMode === 'pinch' ? 1.5 : 0.9;
+    const track = BGM_TRACKS[this.bgmTrackId] || BGM_TRACKS.meadow;
+    const targetCutoff = this.getEffectiveCutoff(track);
+    const targetQ = this.bgmMode === 'pinch' ? 1.2 : 0.75;
     const targetGain = this.muted || !this.bgmEnabled
       ? 0.0001
       : this.bgmMode === 'lobby'
@@ -182,6 +303,17 @@ export class SoundEngine {
 
       this.bgmMasterGain.gain.cancelScheduledValues(now);
       this.bgmMasterGain.gain.setTargetAtTime(targetGain, now, Math.max(0.03, rampSec * 0.35));
+
+      if (this.echoWetGain) {
+        const echoMix = track.echoMix ?? 0.18;
+        this.echoWetGain.gain.setTargetAtTime(echoMix, now, 0.08);
+      }
+      if (this.echoDelayL && this.echoDelayR) {
+        const stepDur = 60 / this.getEffectiveBpm(track) / 4;
+        const steps = track.echoSteps || 3;
+        this.echoDelayL.delayTime.setTargetAtTime(stepDur * steps, now, 0.06);
+        this.echoDelayR.delayTime.setTargetAtTime(stepDur * steps * 1.5, now, 0.06);
+      }
     } catch {
       // Ignore scheduling errors in mocked contexts
     }
@@ -293,94 +425,210 @@ export class SoundEngine {
     if (this.ctx.state !== 'running') return;
 
     const track = BGM_TRACKS[this.bgmTrackId] || BGM_TRACKS.meadow;
+    const totalSteps = track.lead?.length || BGM_STEPS;
     const stepDur = 60 / this.getEffectiveBpm(track) / 4; // 16th-note duration
 
     // Prevent runaway scheduling if tab stalled briefly
-    if (this.bgmNextNoteTime < this.ctx.currentTime - 0.2) {
+    if (this.bgmNextNoteTime < this.ctx.currentTime - 0.25) {
       this.bgmNextNoteTime = this.ctx.currentTime + 0.03;
     }
 
     while (this.bgmNextNoteTime < this.ctx.currentTime + LOOKAHEAD_SEC) {
-      this._scheduleStep(track, this.bgmStep, this.bgmNextNoteTime, stepDur);
+      const curStep = this.bgmStep % totalSteps;
+      this._scheduleStep(track, curStep, this.bgmNextNoteTime, stepDur);
       this.bgmNextNoteTime += stepDur;
-      this.bgmStep = (this.bgmStep + 1) % 64;
+      this.bgmStep = (curStep + 1) % totalSteps;
     }
   }
 
   _scheduleStep(track, step, time, stepDur) {
     const ctx = this.ctx;
-    const dest = this.bgmFilter;
+    const dest = this.bgmMasterBus;
     if (!ctx || !dest) return;
 
     const isPinch = this.bgmMode === 'pinch';
+    const isChorus = step >= 128;
+    const comboTier = track.isLobbyTrack ? 0 : this.getBgmComboTier();
 
-    // 1. Lead melody (warm layered synth, avoids harsh 1–3 kHz buzz)
-    const leadNote = track.lead[step];
-    if (leadNote > 0) {
-      const freq = midiToFreq(leadNote);
-      const dur = stepDur * 1.85;
-      this._playBgmOsc(freq, time, dur, track.leadWave, 0.16, dest, 0.012);
-      if (track.leadLayerWave && track.leadLayerMix > 0) {
-        this._playBgmOsc(freq * 1.003, time, dur * 0.9, track.leadLayerWave, 0.16 * track.leadLayerMix, dest, 0.015);
-      }
+    // 1. Lead melody (25% / 50% pulse wave with filter snap, optional slide & vibrato, stereo echo)
+    const leadEv = track.lead[step];
+    if (leadEv && leadEv.midi > 0) {
+      this._playRetroVoice({
+        midi: leadEv.midi,
+        time,
+        dur: stepDur * (leadEv.gate || 1.5),
+        wave: track.leadDuty || 'pulse25',
+        gain: 0.2 * (leadEv.vel || 1),
+        pan: -0.08,
+        slide: leadEv.slide || 0,
+        vibrato: Boolean(leadEv.vib),
+        toEcho: true,
+        pluckHz: isChorus ? 5000 : 4100,
+      });
     }
 
-    // 2. Bassline (warm low-end punch)
-    const bassNote = track.bass[step];
-    if (bassNote > 0) {
-      const bassFreq = midiToFreq(bassNote);
-      this._playBgmOsc(bassFreq, time, stepDur * 1.35, track.bassWave || 'triangle', 0.2, dest, 0.006);
+    // 2. Dual-voice Harmony (activates in Chorus B, Pinch, or Combo >= 5)
+    const harmEv = track.harmony?.[step];
+    const harmEnabled = isChorus || isPinch || comboTier >= 1;
+    if (harmEv && harmEv.midi > 0 && harmEnabled) {
+      const harmVol = isChorus ? 0.13 : 0.1;
+      this._playRetroVoice({
+        midi: harmEv.midi,
+        time,
+        dur: stepDur * (harmEv.gate || 1.3),
+        wave: track.harmDuty || 'pulse50',
+        gain: harmVol,
+        pan: 0.3,
+        vibrato: Boolean(harmEv.vib),
+        toEcho: true,
+        pluckHz: 3500,
+      });
     }
 
-    // 3. 16th-note background arpeggio (slightly more energetic in Pinch mode)
-    const arpNote = track.arp[step];
-    if (arpNote > 0 && (isPinch || step % 2 === 0)) {
-      const arpFreq = midiToFreq(arpNote);
-      this._playBgmOsc(arpFreq, time, stepDur * 0.85, track.arpWave || 'sine', isPinch ? 0.075 : 0.052, dest, 0.008);
+    // 3. 12.5% Pulse Sparkling Stereo Arpeggio (full 16ths at Combo >= 10 or Pinch; 8ths in Chorus / Combo >= 5)
+    const arpMidi = track.arp?.[step] || 0;
+    const playArp = arpMidi > 0 && (
+      comboTier >= 2 || isPinch || ((comboTier >= 1 || isChorus) && step % 2 === 0)
+    );
+    if (playArp) {
+      this._playRetroVoice({
+        midi: arpMidi,
+        time,
+        dur: stepDur * 0.72,
+        wave: track.arpDuty || 'pulse12',
+        gain: (comboTier >= 2 || isPinch) ? 0.058 : 0.042,
+        pan: (step % 2 === 0) ? -0.44 : 0.44,
+        toEcho: false,
+        pluckHz: 4400,
+      });
     }
 
-    // 4. Warm sustaining pad chords on bar starts
-    if (track.chords) {
-      for (let i = 0; i < track.chords.length; i++) {
-        const ch = track.chords[i];
-        if (ch.step === step) {
-          const padDur = stepDur * ch.dur;
-          for (let n = 0; n < ch.notes.length; n++) {
-            this._playBgmOsc(midiToFreq(ch.notes[n]), time, padDur, 'triangle', 0.034, dest, 0.04);
-          }
-        }
-      }
+    // 4. NES Triangle Bouncy / Galloping Bass
+    const bassEv = track.bass?.[step];
+    if (bassEv && bassEv.midi > 0) {
+      this._playBassVoice(bassEv.midi, time, stepDur * (bassEv.gate || 1.25), 0.27);
     }
 
-    // 5. Drums (punchy kick, tight snare, crisp high-frequency hat outside TTS vocal band)
-    if (track.kick[step]) this._playKick(time, dest, isPinch ? 0.34 : 0.28);
-    if (track.snare[step]) this._playSnare(time, dest, isPinch ? 0.16 : 0.13);
-    if (track.hat[step]) this._playHat(time, dest, isPinch ? 0.065 : 0.05);
+    // 5. Expressive Retro Drums (Velocity Kick/Snare, Closed/Open Hat, Toms, Crash)
+    const k = track.kick?.[step];
+    const s = track.snare?.[step];
+    const h = track.hat?.[step];
+    const tm = track.tom?.[step];
+    const cr = track.crash?.[step];
+
+    if (k === 'K' || k === 'k') {
+      const baseVol = k === 'K' ? 0.34 : 0.23;
+      this._playKick(time, dest, isPinch ? baseVol * 1.1 : baseVol);
+    }
+    if (s === 'S' || s === 's') {
+      const baseVol = s === 'S' ? 0.16 : 0.075;
+      this._playSnare(time, dest, isPinch ? baseVol * 1.1 : baseVol);
+    }
+    if (h === 'x' || h === 'X' || h === 'o') {
+      const open = h === 'o';
+      const vol = h === 'X' ? 0.065 : open ? 0.062 : 0.042;
+      this._playHat(time, dest, isPinch ? vol * 1.12 : vol, open);
+    }
+    if (tm === '3' || tm === '2' || tm === '1') {
+      this._playTom(time, dest, Number(tm), 0.21);
+    }
+    if (cr === 'C') {
+      this._playCrash(time, dest, 0.12);
+    }
   }
 
-  _playBgmOsc(freq, time, dur, type, peakGain, dest, attack = 0.01) {
-    if (!freq || !this.ctx) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = type;
+  _playRetroVoice({ midi, time, dur, wave, gain, pan = 0, slide = 0, vibrato = false, toEcho = false, pluckHz = 4000 }) {
+    const freq = midiToFreq(midi);
+    if (!freq || !this.ctx || !this.bgmMasterBus) return;
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    if (this.waves[wave]) {
+      osc.setPeriodicWave(this.waves[wave]);
+    } else {
+      osc.type = wave === 'pulse12' || wave === 'pulse25' || wave === 'pulse50' ? 'square' : wave;
+    }
+
+    if (slide !== 0) {
+      const startFreq = midiToFreq(midi + slide);
+      osc.frequency.setValueAtTime(startFreq, time);
+      osc.frequency.exponentialRampToValueAtTime(freq, time + 0.028);
+    } else {
+      osc.frequency.setValueAtTime(freq, time);
+    }
+
+    // Natural delayed vibrato on sustained hero notes
+    if (vibrato && dur > 0.22) {
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      lfo.type = 'sine';
+      lfo.frequency.setValueAtTime(5.8, time);
+      lfoGain.gain.setValueAtTime(0.0001, time);
+      lfoGain.gain.setValueAtTime(0.0001, time + 0.11);
+      lfoGain.gain.linearRampToValueAtTime(freq * 0.008, time + 0.24);
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+      lfo.start(time);
+      lfo.stop(time + dur + 0.04);
+    }
+
+    const vFilter = ctx.createBiquadFilter();
+    vFilter.type = 'lowpass';
+    vFilter.frequency.setValueAtTime(pluckHz, time);
+    vFilter.frequency.exponentialRampToValueAtTime(Math.max(1200, pluckHz * 0.55), time + Math.min(0.18, dur));
+
+    const env = ctx.createGain();
+    const atk = 0.007;
+    const holdEnd = Math.max(time + atk + 0.015, time + dur * 0.78);
+    const stopAt = time + Math.max(0.045, dur) + 0.02;
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(gain, time + atk);
+    env.gain.setTargetAtTime(gain * 0.68, time + atk, 0.045);
+    env.gain.setValueAtTime(gain * 0.62, holdEnd);
+    env.gain.exponentialRampToValueAtTime(0.0001, stopAt);
+
+    const panner = this._createPanner(ctx, pan);
+
+    osc.connect(vFilter);
+    vFilter.connect(env);
+    env.connect(panner);
+    panner.connect(this.bgmMasterBus);
+    if (toEcho && this.echoSend) panner.connect(this.echoSend);
+
+    osc.start(time);
+    osc.stop(stopAt + 0.01);
+  }
+
+  _playBassVoice(midi, time, dur, gain) {
+    const freq = midiToFreq(midi);
+    if (!freq || !this.ctx || !this.bgmMasterBus) return;
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    if (this.waves.nesTri) {
+      osc.setPeriodicWave(this.waves.nesTri);
+    } else {
+      osc.type = 'triangle';
+    }
     osc.frequency.setValueAtTime(freq, time);
 
-    gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.linearRampToValueAtTime(peakGain, time + attack);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + Math.max(attack + 0.02, dur));
+    const env = ctx.createGain();
+    const stopAt = time + Math.max(0.05, dur) + 0.015;
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(gain, time + 0.005);
+    env.gain.setValueAtTime(gain * 0.85, time + Math.max(0.02, dur * 0.7));
+    env.gain.exponentialRampToValueAtTime(0.0001, stopAt);
 
-    osc.connect(gain);
-    gain.connect(dest);
+    osc.connect(env);
+    env.connect(this.bgmMasterBus);
     osc.start(time);
-    osc.stop(time + Math.max(attack + 0.03, dur) + 0.01);
+    osc.stop(stopAt + 0.01);
   }
 
   _playKick(time, dest, vol) {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(148, time);
-    osc.frequency.exponentialRampToValueAtTime(42, time + 0.11);
+    osc.frequency.setValueAtTime(165, time);
+    osc.frequency.exponentialRampToValueAtTime(44, time + 0.1);
 
     gain.gain.setValueAtTime(vol, time);
     gain.gain.exponentialRampToValueAtTime(0.001, time + 0.14);
@@ -397,26 +645,26 @@ export class SoundEngine {
       src.buffer = this.noiseBuffer;
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(1250, time);
-      filter.Q.setValueAtTime(1.1, time);
+      filter.frequency.setValueAtTime(1950, time);
+      filter.Q.setValueAtTime(0.95, time);
 
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(vol, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
 
       src.connect(filter);
       filter.connect(gain);
       gain.connect(dest);
       src.start(time);
-      src.stop(time + 0.12);
+      src.stop(time + 0.13);
     }
 
     const body = this.ctx.createOscillator();
     const bodyGain = this.ctx.createGain();
     body.type = 'triangle';
-    body.frequency.setValueAtTime(190, time);
-    body.frequency.exponentialRampToValueAtTime(95, time + 0.07);
-    bodyGain.gain.setValueAtTime(vol * 0.55, time);
+    body.frequency.setValueAtTime(215, time);
+    body.frequency.exponentialRampToValueAtTime(105, time + 0.065);
+    bodyGain.gain.setValueAtTime(vol * 0.65, time);
     bodyGain.gain.exponentialRampToValueAtTime(0.001, time + 0.08);
 
     body.connect(bodyGain);
@@ -425,23 +673,66 @@ export class SoundEngine {
     body.stop(time + 0.09);
   }
 
-  _playHat(time, dest, vol) {
+  _playHat(time, dest, vol, open = false) {
     if (!this.noiseBuffer) return;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const hp = this.ctx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.setValueAtTime(7200, time);
+    hp.frequency.setValueAtTime(open ? 6200 : 7600, time);
+
+    const decay = open ? 0.14 : 0.038;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(vol, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + decay);
+
+    const pan = this._createPanner(this.ctx, 0.22);
+    src.connect(hp);
+    hp.connect(gain);
+    gain.connect(pan);
+    pan.connect(dest);
+    src.start(time);
+    src.stop(time + decay + 0.01);
+  }
+
+  _playTom(time, dest, level, vol) {
+    const freqs = { 3: [290, 145, -0.25], 2: [215, 108, 0.05], 1: [155, 72, 0.3] };
+    const [f0, f1, p] = freqs[level] || freqs[2];
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const pan = this._createPanner(this.ctx, p);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f0, time);
+    osc.frequency.exponentialRampToValueAtTime(f1, time + 0.11);
+    gain.gain.setValueAtTime(vol, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.13);
+
+    osc.connect(gain);
+    gain.connect(pan);
+    pan.connect(dest);
+    osc.start(time);
+    osc.stop(time + 0.14);
+  }
+
+  _playCrash(time, dest, vol) {
+    if (!this.noiseBuffer) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(4200, time);
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(vol, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.52);
 
+    const pan = this._createPanner(this.ctx, -0.18);
     src.connect(hp);
     hp.connect(gain);
-    gain.connect(dest);
+    gain.connect(pan);
+    pan.connect(dest);
     src.start(time);
-    src.stop(time + 0.045);
+    src.stop(time + 0.56);
   }
 
   // ============================================================

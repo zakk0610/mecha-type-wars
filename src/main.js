@@ -45,7 +45,7 @@ function bindFirstGestureAudioUnlock() {
   const onFirstGesture = () => {
     sound.unlockAudio();
     if (!activeBattle && !save.settings.muted && save.settings.bgm) {
-      sound.startBgm('meadow', 'lobby');
+      sound.startBgm('lobby', 'lobby');
     }
   };
   window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
@@ -111,7 +111,7 @@ function renderHome() {
     sound.unlockAudio();
     sound.setBgmEnabled(save.settings.bgm);
     if (save.settings.bgm && !save.settings.muted) {
-      sound.startBgm('meadow', 'lobby');
+      sound.startBgm('lobby', 'lobby');
     }
     saveAndRender();
   };
@@ -120,7 +120,7 @@ function renderHome() {
     sound.unlockAudio();
     sound.setMuted(save.settings.muted);
     if (!save.settings.muted && save.settings.bgm) {
-      sound.startBgm('meadow', 'lobby');
+      sound.startBgm('lobby', 'lobby');
     }
     saveAndRender();
   };
@@ -571,7 +571,7 @@ function showResetConfirmModal() {
     sound.setBgmEnabled(save.settings.bgm);
     sound.ttsEnabled = save.settings.tts;
     if (save.settings.bgm && !save.settings.muted) {
-      sound.startBgm('meadow', 'lobby');
+      sound.startBgm('lobby', 'lobby');
     }
     saveNotice = '✅ 已重設遊戲紀錄';
     renderHome();
@@ -780,7 +780,7 @@ function startBattle(stage) {
     }
     cleanupBattleListeners();
     persistSave(save);
-    sound.startBgm('meadow', 'lobby');
+    sound.startBgm('lobby', 'lobby');
     renderHome();
   };
 
@@ -892,14 +892,14 @@ function showResultModal(stage, res, leveledUp, unlocks) {
     modal.remove();
     activeBattle = null;
     activeTab = 'pilot';
-    sound.startBgm('meadow', 'lobby');
+    sound.startBgm('lobby', 'lobby');
     renderHome();
   };
   modal.querySelector('#btn-to-home').onclick = () => {
     modal.remove();
     activeBattle = null;
     activeTab = 'stages';
-    sound.startBgm('meadow', 'lobby');
+    sound.startBgm('lobby', 'lobby');
     renderHome();
   };
 }
