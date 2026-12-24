@@ -14,7 +14,7 @@ export class VirtualKeyboardUI {
 
     this.hintBannerEl = document.createElement('div');
     this.hintBannerEl.className = 'kb-hint-banner';
-    this.hintBannerEl.textContent = '💡 按發光的按鍵派機甲！';
+    this.hintBannerEl.textContent = '🎯 按敵人頭上的發光按鍵！';
     this.containerEl.appendChild(this.hintBannerEl);
 
     const grid = document.createElement('div');
@@ -65,8 +65,8 @@ export class VirtualKeyboardUI {
 
   /**
    * Highlights active next keys:
-   * - `primaryCode`: The locked-on card's next key (strongest pulse!)
-   * - `candidateCodes`: Set of valid next keys across unlocked cards
+   * - `primaryCode`: The locked-on target's next key (strongest pulse!)
+   * - `candidateCodes`: Set of valid next keys across tagged battlefield targets
    * - `cannonReady`: Highlight Spacebar if base cannon is 100% charged
    * - `lang`: 'zh' | 'en'
    * - `enlargeHint`: true if error-shield talent triggered extra big hint
@@ -94,9 +94,9 @@ export class VirtualKeyboardUI {
       const fingerName = FINGER_LABELS[info.finger] || '';
       this.hintBannerEl.innerHTML = `🎯 <strong class="kb-banner-key">${symbol}</strong>（${fingerName}）`;
     } else if (cannonReady) {
-      this.hintBannerEl.innerHTML = `💥 大砲就緒！按 <b>空白鍵</b> 發射`;
+      this.hintBannerEl.innerHTML = '💥 按 <b>空白鍵</b> 發射大砲！';
     } else {
-      this.hintBannerEl.textContent = '💡 按發光的按鍵派機甲！';
+      this.hintBannerEl.textContent = '🎯 按敵人頭上的發光按鍵！';
     }
   }
 

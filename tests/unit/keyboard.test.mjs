@@ -59,8 +59,14 @@ test('English mode only speaks lowercase multi-letter words and skips single-let
     }
   }
 
-  // Chinese single Bopomofo still keeps speakText intact
+  // Chinese single Bopomofo maps to clean single-syllable phonetic character (no "注音字母 ㄅ")
   const zhSingle = generateUniquePrompt('zh', 'starter', 1, new Set(), false);
-  assert.ok(zhSingle.speakText.length >= 1);
+  assert.equal(zhSingle.keys.length, 1);
+  assert.ok(zhSingle.speakText.length === 1);
+  assert.notEqual(zhSingle.speakText, zhSingle.keys[0].label, 'Single Bopomofo TTS must use phonetic hanzi');
+
+  // Multi-key Chinese words include visible wordLabel for battlefield badges
+  const zhWord = generateUniquePrompt('zh', 'word', 2, new Set(), false);
+  assert.ok(zhWord.wordLabel.length >= 1, 'Chinese word prompt must expose visible wordLabel');
 });
 

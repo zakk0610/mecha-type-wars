@@ -41,6 +41,8 @@ export function createDefaultSave() {
       muted: false,
       bgm: true,
       tts: true,
+      autoDeploy: true,
+      kbCollapsed: false,
     },
     keyStats: {},
   };
@@ -117,6 +119,8 @@ function normalizeSave(parsed) {
     muted: Boolean(rawSettings.muted),
     bgm: rawSettings.bgm === undefined ? true : Boolean(rawSettings.bgm),
     tts: rawSettings.tts === undefined ? true : Boolean(rawSettings.tts),
+    autoDeploy: rawSettings.autoDeploy === undefined ? true : Boolean(rawSettings.autoDeploy),
+    kbCollapsed: Boolean(rawSettings.kbCollapsed),
   };
 
   const talents = Array.isArray(safeParsed.talents)

@@ -576,14 +576,29 @@ body {
   to { transform: scale(1.05); }
 }
 
+.icon-btn.is-on {
+  background: #1d4ed8;
+  border-color: #93c5fd;
+  color: #fff;
+}
+
 .canvas-wrap {
   width: 100%;
-  height: 280px;
+  height: clamp(290px, 41vh, 430px);
   border-radius: 16px;
   overflow: hidden;
   border: 3px solid #38bdf8;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   background: #0f172a;
+  transition: height 0.18s ease;
+}
+
+.battle-shell.kb-collapsed .canvas-wrap {
+  height: clamp(380px, 60vh, 460px);
+}
+
+.battle-shell.kb-collapsed .keyboard-wrap {
+  display: none;
 }
 
 .canvas-wrap canvas {
@@ -592,7 +607,7 @@ body {
   display: block;
 }
 
-/* 5 Battle Unit Cards */
+/* Compact Clickable Mecha Deploy Bar */
 .battle-cards {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -604,17 +619,26 @@ body {
   color: #0f172a;
   border-radius: 14px;
   border: 3px solid #94a3b8;
-  padding: 7px 8px;
+  padding: 6px 10px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 8px;
   position: relative;
+  overflow: hidden;
+  font-family: inherit;
+  cursor: pointer;
   transition: transform 0.12s, border-color 0.12s, box-shadow 0.12s;
+}
+
+.b-card:hover {
+  transform: translateY(-2px);
 }
 
 .b-card.affordable {
   border-color: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
 }
 
 .b-card.capped {
@@ -622,22 +646,30 @@ body {
   background: #fefce8;
 }
 
-.b-card.locked {
-  border-color: #ef4444;
-  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.35);
-  transform: translateY(-3px);
+.b-card.cooling {
+  border-color: #64748b;
+  background: #e2e8f0;
+  cursor: default;
 }
 
-.b-card-top {
-  width: 100%;
+.b-card-info {
   display: flex;
-  justify-content: space-between;
-  font-size: 11px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.b-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
   font-weight: 900;
 }
 
 .b-card-name {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 900;
   white-space: nowrap;
   overflow: hidden;
@@ -645,67 +677,20 @@ body {
   max-width: 100%;
 }
 
-.b-card-prompt {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  flex-wrap: wrap;
-  min-height: 32px;
-}
-
-.prompt-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 28px;
-  height: 30px;
-  padding: 0 6px;
-  border-radius: 8px;
-  font-size: 17px;
-  font-weight: 900;
-  background: #e2e8f0;
-  color: #0f172a;
-  border: 2px solid #94a3b8;
-}
-
-.prompt-chip.done {
-  background: #22c55e;
-  color: #fff;
-  border-color: #15803d;
-}
-
-.prompt-chip.next {
-  background: #facc15;
-  color: #0f172a;
-  border-color: #ca8a04;
-  transform: scale(1.08);
-}
-
-.b-card-sub {
-  font-size: 11px;
-  font-weight: 800;
-  color: #475569;
-}
-
-.b-card-sub.overdrive-tag {
-  color: #d97706;
-}
-
 /* ==================== Virtual Keyboard ==================== */
 .keyboard-wrap {
   background: rgba(15, 23, 42, 0.94);
   border: 2px solid #334155;
   border-radius: 16px;
-  padding: 8px 10px 10px;
+  padding: 6px 10px 8px;
 }
 
 .kb-hint-banner {
   text-align: center;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   color: #e2e8f0;
-  margin-bottom: 7px;
+  margin-bottom: 5px;
 }
 
 .kb-banner-key {
@@ -714,14 +699,14 @@ body {
   color: #0f172a;
   padding: 1px 8px;
   border-radius: 6px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 900;
 }
 
 .kb-grid {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   align-items: center;
 }
 
@@ -737,9 +722,9 @@ body {
 .kb-row-3 { padding-left: 46px; }
 
 .kb-key {
-  width: 62px;
-  height: 46px;
-  border-radius: 10px;
+  width: 60px;
+  height: 37px;
+  border-radius: 9px;
   border: 2px solid rgba(15, 23, 42, 0.35);
   box-shadow: 0 3px 0 rgba(15, 23, 42, 0.55);
   cursor: pointer;
@@ -763,7 +748,7 @@ body {
 .kb-home::after {
   content: '';
   position: absolute;
-  bottom: 4px;
+  bottom: 3px;
   width: 12px;
   height: 3px;
   border-radius: 2px;
@@ -772,21 +757,21 @@ body {
 }
 
 .kb-en {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 800;
   opacity: 0.65;
   line-height: 1;
 }
 
 .kb-zh {
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 900;
-  line-height: 1.15;
+  line-height: 1.1;
 }
 
 /* Flip prominence when English mode is selected */
 .keyboard-wrap[data-lang="en"] .kb-en {
-  font-size: 20px;
+  font-size: 19px;
   opacity: 1;
   font-weight: 900;
 }
@@ -833,7 +818,7 @@ body {
 .kb-space {
   width: 340px;
   max-width: 80%;
-  height: 36px;
+  height: 32px;
   background: #334155;
   color: #cbd5e1;
   border-color: #475569;
@@ -922,7 +907,7 @@ textarea.save-box {
   font-size: 12px;
 }
 
-/* ==================== v2 Sprites, Dots, Cooldown Wave & Airdrop Chips ==================== */
+/* ==================== Hangar Sprites, Dots & Cooldown Wave ==================== */
 .hangar-card-head {
   display: flex;
   align-items: center;
@@ -930,8 +915,8 @@ textarea.save-box {
 }
 
 .hangar-sprite {
-  width: 68px;
-  height: 68px;
+  width: 88px;
+  height: 88px;
   object-fit: contain;
   border-radius: 12px;
   background: radial-gradient(circle, #e2e8f0 0%, #cbd5e1 100%);
@@ -983,23 +968,13 @@ textarea.save-box {
   border-radius: 9px;
 }
 
-/* Battle Card v2: Dots, Sprite Thumb & Water-Wave Cooldown Mask */
-.b-card {
-  overflow: hidden;
-}
-
-.b-card.cooling {
-  border-color: #64748b;
-  background: #e2e8f0;
-}
-
 .cd-wave-mask {
   position: absolute;
   inset: 0;
   height: 100%;
   transform-origin: bottom;
   will-change: transform;
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.45) 0%, rgba(15, 23, 42, 0.7) 100%);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.42) 0%, rgba(15, 23, 42, 0.68) 100%);
   border-top: 3px solid rgba(56, 189, 248, 0.85);
   pointer-events: none;
   z-index: 4;
@@ -1035,80 +1010,11 @@ textarea.save-box {
   box-shadow: 0 0 6px rgba(250, 204, 21, 0.9);
 }
 
-.b-card-hero {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  max-width: 100%;
-}
-
 .b-card-thumb {
-  width: 34px;
-  height: 34px;
+  width: 42px;
+  height: 42px;
   object-fit: contain;
   flex-shrink: 0;
-}
-
-.cd-icon {
-  font-size: 18px;
-  opacity: 0.55;
-}
-
-/* Airdrop 3-Choice Pure-Icon Chip Modal */
-.airdrop-modal {
-  border-color: #facc15;
-  max-width: 440px;
-}
-
-.chip-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-}
-
-.chip-card {
-  position: relative;
-  background: #0f172a;
-  border: 3px solid var(--chip-color, #38bdf8);
-  border-radius: 16px;
-  padding: 18px 8px 14px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  color: #f8fafc;
-  font-family: inherit;
-  transition: transform 0.12s, box-shadow 0.12s;
-}
-
-.chip-card:hover {
-  transform: translateY(-4px) scale(1.04);
-  box-shadow: 0 8px 20px rgba(250, 204, 21, 0.3);
-}
-
-.chip-key {
-  position: absolute;
-  top: 6px;
-  left: 8px;
-  background: #334155;
-  color: #fde047;
-  font-size: 11px;
-  font-weight: 900;
-  padding: 1px 6px;
-  border-radius: 6px;
-}
-
-.chip-icon {
-  font-size: 40px;
-  line-height: 1;
-}
-
-.chip-badge {
-  font-size: 16px;
-  font-weight: 900;
-  color: var(--chip-color, #fde047);
 }
 
 .unlock-banner {
@@ -1123,9 +1029,10 @@ textarea.save-box {
 }
 
 @media (max-width: 780px) {
-  .kb-key { width: 8.6vw; height: 42px; }
+  .kb-key { width: 8.6vw; height: 38px; }
   .kb-zh { font-size: 15px; }
   .battle-cards { gap: 4px; }
-  .b-card { padding: 5px 4px; }
-  .b-card-thumb { width: 26px; height: 26px; }
+  .b-card { padding: 5px 5px; gap: 5px; }
+  .b-card-thumb { width: 32px; height: 32px; }
+  .b-card-name { font-size: 11px; }
 }

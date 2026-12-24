@@ -830,6 +830,22 @@ export class SoundEngine {
     this.playTone(980, 0.08, 'sawtooth', 0.06, 320);
   }
 
+  slash() {
+    this.playTone(760, 0.09, 'sawtooth', 0.09, 210);
+    setTimeout(() => this.playTone(520, 0.06, 'triangle', 0.07, 150), 30);
+  }
+
+  shieldHit() {
+    this.playTone(240, 0.09, 'triangle', 0.1, 110);
+  }
+
+  sniperKill(combo = 1) {
+    const base = 360 + Math.min(combo, 12) * 28;
+    this.playTone(base, 0.11, 'sawtooth', 0.14, base * 1.65);
+    setTimeout(() => this.playTone(150, 0.18, 'sawtooth', 0.14, 48), 35);
+    setTimeout(() => this.playTone(base * 1.5, 0.13, 'triangle', 0.12, base * 2.1), 65);
+  }
+
   explosion() {
     this.playTone(160, 0.22, 'sawtooth', 0.12, 42);
   }
@@ -899,6 +915,13 @@ export class SoundEngine {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(spoken);
       u.lang = lang === 'zh' ? 'zh-TW' : 'en-US';
+      const voices = typeof window.speechSynthesis.getVoices === 'function' ? window.speechSynthesis.getVoices() : [];
+      if (voices.length > 0) {
+        const picked = lang === 'zh'
+          ? voices.find((v) => /zh[-_]tw/i.test(v.lang)) || voices.find((v) => /^zh/i.test(v.lang))
+          : voices.find((v) => /en[-_]us/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang));
+        if (picked) u.voice = picked;
+      }
       u.rate = lang === 'zh' ? 1.15 : 1.05;
       u.volume = 0.9;
       u.onend = () => this.restoreBgmFromSpeech();

@@ -36,9 +36,9 @@ preloadAllSprites();
 
 let activeTab = 'stages'; // 'stages' | 'pilot' | 'hangar' | 'save'
 let activeBattle = null;
+let activeRenderer = null;
 let virtualKb = null;
 let battleKeyListener = null;
-let activeAirdropModal = null;
 let saveNotice = '';
 
 function bindFirstGestureAudioUnlock() {
@@ -346,7 +346,7 @@ function renderHangarTab(container) {
               <div style="font-size:12px;color:#cbd5e1;margin-top:5px;">${t.desc}</div>
               ${!unlocked ? `
                 <div class="unlock-row">
-                  <span class="unlock-cond">過第 ${t.unlockStage} 關</span>
+                  <span class="unlock-cond">過第 ${t.unlockStage} 關送</span>
                   <button class="btn-gold btn-sm" data-unlock-turret="${t.id}" ${save.gold < t.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
                     🔓 💰${t.unlockGold}
                   </button>
@@ -402,7 +402,7 @@ function renderHangarTab(container) {
                 </div>
               ` : `
                 <div class="unlock-row-light">
-                  <span style="font-size:12px;font-weight:800;color:#64748b;">過第 ${u.unlockStage} 關</span>
+                  <span style="font-size:12px;font-weight:800;color:#64748b;">過第 ${u.unlockStage} 關送</span>
                   <button class="btn-gold btn-sm" data-unlock-unit="${u.id}" ${save.gold < u.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
                     🔓 💰${u.unlockGold}
                   </button>
@@ -485,13 +485,13 @@ function renderSaveTab(container) {
         進度會自動保存，換裝置時貼上代碼就能繼續玩。
       </p>
       <div style="margin-bottom:10px;">
-        <div style="font-size:13px;font-weight:800;margin-bottom:4px;">📤 匯出代碼</div>
+        <div style="font-size:13px;font-weight:800;margin-bottom:4px;">📤 匯出</div>
         <textarea class="save-box" id="export-box" readonly>${code}</textarea>
         <button class="btn-primary" id="btn-copy-save" style="margin-top:6px;">📋 複製</button>
       </div>
       <hr style="border-color:#334155;margin:14px 0;" />
       <div>
-        <div style="font-size:13px;font-weight:800;margin-bottom:4px;">📥 匯入代碼</div>
+        <div style="font-size:13px;font-weight:800;margin-bottom:4px;">📥 匯入</div>
         <textarea class="save-box" id="import-box" placeholder="貼上存檔代碼"></textarea>
         <button class="btn-gold" id="btn-import-save" style="margin-top:6px;">✅ 匯入</button>
       </div>
@@ -585,18 +585,28 @@ function showResetConfirmModal() {
 // BATTLE SCREEN
 // ============================================================
 function startBattle(stage) {
+  if (activeRenderer) {
+    activeRenderer.destroy();
+    activeRenderer = null;
+  }
+
+  const kbCollapsed = Boolean(save.settings.kbCollapsed);
+  const autoDeploy = save.settings.autoDeploy !== false;
+
   appEl.innerHTML = `
-    <div class="battle-shell">
+    <div class="battle-shell ${kbCollapsed ? 'kb-collapsed' : ''}" id="battle-shell">
       <div class="battle-hud">
         <div class="hud-group">
           <button class="icon-btn" id="btn-exit-battle">⬅️ 離開</button>
           <button class="icon-btn ${save.settings.bgm ? '' : 'is-off'}" id="btn-battle-bgm" title="背景音樂">🎵</button>
+          <button class="icon-btn ${autoDeploy ? 'is-on' : ''}" id="btn-auto-deploy" title="自動出兵">${autoDeploy ? '🤖 自動出兵' : '🖐️ 手動出兵'}</button>
+          <button class="icon-btn ${kbCollapsed ? 'is-off' : ''}" id="btn-toggle-kb" title="鍵盤提示">⌨️</button>
           <strong style="font-size:15px;color:#fde047;">${stage.name}</strong>
           <span class="pill pill-lv" id="hud-combo">🔥 0</span>
         </div>
         <div class="hud-group">
-          <div class="energy-box" id="hud-energy">⚡ 90/240</div>
-          <button class="wallet-btn" id="btn-wallet" title="升級能量爐">🔋 ⚡75</button>
+          <div class="energy-box" id="hud-energy">⚡ 95/240</div>
+          <button class="wallet-btn" id="btn-wallet" title="升級能量爐">🔋 ⬆️75</button>
           <button class="cannon-btn" id="btn-cannon">⚡ 0%</button>
         </div>
       </div>
@@ -610,6 +620,7 @@ function startBattle(stage) {
     </div>
   `;
 
+  const shellEl = document.getElementById('battle-shell');
   const canvas = document.getElementById('battle-canvas');
   const cardsEl = document.getElementById('battle-cards');
   const kbEl = document.getElementById('virtual-keyboard');
@@ -617,8 +628,11 @@ function startBattle(stage) {
   const comboEl = document.getElementById('hud-combo');
   const walletBtn = document.getElementById('btn-wallet');
   const cannonBtn = document.getElementById('btn-cannon');
+  const autoBtn = document.getElementById('btn-auto-deploy');
+  const kbToggleBtn = document.getElementById('btn-toggle-kb');
 
   const renderer = new BattleRenderer(canvas);
+  activeRenderer = renderer;
 
   virtualKb = new VirtualKeyboardUI(kbEl, (code) => {
     if (activeBattle) activeBattle.handleKeyCode(code);
@@ -634,29 +648,32 @@ function startBattle(stage) {
     cardRefs = cards.map((c, idx) => {
       const evoTitle = c.def.evolutions[c.evoStage]?.title || c.def.name;
       const spriteUrl = MECHA_SPRITE_URLS[c.def.id];
-      const root = document.createElement('div');
-      root.className = 'b-card';
-      root.dataset.cardIdx = String(idx);
-      root.innerHTML = `
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'b-card b-card-compact';
+      btn.dataset.cardIdx = String(idx);
+      btn.title = '點擊立即出兵';
+      btn.innerHTML = `
         <div class="cd-wave-mask" style="transform:scaleY(0)"></div>
-        <div class="b-card-top">
-          <span style="color:${c.def.color}">⚡${c.cost}</span>
-          <span class="b-card-dots">${renderUnitDots(0, unitCapPerType, false)}</span>
-        </div>
-        <div class="b-card-hero">
-          <img class="b-card-thumb" src="${spriteUrl}" alt="${evoTitle}" />
+        <img class="b-card-thumb" src="${spriteUrl}" alt="${evoTitle}" />
+        <div class="b-card-info">
           <span class="b-card-name">${evoTitle}</span>
+          <div class="b-card-meta">
+            <span style="color:${c.def.color}">⚡${c.cost}</span>
+            <span class="b-card-dots">${renderUnitDots(0, unitCapPerType, false)}</span>
+          </div>
         </div>
-        <div class="b-card-prompt"></div>
       `;
-      cardsEl.appendChild(root);
+      btn.onclick = () => {
+        if (activeBattle) activeBattle.deployCard(idx, true);
+        btn.blur();
+      };
+      cardsEl.appendChild(btn);
       return {
-        root,
-        cdMask: root.querySelector('.cd-wave-mask'),
-        dotsEl: root.querySelector('.b-card-dots'),
-        promptEl: root.querySelector('.b-card-prompt'),
+        root: btn,
+        cdMask: btn.querySelector('.cd-wave-mask'),
+        dotsEl: btn.querySelector('.b-card-dots'),
         lastDotSig: '',
-        lastPromptSig: '',
       };
     });
   };
@@ -667,9 +684,6 @@ function startBattle(stage) {
     },
     onKeyFeedback: (code, isHit) => {
       if (virtualKb) virtualKb.flashKey(code, isHit);
-    },
-    onAirdropChoices: (choices) => {
-      showAirdropModal(choices);
     },
     onHudUpdate: (hud) => {
       const energyStr = `⚡ ${hud.energy}/${hud.maxEnergy}`;
@@ -687,7 +701,7 @@ function startBattle(stage) {
         walletBtn.textContent = '🔋 滿級';
         walletBtn.disabled = true;
       } else {
-        walletBtn.textContent = `🔋 ⚡${hud.walletCost}`;
+        walletBtn.textContent = `🔋 ⬆️${hud.walletCost}`;
         walletBtn.disabled = hud.energy < hud.walletCost;
       }
 
@@ -706,7 +720,6 @@ function startBattle(stage) {
         const isCapped = c.activeCount >= hud.unitCapPerType;
         const isCooling = c.cooldown > 0;
 
-        ref.root.classList.toggle('locked', Boolean(c.isLocked));
         ref.root.classList.toggle('cooling', isCooling);
         ref.root.classList.toggle('capped', !isCooling && isCapped);
         ref.root.classList.toggle('affordable', !isCooling && !isCapped && c.canAfford);
@@ -717,19 +730,6 @@ function startBattle(stage) {
         if (dotSig !== ref.lastDotSig) {
           ref.dotsEl.innerHTML = renderUnitDots(c.activeCount, hud.unitCapPerType, isCapped);
           ref.lastDotSig = dotSig;
-        }
-
-        const promptSig = isCooling || !c.prompt
-          ? 'COOL'
-          : `${c.prompt.keys.map((k) => k.label).join('')}:${c.prompt.progress}`;
-        if (promptSig !== ref.lastPromptSig) {
-          ref.promptEl.innerHTML = isCooling || !c.prompt
-            ? '<span class="cd-icon">⏳</span>'
-            : c.prompt.keys.map((k, ki) => {
-                const st = ki < c.prompt.progress ? 'done' : ki === c.prompt.progress ? 'next' : '';
-                return `<span class="prompt-chip ${st}">${k.label}</span>`;
-              }).join('');
-          ref.lastPromptSig = promptSig;
         }
       });
 
@@ -744,8 +744,11 @@ function startBattle(stage) {
       }
     },
     onBattleEnd: (res) => {
-      closeAirdropModal();
       cleanupBattleListeners();
+      if (activeRenderer) {
+        activeRenderer.destroy();
+        activeRenderer = null;
+      }
       const leveledUp = addPilotExp(save, res.bonusExp);
       save.gold += res.goldReward;
       let unlocks = { newUnits: [], newTurrets: [] };
@@ -758,8 +761,31 @@ function startBattle(stage) {
     },
   });
 
-  walletBtn.onclick = () => activeBattle && activeBattle.upgradeWallet();
-  cannonBtn.onclick = () => activeBattle && activeBattle.fireBaseCannon();
+  walletBtn.onclick = () => {
+    if (activeBattle) activeBattle.upgradeWallet();
+    walletBtn.blur();
+  };
+  cannonBtn.onclick = () => {
+    if (activeBattle) activeBattle.fireBaseCannon();
+    cannonBtn.blur();
+  };
+  autoBtn.onclick = () => {
+    const next = !activeBattle.autoDeploy;
+    activeBattle.setAutoDeploy(next);
+    autoBtn.textContent = next ? '🤖 自動出兵' : '🖐️ 手動出兵';
+    autoBtn.classList.toggle('is-on', next);
+    autoBtn.blur();
+    persistSave(save);
+  };
+  kbToggleBtn.onclick = () => {
+    save.settings.kbCollapsed = !save.settings.kbCollapsed;
+    shellEl.classList.toggle('kb-collapsed', save.settings.kbCollapsed);
+    kbToggleBtn.classList.toggle('is-off', save.settings.kbCollapsed);
+    kbToggleBtn.blur();
+    persistSave(save);
+    if (activeRenderer) activeRenderer.resize();
+  };
+
   const battleBgmBtn = document.getElementById('btn-battle-bgm');
   battleBgmBtn.onclick = () => {
     save.settings.bgm = !save.settings.bgm;
@@ -773,10 +799,13 @@ function startBattle(stage) {
     persistSave(save);
   };
   document.getElementById('btn-exit-battle').onclick = () => {
-    closeAirdropModal();
     if (activeBattle) {
       activeBattle.stop();
       activeBattle = null;
+    }
+    if (activeRenderer) {
+      activeRenderer.destroy();
+      activeRenderer = null;
     }
     cleanupBattleListeners();
     persistSave(save);
@@ -786,18 +815,7 @@ function startBattle(stage) {
 
   battleKeyListener = (e) => {
     if (!activeBattle) return;
-    // When airdrop modal is open, Digit1/2/3 picks a chip
-    if (activeBattle.pendingChipChoices) {
-      const idx = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
-      if (idx >= 0 && activeBattle.pendingChipChoices[idx]) {
-        e.preventDefault();
-        const chipId = activeBattle.pendingChipChoices[idx].id;
-        closeAirdropModal();
-        activeBattle.selectAirdropChip(chipId);
-      }
-      return;
-    }
-    if (e.code === 'Space' || CODE_TO_KEY[e.code]) {
+    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape' || CODE_TO_KEY[e.code]) {
       e.preventDefault();
       activeBattle.handleKeyCode(e.code);
     }
@@ -805,43 +823,6 @@ function startBattle(stage) {
   window.addEventListener('keydown', battleKeyListener);
 
   activeBattle.start();
-}
-
-function showAirdropModal(choices) {
-  closeAirdropModal();
-  const modal = document.createElement('div');
-  modal.className = 'modal-backdrop';
-  modal.innerHTML = `
-    <div class="modal-card airdrop-modal">
-      <h2 style="color:#fde047;margin-bottom:14px;">📦 空投補給</h2>
-      <div class="chip-grid">
-        ${choices.map((ch, idx) => `
-          <button type="button" class="chip-card" data-chip-id="${ch.id}" style="--chip-color:${ch.color}">
-            <span class="chip-key">${idx + 1}</span>
-            <span class="chip-icon">${ch.icon}</span>
-            <span class="chip-badge">${ch.badge}</span>
-          </button>
-        `).join('')}
-      </div>
-    </div>
-  `;
-  document.body.appendChild(modal);
-  activeAirdropModal = modal;
-
-  modal.querySelectorAll('[data-chip-id]').forEach((btn) => {
-    btn.onclick = () => {
-      const chipId = btn.dataset.chipId;
-      closeAirdropModal();
-      if (activeBattle) activeBattle.selectAirdropChip(chipId);
-    };
-  });
-}
-
-function closeAirdropModal() {
-  if (activeAirdropModal) {
-    activeAirdropModal.remove();
-    activeAirdropModal = null;
-  }
 }
 
 function cleanupBattleListeners() {

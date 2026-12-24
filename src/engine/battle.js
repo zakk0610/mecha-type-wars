@@ -1,22 +1,26 @@
-// Improved Architecture A Battle Engine (v2):
-// - Side-scrolling Tug-of-War (Battle Cats style)
-// - Hard Cap (3 units per type, 4 with Iron Wall Lv.3) -> Synchronized Barrage when capped!
-// - Per-Key Micro-Feedback (<0.1s Pilot Laser + +1 EXP + multi-key progress NEVER resets!)
-// - Zero Prefix Collision across active cards + Boss Golden Interrupt Word
-// - v2: Cooldown cards hide prompts; Battle Cats KB parabolic knockback; Boss red-ring shield QTE;
-//   Mid-battle parachute Airdrop Supply Crate (3-choice pure-icon chips).
+// v3.0 Route B Battle Engine: Target-Typing Sniper + Auto/Click Mecha Push
+// - SINGLE typing focus: words live directly over battlefield enemies, parachute airdrops,
+//   charging Bosses, and the enemy base (zero dead air, zero split attention!).
+// - Per-key instant sniper beam + hit flash + damage numbers; completing a word triggers
+//   a high-impact Finisher Blast that obliterates mobs, shatters Boss shields, and showers energy!
+// - Mechas deploy automatically from your deck (or anytime by clicking a card), pushing the
+//   frontline with real parabolic missiles, melee slash arcs, shield shockwaves, and KB bounces.
 
 import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, AIRDROP_CHIPS } from '../data/gameData.js';
 import { generateUniquePrompt } from '../data/keyboardMap.js';
 import { getEvolutionStage, getBaseEvolutionStage } from './storage.js';
 import { sound } from './audio.js';
 
+const MAX_TAGGED_ENEMIES = 4;
+const MAX_PARTICLES = 160;
+const MAX_FLOATING_TEXTS = 48;
+
 export class BattleEngine {
   constructor(stage, save, renderer, callbacks) {
     this.stage = stage;
     this.save = save;
     this.renderer = renderer;
-    this.callbacks = callbacks; // { onHudUpdate, onBattleEnd, onKeyFeedback, onExpGain, onAirdropChoices }
+    this.callbacks = callbacks; // { onHudUpdate, onBattleEnd, onKeyFeedback, onExpGain }
 
     this.uidCounter = 1;
     this.running = false;
@@ -36,12 +40,16 @@ export class BattleEngine {
     this.unitCapPerType = this.hasTalent('b3') ? 4 : 3;
     this.baseEvoStage = getBaseEvolutionStage(save.level || 1);
 
-    // Mid-battle airdrop chip modifiers
+    // Auto-deploy & mid-battle airdrop modifiers
+    this.autoDeploy = save.settings?.autoDeploy !== false;
+    this.autoDeployTimer = 0.2;
+    this.deployCursor = 0;
     this.chipAtkMult = 1.0;
     this.chipCdMult = 1.0;
-    this.airdrop = null; // { x, y, targetY, sway }
-    this.nextAirdropAt = 18;
-    this.pendingChipChoices = null;
+
+    // Shootable parachute airdrop (no modal interruption!)
+    this.airdrop = null; // { uid, x, y, targetY, sway, prompt, chip }
+    this.nextAirdropAt = 16;
 
     // Turret
     this.turretDef = BASE_TURRETS.find((t) => t.id === save.selectedTurret) || BASE_TURRETS[0];
@@ -49,21 +57,25 @@ export class BattleEngine {
     // Wallet & Energy
     this.walletLevel = this.hasTalent('c3') ? 3 : 1;
     this.maxWalletLevel = 5;
-    this.energy = this.hasTalent('c3') ? 160 : 90;
-    this.cannonCharge = this.turretDef.chargeTime * 0.4;
+    this.energy = this.hasTalent('c3') ? 160 : 95;
+    this.cannonCharge = this.turretDef.chargeTime * 0.45;
 
     // Bases
     this.playerBaseMaxHp = Math.round(900 + st.def * 80);
     this.playerBaseHp = this.playerBaseMaxHp;
     this.enemyBaseMaxHp = stage.enemyBaseHp;
     this.enemyBaseHp = stage.enemyBaseHp;
+    this.enemyBaseHitFlash = 0;
+    this.playerBaseHitFlash = 0;
     this.emergencyWaveUsed = false;
 
-    // Entities
+    // Entities & Combat Juice VFX
     this.allies = [];
     this.enemies = [];
-    this.projectiles = [];
+    this.projectiles = []; // parabolic missiles, shells, plasma orbs
     this.beams = [];
+    this.slashes = []; // melee slash arcs & shield bash waves
+    this.shockwaves = []; // expanding cel-shaded impact rings
     this.particles = [];
     this.floatingTexts = [];
 
@@ -75,13 +87,13 @@ export class BattleEngine {
     this.maxCombo = 0;
     this.hits = 0;
     this.misses = 0;
+    this.kills = 0;
     this.earnedExp = 0;
     this.redOverdriveTimer = 0;
     this.enlargeHint = false;
 
     // Boss & dynamic BGM tracking
     this.bossSpawned = false;
-    this.bossInterrupt = null; // { active, bossUid, prompt, timer, maxTimer }
     this.pinchActive = false;
 
     // Waves schedule
@@ -90,9 +102,9 @@ export class BattleEngine {
       spawned: 0,
       nextSpawnAt: w.delay,
     }));
-    this.endlessTimer = 58;
+    this.endlessTimer = 54;
 
-    // Active Unit Cards (2..5 depending on unlocked deck)
+    // Active Mecha Deck (deployed via auto-deploy or click — NO typing prompts on cards!)
     const deckIds = Array.isArray(save.deck) && save.deck.length > 0 ? save.deck : ['shield', 'beam'];
     this.cards = deckIds.map((unitId) => {
       const def = MECHA_UNITS.find((u) => u.id === unitId) || MECHA_UNITS[0];
@@ -105,12 +117,14 @@ export class BattleEngine {
         cost,
         cooldown: 0,
         maxCooldown: def.cooldown * this.cdMult,
-        prompt: null,
       };
     });
 
-    this.lockedTarget = null; // { kind: 'card', index } | { kind: 'boss' }
-    this.assignAllPrompts();
+    // Single Battlefield Typing Target Lock
+    // { kind: 'enemy', uid } | { kind: 'airdrop', uid } | { kind: 'base' } | null
+    this.lockedTarget = null;
+    this.enemyBasePrompt = null;
+    this.syncTargetPrompts();
   }
 
   getMaxEnergy() {
@@ -125,40 +139,134 @@ export class BattleEngine {
     return 75 + (this.walletLevel - 1) * 65;
   }
 
-  getUsedFirstCodes(excludeCardIdx = -1, includeBoss = true) {
+  setAutoDeploy(enabled) {
+    this.autoDeploy = Boolean(enabled);
+    if (this.save?.settings) {
+      this.save.settings.autoDeploy = this.autoDeploy;
+    }
+    this.emitHud();
+  }
+
+  // ============================================================
+  // Battlefield Target Prompt Allocation (Zero Prefix Collision!)
+  // ============================================================
+  getUsedFirstCodes(excludeTarget = null) {
     const used = new Set();
-    this.cards.forEach((c, idx) => {
-      if (idx !== excludeCardIdx && c.cooldown <= 0 && c.prompt && c.prompt.keys[0]) {
-        used.add(c.prompt.keys[0].code);
-      }
-    });
-    if (includeBoss && this.bossInterrupt && this.bossInterrupt.active && this.bossInterrupt.prompt.keys[0]) {
-      used.add(this.bossInterrupt.prompt.keys[0].code);
+    for (const e of this.enemies) {
+      if (e.hp <= 0 || !e.prompt || !e.prompt.keys[0]) continue;
+      if (excludeTarget?.kind === 'enemy' && excludeTarget.uid === e.uid) continue;
+      used.add(e.prompt.keys[0].code);
+    }
+    if (
+      this.airdrop &&
+      this.airdrop.prompt &&
+      this.airdrop.prompt.keys[0] &&
+      !(excludeTarget?.kind === 'airdrop' && excludeTarget.uid === this.airdrop.uid)
+    ) {
+      used.add(this.airdrop.prompt.keys[0].code);
+    }
+    if (
+      this.enemyBasePrompt &&
+      this.enemyBasePrompt.keys[0] &&
+      excludeTarget?.kind !== 'base'
+    ) {
+      used.add(this.enemyBasePrompt.keys[0].code);
     }
     return used;
   }
 
-  assignAllPrompts() {
+  syncTargetPrompts() {
     const { lang, difficulty } = this.save.settings;
-    this.cards.forEach((c, idx) => {
-      if (c.cooldown > 0) {
-        c.prompt = null;
-        return;
+    const alive = this.enemies.filter((e) => e.hp > 0);
+
+    // Clear lock if target is gone
+    if (this.lockedTarget) {
+      if (this.lockedTarget.kind === 'enemy') {
+        const stillAlive = alive.find((e) => e.uid === this.lockedTarget.uid);
+        if (!stillAlive || !stillAlive.prompt) this.lockedTarget = null;
+      } else if (this.lockedTarget.kind === 'airdrop') {
+        if (!this.airdrop || this.airdrop.uid !== this.lockedTarget.uid) this.lockedTarget = null;
+      } else if (this.lockedTarget.kind === 'base') {
+        if (!this.enemyBasePrompt) this.lockedTarget = null;
       }
-      const used = this.getUsedFirstCodes(idx);
-      c.prompt = generateUniquePrompt(lang, difficulty, c.def.weight, used, false);
+    }
+
+    // Prioritize Bosses & front-most enemies for clean visual focus (max 4 tagged at once)
+    const prioritized = [...alive].sort((a, b) => {
+      if (a.isBoss !== b.isBoss) return a.isBoss ? -1 : 1;
+      return a.x - b.x;
     });
+
+    const taggedSet = new Set();
+    // Always keep currently locked enemy tagged
+    if (this.lockedTarget?.kind === 'enemy') {
+      taggedSet.add(this.lockedTarget.uid);
+    }
+    for (const e of prioritized) {
+      if (taggedSet.size >= MAX_TAGGED_ENEMIES) break;
+      taggedSet.add(e.uid);
+    }
+
+    // Drop prompts from backline enemies outside the top 4
+    for (const e of alive) {
+      if (!taggedSet.has(e.uid) && e.prompt) {
+        e.prompt = null;
+      }
+    }
+
+    // Assign collision-free prompts to tagged enemies that don't have one yet
+    for (const e of prioritized) {
+      if (!taggedSet.has(e.uid)) continue;
+      if (!e.prompt) {
+        const used = this.getUsedFirstCodes({ kind: 'enemy', uid: e.uid });
+        const weight = e.isBoss ? 3 : (e.weight || 1);
+        e.prompt = generateUniquePrompt(lang, difficulty, weight, used, Boolean(e.isBoss && e.charging));
+      }
+    }
+
+    // Enemy base fallback prompt: whenever zero enemies are alive, hang a siege word on the enemy base!
+    const hasTaggedEnemy = alive.some((e) => e.prompt);
+    if (!hasTaggedEnemy) {
+      if (!this.enemyBasePrompt) {
+        const used = this.getUsedFirstCodes({ kind: 'base' });
+        this.enemyBasePrompt = generateUniquePrompt(lang, difficulty, 1, used, false);
+      }
+    } else if (this.lockedTarget?.kind !== 'base') {
+      // Hand focus back to incoming enemies as soon as they enter
+      this.enemyBasePrompt = null;
+    }
   }
 
-  refreshCardPrompt(idx) {
-    const card = this.cards[idx];
-    if (!card || card.cooldown > 0) {
-      if (card) card.prompt = null;
-      return;
+  getLockedPrompt() {
+    if (!this.lockedTarget) return null;
+    if (this.lockedTarget.kind === 'enemy') {
+      const e = this.enemies.find((x) => x.uid === this.lockedTarget.uid && x.hp > 0);
+      return e ? e.prompt : null;
     }
-    const { lang, difficulty } = this.save.settings;
-    const used = this.getUsedFirstCodes(idx);
-    card.prompt = generateUniquePrompt(lang, difficulty, card.def.weight, used, false);
+    if (this.lockedTarget.kind === 'airdrop') {
+      return this.airdrop && this.airdrop.uid === this.lockedTarget.uid ? this.airdrop.prompt : null;
+    }
+    if (this.lockedTarget.kind === 'base') {
+      return this.enemyBasePrompt;
+    }
+    return null;
+  }
+
+  getTargetCoords(target) {
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
+    if (!target) return { x: 880, y: gy - 54 };
+    if (target.kind === 'enemy') {
+      const e = this.enemies.find((x) => x.uid === target.uid);
+      if (e) {
+        const baseY = e.flying ? ay : gy;
+        return { x: e.x, y: baseY - 36 - (e.kbZ || 0) };
+      }
+    }
+    if (target.kind === 'airdrop' && this.airdrop) {
+      return { x: this.airdrop.x, y: this.airdrop.y };
+    }
+    return { x: 960, y: gy - 72 };
   }
 
   isPinchActive() {
@@ -205,85 +313,68 @@ export class BattleEngine {
     if (this.rafId) cancelAnimationFrame(this.rafId);
   }
 
-  triggerShake(intensity = 8, duration = 0.25) {
+  triggerShake(intensity = 8, duration = 0.24) {
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
     this.shakeTimer = Math.max(this.shakeTimer, duration);
   }
 
   // ============================================================
-  // Mid-Battle Airdrop Supply Crate (3-Choice Pure-Icon Chips)
+  // Shootable Parachute Airdrop (Zero Modal Pause!)
   // ============================================================
   spawnAirdrop() {
+    const { lang, difficulty } = this.save.settings;
+    const used = this.getUsedFirstCodes();
+    const chip = AIRDROP_CHIPS[Math.floor(Math.random() * AIRDROP_CHIPS.length)];
+    const prompt = generateUniquePrompt(lang, difficulty, 1, used, false);
     this.airdrop = {
-      x: 420 + Math.random() * 180,
-      y: -36,
-      targetY: (this.renderer?.groundY || 258) - 24,
+      uid: this.uidCounter++,
+      x: 420 + Math.random() * 240,
+      y: -20,
+      targetY: (this.renderer?.groundY || 320) - 34,
       sway: 0,
+      chip,
+      prompt,
     };
-    this.spawnText(this.airdrop.x, 76, '📦 空投補給！', '#fde047', 16);
-  }
-
-  triggerAirdropSelection() {
-    const pool = [...AIRDROP_CHIPS];
-    const choices = [];
-    while (choices.length < 3 && pool.length > 0) {
-      const idx = Math.floor(Math.random() * pool.length);
-      choices.push(pool.splice(idx, 1)[0]);
-    }
-    this.airdrop = null;
-    this.pendingChipChoices = choices;
-    this.paused = true;
     sound.airdrop();
-    sound.setBgmMode('lobby');
-    if (this.callbacks.onAirdropChoices) {
-      this.callbacks.onAirdropChoices(choices);
-    }
+    this.spawnText(this.airdrop.x, 76, '📦 空投！', '#fde047', 17);
   }
 
-  selectAirdropChip(chipId) {
-    if (!this.pendingChipChoices) return false;
-    const picked = this.pendingChipChoices.find((c) => c.id === chipId);
-    if (!picked) return false;
+  applyAirdropReward(chip, x, y) {
+    if (!chip) return;
+    const gy = this.renderer?.groundY || 320;
+    const tx = x || 460;
+    const ty = Math.min(y || gy - 110, gy - 90);
 
-    const gy = this.renderer?.groundY || 258;
-    if (chipId === 'atk') {
+    if (chip.id === 'atk') {
       this.chipAtkMult *= 1.25;
       this.allies.forEach((a) => {
         a.atk = Math.round(a.atk * 1.25);
       });
-      this.spawnText(300, gy - 95, '⚔️ 全軍強化！', '#f87171', 20);
-    } else if (chipId === 'energy') {
-      this.energy = Math.min(this.getMaxEnergy(), this.energy + 120);
-      this.spawnText(160, gy - 95, '⚡ +120！', '#fde047', 20);
-    } else if (chipId === 'heal') {
+      this.spawnText(tx, ty, '⚔️ 全軍強化！', '#f87171', 22);
+    } else if (chip.id === 'energy') {
+      this.energy = Math.min(this.getMaxEnergy(), this.energy + 140);
+      this.spawnText(tx, ty, '⚡ +140！', '#fde047', 22);
+    } else if (chip.id === 'heal') {
       this.playerBaseHp = Math.min(this.playerBaseMaxHp, this.playerBaseHp + 250);
-      this.spawnText(120, gy - 115, '🛡️ 基地修復！', '#4ade80', 20);
-    } else if (chipId === 'cd') {
+      this.spawnText(tx, ty, '🛡️ 基地修復！', '#4ade80', 22);
+    } else if (chip.id === 'cd') {
       this.chipCdMult *= 0.8;
-      this.cards.forEach((c, idx) => {
+      this.cards.forEach((c) => {
         c.maxCooldown = c.def.cooldown * this.cdMult * this.chipCdMult;
-        if (c.cooldown > 0) {
-          c.cooldown = Math.max(0, c.cooldown * 0.8);
-          if (c.cooldown === 0 && !c.prompt) this.refreshCardPrompt(idx);
-        }
+        if (c.cooldown > 0) c.cooldown = Math.max(0, c.cooldown * 0.7);
       });
-      this.spawnText(300, gy - 95, '⏳ 出擊加速！', '#38bdf8', 20);
-    } else if (chipId === 'overdrive') {
+      this.spawnText(tx, ty, '⏳ 出擊加速！', '#38bdf8', 22);
+    } else if (chip.id === 'overdrive') {
       this.redOverdriveTimer = Math.max(this.redOverdriveTimer, 10.0);
-      this.spawnText(340, gy - 95, '🔥 連擊加速！', '#fb923c', 20);
-    } else if (chipId === 'cannon') {
+      this.spawnText(tx, ty, '🔥 連擊加速！', '#fb923c', 22);
+    } else if (chip.id === 'cannon') {
       this.cannonCharge = this.turretDef.chargeTime;
-      this.spawnText(180, gy - 115, '💥 大砲就緒！', '#c084fc', 20);
+      this.spawnText(tx, ty, '💥 大砲就緒！', '#c084fc', 22);
     }
 
+    this.spawnShockwave(tx, ty + 20, chip.color || '#facc15', 74);
+    this.spawnExplosion(tx, ty + 20, chip.color || '#facc15', 16);
     sound.summon(true);
-    this.pendingChipChoices = null;
-    this.paused = false;
-    this.pinchActive = this.isPinchActive();
-    sound.setBgmMode(this.pinchActive ? 'pinch' : 'battle');
-    this.lastTime = performance.now();
-    this.emitHud();
-    return true;
   }
 
   // ============================================================
@@ -294,18 +385,19 @@ export class BattleEngine {
     unit.kbDuration = 0.42;
     unit.kbTimer = 0.42;
     unit.kbVx = (side === 'enemy' ? 195 : -170) * strength;
-    unit.kbHeight = 36 * strength;
+    unit.kbHeight = 38 * strength;
     unit.kbZ = 0;
     unit.kbRot = 0;
     unit.attackAnim = 0;
     unit.attackCd = Math.max(unit.attackCd, 0.45);
-    const baseY = unit.flying ? (this.renderer?.airY || 128) : (this.renderer?.groundY || 258);
-    this.spawnExplosion(unit.x, baseY - 22, '#fef08a', 6);
+    const baseY = unit.flying ? (this.renderer?.airY || 145) : (this.renderer?.groundY || 320);
+    this.spawnExplosion(unit.x, baseY - 26, '#fef08a', 7);
+    this.spawnShockwave(unit.x, baseY - 26, '#fde047', 42);
     sound.knockback();
   }
 
   // ============================================================
-  // Keyboard Input Handling (Zero IME switching, Zero Prefix Collision)
+  // Keyboard Input Handling (Single Focus: Battlefield Targets!)
   // ============================================================
   handleKeyCode(code) {
     if (!this.running || this.paused) return;
@@ -316,7 +408,26 @@ export class BattleEngine {
       return;
     }
 
-    // Check if we are currently locked onto a multi-key prompt
+    // Enter = Quick Upgrade Energy Furnace!
+    if (code === 'Enter') {
+      this.upgradeWallet();
+      return;
+    }
+
+    // Escape = Unlock multi-key target if player mis-locked
+    if (code === 'Escape') {
+      if (this.lockedTarget) {
+        this.lockedTarget = null;
+        this.enlargeHint = false;
+        this.emitHud();
+      }
+      return;
+    }
+
+    // Ensure targets have fresh prompts before matching
+    this.syncTargetPrompts();
+
+    // 1. Currently locked onto a multi-key target
     if (this.lockedTarget) {
       const prompt = this.getLockedPrompt();
       if (!prompt) {
@@ -326,49 +437,43 @@ export class BattleEngine {
         if (expected && expected.code === code) {
           this.onCorrectKeystroke(code, prompt);
           return;
-        } else {
-          this.onWrongKeystroke(code, expected ? expected.code : null);
-          return;
         }
-      }
-    }
-
-    // Not locked yet: check Boss Golden Interrupt first, then ready Unit Cards
-    if (this.bossInterrupt && this.bossInterrupt.active) {
-      const bp = this.bossInterrupt.prompt;
-      if (bp.keys[bp.progress] && bp.keys[bp.progress].code === code) {
-        this.lockedTarget = { kind: 'boss' };
-        this.onCorrectKeystroke(code, bp);
+        this.onWrongKeystroke(code, expected ? expected.code : null);
         return;
       }
     }
 
-    let hasAnyActivePrompt = Boolean(this.bossInterrupt && this.bossInterrupt.active);
-    for (let i = 0; i < this.cards.length; i++) {
-      const c = this.cards[i];
-      if (c.cooldown > 0 || !c.prompt) continue;
-      hasAnyActivePrompt = true;
-      if (c.prompt.keys[c.prompt.progress]?.code === code) {
-        this.lockedTarget = { kind: 'card', index: i };
-        this.onCorrectKeystroke(code, c.prompt);
+    // 2. Match Airdrop first if player aims at it
+    if (this.airdrop && this.airdrop.prompt) {
+      const ap = this.airdrop.prompt;
+      if (ap.keys[ap.progress]?.code === code) {
+        this.lockedTarget = { kind: 'airdrop', uid: this.airdrop.uid };
+        this.onCorrectKeystroke(code, ap);
         return;
       }
     }
 
-    // Do not penalize keystrokes if all cards are briefly cooling down
-    if (!hasAnyActivePrompt) return;
+    // 3. Match tagged battlefield enemies (front-most first)
+    const taggedEnemies = this.enemies
+      .filter((e) => e.hp > 0 && e.prompt)
+      .sort((a, b) => a.x - b.x);
+    for (const e of taggedEnemies) {
+      if (e.prompt.keys[e.prompt.progress]?.code === code) {
+        this.lockedTarget = { kind: 'enemy', uid: e.uid };
+        this.onCorrectKeystroke(code, e.prompt);
+        return;
+      }
+    }
 
-    // Pressed an unmatched key
+    // 4. Match Enemy Base fallback siege prompt
+    if (this.enemyBasePrompt && this.enemyBasePrompt.keys[this.enemyBasePrompt.progress]?.code === code) {
+      this.lockedTarget = { kind: 'base' };
+      this.onCorrectKeystroke(code, this.enemyBasePrompt);
+      return;
+    }
+
+    // Unmatched keystroke
     this.onWrongKeystroke(code, null);
-  }
-
-  getLockedPrompt() {
-    if (!this.lockedTarget) return null;
-    if (this.lockedTarget.kind === 'boss') {
-      return this.bossInterrupt && this.bossInterrupt.active ? this.bossInterrupt.prompt : null;
-    }
-    const card = this.cards[this.lockedTarget.index];
-    return card && card.cooldown <= 0 ? card.prompt : null;
   }
 
   onCorrectKeystroke(code, prompt) {
@@ -385,28 +490,26 @@ export class BattleEngine {
     this.earnedExp += 1;
     this.callbacks.onExpGain(1);
 
-    const energyBonus = 10 + (this.hasTalent('c2') ? 6 : 0);
+    const energyBonus = 12 + (this.hasTalent('c2') ? 6 : 0);
     this.energy = Math.min(this.getMaxEnergy(), this.energy + energyBonus);
-    this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + 0.7);
-
-    this.firePilotLaser();
+    this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + 0.85);
 
     if (this.hasTalent('a1') && this.combo > 0 && this.combo % 5 === 0) {
       this.redOverdriveTimer = 5.0;
     }
 
     prompt.progress += 1;
+    const completed = prompt.progress >= prompt.keys.length;
+
+    // Fire immediate sniper laser onto locked target!
+    this.fireSniperShot(this.lockedTarget, completed);
     this.callbacks.onKeyFeedback(code, true);
 
-    if (prompt.progress >= prompt.keys.length) {
+    if (completed) {
       sound.speak(prompt.speakText, prompt.mode);
-
-      if (this.lockedTarget.kind === 'boss') {
-        this.completeBossInterrupt();
-      } else {
-        this.completeCardPrompt(this.lockedTarget.index);
-      }
+      this.completeTargetPrompt(this.lockedTarget);
       this.lockedTarget = null;
+      this.syncTargetPrompts();
     }
 
     this.emitHud();
@@ -431,118 +534,252 @@ export class BattleEngine {
     this.emitHud();
   }
 
-  firePilotLaser() {
-    const target = this.findNearestEnemy(0, 1000, true);
-    const dmg = Math.round((12 + this.save.statPointsSpent.atk * 3) * this.atkMult * this.chipAtkMult);
-    const gy = this.renderer?.groundY || 258;
-    const ay = this.renderer?.airY || 128;
-    if (target) {
-      const ty = (target.flying ? ay - 14 : gy - 22) - (target.kbZ || 0);
-      this.beams.push({ x1: 20, y1: gy - 110, x2: target.x, y2: ty, color: '#38bdf8', width: 4, life: 0.14, maxLife: 0.14 });
-      this.damageEnemy(target, dmg, '#38bdf8');
-    } else {
-      this.beams.push({ x1: 20, y1: gy - 110, x2: 1000, y2: gy - 60, color: '#38bdf8', width: 4, life: 0.14, maxLife: 0.14 });
-      this.damageEnemyBase(Math.round(dmg * 0.5));
+  getComboMult() {
+    return 1 + Math.min(this.combo, 25) * 0.03;
+  }
+
+  fireSniperShot(target, isFinisher = false) {
+    const gy = this.renderer?.groundY || 320;
+    const { x: tx, y: ty } = this.getTargetCoords(target);
+    const comboMult = this.getComboMult();
+    const baseChipDmg = Math.round((16 + this.save.statPointsSpent.atk * 4) * this.atkMult * this.chipAtkMult * comboMult);
+
+    this.beams.push({
+      x1: 32,
+      y1: gy - 52,
+      x2: tx,
+      y2: ty,
+      color: isFinisher ? '#facc15' : '#38bdf8',
+      width: isFinisher ? 13 : 5.5,
+      life: isFinisher ? 0.28 : 0.2,
+      maxLife: isFinisher ? 0.28 : 0.2,
+    });
+
+    if (!isFinisher && target?.kind === 'enemy') {
+      const e = this.enemies.find((x) => x.uid === target.uid && x.hp > 0);
+      if (e) {
+        this.damageEnemy(e, baseChipDmg, '#38bdf8', true);
+      }
+    } else if (!isFinisher && target?.kind === 'base') {
+      this.damageEnemyBase(Math.round(baseChipDmg * 0.8), true);
     }
   }
 
-  completeCardPrompt(cardIdx) {
+  completeTargetPrompt(target) {
+    if (!target) return;
+    const comboMult = this.getComboMult();
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
+
+    // 1. Parachute Airdrop Shot Down!
+    if (target.kind === 'airdrop' && this.airdrop && this.airdrop.uid === target.uid) {
+      const drop = this.airdrop;
+      this.airdrop = null;
+      this.triggerShake(8, 0.2);
+      this.applyAirdropReward(drop.chip, drop.x, drop.y);
+      return;
+    }
+
+    // 2. Enemy Base Siege Blast!
+    if (target.kind === 'base') {
+      const siegeDmg = Math.round((68 + this.save.statPointsSpent.atk * 10) * this.atkMult * this.chipAtkMult * comboMult);
+      this.enemyBasePrompt = null;
+      this.triggerShake(9, 0.22);
+      sound.sniperKill(this.combo);
+      this.spawnShockwave(955, gy - 70, '#facc15', 66);
+      this.spawnExplosion(955, gy - 70, '#facc15', 14);
+      this.energy = Math.min(this.getMaxEnergy(), this.energy + 22);
+      this.spawnText(915, gy - 110, `💥 -${siegeDmg}`, '#fde047', 19);
+      this.damageEnemyBase(siegeDmg, false);
+      return;
+    }
+
+    // 3. Battlefield Enemy Finisher Blast!
+    if (target.kind === 'enemy') {
+      const e = this.enemies.find((x) => x.uid === target.uid && x.hp > 0);
+      if (!e) return;
+
+      const ty = (e.flying ? ay : gy) - 34 - (e.kbZ || 0);
+      sound.sniperKill(this.combo);
+
+      // Boss Charging Red-Ring Shield Break!
+      if (e.isBoss && e.charging) {
+        e.charging = false;
+        e.chargeTimer = 11.5;
+        e.freezeTimer = Math.max(e.freezeTimer, 3.8 + this.stunBonus);
+        e.prompt = null;
+        sound.bossBreak();
+        this.triggerShake(16, 0.4);
+        const breakDmg = Math.round(e.maxHp * 0.18 * comboMult);
+        this.applyKnockback(e, 'enemy', 1.3);
+        this.damageEnemy(e, breakDmg, '#facc15', true, true);
+        this.energy = Math.min(this.getMaxEnergy(), this.energy + 55);
+        this.spawnShockwave(e.x, ty, '#facc15', 92);
+        this.spawnExplosion(e.x, ty, '#ef4444', 18);
+        this.spawnExplosion(e.x, ty, '#facc15', 16);
+        this.spawnText(e.x, ty - 68, '💥 破盾暈眩！', '#fde047', 22);
+        this.triggerCappedBarrageBonus();
+        return;
+      }
+
+      // Compute satisfying Finisher damage:
+      // - Light mobs (cube/runner) & flying scouts (ufo): 1 completed word obliterates them!
+      // - Heavy elites (tank/artillery): massive chunk + knockback + fresh prompt
+      // - Boss: ~13% max HP blast + knockback + fresh prompt
+      let finisherDmg;
+      if (e.isBoss) {
+        finisherDmg = Math.round(Math.max(150, e.maxHp * 0.13) * this.atkMult * this.chipAtkMult * comboMult);
+        this.triggerShake(11, 0.28);
+        this.applyKnockback(e, 'enemy', 0.95);
+      } else if (e.weight <= 1 || e.flying) {
+        finisherDmg = Math.max(e.hp + 20, Math.round(135 * this.atkMult * comboMult));
+        this.triggerShake(6, 0.16);
+      } else {
+        finisherDmg = Math.round(Math.max(e.maxHp * 0.62, 175) * this.atkMult * this.chipAtkMult * comboMult);
+        this.triggerShake(9, 0.22);
+        this.applyKnockback(e, 'enemy', 1.15);
+      }
+
+      e.prompt = null;
+      this.spawnShockwave(e.x, ty, '#38bdf8', e.isBoss ? 78 : 56);
+      this.spawnExplosion(e.x, ty, '#facc15', e.isBoss ? 16 : 12);
+      this.damageEnemy(e, finisherDmg, '#facc15', true, true);
+
+      // Extra energy shower for direct typing kills
+      if (e.hp <= 0) {
+        const bonus = Math.round(e.reward * 0.35);
+        if (bonus > 0) {
+          this.energy = Math.min(this.getMaxEnergy(), this.energy + bonus);
+        }
+      }
+
+      this.triggerCappedBarrageBonus();
+    }
+  }
+
+  // When a mecha type hits field cap, finishing a word triggers synchronized barrage fire!
+  triggerCappedBarrageBonus() {
+    for (const c of this.cards) {
+      const count = this.allies.filter((a) => a.typeId === c.def.id).length;
+      if (count >= this.unitCapPerType) {
+        this.triggerTypeOverdrive(c.def.id, true);
+      }
+    }
+  }
+
+  // ============================================================
+  // Mecha Deployment (Auto-Deploy + One-Click Priority Deploy)
+  // ============================================================
+  deployCard(cardIdx, isManual = false) {
     const card = this.cards[cardIdx];
+    if (!card || card.cooldown > 0) return false;
+
     const activeCount = this.allies.filter((a) => a.typeId === card.def.id).length;
 
-    // 1. Hard Unit Cap (3 or 4) -> Synchronized Barrage!
+    // Hard Unit Cap -> Synchronized Barrage!
     if (activeCount >= this.unitCapPerType) {
-      this.triggerTypeOverdrive(card.def.id);
-      this.refreshCardPrompt(cardIdx);
-      return;
+      if (!isManual) return false;
+      card.cooldown = Math.max(1.5, card.maxCooldown * 0.65);
+      this.triggerTypeOverdrive(card.def.id, false);
+      this.emitHud();
+      return true;
     }
 
-    // 2. Enough energy & off cooldown -> Summon new Mecha & enter cooldown (hiding prompt until ready!)
-    if (this.energy >= card.cost && card.cooldown <= 0) {
-      this.energy -= card.cost;
-      card.cooldown = card.maxCooldown;
-      card.prompt = null; // Cooldown card does not show a typing prompt!
-      this.spawnAlly(card);
-      sound.summon(card.def.isAce);
-      if (card.def.isAce) {
-        this.triggerShake(10, 0.3);
-        this.spawnText(140, (this.renderer?.groundY || 258) - 80, '🌟 戰皇出擊！', '#facc15', 20);
-      }
-      if (activeCount > 0) {
-        this.triggerTypeOverdrive(card.def.id, true);
-      }
-      return;
+    if (this.energy < card.cost) return false;
+
+    this.energy -= card.cost;
+    card.cooldown = card.maxCooldown;
+    this.spawnAlly(card);
+    sound.summon(card.def.isAce);
+
+    if (card.def.isAce) {
+      this.triggerShake(10, 0.3);
+      this.spawnShockwave(70, (this.renderer?.groundY || 320) - 48, '#facc15', 84);
+      this.spawnText(145, (this.renderer?.groundY || 320) - 96, '🌟 戰皇出擊！', '#facc15', 20);
     }
 
-    // 3. Not enough energy yet -> grant bonus energy + mini barrage so typing never feels wasted
-    const boost = 24;
-    this.energy = Math.min(this.getMaxEnergy(), this.energy + boost);
-    this.spawnText(90, (this.renderer?.groundY || 258) - 70, `+${boost}⚡`, '#fde047', 15);
-    if (activeCount > 0) {
-      this.triggerTypeOverdrive(card.def.id, true);
+    this.emitHud();
+    return true;
+  }
+
+  stepAutoDeploy(dt) {
+    if (!this.autoDeploy || this.cards.length === 0) return;
+    this.autoDeployTimer -= dt;
+    if (this.autoDeployTimer > 0) return;
+    this.autoDeployTimer = 0.26;
+
+    // 1. Always keep at least 1 front-line shield mecha when available
+    const shieldIdx = this.cards.findIndex((c) => c.def.id === 'shield');
+    if (shieldIdx >= 0) {
+      const shieldCount = this.allies.filter((a) => a.typeId === 'shield').length;
+      if (shieldCount === 0 && this.deployCard(shieldIdx, false)) return;
     }
-    this.refreshCardPrompt(cardIdx);
+
+    // 2. If flying enemies are present, prioritize anti-air mechas
+    const hasAirEnemy = this.enemies.some((e) => e.hp > 0 && e.flying);
+    if (hasAirEnemy) {
+      for (let i = 0; i < this.cards.length; i++) {
+        const c = this.cards[i];
+        if (!c.def.antiAir) continue;
+        if (this.deployCard(i, false)) return;
+      }
+    }
+
+    // 3. Round-robin deploy across remaining deck cards
+    const n = this.cards.length;
+    for (let offset = 0; offset < n; offset++) {
+      const idx = (this.deployCursor + offset) % n;
+      if (this.deployCard(idx, false)) {
+        this.deployCursor = (idx + 1) % n;
+        return;
+      }
+    }
+
+    // 4. If energy is nearly capped and wallet can upgrade, auto-upgrade wallet!
+    if (this.walletLevel < this.maxWalletLevel && this.energy >= this.getMaxEnergy() * 0.85) {
+      this.upgradeWallet();
+    }
   }
 
   triggerTypeOverdrive(typeId, mini = false) {
     const units = this.allies.filter((a) => a.typeId === typeId);
     if (units.length === 0) return;
 
-    const bonusMult = (mini ? 1.0 : 1.45) * (this.hasTalent('a3') ? 1.45 : 1.0);
+    const bonusMult = (mini ? 0.85 : 1.45) * (this.hasTalent('a3') ? 1.45 : 1.0);
     if (!mini) {
       sound.overdrive();
       this.triggerShake(7, 0.2);
     }
 
-    const gy = this.renderer?.groundY || 258;
-    const ay = this.renderer?.airY || 128;
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
 
     units.forEach((u) => {
-      u.overdriveTimer = mini ? 1.2 : 2.8;
+      u.overdriveTimer = mini ? 1.1 : 2.8;
       u.attackAnim = 1;
-      const target = this.findNearestEnemy(u.x, u.range + 180, u.antiAir);
+      const target = this.findNearestEnemy(u.x, u.range + 220, u.antiAir);
       if (target) {
         const dmg = Math.round(u.atk * bonusMult);
-        const uy = gy - 26 - (u.kbZ || 0);
-        const ty = (target.flying ? ay - 14 : gy - 22) - (target.kbZ || 0);
-        this.beams.push({ x1: u.x + 12, y1: uy, x2: target.x, y2: ty, color: '#facc15', width: mini ? 5 : 9, life: 0.24, maxLife: 0.24 });
+        const uy = gy - 44 - (u.kbZ || 0);
+        const ty = (target.flying ? ay - 14 : gy - 32) - (target.kbZ || 0);
+        this.beams.push({ x1: u.x + 14, y1: uy, x2: target.x, y2: ty, color: '#facc15', width: mini ? 5 : 9, life: 0.24, maxLife: 0.24 });
         if (u.aoe) {
           this.enemies.forEach((e) => {
             if (Math.abs(e.x - target.x) <= (u.aoeRadius || 75) && (u.antiAir || !e.flying)) {
-              this.damageEnemy(e, dmg, '#facc15');
+              this.damageEnemy(e, dmg, '#facc15', !mini);
             }
           });
         } else {
-          this.damageEnemy(target, dmg, '#facc15');
+          this.damageEnemy(target, dmg, '#facc15', !mini);
         }
       } else {
-        this.damageEnemyBase(Math.round(u.atk * bonusMult * 0.7));
+        this.damageEnemyBase(Math.round(u.atk * bonusMult * 0.7), false);
       }
     });
 
     if (!mini) {
       const lead = units[0];
-      this.spawnText(lead.x, gy - 82, '⚡ 全體齊射！', '#fde047', 18);
-    }
-  }
-
-  completeBossInterrupt() {
-    if (!this.bossInterrupt) return;
-    const boss = this.enemies.find((e) => e.uid === this.bossInterrupt.bossUid);
-    this.bossInterrupt.active = false;
-    sound.bossBreak();
-    this.triggerShake(16, 0.4);
-
-    if (boss) {
-      const gy = this.renderer?.groundY || 258;
-      boss.charging = false;
-      boss.chargeTimer = 11;
-      boss.freezeTimer = Math.max(boss.freezeTimer, 3.8 + this.stunBonus);
-      this.applyKnockback(boss, 'enemy', 1.25);
-      this.damageEnemy(boss, Math.round(boss.maxHp * 0.15), '#facc15');
-      this.spawnText(boss.x, gy - 110, '💥 破盾暈眩！', '#fde047', 22);
-      this.spawnExplosion(boss.x, gy - 42, '#ef4444', 18);
-      this.spawnExplosion(boss.x, gy - 42, '#facc15', 18);
+      this.spawnText(lead.x, gy - 96, '⚡ 全體齊射！', '#fde047', 19);
     }
   }
 
@@ -556,7 +793,7 @@ export class BattleEngine {
     this.energy -= cost;
     this.walletLevel += 1;
     sound.summon(false);
-    this.spawnText(80, (this.renderer?.groundY || 258) - 120, `🔋 能量爐 ${this.walletLevel} 級！`, '#4ade80', 17);
+    this.spawnText(95, (this.renderer?.groundY || 320) - 135, `🔋 能量爐 ${this.walletLevel} 級`, '#4ade80', 17);
     this.emitHud();
     return true;
   }
@@ -565,35 +802,36 @@ export class BattleEngine {
     if (this.cannonCharge < this.turretDef.chargeTime) return false;
     this.cannonCharge = 0;
     sound.cannon(this.turretDef.id);
-    this.triggerShake(14, 0.35);
+    this.triggerShake(15, 0.36);
 
-    const gy = this.renderer?.groundY || 258;
+    const gy = this.renderer?.groundY || 320;
     const dmg = Math.round(this.turretDef.baseDmg * this.defMult * this.atkMult * this.chipAtkMult);
     this.beams.push({
-      x1: 20,
-      y1: gy - 112,
+      x1: 32,
+      y1: gy - 52,
       x2: 990,
-      y2: gy - 45,
+      y2: gy - 54,
       color: this.turretDef.color,
-      width: 28,
-      life: 0.42,
-      maxLife: 0.42,
+      width: 30,
+      life: 0.44,
+      maxLife: 0.44,
     });
+    this.spawnShockwave(480, gy - 56, this.turretDef.color, 130);
 
     this.enemies.forEach((e) => {
       if (this.turretDef.id === 'knockback') {
-        this.applyKnockback(e, 'enemy', e.isBoss ? 0.9 : 1.5);
-        this.damageEnemy(e, dmg, '#38bdf8');
+        this.applyKnockback(e, 'enemy', e.isBoss ? 0.95 : 1.55);
+        this.damageEnemy(e, dmg, '#38bdf8', true);
       } else if (this.turretDef.id === 'freeze') {
         e.freezeTimer = Math.max(e.freezeTimer, 4.0 + this.stunBonus);
-        this.damageEnemy(e, dmg, '#22d3ee');
+        this.damageEnemy(e, dmg, '#22d3ee', true);
       } else {
         const bonus = e.armored || e.isBoss ? 1.8 : 1.0;
-        this.damageEnemy(e, Math.round(dmg * bonus), '#f97316');
+        this.damageEnemy(e, Math.round(dmg * bonus), '#f97316', true);
       }
     });
 
-    this.spawnText(380, 120, `${this.turretDef.icon} ${this.turretDef.name}！`, this.turretDef.color, 22);
+    this.spawnText(420, 118, `${this.turretDef.icon} ${this.turretDef.name}！`, this.turretDef.color, 24);
     this.emitHud();
     return true;
   }
@@ -610,7 +848,7 @@ export class BattleEngine {
     this.allies.push({
       uid: this.uidCounter++,
       typeId: def.id,
-      x: 42,
+      x: 52,
       yJitter: (Math.random() - 0.5) * 14,
       hp: maxHp,
       maxHp,
@@ -620,6 +858,7 @@ export class BattleEngine {
       attackInterval: def.attackInterval,
       attackCd: 0.2,
       attackAnim: 0,
+      hitFlash: 0,
       aoe: def.aoe,
       aoeRadius: def.aoeRadius || 60,
       antiAir: def.antiAir,
@@ -645,12 +884,12 @@ export class BattleEngine {
 
   spawnEnemy(typeKey, scaleBoost = 1.0, isStageBoss = false) {
     const def = ENEMY_TYPES[typeKey] || ENEMY_TYPES.cube;
-    const maxHp = Math.round(def.hp * scaleBoost * (isStageBoss && !def.isBoss ? 2.4 : 1));
+    const maxHp = Math.round(def.hp * scaleBoost * (isStageBoss && !def.isBoss ? 2.6 : 1));
     const kbCount = isStageBoss ? Math.max(def.kbCount || 2, 3) : (def.kbCount || 2);
     const e = {
       uid: this.uidCounter++,
       typeId: def.id,
-      x: 955,
+      x: 940,
       yJitter: (Math.random() - 0.5) * 14,
       hp: maxHp,
       maxHp,
@@ -660,19 +899,24 @@ export class BattleEngine {
       attackInterval: def.attackInterval,
       attackCd: 0.4,
       attackAnim: 0,
+      hitFlash: 0,
       aoe: def.aoe || false,
       aoeRadius: def.aoeRadius || 50,
       flying: def.flying || false,
       armored: def.armored || false,
+      weight: isStageBoss ? 3 : (def.weight || 1),
       reward: def.reward,
       color: def.color,
       accent: def.accent,
-      scale: def.scale * (isStageBoss && !def.isBoss ? 1.28 : 1),
+      scale: def.scale * (isStageBoss && !def.isBoss ? 1.24 : 1),
       isBoss: def.isBoss || isStageBoss,
       freezeTimer: 0,
       slowTimer: 0,
       charging: false,
-      chargeTimer: 7.5,
+      chargeTimer: 6.5,
+      chargeDuration: 10.5,
+      chargeRemaining: 0,
+      prompt: null,
       kbCount,
       kbRemaining: kbCount - 1,
       nextKbHp: maxHp * ((kbCount - 1) / kbCount),
@@ -684,6 +928,7 @@ export class BattleEngine {
       kbRot: 0,
     };
     this.enemies.push(e);
+    this.syncTargetPrompts();
     return e;
   }
 
@@ -691,35 +936,35 @@ export class BattleEngine {
     this.time += dt;
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     if (this.redOverdriveTimer > 0) this.redOverdriveTimer = Math.max(0, this.redOverdriveTimer - dt);
+    if (this.enemyBaseHitFlash > 0) this.enemyBaseHitFlash = Math.max(0, this.enemyBaseHitFlash - dt);
+    if (this.playerBaseHitFlash > 0) this.playerBaseHitFlash = Math.max(0, this.playerBaseHitFlash - dt);
     this.syncBgmMode();
 
     // Passive energy & cannon charge
     this.energy = Math.min(this.getMaxEnergy(), this.energy + this.getEnergyRate() * dt);
     this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + dt);
 
-    // Card cooldowns (refresh prompt the moment cooldown finishes!)
-    let promptChanged = false;
-    this.cards.forEach((c, idx) => {
+    // Card cooldowns
+    for (const c of this.cards) {
       if (c.cooldown > 0) {
         c.cooldown = Math.max(0, c.cooldown - dt);
-        if (c.cooldown === 0 && !c.prompt) {
-          this.refreshCardPrompt(idx);
-          promptChanged = true;
-        }
       }
-    });
+    }
 
-    // Mid-battle Airdrop Supply Crate
-    if (!this.airdrop && !this.pendingChipChoices && this.time >= this.nextAirdropAt) {
-      this.nextAirdropAt = this.time + 28;
+    // Auto-deploy mechas from deck
+    this.stepAutoDeploy(dt);
+
+    // Shootable Parachute Airdrop (slow drift across the sky; never pauses!)
+    if (!this.airdrop && this.time >= this.nextAirdropAt) {
+      this.nextAirdropAt = this.time + 26;
       this.spawnAirdrop();
     }
     if (this.airdrop) {
-      this.airdrop.y += 95 * dt;
-      this.airdrop.sway += dt * 4;
+      this.airdrop.y += 30 * dt;
+      this.airdrop.sway += dt * 3.2;
       if (this.airdrop.y >= this.airdrop.targetY) {
-        this.triggerAirdropSelection();
-        return;
+        if (this.lockedTarget?.kind === 'airdrop') this.lockedTarget = null;
+        this.airdrop = null;
       }
     }
 
@@ -732,47 +977,26 @@ export class BattleEngine {
       }
     });
     if (this.time >= this.endlessTimer) {
-      this.endlessTimer += 6.5;
+      this.endlessTimer += 5.5;
       const pool = this.stage.waves.map((w) => w.type);
       this.spawnEnemy(pool[Math.floor(Math.random() * pool.length)]);
     }
 
-    // Update Boss Red-Ring QTE Interrupt timer
-    if (this.bossInterrupt && this.bossInterrupt.active) {
-      this.bossInterrupt.timer -= dt;
-      const boss = this.enemies.find((e) => e.uid === this.bossInterrupt.bossUid);
-      if (!boss || boss.hp <= 0) {
-        this.bossInterrupt.active = false;
-        if (this.lockedTarget?.kind === 'boss') this.lockedTarget = null;
-      } else if (this.bossInterrupt.timer <= 0) {
-        this.bossInterrupt.active = false;
-        if (this.lockedTarget?.kind === 'boss') this.lockedTarget = null;
-        boss.charging = false;
-        boss.chargeTimer = 10;
-        sound.explosion();
-        this.triggerShake(12, 0.3);
-        this.allies.forEach((a) => {
-          if (Math.abs(a.x - boss.x) < 220) {
-            this.applyKnockback(a, 'ally', 1.15);
-            this.damageAlly(a, Math.round(boss.atk * 0.8));
-          }
-        });
-        this.spawnText(boss.x, (this.renderer?.groundY || 258) - 95, '💢 魔王震波！', '#f87171', 18);
-      }
-    }
-
     // Update Allies
     const aspdMult = this.redOverdriveTimer > 0 ? 1.3 : 1.0;
-    const gy = this.renderer?.groundY || 258;
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
+
     for (const a of this.allies) {
-      if (a.attackAnim > 0) a.attackAnim = Math.max(0, a.attackAnim - dt * 4);
+      if (a.attackAnim > 0) a.attackAnim = Math.max(0, a.attackAnim - dt * 4.5);
+      if (a.hitFlash > 0) a.hitFlash = Math.max(0, a.hitFlash - dt);
       if (a.overdriveTimer > 0) a.overdriveTimer = Math.max(0, a.overdriveTimer - dt);
       if (a.invulnTimer > 0) a.invulnTimer = Math.max(0, a.invulnTimer - dt);
 
       if (a.kbTimer > 0) {
         a.kbTimer = Math.max(0, a.kbTimer - dt);
         const prog = 1 - a.kbTimer / a.kbDuration;
-        a.x = Math.max(35, Math.min(955, a.x + a.kbVx * dt));
+        a.x = Math.max(42, Math.min(955, a.x + a.kbVx * dt));
         a.kbZ = Math.sin(prog * Math.PI) * a.kbHeight;
         a.kbRot = -Math.sin(prog * Math.PI) * 0.45;
         if (a.kbTimer === 0) {
@@ -785,7 +1009,7 @@ export class BattleEngine {
       if (a.attackCd > 0) a.attackCd -= dt * aspdMult;
 
       const target = this.findNearestEnemy(a.x, a.range, a.antiAir);
-      const canHitEnemyBase = 965 - a.x <= a.range;
+      const canHitEnemyBase = 955 - a.x <= a.range;
 
       if (target || canHitEnemyBase) {
         if (a.attackCd <= 0) {
@@ -794,23 +1018,23 @@ export class BattleEngine {
           if (target) {
             this.performAllyAttack(a, target);
           } else {
-            this.damageEnemyBase(a.atk);
-            this.spawnExplosion(965, gy - 40, a.color, 5);
+            this.performAllyBaseAttack(a);
           }
         }
       } else {
-        a.x = Math.min(965, a.x + a.speed * dt);
+        a.x = Math.min(955, a.x + a.speed * dt);
       }
     }
 
     // Update Enemies
     for (const e of this.enemies) {
-      if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt * 4);
+      if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt * 4.5);
+      if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
 
       if (e.kbTimer > 0) {
         e.kbTimer = Math.max(0, e.kbTimer - dt);
         const prog = 1 - e.kbTimer / e.kbDuration;
-        e.x = Math.max(35, Math.min(955, e.x + e.kbVx * dt));
+        e.x = Math.max(45, Math.min(955, e.x + e.kbVx * dt));
         e.kbZ = Math.sin(prog * Math.PI) * e.kbHeight;
         e.kbRot = Math.sin(prog * Math.PI) * 0.45;
         if (e.kbTimer === 0) {
@@ -828,120 +1052,419 @@ export class BattleEngine {
       const speedMult = e.slowTimer > 0 ? 0.52 : 1.0;
       if (e.attackCd > 0) e.attackCd -= dt * speedMult;
 
-      // Boss Red-Ring QTE trigger!
-      if (e.isBoss && !e.charging && (!this.bossInterrupt || !this.bossInterrupt.active)) {
-        e.chargeTimer -= dt;
-        if (e.chargeTimer <= 0) {
-          e.charging = true;
-          const { lang, difficulty } = this.save.settings;
-          const used = this.getUsedFirstCodes(-1, false);
-          const prompt = generateUniquePrompt(lang, difficulty, 3, used, true);
-          this.bossInterrupt = {
-            active: true,
-            bossUid: e.uid,
-            prompt,
-            timer: 10.5,
-            maxTimer: 10.5,
-          };
-          sound.bossSpawn();
-          this.emitHud();
+      // Boss Red-Ring Shield QTE fused directly onto Boss head prompt!
+      if (e.isBoss) {
+        if (!e.charging) {
+          e.chargeTimer -= dt;
+          if (e.chargeTimer <= 0) {
+            e.charging = true;
+            e.chargeRemaining = e.chargeDuration;
+            // Upgrade head prompt to a Boss break word unless player is already mid-word on this Boss
+            const isLockedHere = this.lockedTarget?.kind === 'enemy' && this.lockedTarget.uid === e.uid;
+            if (!isLockedHere || !e.prompt || e.prompt.progress === 0) {
+              const { lang, difficulty } = this.save.settings;
+              const used = this.getUsedFirstCodes({ kind: 'enemy', uid: e.uid });
+              e.prompt = generateUniquePrompt(lang, difficulty, 3, used, true);
+            }
+            sound.bossSpawn();
+            this.spawnText(e.x, gy - 132, '⚠️ 快破盾！', '#fde047', 20);
+          }
+        } else {
+          e.chargeRemaining -= dt;
+          if (e.chargeRemaining <= 0) {
+            e.charging = false;
+            e.chargeTimer = 10.5;
+            sound.explosion();
+            this.triggerShake(13, 0.32);
+            this.spawnShockwave(e.x, gy - 50, '#ef4444', 150);
+            this.allies.forEach((a) => {
+              if (Math.abs(a.x - e.x) < 230) {
+                this.applyKnockback(a, 'ally', 1.2);
+                this.damageAlly(a, Math.round(e.atk * 0.8));
+              }
+            });
+            this.spawnText(e.x, gy - 115, '💢 魔王震波！', '#f87171', 20);
+          }
         }
       }
 
       const rangedTarget = this.findNearestAlly(e.x, e.range);
-      const canHitPlayerBase = e.x - 35 <= e.range;
+      const canHitPlayerBase = e.x - 42 <= e.range;
 
       if (rangedTarget || canHitPlayerBase) {
         if (e.attackCd <= 0) {
           e.attackCd = e.attackInterval;
           e.attackAnim = 1;
-          if (rangedTarget) {
-            if (e.aoe) {
-              this.allies.forEach((a) => {
-                if (Math.abs(a.x - rangedTarget.x) <= e.aoeRadius) {
-                  this.damageAlly(a, e.atk);
-                }
-              });
-              this.spawnExplosion(rangedTarget.x, gy - 22, '#f43f5e', 7);
-            } else {
-              this.damageAlly(rangedTarget, e.atk);
-            }
-          } else {
-            this.damagePlayerBase(e.atk);
-          }
+          this.performEnemyAttack(e, rangedTarget, gy, ay);
         }
       } else {
-        e.x = Math.max(35, e.x - e.speed * speedMult * dt);
+        e.x = Math.max(42, e.x - e.speed * speedMult * dt);
       }
     }
 
-    // Cleanup dead units
+    // Update Parabolic Projectiles & trigger impact on arrival!
+    this.updateProjectiles(dt);
+
+    // Cleanup dead units & resync target tags
+    const prevEnemyCount = this.enemies.length;
     this.allies = this.allies.filter((a) => a.hp > 0);
     this.enemies = this.enemies.filter((e) => e.hp > 0);
-
-    // Update projectiles, beams, particles, floating texts
-    for (const p of this.projectiles) {
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.life -= dt;
+    if (this.enemies.length !== prevEnemyCount) {
+      this.syncTargetPrompts();
+    } else if (!this.enemyBasePrompt && this.enemies.length === 0) {
+      this.syncTargetPrompts();
     }
-    this.projectiles = this.projectiles.filter((p) => p.life > 0);
 
+    // Update beams, slashes, shockwaves, particles, floating texts
     for (const b of this.beams) b.life -= dt;
     this.beams = this.beams.filter((b) => b.life > 0);
+
+    for (const sl of this.slashes) sl.life -= dt;
+    this.slashes = this.slashes.filter((sl) => sl.life > 0);
+
+    for (const sw of this.shockwaves) sw.life -= dt;
+    this.shockwaves = this.shockwaves.filter((sw) => sw.life > 0);
 
     for (const pt of this.particles) {
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.vy += 220 * dt;
+      pt.vy += 240 * dt;
       pt.life -= dt;
     }
     this.particles = this.particles.filter((pt) => pt.life > 0);
 
     for (const ft of this.floatingTexts) {
-      ft.y -= 28 * dt;
+      ft.y -= 32 * dt;
       ft.life -= dt;
     }
     this.floatingTexts = this.floatingTexts.filter((ft) => ft.life > 0);
 
-    if (promptChanged || Math.floor(this.time * 8) !== Math.floor((this.time - dt) * 8)) {
+    if (Math.floor(this.time * 10) !== Math.floor((this.time - dt) * 10)) {
       this.emitHud();
     }
   }
 
-  performAllyAttack(a, target) {
-    const gy = this.renderer?.groundY || 258;
-    const ay = this.renderer?.airY || 128;
-    const uy = gy - 24;
-    const ty = (target.flying ? ay - 14 : gy - 22) - (target.kbZ || 0);
+  updateProjectiles(dt) {
+    const remaining = [];
+    for (const p of this.projectiles) {
+      p.elapsed += dt;
+      const t = Math.min(1, p.elapsed / p.duration);
+      const prevX = p.x;
+      const prevY = p.y;
+      p.x = p.x0 + (p.x1 - p.x0) * t;
+      p.y = p.y0 + (p.y1 - p.y0) * t - Math.sin(t * Math.PI) * p.arcHeight;
+      p.angle = Math.atan2(p.y - prevY, p.x - prevX);
 
-    if (a.typeId === 'beam' || a.typeId === 'funnel' || a.typeId === 'ace') {
+      // Subtle exhaust puff for missiles
+      if (p.smoke && Math.random() < 0.45 && this.particles.length < MAX_PARTICLES) {
+        this.particles.push({
+          x: p.x,
+          y: p.y,
+          vx: -18 + (Math.random() - 0.5) * 20,
+          vy: -15 + (Math.random() - 0.5) * 20,
+          color: '#cbd5e1',
+          size: 3,
+          life: 0.22,
+          maxLife: 0.22,
+        });
+      }
+
+      if (t >= 1) {
+        this.resolveProjectileImpact(p);
+      } else {
+        remaining.push(p);
+      }
+    }
+    this.projectiles = remaining;
+  }
+
+  resolveProjectileImpact(p) {
+    if (!this.running) return;
+    if (p.side === 'ally') {
+      if (p.aoe) {
+        sound.explosion();
+        this.spawnShockwave(p.x1, p.y1, p.color, p.aoeRadius * 0.85);
+        this.spawnExplosion(p.x1, p.y1, p.color, 11);
+        this.enemies.forEach((e) => {
+          if (e.hp > 0 && Math.abs(e.x - p.x1) <= p.aoeRadius && (p.antiAir || !e.flying)) {
+            this.damageEnemy(e, p.dmg, p.color, false);
+            if (p.slowEffect > 0) e.slowTimer = Math.max(e.slowTimer, p.slowEffect);
+          }
+        });
+        if (p.hitBase) {
+          this.damageEnemyBase(p.dmg, false);
+        }
+      } else {
+        const target = this.enemies.find((e) => e.uid === p.targetUid && e.hp > 0);
+        if (target) {
+          this.damageEnemy(target, p.dmg, p.color, false);
+          if (p.slowEffect > 0) target.slowTimer = Math.max(target.slowTimer, p.slowEffect);
+        } else if (p.hitBase) {
+          this.damageEnemyBase(p.dmg, false);
+        }
+        this.spawnExplosion(p.x1, p.y1, p.color, 6);
+      }
+    } else {
+      // Enemy projectile impact
+      if (p.aoe) {
+        sound.explosion();
+        this.spawnShockwave(p.x1, p.y1, p.color, p.aoeRadius * 0.8);
+        this.spawnExplosion(p.x1, p.y1, p.color, 9);
+        this.allies.forEach((a) => {
+          if (a.hp > 0 && Math.abs(a.x - p.x1) <= p.aoeRadius) {
+            this.damageAlly(a, p.dmg);
+          }
+        });
+        if (p.hitBase) this.damagePlayerBase(p.dmg);
+      } else {
+        const target = this.allies.find((a) => a.uid === p.targetUid && a.hp > 0);
+        if (target) this.damageAlly(target, p.dmg);
+        else if (p.hitBase) this.damagePlayerBase(p.dmg);
+        this.spawnExplosion(p.x1, p.y1, p.color, 5);
+      }
+    }
+  }
+
+  performAllyAttack(a, target) {
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
+    const uy = gy - 44;
+    const ty = (target.flying ? ay - 12 : gy - 36) - (target.kbZ || 0);
+
+    if (a.typeId === 'missile') {
+      // Real parabolic glowing missile!
+      this.projectiles.push({
+        side: 'ally',
+        x0: a.x + 14,
+        y0: uy - 6,
+        x1: target.x,
+        y1: ty,
+        x: a.x + 14,
+        y: uy - 6,
+        angle: -0.4,
+        arcHeight: 68,
+        elapsed: 0,
+        duration: 0.34,
+        radius: 6,
+        color: '#f97316',
+        smoke: true,
+        dmg: a.atk,
+        aoe: true,
+        aoeRadius: a.aoeRadius || 82,
+        antiAir: a.antiAir,
+        slowEffect: a.slowEffect,
+        targetUid: target.uid,
+        hitBase: false,
+      });
+      return;
+    }
+
+    if (a.typeId === 'funnel') {
+      // Twin homing plasma orbs
+      sound.laser();
+      this.projectiles.push({
+        side: 'ally',
+        x0: a.x + 12,
+        y0: uy - 18,
+        x1: target.x,
+        y1: ty,
+        x: a.x + 12,
+        y: uy - 18,
+        angle: 0,
+        arcHeight: 38,
+        elapsed: 0,
+        duration: 0.24,
+        radius: 5.5,
+        color: '#c084fc',
+        smoke: false,
+        dmg: a.atk,
+        aoe: true,
+        aoeRadius: a.aoeRadius || 60,
+        antiAir: true,
+        slowEffect: a.slowEffect,
+        targetUid: target.uid,
+        hitBase: false,
+      });
+      return;
+    }
+
+    if (a.typeId === 'beam' || a.typeId === 'ace') {
       sound.laser();
       this.beams.push({
-        x1: a.x + 14,
+        x1: a.x + 16,
         y1: uy,
         x2: target.x,
         y2: ty,
         color: a.typeId === 'ace' ? '#f43f5e' : a.accent,
-        width: a.typeId === 'ace' ? 8 : 4,
-        life: 0.16,
-        maxLife: 0.16,
+        width: a.typeId === 'ace' ? 9 : 4.5,
+        life: 0.18,
+        maxLife: 0.18,
       });
-    } else if (a.typeId === 'missile') {
-      sound.explosion();
-      this.spawnExplosion(target.x, ty, '#f97316', 10);
+      if (a.typeId === 'ace') {
+        this.spawnShockwave(target.x, ty, '#facc15', 56);
+      }
+    } else if (a.typeId === 'saber') {
+      sound.slash();
+      this.slashes.push({
+        x: target.x - 6,
+        y: ty,
+        dir: 1,
+        radius: 38,
+        color: '#67e8f9',
+        accent: '#ef4444',
+        life: 0.18,
+        maxLife: 0.18,
+      });
+      this.spawnExplosion(target.x, ty, '#67e8f9', 6);
+    } else if (a.typeId === 'shield') {
+      sound.shieldHit();
+      this.slashes.push({
+        x: a.x + 22,
+        y: uy + 4,
+        dir: 1,
+        radius: 26,
+        color: '#38bdf8',
+        accent: '#facc15',
+        life: 0.15,
+        maxLife: 0.15,
+      });
     }
 
     if (a.aoe) {
       this.enemies.forEach((e) => {
         if (Math.abs(e.x - target.x) <= a.aoeRadius && (a.antiAir || !e.flying)) {
-          this.damageEnemy(e, a.atk, a.color);
+          this.damageEnemy(e, a.atk, a.color, false);
           if (a.slowEffect > 0) e.slowTimer = Math.max(e.slowTimer, a.slowEffect);
         }
       });
     } else {
-      this.damageEnemy(target, a.atk, a.color);
+      this.damageEnemy(target, a.atk, a.color, false);
       if (a.slowEffect > 0) target.slowTimer = Math.max(target.slowTimer, a.slowEffect);
+    }
+  }
+
+  performAllyBaseAttack(a) {
+    const gy = this.renderer?.groundY || 320;
+    const uy = gy - 44;
+    if (a.typeId === 'missile' || a.typeId === 'funnel') {
+      this.projectiles.push({
+        side: 'ally',
+        x0: a.x + 14,
+        y0: uy - 6,
+        x1: 955,
+        y1: gy - 64,
+        x: a.x + 14,
+        y: uy - 6,
+        angle: -0.3,
+        arcHeight: 54,
+        elapsed: 0,
+        duration: 0.3,
+        radius: 6,
+        color: a.color,
+        smoke: a.typeId === 'missile',
+        dmg: a.atk,
+        aoe: false,
+        aoeRadius: 0,
+        antiAir: false,
+        slowEffect: 0,
+        targetUid: null,
+        hitBase: true,
+      });
+      return;
+    }
+    if (a.typeId === 'beam' || a.typeId === 'ace') {
+      sound.laser();
+      this.beams.push({ x1: a.x + 16, y1: uy, x2: 955, y2: gy - 64, color: a.accent, width: a.typeId === 'ace' ? 9 : 4.5, life: 0.18, maxLife: 0.18 });
+    } else if (a.typeId === 'saber') {
+      sound.slash();
+      this.slashes.push({ x: 945, y: gy - 54, dir: 1, radius: 36, color: '#67e8f9', accent: '#ef4444', life: 0.18, maxLife: 0.18 });
+    } else {
+      sound.shieldHit();
+    }
+    this.damageEnemyBase(a.atk, false);
+    this.spawnExplosion(955, gy - 54, a.color, 6);
+  }
+
+  performEnemyAttack(e, target, gy, ay) {
+    const ey = (e.flying ? ay : gy) - 36;
+    const tx = target ? target.x : 44;
+    const ty = target ? gy - 36 - (target.kbZ || 0) : gy - 64;
+
+    if (e.typeId === 'artillery') {
+      this.projectiles.push({
+        side: 'enemy',
+        x0: e.x - 14,
+        y0: ey - 8,
+        x1: tx,
+        y1: ty,
+        x: e.x - 14,
+        y: ey - 8,
+        angle: -2.6,
+        arcHeight: 72,
+        elapsed: 0,
+        duration: 0.42,
+        radius: 6,
+        color: '#f43f5e',
+        smoke: true,
+        dmg: e.atk,
+        aoe: true,
+        aoeRadius: e.aoeRadius || 65,
+        targetUid: target?.uid || null,
+        hitBase: !target,
+      });
+      return;
+    }
+
+    if (e.typeId === 'ufo') {
+      this.projectiles.push({
+        side: 'enemy',
+        x0: e.x - 10,
+        y0: ey + 6,
+        x1: tx,
+        y1: ty,
+        x: e.x - 10,
+        y: ey + 6,
+        angle: Math.PI,
+        arcHeight: 10,
+        elapsed: 0,
+        duration: 0.25,
+        radius: 5,
+        color: '#34d399',
+        smoke: false,
+        dmg: e.atk,
+        aoe: false,
+        aoeRadius: 0,
+        targetUid: target?.uid || null,
+        hitBase: !target,
+      });
+      return;
+    }
+
+    // Melee / Boss slash VFX
+    this.slashes.push({
+      x: tx + 6,
+      y: ty,
+      dir: -1,
+      radius: e.isBoss ? 52 : 28,
+      color: '#f43f5e',
+      accent: '#fde047',
+      life: 0.16,
+      maxLife: 0.16,
+    });
+
+    if (target) {
+      if (e.aoe) {
+        this.allies.forEach((a) => {
+          if (Math.abs(a.x - target.x) <= e.aoeRadius) {
+            this.damageAlly(a, e.atk);
+          }
+        });
+        this.spawnExplosion(target.x, gy - 32, '#f43f5e', 8);
+      } else {
+        this.damageAlly(target, e.atk);
+      }
+    } else {
+      this.damagePlayerBase(e.atk);
     }
   }
 
@@ -974,10 +1497,25 @@ export class BattleEngine {
     return best;
   }
 
-  damageEnemy(e, rawDmg, _color = '#ffffff') {
+  damageEnemy(e, rawDmg, color = '#ffffff', showNumber = false, isCrit = false) {
     if (e.hp <= 0) return;
     const dmg = e.armored ? Math.max(4, Math.round(rawDmg * 0.72)) : rawDmg;
     e.hp -= dmg;
+    e.hitFlash = 0.11;
+
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
+    const baseY = (e.flying ? ay : gy) - 44 - (e.kbZ || 0);
+
+    if (showNumber) {
+      this.spawnText(
+        e.x + (Math.random() - 0.5) * 18,
+        baseY - 12,
+        isCrit ? `💥 -${dmg}` : `-${dmg}`,
+        isCrit ? '#fde047' : color,
+        isCrit ? 19 : 14
+      );
+    }
 
     // Battle Cats KB threshold check!
     while (e.hp > 0 && e.kbRemaining > 0 && e.hp <= e.nextKbHp) {
@@ -987,19 +1525,19 @@ export class BattleEngine {
     }
 
     if (e.hp <= 0) {
-      const gy = this.renderer?.groundY || 258;
-      const ay = this.renderer?.airY || 128;
+      this.kills += 1;
       this.energy = Math.min(this.getMaxEnergy(), this.energy + e.reward);
-      this.spawnExplosion(e.x, e.flying ? ay - 12 : gy - 22, e.color, e.isBoss ? 22 : 9);
-      this.spawnText(e.x, (e.flying ? ay : gy) - 42, `+${e.reward}⚡`, '#fde047', 14);
+      this.spawnExplosion(e.x, (e.flying ? ay : gy) - 32, e.color, e.isBoss ? 24 : 11);
+      this.spawnShockwave(e.x, (e.flying ? ay : gy) - 32, e.accent || '#fde047', e.isBoss ? 90 : 48);
+      this.spawnText(e.x, (e.flying ? ay : gy) - 56, `+${e.reward}⚡`, '#fde047', 15);
     }
   }
 
   damageAlly(a, dmg) {
     if (a.invulnTimer > 0 || a.hp <= 0) return;
     a.hp -= dmg;
+    a.hitFlash = 0.1;
 
-    // Battle Cats KB threshold check for allies!
     while (a.hp > 0 && a.kbRemaining > 0 && a.hp <= a.nextKbHp) {
       a.kbRemaining -= 1;
       a.nextKbHp = a.maxHp * (a.kbRemaining / a.kbCount);
@@ -1010,23 +1548,29 @@ export class BattleEngine {
       a.hp = 1;
       a.survivedOnce = true;
       a.invulnTimer = 1.5;
-      this.spawnText(a.x, (this.renderer?.groundY || 258) - 58, '🛡️ 撐住了！', '#38bdf8', 15);
+      this.spawnText(a.x, (this.renderer?.groundY || 320) - 68, '🛡️ 撐住了！', '#38bdf8', 15);
     }
   }
 
-  damageEnemyBase(dmg) {
+  damageEnemyBase(dmg, showNumber = false) {
     if (this.enemyBaseHp <= 0) return;
     this.enemyBaseHp = Math.max(0, this.enemyBaseHp - dmg);
+    this.enemyBaseHitFlash = 0.11;
+
+    if (showNumber) {
+      this.spawnText(935, (this.renderer?.groundY || 320) - 96, `-${dmg}`, '#38bdf8', 14);
+    }
 
     if (!this.bossSpawned && this.stage.bossTriggerRatio > 0 && this.enemyBaseHp / this.enemyBaseMaxHp <= this.stage.bossTriggerRatio) {
       this.bossSpawned = true;
       sound.bossSpawn();
       this.triggerShake(16, 0.45);
+      this.spawnShockwave(920, (this.renderer?.groundY || 320) - 56, '#f43f5e', 160);
       this.allies.forEach((a) => {
         this.applyKnockback(a, 'ally', 1.4);
       });
       this.spawnEnemy(this.stage.bossType || 'boss', this.stage.bossScaleBoost || 1.0, true);
-      this.spawnText(560, 115, '⚠️ 大魔王登場！', '#f43f5e', 24);
+      this.spawnText(560, 110, '⚠️ 大魔王登場！', '#f43f5e', 25);
     }
 
     if (this.enemyBaseHp <= 0) {
@@ -1039,12 +1583,14 @@ export class BattleEngine {
   damagePlayerBase(dmg) {
     if (this.playerBaseHp <= 0) return;
     this.playerBaseHp = Math.max(0, this.playerBaseHp - dmg);
+    this.playerBaseHitFlash = 0.11;
     this.triggerShake(6, 0.16);
 
     if (!this.emergencyWaveUsed && this.hasTalent('b2') && this.playerBaseHp / this.playerBaseMaxHp <= 0.4) {
       this.emergencyWaveUsed = true;
       sound.cannon('knockback');
       this.triggerShake(14, 0.35);
+      this.spawnShockwave(120, (this.renderer?.groundY || 320) - 56, '#38bdf8', 150);
       this.enemies.forEach((e) => {
         this.applyKnockback(e, 'enemy', 1.6);
       });
@@ -1084,6 +1630,7 @@ export class BattleEngine {
       bonusExp,
       hits: this.hits,
       misses: this.misses,
+      kills: this.kills,
       accuracy,
       maxCombo: this.maxCombo,
     });
@@ -1091,23 +1638,38 @@ export class BattleEngine {
 
   spawnExplosion(x, y, color, count = 8) {
     for (let i = 0; i < count; i++) {
+      if (this.particles.length >= MAX_PARTICLES) break;
       const ang = Math.random() * Math.PI * 2;
-      const spd = 40 + Math.random() * 140;
+      const spd = 45 + Math.random() * 155;
       this.particles.push({
         x,
         y,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 60,
+        vy: Math.sin(ang) * spd - 70,
         color,
-        size: 3 + Math.random() * 4,
-        life: 0.35 + Math.random() * 0.25,
-        maxLife: 0.6,
+        size: 3 + Math.random() * 4.5,
+        life: 0.32 + Math.random() * 0.24,
+        maxLife: 0.56,
       });
     }
   }
 
+  spawnShockwave(x, y, color = '#facc15', maxRadius = 56) {
+    this.shockwaves.push({
+      x,
+      y,
+      color,
+      maxRadius,
+      life: 0.26,
+      maxLife: 0.26,
+    });
+  }
+
   spawnText(x, y, text, color = '#fff', size = 15) {
-    this.floatingTexts.push({ x, y, text, color, size, life: 1.0, maxLife: 1.0 });
+    if (this.floatingTexts.length >= MAX_FLOATING_TEXTS) {
+      this.floatingTexts.shift();
+    }
+    this.floatingTexts.push({ x, y, text, color, size, life: 0.95, maxLife: 0.95 });
   }
 
   emitHud() {
@@ -1115,15 +1677,19 @@ export class BattleEngine {
     const primaryCode = primaryPrompt ? primaryPrompt.keys[primaryPrompt.progress]?.code : null;
     const candidateCodes = new Set();
 
-    if (this.bossInterrupt && this.bossInterrupt.active) {
-      const bc = this.bossInterrupt.prompt.keys[this.bossInterrupt.prompt.progress]?.code;
+    if (this.airdrop && this.airdrop.prompt) {
+      const ac = this.airdrop.prompt.keys[this.airdrop.prompt.progress]?.code;
+      if (ac) candidateCodes.add(ac);
+    }
+    for (const e of this.enemies) {
+      if (e.hp <= 0 || !e.prompt) continue;
+      const ec = e.prompt.keys[e.prompt.progress]?.code;
+      if (ec) candidateCodes.add(ec);
+    }
+    if (this.enemyBasePrompt) {
+      const bc = this.enemyBasePrompt.keys[this.enemyBasePrompt.progress]?.code;
       if (bc) candidateCodes.add(bc);
     }
-    this.cards.forEach((c) => {
-      if (c.cooldown > 0 || !c.prompt) return;
-      const cc = c.prompt.keys[c.prompt.progress]?.code;
-      if (cc) candidateCodes.add(cc);
-    });
 
     this.callbacks.onHudUpdate({
       energy: Math.floor(this.energy),
@@ -1139,11 +1705,12 @@ export class BattleEngine {
       enemyBaseHp: Math.ceil(this.enemyBaseHp),
       enemyBaseMaxHp: this.enemyBaseMaxHp,
       combo: this.combo,
+      kills: this.kills,
+      autoDeploy: this.autoDeploy,
       unitCapPerType: this.unitCapPerType,
-      cards: this.cards.map((c, idx) => ({
+      cards: this.cards.map((c) => ({
         ...c,
         activeCount: this.allies.filter((a) => a.typeId === c.def.id).length,
-        isLocked: this.lockedTarget?.kind === 'card' && this.lockedTarget.index === idx,
         canAfford: this.energy >= c.cost && c.cooldown <= 0,
         cdRatio: c.maxCooldown > 0 ? Math.min(1, c.cooldown / c.maxCooldown) : 0,
       })),

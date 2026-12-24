@@ -103,7 +103,7 @@ test('SoundEngine computes Pinch, dedicated Lobby vs battle-pause cutoff, and Co
   });
 });
 
-test('BattleEngine switches BGM mode to pinch, muffles during airdrop pause, and syncs BGM combo tier', () => {
+test('BattleEngine switches BGM mode to pinch, syncs BGM combo tier, and restores lobby on finish', () => {
   const save = createDefaultSave();
   const engine = new BattleEngine(STAGES[4], save, createStubRenderer(), createStubCallbacks());
   engine.running = true;
@@ -114,10 +114,11 @@ test('BattleEngine switches BGM mode to pinch, muffles during airdrop pause, and
   assert.equal(engine.isPinchActive(), false);
 
   // Typing 5 correct keystrokes raises BGM combo tier to 1; wrong keystroke resets it
-  const stubPrompt = { keys: ['KeyA', 'KeyB', 'KeyC', 'KeyD', 'KeyE', 'KeyF'], progress: 0, speakText: '', mode: 'en' };
-  engine.lockedTarget = { kind: 'card', index: 0 };
+  const stubPrompt = { keys: ['KeyA', 'KeyB', 'KeyC', 'KeyD', 'KeyE', 'KeyF'].map((c) => ({ code: c, label: c })), progress: 0, speakText: '', mode: 'en' };
+  engine.enemyBasePrompt = stubPrompt;
+  engine.lockedTarget = { kind: 'base' };
   for (let i = 0; i < 5; i++) {
-    engine.onCorrectKeystroke(stubPrompt.keys[i], stubPrompt);
+    engine.onCorrectKeystroke(stubPrompt.keys[i].code, stubPrompt);
   }
   assert.equal(sound.bgmCombo, 5);
   assert.equal(sound.getBgmComboTier(), 1);
@@ -130,12 +131,14 @@ test('BattleEngine switches BGM mode to pinch, muffles during airdrop pause, and
   assert.equal(engine.isPinchActive(), true);
   assert.equal(sound.bgmMode, 'pinch');
 
-  // Airdrop pause muffles to lobby lowpass, picking chip restores pinch
-  engine.triggerAirdropSelection();
+  // Shootable airdrop does not pause or interrupt battle/pinch BGM
+  engine.spawnAirdrop();
+  assert.equal(engine.paused, false);
+  assert.equal(sound.bgmMode, 'pinch');
+
+  // Battle end transitions BGM back to lobby lowpass
+  engine.finishBattle(true);
   assert.equal(sound.bgmMode, 'lobby');
-  const firstChip = engine.pendingChipChoices[0];
-  engine.selectAirdropChip(firstChip.id);
-  assert.equal(sound.bgmMode, engine.isPinchActive() ? 'pinch' : 'battle');
 
   sound.stopBgm();
 });
