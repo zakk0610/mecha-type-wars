@@ -300,6 +300,22 @@ body {
   cursor: pointer;
 }
 
+.btn-danger {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  color: #fff;
+  border: none;
+  border-radius: 12px;
+  padding: 9px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #991b1b;
+  transition: transform 0.1s, filter 0.15s;
+}
+.btn-danger:hover { filter: brightness(1.08); }
+.btn-danger:active { transform: translateY(2px); box-shadow: 0 1px 0 #991b1b; }
+
 /* ==================== Pilot RPG & Hangar Panels ==================== */
 .panel {
   background: rgba(30, 41, 59, 0.92);
@@ -307,6 +323,28 @@ body {
   border-radius: var(--radius);
   padding: 16px;
   margin-bottom: 14px;
+}
+
+.panel-danger {
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
+.danger-title {
+  color: #fca5a5;
+}
+
+.danger-desc {
+  font-size: 13px;
+  color: #cbd5e1;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.save-notice {
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #4ade80;
 }
 
 .panel-header {
@@ -839,6 +877,17 @@ body {
   margin: 0 0 8px;
   font-size: 26px;
   font-weight: 900;
+}
+
+.modal-danger {
+  border-color: #ef4444;
+}
+
+.modal-desc {
+  font-size: 14px;
+  color: #e2e8f0;
+  line-height: 1.6;
+  margin: 8px 0 4px;
 }
 
 .modal-stats {

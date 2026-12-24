@@ -161,6 +161,17 @@ export function persistSave(save) {
   }
 }
 
+export function resetSave() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage/sandbox errors
+  }
+  return createDefaultSave();
+}
+
 export function exportSaveCode(save) {
   const json = JSON.stringify(save);
   const bytes = new TextEncoder().encode(json);

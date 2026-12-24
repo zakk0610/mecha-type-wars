@@ -128,3 +128,13 @@
   - 產出與引擎同源之互動 HTML 試聽室 `bgm_audition.html`，支援 4 曲即時切換、戰鬥／危機加速／大廳柔音切換與國／英 TTS 避讓測試。
   - 依唯讀審閱報告修正頂欄總靜音提示為 `全部聲音`、移除 `fortress` 標籤「決戰」重複字、將試聽室「降噪」與工程括號精簡為 `音量 24%`、`⚔️ 戰鬥`、`🔥 危機加速`、`🎧 大廳柔音`。
 - **回歸測試與雙模式驗證**：新增 `tests/unit/audio-bgm.test.mjs`、擴充 `keyboard.test.mjs`（驗證英文僅唸小寫單字、跳過單字母）並將音訊模組納入 `copy-guard.test.mjs`；全套 `npm run lint`、20 項單元測試、`npm run build` 與 `npm run build:single`（451 KB 單檔離線版）全數通過。
+
+---
+
+## 2026-12-23｜新增「重設遊戲紀錄」按鈕與防誤觸二次確認彈窗
+
+- **存檔層（`src/engine/storage.js`）**：新增 `resetSave()`，安全移除 `localStorage` 內 `mecha_type_wars_save_v1` 並回傳全新預設存檔（無頭 Node 測試環境同樣安全不拋錯）。
+- **介面與防誤觸流程（`src/main.js`、`src/style.css`）**：
+  - 於「💾 存檔」分頁獨立區塊新增「🗑️ 重設遊戲紀錄」按鈕，避免與一般出擊／強化分頁混放而誤觸。
+  - 點擊後開啟遊戲內二次確認彈窗（支援點擊背景或按 `Esc` 取消），確認後重置進度、同步音效／BGM 狀態、更新匯出代碼並顯示 inline 完成提示 `✅ 已重設遊戲紀錄`。
+- **文案審閱與回歸測試**：經唯讀 `professional-copy-reader` 審閱，移除偏工程用語「本機」與同螢幕重複「確定重設」，改為兒童易懂之「清除所有遊玩進度，無法復原。」與「等級、金幣、機甲與關卡都會清空，建議先複製存檔代碼備份。」；並於 `tests/unit/storage.test.mjs` 補齊 `resetSave()` 清除 `localStorage` 回歸測試。

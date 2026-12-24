@@ -4,6 +4,7 @@ import { CODE_TO_KEY } from './data/keyboardMap.js';
 import {
   loadSave,
   persistSave,
+  resetSave,
   exportSaveCode,
   importSaveCode,
   expForNextLevel,
@@ -38,6 +39,7 @@ let activeBattle = null;
 let virtualKb = null;
 let battleKeyListener = null;
 let activeAirdropModal = null;
+let saveNotice = '';
 
 function bindFirstGestureAudioUnlock() {
   const onFirstGesture = () => {
@@ -131,6 +133,7 @@ function renderHome() {
   appEl.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.onclick = () => {
       activeTab = btn.dataset.tab;
+      saveNotice = '';
       renderHome();
     };
   });
@@ -493,6 +496,15 @@ function renderSaveTab(container) {
         <button class="btn-gold" id="btn-import-save" style="margin-top:6px;">✅ 匯入</button>
       </div>
     </div>
+
+    <div class="panel panel-danger">
+      <div class="panel-header" style="margin-bottom:6px;">
+        <h3 class="panel-title danger-title">⚠️ 重新開始</h3>
+        <button class="btn-danger" id="btn-reset-save">🗑️ 重設遊戲紀錄</button>
+      </div>
+      <p class="danger-desc">清除所有遊玩進度，無法復原。</p>
+      ${saveNotice ? `<div class="save-notice">${saveNotice}</div>` : ''}
+    </div>
   `;
 
   document.getElementById('btn-copy-save').onclick = () => {
@@ -509,12 +521,64 @@ function renderSaveTab(container) {
       sound.setMuted(save.settings.muted);
       sound.setBgmEnabled(save.settings.bgm);
       sound.ttsEnabled = save.settings.tts;
+      saveNotice = '';
       alert('匯入成功！');
       renderHome();
     } catch (err) {
       alert('匯入失敗：' + err.message);
     }
   };
+
+  document.getElementById('btn-reset-save').onclick = () => {
+    showResetConfirmModal();
+  };
+}
+
+function showResetConfirmModal() {
+  const existing = document.getElementById('reset-confirm-modal');
+  if (existing) existing.remove();
+
+  const modal = document.createElement('div');
+  modal.id = 'reset-confirm-modal';
+  modal.className = 'modal-backdrop';
+  modal.innerHTML = `
+    <div class="modal-card modal-danger" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title">
+      <h2 id="reset-modal-title" style="color:#f87171;">⚠️ 要重新開始嗎？</h2>
+      <p class="modal-desc">等級、金幣、機甲與關卡都會清空，建議先複製存檔代碼備份。</p>
+      <div class="modal-actions">
+        <button class="btn-ghost" id="btn-cancel-reset">取消</button>
+        <button class="btn-danger" id="btn-confirm-reset">🗑️ 確定重設</button>
+      </div>
+    </div>
+  `;
+
+  const closeModal = () => {
+    window.removeEventListener('keydown', onKeyDown);
+    modal.remove();
+  };
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') closeModal();
+  };
+
+  modal.onclick = (e) => {
+    if (e.target === modal) closeModal();
+  };
+  modal.querySelector('#btn-cancel-reset').onclick = closeModal;
+  modal.querySelector('#btn-confirm-reset').onclick = () => {
+    closeModal();
+    save = resetSave();
+    sound.setMuted(save.settings.muted);
+    sound.setBgmEnabled(save.settings.bgm);
+    sound.ttsEnabled = save.settings.tts;
+    if (save.settings.bgm && !save.settings.muted) {
+      sound.startBgm('meadow', 'lobby');
+    }
+    saveNotice = '✅ 已重設遊戲紀錄';
+    renderHome();
+  };
+
+  document.body.appendChild(modal);
+  window.addEventListener('keydown', onKeyDown);
 }
 
 // ============================================================

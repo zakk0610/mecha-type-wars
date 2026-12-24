@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createDefaultSave,
+  loadSave,
+  persistSave,
+  resetSave,
   exportSaveCode,
   importSaveCode,
   addPilotExp,
@@ -64,4 +67,42 @@ test('save import sanitizes out-of-range numbers, unknown talents, and invalid s
   assert.equal(clean.stageStars[2], 0);
   assert.equal(clean.settings.lang, 'zh');
   assert.equal(clean.settings.difficulty, 'starter');
+});
+
+test('resetSave removes persisted localStorage entry and returns fresh default save', () => {
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); },
+  };
+
+  try {
+    const progressed = createDefaultSave();
+    progressed.level = 9;
+    progressed.exp = 77;
+    progressed.gold = 9999;
+    progressed.stageStars = { 1: 3, 2: 3, 3: 2 };
+    progressed.talents = ['a1', 'b1'];
+    progressed.unlockedUnits = ['shield', 'beam', 'missile', 'saber'];
+    progressed.unlockedTurrets = ['knockback', 'freeze'];
+    progressed.selectedTurret = 'freeze';
+    progressed.keyStats = { KeyA: { hits: 12, misses: 4 } };
+
+    persistSave(progressed);
+    assert.equal(store.size, 1);
+    assert.equal(loadSave().level, 9);
+
+    const fresh = resetSave();
+    assert.equal(store.size, 0);
+    assert.deepEqual(fresh, createDefaultSave());
+    assert.deepEqual(loadSave(), createDefaultSave());
+  } finally {
+    if (prevStorage === undefined) {
+      delete globalThis.localStorage;
+    } else {
+      globalThis.localStorage = prevStorage;
+    }
+  }
 });
