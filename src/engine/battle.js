@@ -59,7 +59,7 @@ export class BattleEngine {
     this.walletLevel = this.hasTalent('c3') ? 3 : 1;
     this.maxWalletLevel = 5;
     this.energy = this.hasTalent('c3') ? 90 : 30;
-    this.cannonCharge = this.turretDef.chargeTime * 0.25;
+    this.cannonCharge = 0;
     this.reactorTimer = 0;
 
     // Bases
@@ -495,7 +495,10 @@ export class BattleEngine {
 
     const energyBonus = 14 + (this.hasTalent('c2') ? 6 : 0);
     this.energy = Math.min(this.getMaxEnergy(), this.energy + energyBonus);
-    this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + 1.15);
+    if (this.combo >= 3) {
+      const cannonGain = this.combo >= 8 ? 1.5 : 1.0;
+      this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + cannonGain);
+    }
 
     if (this.hasTalent('a1') && this.combo > 0 && this.combo % 5 === 0) {
       this.redOverdriveTimer = 5.0;
@@ -809,7 +812,7 @@ export class BattleEngine {
     this.triggerShake(15, 0.36);
 
     const gy = this.renderer?.groundY || 320;
-    const dmg = Math.round(this.turretDef.baseDmg * this.defMult * this.atkMult * this.chipAtkMult);
+    const dmg = Math.round(this.turretDef.baseDmg * this.defMult * this.chipAtkMult);
     this.beams.push({
       x1: 32,
       y1: gy - 52,
@@ -822,18 +825,25 @@ export class BattleEngine {
     });
     this.spawnShockwave(480, gy - 56, this.turretDef.color, 130);
 
-    this.enemies.forEach((e) => {
-      if (this.turretDef.id === 'knockback') {
-        this.applyKnockback(e, 'enemy', e.isBoss ? 0.95 : 1.55);
-        this.damageEnemy(e, dmg, '#38bdf8', true);
-      } else if (this.turretDef.id === 'freeze') {
-        e.freezeTimer = Math.max(e.freezeTimer, 4.0 + this.stunBonus);
-        this.damageEnemy(e, dmg, '#22d3ee', true);
-      } else {
+    const alive = this.enemies.filter((e) => e.hp > 0);
+    if (this.turretDef.id === 'pierce') {
+      const cap = this.turretDef.maxTargets || 4;
+      const targets = [...alive].sort((a, b) => a.x - b.x).slice(0, cap);
+      targets.forEach((e) => {
         const bonus = e.armored || e.isBoss ? 1.8 : 1.0;
         this.damageEnemy(e, Math.round(dmg * bonus), '#f97316', true);
-      }
-    });
+      });
+    } else {
+      alive.forEach((e) => {
+        if (this.turretDef.id === 'knockback') {
+          this.applyKnockback(e, 'enemy', e.isBoss ? 0.95 : 1.55);
+          this.damageEnemy(e, dmg, '#38bdf8', true);
+        } else if (this.turretDef.id === 'freeze') {
+          e.freezeTimer = Math.max(e.freezeTimer, 4.0 + this.stunBonus);
+          this.damageEnemy(e, dmg, '#22d3ee', true);
+        }
+      });
+    }
 
     this.spawnText(420, 118, `${this.turretDef.icon} ${this.turretDef.name}！`, this.turretDef.color, 24);
     this.emitHud();
@@ -953,10 +963,10 @@ export class BattleEngine {
     const reactorActive = this.reactorTimer > 0;
     this.syncBgmMode();
 
-    // Passive energy & cannon charge only run while pilot typing keeps the reactor online!
+    // Passive energy only runs while pilot typing keeps the reactor online!
+    // Base cannon charges strictly from 3+ combo streaks (or cannon airdrop chip).
     if (reactorActive) {
       this.energy = Math.min(this.getMaxEnergy(), this.energy + this.getEnergyRate() * dt);
-      this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + dt * 0.35);
     }
 
     // Card cooldowns

@@ -254,3 +254,76 @@ test('balance guard: active starter typing beats Stage 1 and typing kills yield 
   assert.equal(run.events.end.victory, true, 'Steady beginner typing should beat Stage 1');
 });
 
+test('cannon guard: charges strictly on 3+ combo streaks, knockback does not one-shot mobs, pierce caps at 4 targets', () => {
+  const save = createDefaultSave();
+  save.settings.difficulty = 'starter';
+  const { callbacks } = createStubCallbacks();
+  const engine = new BattleEngine(STAGES[0], save, createStubRenderer(), callbacks);
+  engine.running = true;
+
+  assert.equal(engine.cannonCharge, 0, 'Cannon should start at 0 charge');
+
+  // Passive time without streaks must not charge cannon
+  engine.reactorTimer = 5;
+  engine.update(2.0);
+  assert.equal(engine.cannonCharge, 0, 'Passive elapsed time must not charge cannon');
+
+  // Helper to hit 1 valid key against enemy base prompt
+  const hitOne = () => {
+    engine.enemies = [];
+    engine.syncTargetPrompts();
+    const code = engine.enemyBasePrompt.keys[engine.enemyBasePrompt.progress].code;
+    engine.handleKeyCode(code);
+  };
+
+  // Combo 1 & 2 -> still 0 cannon charge
+  hitOne();
+  hitOne();
+  assert.equal(engine.combo, 2);
+  assert.equal(engine.cannonCharge, 0, 'Combo < 3 must not charge cannon');
+
+  // Combo 3 -> +1.0 charge
+  hitOne();
+  assert.equal(engine.combo, 3);
+  assert.equal(engine.cannonCharge, 1.0, 'Combo 3 must award +1.0 cannon charge');
+
+  // Miss breaks streak -> next 2 hits do not charge until streak reaches 3 again
+  engine.handleKeyCode('F12');
+  assert.equal(engine.combo, 0);
+  hitOne();
+  hitOne();
+  assert.equal(engine.cannonCharge, 1.0, 'After miss, combo 1-2 must not add cannon charge');
+
+  // Climb to combo 8 -> +1.5 charge on 8th hit
+  for (let i = 0; i < 6; i++) hitOne(); // combo 3,4,5,6,7 (+5.0) + combo 8 (+1.5)
+  assert.equal(engine.combo, 8);
+  assert.equal(engine.cannonCharge, 7.5, 'Combo >= 8 must award +1.5 cannon charge per hit');
+
+  // Knockback cannon pushes back healthy Stage 1 mob without one-shotting it
+  const mob = engine.spawnEnemy('cube');
+  mob.x = 500;
+  engine.cannonCharge = engine.turretDef.chargeTime;
+  assert.equal(engine.fireBaseCannon(), true);
+  assert.ok(mob.hp > 0, 'Knockback cannon should leave healthy Stage 1 mob alive for typing follow-up');
+  assert.ok(mob.kbTimer > 0, 'Knockback cannon must knock back enemies');
+
+  // Pierce cannon hits at most 4 front-most enemies
+  const pierceSave = createDefaultSave();
+  pierceSave.selectedTurret = 'pierce';
+  const pierceEngine = new BattleEngine(STAGES[0], pierceSave, createStubRenderer(), createStubCallbacks().callbacks);
+  pierceEngine.running = true;
+  const targets = [];
+  for (let i = 0; i < 6; i++) {
+    const t = pierceEngine.spawnEnemy('tank');
+    t.x = 300 + i * 80;
+    targets.push(t);
+  }
+  pierceEngine.cannonCharge = pierceEngine.turretDef.chargeTime;
+  assert.equal(pierceEngine.fireBaseCannon(), true);
+  const damagedCount = targets.filter((t) => t.hp < t.maxHp).length;
+  assert.equal(damagedCount, 4, 'Pierce cannon must cap damage to the 4 front-most enemies');
+  assert.equal(targets[4].hp, targets[4].maxHp, '5th enemy behind frontline must stay undamaged by pierce cap');
+  assert.equal(targets[5].hp, targets[5].maxHp, '6th enemy behind frontline must stay undamaged by pierce cap');
+});
+
+
