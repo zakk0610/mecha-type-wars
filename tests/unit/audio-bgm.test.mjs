@@ -29,7 +29,7 @@ function createStubCallbacks() {
   };
 }
 
-test('all 6 BGM tracks have valid 256-step (16-bar) patterns and every stage maps to a unique track', () => {
+test('all 6 FM orchestral BGM tracks have valid 256-step (16-bar) patterns and every stage maps to a unique track', () => {
   assert.equal(BGM_TRACK_LIST.length, 6);
   assert.equal(BGM_STEPS, 256);
   for (const track of BGM_TRACK_LIST) {
@@ -37,15 +37,19 @@ test('all 6 BGM tracks have valid 256-step (16-bar) patterns and every stage map
     assert.equal(track.harmony.length, 256, `${track.id}.harmony must be 256 steps`);
     assert.equal(track.bass.length, 256, `${track.id}.bass must be 256 steps`);
     assert.equal(track.arp.length, 256, `${track.id}.arp must be 256 steps`);
-    assert.equal(track.kick.length, 256, `${track.id}.kick must be 256 steps`);
+    assert.equal(track.pads.length, 256, `${track.id}.pads must be 256 steps`);
+    assert.equal(track.timpani.length, 256, `${track.id}.timpani must be 256 steps`);
+    assert.equal(track.timpaniRoots.length, 16, `${track.id}.timpaniRoots must have 16 bars`);
     assert.equal(track.snare.length, 256, `${track.id}.snare must be 256 steps`);
     assert.equal(track.hat.length, 256, `${track.id}.hat must be 256 steps`);
-    assert.equal(track.tom.length, 256, `${track.id}.tom must be 256 steps`);
     assert.equal(track.crash.length, 256, `${track.id}.crash must be 256 steps`);
+    assert.ok(track.leadVoice === 'fmBrass' || track.leadVoice === 'fmFlute');
+    assert.ok(track.padVoice === 'strings' || track.padVoice === 'organ');
     assert.ok(track.bpm >= 110 && track.bpm <= 160);
-    assert.ok(track.baseCutoff >= 2000 && track.baseCutoff <= 4500);
+    assert.ok(track.baseCutoff >= 3000 && track.baseCutoff <= 4500);
     assert.ok(track.lead.filter(Boolean).length >= 80, `${track.id} must have rich 16-bar lead melody`);
-    assert.ok(track.harmony.filter(Boolean).length >= 50, `${track.id} must have dual-voice harmony`);
+    assert.ok(track.harmony.filter(Boolean).length >= 50, `${track.id} must have dual-horn harmony`);
+    assert.ok(track.pads.filter(Boolean).length >= 16, `${track.id} must have sustaining strings/organ pads`);
   }
 
   const stageTrackIds = new Set();
@@ -68,7 +72,7 @@ test('SoundEngine computes Pinch, dedicated Lobby vs battle-pause cutoff, and Co
   se.setBgmMode('lobby');
   assert.equal(se.getEffectiveCutoff(), BGM_TRACKS.lobby.lobbyCutoff);
 
-  // Battle track in lobby mode (airdrop pause / modal) muffles to 460Hz
+  // Battle track in lobby mode (battle end / modal) muffles to 460Hz
   se.setBgmTrack('meadow');
   se.setBgmMode('battle');
   assert.equal(se.getEffectiveBpm(), BGM_TRACKS.meadow.bpm);
@@ -76,7 +80,7 @@ test('SoundEngine computes Pinch, dedicated Lobby vs battle-pause cutoff, and Co
 
   se.setBgmMode('pinch');
   assert.equal(se.getEffectiveBpm(), Number((BGM_TRACKS.meadow.bpm * BGM_PINCH_BPM_MULT).toFixed(2)));
-  assert.equal(se.getEffectiveCutoff(), Math.min(5200, Math.round(BGM_TRACKS.meadow.baseCutoff * BGM_PINCH_CUTOFF_MULT)));
+  assert.equal(se.getEffectiveCutoff(), Math.min(5800, Math.round(BGM_TRACKS.meadow.baseCutoff * BGM_PINCH_CUTOFF_MULT)));
 
   se.setBgmMode('lobby');
   assert.equal(se.getEffectiveCutoff(), BGM_LOBBY_CUTOFF_HZ);
