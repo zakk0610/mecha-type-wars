@@ -42,6 +42,7 @@ const FORBIDDEN_PATTERNS = [
   /圓肚飛彈機/,
   /天線寶寶機/,
   /🤖 裝備/,
+  /多線試玩/,
 ];
 
 test('user-facing UI copy contains zero forbidden jargon or age-labeled difficulty strings', () => {
@@ -65,8 +66,13 @@ test('user-facing UI copy contains zero forbidden jargon or age-labeled difficul
 });
 
 test('both Classic and PvZ lobbies use 機甲 tab and collapse dense card details behind ? help buttons', () => {
+  assert.ok(
+    fs.readFileSync(path.resolve('pvz.html'), 'utf8').includes('守城模式'),
+    'pvz.html must title the multi-lane mode as 守城模式'
+  );
   for (const rel of ['src/main.js', 'src/pvz/mainPvz.js']) {
     const content = fs.readFileSync(path.resolve(rel), 'utf8');
+    assert.ok(content.includes('守城模式'), `${rel} must label multi-lane mode as 守城模式`);
     assert.ok(content.includes('🤖 機甲'), `${rel} must label hangar tab as 🤖 機甲`);
     assert.ok(content.includes('🌟 天賦・剩餘'), `${rel} must unify talent section title as 🌟 天賦`);
     for (const attr of ['data-stat-info', 'data-talent-info', 'data-unit-info', 'data-turret-info', 'data-stage-info']) {

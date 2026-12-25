@@ -77,7 +77,7 @@ function renderHome() {
       <div class="brand">
         <span class="brand-logo">🤖</span>
         <h1>機甲打字大戰爭</h1>
-        <span class="mode-tag">多線試玩</span>
+        <span class="mode-tag">守城模式</span>
       </div>
       <div class="pilot-pill-row">
         <a class="mode-switch-link" href="./index.html">🔄 經典模式</a>

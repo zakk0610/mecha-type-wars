@@ -165,7 +165,7 @@ function renderHome() {
         <h1>機甲打字大戰爭</h1>
       </div>
       <div class="pilot-pill-row">
-        <a class="mode-switch-link" href="./pvz.html">🔄 多線試玩</a>
+        <a class="mode-switch-link" href="./pvz.html">🔄 守城模式</a>
         <span class="pill pill-lv">${badgePrefix} ${save.level} 級</span>
         <span class="pill pill-gold">💰 ${save.gold}</span>
         <button class="pill pill-star pill-help" id="btn-star-help" type="button" title="關卡星數說明" aria-label="關卡星數說明">⭐ ${totalStars}/${STAGES.length * 3}<span class="help-dot" aria-hidden="true">?</span></button>
