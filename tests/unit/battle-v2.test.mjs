@@ -640,3 +640,80 @@ test('classic typing hits and kills emit muzzle flashes and flying energy orbs t
   assert.equal(engine.muzzleFlashes.length, 0, 'Muzzle flashes must expire cleanly');
   assert.equal(engine.energyOrbs.length, 0, 'Energy orbs must finish arcing and clean up');
 });
+
+test('classic Option B balance: scaled mobs survive weak finishers, boss resists normal-word stunlock and brings escorts, barrage is rate-limited, and Ace base shots do not AoE spawn-camp', () => {
+  const save = createDefaultSave();
+  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+  save.deck = ['shield', 'beam', 'missile', 'ace'];
+  save.settings.difficulty = 'starter';
+  const { callbacks } = createStubCallbacks();
+  const s5 = new BattleEngine(STAGES[4], save, createStubRenderer(), callbacks);
+  s5.running = true;
+  s5.reactorTimer = 6.5;
+
+  // 1. Stage 5 scaled UFO must NOT be unconditionally one-shot by a Lv1 starter 1-key word
+  const ufo = s5.spawnEnemy('ufo');
+  ufo.x = 600;
+  s5.syncTargetPrompts();
+  assert.ok(ufo.prompt);
+  s5.handleKeyCode(ufo.prompt.keys[0].code);
+  assert.ok(ufo.hp > 0, 'Stage 5 scaled UFO must survive a single Lv1 starter finisher');
+
+  // 2. Boss must NOT get free knockback on a normal non-threshold word finisher
+  s5.enemies = [];
+  const boss = s5.spawnEnemy('boss', STAGES[4].bossScaleBoost, true);
+  boss.x = 620;
+  s5.syncTargetPrompts();
+  s5.completeTargetPrompt({ kind: 'enemy', uid: boss.uid }, 1);
+  assert.equal(boss.kbTimer, 0, 'Normal word finisher above KB threshold must not stunlock-knockback Boss');
+
+  // 3. Triggering Stage 5 Boss spawns Boss + stage bossEscorts
+  s5.enemies = [];
+  s5.bossSpawned = false;
+  s5.damageEnemyBase(Math.ceil(s5.enemyBaseMaxHp * 0.25), false);
+  assert.equal(s5.bossSpawned, true);
+  assert.equal(
+    s5.enemies.length,
+    1 + (STAGES[4].bossEscorts?.length || 0),
+    'Boss arrival must spawn its configured escort squad alongside the Boss'
+  );
+
+  // 4. Passive capped barrage is rate-limited by cappedBarrageCd
+  const shieldCard = s5.cards.find((c) => c.def.id === 'shield');
+  for (let i = 0; i < s5.unitCapPerType; i++) s5.spawnAlly(shieldCard);
+  s5.cappedBarrageCd = 0;
+  s5.triggerCappedBarrageBonus();
+  assert.ok(s5.cappedBarrageCd > 0, 'Passive capped barrage must enter cooldown after firing');
+
+  // 5. Ace base attack must not splash AoE onto enemy spawn gate
+  const aceCard = s5.cards.find((c) => c.def.id === 'ace');
+  s5.projectiles = [];
+  s5.spawnAlly(aceCard);
+  const ace = s5.allies[s5.allies.length - 1];
+  ace.x = 740;
+  s5.performAllyBaseAttack(ace);
+  assert.equal(s5.projectiles.length, 1);
+  assert.equal(s5.projectiles[0].aoe, false, 'Ace base attack must not AoE splash newly spawned enemies');
+
+  // 6. Lv1 unupgraded casual player (1.2 kps starter) cannot sweep Stage 5
+  const freshSave = createDefaultSave();
+  for (let s = 1; s <= 4; s++) syncStageUnlocks(freshSave, s);
+  freshSave.settings.difficulty = 'starter';
+  const res = createStubCallbacks();
+  const sim = new BattleEngine(STAGES[4], freshSave, createStubRenderer(), res.callbacks);
+  sim.running = true;
+  let acc = 0;
+  for (let step = 0; step < 2400 && !res.events.end; step++) {
+    sim.update(0.05);
+    acc += 1.2 * 0.05;
+    if (acc >= 1) {
+      acc -= 1;
+      sim.syncTargetPrompts();
+      const front = sim.enemies.filter((e) => e.hp > 0 && e.prompt).sort((a, b) => a.x - b.x)[0];
+      const code = front?.prompt?.keys[front.prompt.progress]?.code || sim.enemyBasePrompt?.keys[0]?.code;
+      if (code) sim.handleKeyCode(code);
+    }
+  }
+  assert.ok(res.events.end, 'Lv1 casual run on Stage 5 must resolve decisively');
+  assert.equal(res.events.end.victory, false, 'Lv1 unupgraded casual player must not beat Stage 5 without upgrades');
+});

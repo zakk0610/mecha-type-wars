@@ -132,6 +132,7 @@ export class BattleEngine {
     this.redOverdriveTimer = 0;
     this.cannonFrenzyTimer = 0;
     this.missShieldLeft = this.talentRank('c1');
+    this.cappedBarrageCd = 0;
     this.enlargeHint = false;
 
     // Boss & dynamic BGM tracking
@@ -155,7 +156,8 @@ export class BattleEngine {
       spawned: 0,
       nextSpawnAt: w.delay,
     }));
-    this.endlessTimer = 38;
+    this.endlessTimer = 34;
+    this.endlessTicks = 0;
 
     // Active Mecha Deck (deployed via auto-deploy or click — NO typing prompts on cards!)
     const deckIds = Array.isArray(save.deck) && save.deck.length > 0 ? save.deck : ['shield', 'beam'];
@@ -745,7 +747,7 @@ export class BattleEngine {
   }
 
   getComboMult() {
-    return 1 + Math.min(this.combo, 25) * 0.03;
+    return 1 + Math.min(this.combo, 20) * 0.02;
   }
 
   fireSniperShot(target, isFinisher = false) {
@@ -754,7 +756,7 @@ export class BattleEngine {
     const comboMult = this.getComboMult();
     const atkPts = this.save.statPointsSpent?.atk || 0;
     const isCrit = !isFinisher && this.rollCrit();
-    const baseChipDmg = Math.round((16 + atkPts * 4) * this.atkMult * this.chipAtkMult * comboMult * (isCrit ? 1.65 : 1));
+    const baseChipDmg = Math.round((12 + atkPts * 2.5) * this.atkMult * this.chipAtkMult * comboMult * (isCrit ? 1.65 : 1));
 
     this.spawnMuzzleFlash(32, gy - 52, isFinisher ? '#facc15' : '#38bdf8', isFinisher ? 28 : 20, isFinisher ? 0.24 : 0.18);
     this.spawnEnergyOrbs(tx, ty, 1);
@@ -777,7 +779,7 @@ export class BattleEngine {
         if (isCrit) this.triggerCritEffects(e, baseChipDmg, true);
       }
     } else if (!isFinisher && target?.kind === 'base') {
-      this.damageEnemyBase(Math.round(baseChipDmg * 0.75), true);
+      this.damageEnemyBase(Math.round(baseChipDmg * 0.65), true);
     }
   }
 
@@ -798,7 +800,8 @@ export class BattleEngine {
   completeTargetPrompt(target, wordLen = 1) {
     if (!target) return;
     const comboMult = this.getComboMult();
-    const lenMult = 1 + Math.max(0, wordLen - 1) * 0.14;
+    const extraKeys = Math.max(0, wordLen - 1);
+    const lenMult = 1 + extraKeys * 0.25;
     const gy = this.renderer?.groundY || 320;
     const ay = this.renderer?.airY || 145;
     const atkPts = this.save.statPointsSpent?.atk || 0;
@@ -814,16 +817,18 @@ export class BattleEngine {
       return;
     }
 
-    // 2. Enemy Base Siege Blast!
+    // 2. Enemy Base Siege Blast! (capped per word so mechas must still push)
     if (target.kind === 'base') {
       const a3bMult = 1 + this.talentRank('a3b') * 0.2;
-      const siegeDmg = Math.round((42 + atkPts * 7) * this.atkMult * this.chipAtkMult * comboMult * lenMult * a3bMult);
+      const rawSiege = Math.round((28 + atkPts * 4) * this.atkMult * this.chipAtkMult * comboMult * lenMult * a3bMult);
+      const siegeCap = Math.round(this.enemyBaseMaxHp * (0.09 + Math.min(0.05, extraKeys * 0.015)));
+      const siegeDmg = Math.min(rawSiege, siegeCap);
       this.enemyBasePrompt = null;
       this.triggerShake(9, 0.22);
       sound.sniperKill(this.combo);
       this.spawnShockwave(955, gy - 70, '#facc15', 66);
       this.spawnExplosion(955, gy - 70, '#facc15', 14);
-      this.addEnergy(Math.round(18 * lenMult));
+      this.addEnergy(Math.round(16 * lenMult));
       this.spawnEnergyOrbs(955, gy - 70, 2);
       this.spawnText(915, gy - 110, `💥 -${siegeDmg}`, '#fde047', 19);
       this.damageEnemyBase(siegeDmg, false);
@@ -842,13 +847,13 @@ export class BattleEngine {
       // Boss Charging Red-Ring Shield Break!
       if (e.isBoss && e.charging) {
         e.charging = false;
-        e.chargeTimer = 11.5;
-        e.freezeTimer = Math.max(e.freezeTimer, 3.8 + this.stunBonus);
+        e.chargeTimer = Math.max(7.5, 11.5 - (this.stage.id - 1) * 0.7);
+        e.freezeTimer = Math.max(e.freezeTimer, 3.4 + this.stunBonus);
         e.prompt = null;
         sound.bossBreak();
         this.triggerShake(16, 0.4);
-        const breakDmg = Math.round(e.maxHp * 0.18 * comboMult * (1 + this.talentRank('a3b') * 0.2));
-        this.applyKnockback(e, 'enemy', 1.3);
+        const breakDmg = Math.round(e.maxHp * 0.15 * Math.min(1.3, comboMult) * (1 + this.talentRank('a3b') * 0.15));
+        this.applyKnockback(e, 'enemy', 1.25);
         this.damageEnemy(e, breakDmg, '#facc15', true, true, true);
         if (isCrit) this.triggerCritEffects(e, breakDmg, true);
         this.addEnergy(55);
@@ -861,19 +866,28 @@ export class BattleEngine {
         return;
       }
 
-      // Compute satisfying Finisher damage
+      // Compute stage-respecting Finisher damage (no unconditional stage-ignoring one-shots or free stunlock KB):
+      // - Light ground mobs: kills Stage 1 mobs in 1 word; later scaled mobs survive weak hits & need follow-up/mechas.
+      // - Flying scouts (UFO): solid hit, but Stage 3+ scaled UFOs need anti-air mechas or 2 words.
+      // - Heavy elites (tank/artillery): 26%-38% maxHp band (+word-length bonus); relies on natural KB thresholds.
+      // - Boss: 6.5%-11% maxHp band (+word-length bonus); only KB-bounces on HP thresholds or shield break!
       let finisherDmg;
       if (e.isBoss) {
-        finisherDmg = Math.round(Math.max(130, e.maxHp * 0.1) * this.atkMult * this.chipAtkMult * comboMult * lenMult);
-        this.triggerShake(11, 0.28);
-        this.applyKnockback(e, 'enemy', 0.95);
-      } else if (e.weight <= 1 || e.flying) {
-        finisherDmg = Math.max(e.hp + 20, Math.round(135 * this.atkMult * comboMult));
+        const scaled = Math.round(135 * this.atkMult * this.chipAtkMult * comboMult * lenMult);
+        const bossCap = 0.11 + Math.min(0.06, extraKeys * 0.02);
+        finisherDmg = Math.min(Math.round(e.maxHp * bossCap), Math.max(Math.round(e.maxHp * 0.065), scaled));
+        this.triggerShake(10, 0.24);
+      } else if (e.flying) {
+        finisherDmg = Math.round(138 * this.atkMult * this.chipAtkMult * comboMult * lenMult);
+        this.triggerShake(7, 0.18);
+      } else if (e.weight <= 1) {
+        finisherDmg = Math.round(112 * this.atkMult * this.chipAtkMult * comboMult * lenMult);
         this.triggerShake(6, 0.16);
       } else {
-        finisherDmg = Math.round(Math.max(e.maxHp * 0.52, 165) * this.atkMult * this.chipAtkMult * comboMult * lenMult);
-        this.triggerShake(9, 0.22);
-        this.applyKnockback(e, 'enemy', 1.15);
+        const scaled = Math.round(165 * this.atkMult * this.chipAtkMult * comboMult * lenMult);
+        const heavyCap = 0.38 + Math.min(0.14, extraKeys * 0.05);
+        finisherDmg = Math.min(Math.round(e.maxHp * heavyCap), Math.max(Math.round(e.maxHp * 0.26), scaled));
+        this.triggerShake(9, 0.2);
       }
       if (isCrit) finisherDmg = Math.round(finisherDmg * 1.45);
 
@@ -913,13 +927,19 @@ export class BattleEngine {
     }
   }
 
-  // When a mecha type hits field cap, finishing a word triggers synchronized signature skills!
+  // When a mecha type hits field cap, finishing a word triggers synchronized signature skills (rate-limited)!
   triggerCappedBarrageBonus() {
+    if (this.cappedBarrageCd > 0) return;
+    let triggered = false;
     for (const c of this.cards) {
       const count = this.allies.filter((a) => a.typeId === c.def.id).length;
       if (count >= this.unitCapPerType) {
         this.triggerTypeOverdrive(c.def.id, true);
+        triggered = true;
       }
+    }
+    if (triggered) {
+      this.cappedBarrageCd = 2.4;
     }
   }
 
@@ -1091,7 +1111,8 @@ export class BattleEngine {
     if (units.length === 0) return;
 
     const a3Mult = 1 + this.talentRank('a3') * 0.35;
-    const bonusMult = (mini ? 0.85 : 1.45) * a3Mult;
+    const bonusMult = (mini ? 0.55 : 1.45) * a3Mult;
+    const searchBonus = mini ? 150 : 260;
     if (!mini) {
       sound.overdrive();
       this.triggerShake(8, 0.22);
@@ -1127,7 +1148,7 @@ export class BattleEngine {
         u.overdriveTimer = mini ? 1.1 : 2.6;
         u.attackAnim = 1;
         const targets = this.enemies
-          .filter((e) => e.hp > 0 && e.x >= u.x - 20 && e.x <= u.x + u.range + 280)
+          .filter((e) => e.hp > 0 && e.x >= u.x - 20 && e.x <= u.x + u.range + searchBonus)
           .sort((a, b) => a.x - b.x)
           .slice(0, mini ? 2 : 3);
         const dmg = Math.round(u.atk * bonusMult * 1.15);
@@ -1140,9 +1161,9 @@ export class BattleEngine {
             e.markedTimer = Math.max(e.markedTimer || 0, 5.0);
             this.damageEnemy(e, dmg, '#4ade80', !mini);
           });
-        } else {
+        } else if (955 - u.x <= u.range + searchBonus) {
           this.beams.push({ x1: u.x + 16, y1: gy - 44, x2: 955, y2: gy - 62, color: '#4ade80', width: 7, life: 0.24, maxLife: 0.24 });
-          this.damageEnemyBase(Math.round(dmg * 0.75), false);
+          this.damageEnemyBase(Math.round(dmg * (mini ? 0.5 : 0.75)), false);
         }
       });
       if (!mini) this.spawnText(lead.x, gy - 96, '⚡ 疾雷貫穿！', '#4ade80', 19);
@@ -1154,7 +1175,8 @@ export class BattleEngine {
       units.forEach((u) => {
         u.overdriveTimer = mini ? 1.1 : 2.8;
         u.attackAnim = 1;
-        const target = this.findNearestEnemy(u.x, u.range + 260, false);
+        const target = this.findNearestEnemy(u.x, u.range + searchBonus, false);
+        if (!target && 955 - u.x > u.range + searchBonus) return;
         const targetX = target ? target.x : 955;
         const dmg = Math.round(u.atk * bonusMult * 0.9);
         const shots = mini ? 1 : 2;
@@ -1210,8 +1232,8 @@ export class BattleEngine {
               this.damageEnemy(e, dmg, '#67e8f9', !mini);
             }
           });
-        } else {
-          this.damageEnemyBase(Math.round(dmg * 0.8), false);
+        } else if (955 - u.x <= 360) {
+          this.damageEnemyBase(Math.round(dmg * (mini ? 0.5 : 0.8)), false);
         }
       });
       if (!mini) this.spawnText(lead.x, gy - 96, '⚔️ 旋風亂斬！', '#67e8f9', 19);
@@ -1328,7 +1350,7 @@ export class BattleEngine {
   getSwarmChargeRate(allyCount) {
     if (allyCount < this.swarmThreshold) return 0;
     const excess = allyCount - this.swarmThreshold;
-    return 1 + excess * (0.22 + (this.stage.id - 1) * 0.06);
+    return Math.min(1.55, 1 + excess * (0.12 + (this.stage.id - 1) * 0.025));
   }
 
   stepEnemyFortressUltimate(dt) {
@@ -1353,9 +1375,10 @@ export class BattleEngine {
         const escalateByCount =
           this.stage.id >= 3 &&
           this.enemyUltCount > 0 &&
-          (this.enemyUltCount + 1) % (this.stage.id >= 4 ? 2 : 3) === 0;
+          (this.enemyUltCount + 1) % 4 === 0;
         const isSuper =
           this.superUltThreshold != null &&
+          this.superUltCount < 2 &&
           this.superUltLockout <= 0 &&
           allyCount > 1 &&
           (allyCount >= this.superUltThreshold || escalateByCount);
@@ -1388,7 +1411,7 @@ export class BattleEngine {
 
     if (kind === 'super' && aliveAllies.length > 1) {
       this.superUltCount += 1;
-      this.superUltLockout = Math.max(15, 22 - (this.stage.id - 2) * 2.2);
+      this.superUltLockout = Math.max(32, 42 - (this.stage.id - 2) * 3);
       sound.explosion();
       sound.bossSpawn();
       this.triggerShake(20, 0.5);
@@ -1427,12 +1450,17 @@ export class BattleEngine {
       }
 
       this.allies = this.allies.filter((a) => a.hp > 0);
+      const squad = this.stage.counterPushSquad || [];
+      squad.forEach((typeKey, idx) => {
+        const mob = this.spawnEnemy(typeKey);
+        if (mob) mob.x = 940 - idx * 20;
+      });
       this.spawnText(480, 118, '💥 滅軍超必殺！', '#f0abfc', 26);
       this.emitHud();
       return;
     }
 
-    // Normal Enemy Fortress Ultimate: heavy sweeping blast + knockback
+    // Normal Enemy Fortress Ultimate: heavy sweeping blast + moderate stagger
     sound.explosion();
     this.triggerShake(14, 0.34);
     this.beams.push({
@@ -1447,11 +1475,14 @@ export class BattleEngine {
     });
     this.spawnShockwave(520, gy - 56, '#f43f5e', 140);
 
-    const rawDmg = Math.round(52 + this.stage.id * 22);
-    const dmg = Math.max(12, Math.round(rawDmg * (1 - this.ultDmgReduce)));
+    const baseDmg = Math.round(65 + this.stage.id * 35);
     for (const a of aliveAllies) {
-      this.applyKnockback(a, 'ally', 1.2);
-      this.damageAlly(a, dmg);
+      const rawHit = Math.max(baseDmg, Math.round(a.maxHp * 0.2));
+      const hitDmg = Math.max(12, Math.round(rawHit * (1 - this.ultDmgReduce)));
+      this.damageAlly(a, hitDmg);
+      if (a.hp > 0 && a.kbTimer <= 0) {
+        this.applyKnockback(a, 'ally', 0.55);
+      }
     }
     this.spawnText(480, 122, '💢 敵堡重擊！', '#f87171', 23);
     this.emitHud();
@@ -1536,12 +1567,16 @@ export class BattleEngine {
   spawnEnemy(typeKey, scaleBoost = 1.0, isStageBoss = false) {
     const def = ENEMY_TYPES[typeKey] || ENEMY_TYPES.cube;
     const stageScale = this.stage.enemyStatScale || 1.0;
+    const frenzyBoost =
+      !isStageBoss && this.stage.id >= 2 && this.time > 85
+        ? 1 + Math.min(0.85, (this.time - 85) * 0.02)
+        : 1;
     const hpScale = isStageBoss
       ? scaleBoost * (def.isBoss ? 1 : 2.6 * stageScale)
       : scaleBoost * stageScale;
     const atkScale = isStageBoss
-      ? (def.isBoss ? 1 : 1.35 * (1 + (stageScale - 1) * 0.65))
-      : (1 + (stageScale - 1) * 0.75);
+      ? (def.isBoss ? (1 + (stageScale - 1) * 0.25) : 1.4 * (1 + (stageScale - 1) * 0.65))
+      : (1 + (stageScale - 1) * 0.78) * frenzyBoost;
     const maxHp = Math.round(def.hp * hpScale);
     const kbCount = isStageBoss ? Math.max(def.kbCount || 2, 3) : (def.kbCount || 2);
     const e = {
@@ -1553,7 +1588,7 @@ export class BattleEngine {
       maxHp,
       atk: Math.round(def.atk * atkScale),
       range: def.range,
-      speed: def.speed,
+      speed: def.speed * (frenzyBoost > 1.1 ? 1.16 : 1),
       attackInterval: def.attackInterval,
       attackCd: 0.4,
       attackAnim: 0,
@@ -1573,8 +1608,8 @@ export class BattleEngine {
       markedTimer: 0,
       armorBreakTimer: 0,
       charging: false,
-      chargeTimer: 6.5,
-      chargeDuration: 10.5,
+      chargeTimer: 5.5,
+      chargeDuration: 8.5,
       chargeRemaining: 0,
       prompt: null,
       kbCount,
@@ -1639,6 +1674,7 @@ export class BattleEngine {
     if (this.redOverdriveTimer > 0) this.redOverdriveTimer = Math.max(0, this.redOverdriveTimer - dt);
     if (this.cannonFrenzyTimer > 0) this.cannonFrenzyTimer = Math.max(0, this.cannonFrenzyTimer - dt);
     if (this.overflowTriggerCd > 0) this.overflowTriggerCd = Math.max(0, this.overflowTriggerCd - dt);
+    if (this.cappedBarrageCd > 0) this.cappedBarrageCd = Math.max(0, this.cappedBarrageCd - dt);
     if (this.enemyBaseHitFlash > 0) this.enemyBaseHitFlash = Math.max(0, this.enemyBaseHitFlash - dt);
     if (this.playerBaseHitFlash > 0) this.playerBaseHitFlash = Math.max(0, this.playerBaseHitFlash - dt);
     if (this.reactorTimer > 0) this.reactorTimer = Math.max(0, this.reactorTimer - dt);
@@ -1686,9 +1722,18 @@ export class BattleEngine {
       }
     });
     if (this.time >= this.endlessTimer) {
-      this.endlessTimer += 4.2;
-      const pool = this.stage.waves.map((w) => w.type);
-      this.spawnEnemy(pool[Math.floor(Math.random() * pool.length)]);
+      const baseInterval = this.stage.endlessInterval || 3.2;
+      const rampInterval = this.time >= 90 ? Math.max(1.5, baseInterval * 0.85) : baseInterval;
+      this.endlessTimer += rampInterval;
+      this.endlessTicks += 1;
+      if (this.enemies.length < 14) {
+        const pool = this.stage.waves.map((w) => w.type);
+        this.spawnEnemy(pool[Math.floor(Math.random() * pool.length)]);
+        if (this.stage.id >= 3 && this.time >= 85 && this.endlessTicks % 2 === 0 && this.enemies.length < 14) {
+          const escort = this.spawnEnemy(pool[Math.floor(Math.random() * pool.length)]);
+          if (escort) escort.x = 924;
+        }
+      }
     }
 
     // Update Allies (drop into low-power standby when pilot stops typing for > 6.5s)
@@ -1845,16 +1890,19 @@ export class BattleEngine {
           e.chargeRemaining -= dt;
           if (e.chargeRemaining <= 0) {
             e.charging = false;
-            e.chargeTimer = Math.max(6.2, 10.5 - (this.stage.id - 1) * 0.9);
+            e.chargeTimer = Math.max(5.5, 9.0 - (this.stage.id - 1) * 0.8);
             sound.explosion();
-            this.triggerShake(13, 0.32);
-            this.spawnShockwave(e.x, gy - 50, '#ef4444', 150);
+            this.triggerShake(14, 0.34);
+            this.spawnShockwave(e.x, gy - 50, '#ef4444', 175);
             this.allies.forEach((a) => {
-              if (Math.abs(a.x - e.x) < 230) {
-                this.applyKnockback(a, 'ally', 1.2);
-                this.damageAlly(a, Math.round(e.atk * 0.8), e);
+              if (Math.abs(a.x - e.x) < 280) {
+                this.applyKnockback(a, 'ally', 1.35);
+                this.damageAlly(a, Math.round(e.atk * 1.35), e);
               }
             });
+            if (this.stage.id >= 2) {
+              this.spawnEnemy(this.stage.id >= 3 ? 'ufo' : 'runner');
+            }
             this.spawnText(e.x, gy - 115, '💢 魔王震波！', '#f87171', 20);
           }
         }
@@ -2361,8 +2409,8 @@ export class BattleEngine {
         accent: a.typeId === 'ace' ? '#38bdf8' : a.accent,
         smoke: a.typeId === 'missile',
         dmg: effAtk,
-        aoe: a.typeId === 'ace',
-        aoeRadius: a.typeId === 'ace' ? 80 : 0,
+        aoe: false,
+        aoeRadius: 0,
         antiAir: false,
         slowEffect: 0,
         targetUid: null,
@@ -2527,12 +2575,11 @@ export class BattleEngine {
 
   damageEnemy(e, rawDmg, color = '#ffffff', showNumber = false, isCrit = false, fromTyping = false) {
     if (e.hp <= 0) return;
-
     let dmg = rawDmg;
 
     // Armored mitigation reduced by Strength Armor Pen or melted by Lv.10 Missile Fire Zone
     if (e.armored && !(e.armorBreakTimer > 0)) {
-      const armorMult = Math.min(1.0, 0.72 + 0.28 * this.armorPen);
+      const armorMult = Math.min(1.0, 0.68 + 0.32 * this.armorPen);
       dmg = Math.max(4, Math.round(dmg * armorMult));
     }
 
@@ -2555,7 +2602,6 @@ export class BattleEngine {
       const chillMult = c2Rank === 1 ? 1.2 : c2Rank === 2 ? 1.35 : 1.5;
       dmg = Math.round(dmg * chillMult);
     }
-
     e.hp -= dmg;
     e.hitFlash = 0.11;
 
@@ -2694,6 +2740,11 @@ export class BattleEngine {
         this.applyKnockback(a, 'ally', 1.4);
       });
       this.spawnEnemy(this.stage.bossType || 'boss', this.stage.bossScaleBoost || 1.0, true);
+      const escorts = this.stage.bossEscorts || [];
+      escorts.forEach((typeKey, idx) => {
+        const mob = this.spawnEnemy(typeKey);
+        if (mob) mob.x = 936 - idx * 18;
+      });
       this.spawnText(560, 110, '⚠️ 大魔王登場！', '#f43f5e', 25);
     }
 
