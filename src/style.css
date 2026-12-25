@@ -677,7 +677,50 @@ body {
 .b-card.cooling {
   border-color: #64748b;
   background: #e2e8f0;
-  cursor: default;
+}
+
+.b-card-compact.selected {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.72), 0 6px 14px rgba(37, 99, 235, 0.28);
+  transform: translateY(-2px);
+}
+
+.b-card-compact.cooling.selected {
+  background: #dbeafe;
+  border-color: #38bdf8;
+}
+
+.b-card-pin {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-size: 13px;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.b-card-compact.selected .b-card-pin {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.b-card-charge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  transform-origin: left center;
+  will-change: transform;
+  background: linear-gradient(90deg, #38bdf8 0%, #2563eb 60%, #facc15 100%);
+  pointer-events: none;
+  z-index: 5;
+  transition: transform 0.12s linear;
 }
 
 .b-card-info {

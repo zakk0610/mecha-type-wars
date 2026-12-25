@@ -653,9 +653,12 @@ function startBattle(stage) {
       btn.type = 'button';
       btn.className = 'b-card b-card-compact';
       btn.dataset.cardIdx = String(idx);
-      btn.title = '點擊立即出兵';
+      btn.setAttribute('aria-pressed', 'false');
+      btn.title = '點選優先出兵';
       btn.innerHTML = `
         <div class="cd-wave-mask" style="transform:scaleY(0)"></div>
+        <span class="b-card-pin" aria-hidden="true">🎯</span>
+        <div class="b-card-charge" style="transform:scaleX(0)"></div>
         <img class="b-card-thumb" src="${spriteUrl}" alt="${evoTitle}" />
         <div class="b-card-info">
           <span class="b-card-name">${evoTitle}</span>
@@ -666,15 +669,18 @@ function startBattle(stage) {
         </div>
       `;
       btn.onclick = () => {
-        if (activeBattle) activeBattle.deployCard(idx, true);
+        if (activeBattle) activeBattle.selectCard(idx);
         btn.blur();
       };
       cardsEl.appendChild(btn);
       return {
         root: btn,
         cdMask: btn.querySelector('.cd-wave-mask'),
+        chargeBar: btn.querySelector('.b-card-charge'),
         dotsEl: btn.querySelector('.b-card-dots'),
         lastDotSig: '',
+        lastSelected: false,
+        lastChargeStr: '0.000',
       };
     });
   };
@@ -720,12 +726,28 @@ function startBattle(stage) {
         const ref = cardRefs[idx];
         const isCapped = c.activeCount >= hud.unitCapPerType;
         const isCooling = c.cooldown > 0;
+        const isSelected = hud.selectedCardIdx === idx;
 
         ref.root.classList.toggle('cooling', isCooling);
         ref.root.classList.toggle('capped', !isCooling && isCapped);
         ref.root.classList.toggle('affordable', !isCooling && !isCapped && c.canAfford);
+        ref.root.classList.toggle('selected', isSelected);
+
+        if (isSelected !== ref.lastSelected) {
+          ref.root.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+          ref.lastSelected = isSelected;
+        }
 
         ref.cdMask.style.transform = `scaleY(${isCooling ? c.cdRatio.toFixed(3) : 0})`;
+
+        const chargeRatio = isSelected && !isCooling && !isCapped && c.cost > 0
+          ? Math.min(1, hud.energy / c.cost)
+          : 0;
+        const chargeStr = chargeRatio.toFixed(3);
+        if (chargeStr !== ref.lastChargeStr) {
+          ref.chargeBar.style.transform = `scaleX(${chargeStr})`;
+          ref.lastChargeStr = chargeStr;
+        }
 
         const dotSig = `${c.activeCount}/${hud.unitCapPerType}/${isCapped ? 1 : 0}`;
         if (dotSig !== ref.lastDotSig) {

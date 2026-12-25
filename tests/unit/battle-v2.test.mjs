@@ -371,5 +371,78 @@ test('anti-swarm enemy fortress ultimates accelerate on later stages and super-u
   assert.ok(s5.superUltLockout > 0, 'Super-ultimate must trigger lockout cooldown so wipes are paced dramatically');
 });
 
+test('mouse mecha selection saves energy for chosen unit, auto-upgrades furnace for Ace, falls back at cap, and supports manual reservation', () => {
+  const save = createDefaultSave();
+  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+  save.deck = ['shield', 'beam', 'missile', 'ace'];
+  save.settings.autoDeploy = true;
+
+  const { events, callbacks } = createStubCallbacks();
+  const engine = new BattleEngine(STAGES[0], save, createStubRenderer(), callbacks);
+  engine.running = true;
+
+  const aceIdx = engine.cards.findIndex((c) => c.def.id === 'ace');
+  assert.ok(aceIdx >= 0);
+
+  // Select Ace (cost 310 > Lv1 maxEnergy 240)
+  assert.equal(engine.selectCard(aceIdx), true);
+  assert.equal(engine.selectedCardIdx, aceIdx);
+  assert.equal(events.hud.selectedCardIdx, aceIdx);
+
+  // Reactor offline (AFK): even with enough energy, stepAutoDeploy must NOT spawn passively
+  engine.energy = 240;
+  engine.reactorTimer = 0;
+  engine.update(0.4);
+  assert.equal(engine.allies.length, 0, 'AFK with selected card must never bypass reactor gate');
+
+  // Turn reactor online: with 120 energy, cheap shield (50) and beam (90) must NOT steal energy;
+  // instead furnace upgrades from Lv1 (240 max) -> Lv2 (350 max) so Ace (310) becomes reachable!
+  engine.reactorTimer = 6.5;
+  engine.energy = 120;
+  engine.update(0.35);
+  assert.equal(engine.walletLevel, 2, 'Selected Ace must auto-upgrade Lv1 furnace so maxEnergy >= 310');
+  assert.equal(engine.allies.length, 0, 'Cheap units must not steal energy while saving for selected Ace');
+
+  // Once energy reaches 310, Ace spawns automatically
+  engine.energy = 310;
+  engine.update(0.35);
+  assert.equal(engine.allies.filter((a) => a.typeId === 'ace').length, 1, 'Selected Ace must deploy once energy reaches cost');
+  assert.equal(engine.selectedCardIdx, aceIdx, 'Auto mode keeps selected mecha pinned for continuous production');
+
+  // Fill Ace to field cap (3/3): auto-deploy should fall back to other units instead of wasting energy
+  const aceCard = engine.cards[aceIdx];
+  engine.spawnAlly(aceCard);
+  engine.spawnAlly(aceCard);
+  assert.equal(engine.allies.filter((a) => a.typeId === 'ace').length, engine.unitCapPerType);
+  engine.energy = 200;
+  engine.update(0.35);
+  assert.ok(
+    engine.allies.some((a) => a.typeId !== 'ace'),
+    'When selected mecha hits field cap, auto-deploy should assist with other deck units'
+  );
+
+  // Clicking capped & off-cooldown Ace triggers synchronized barrage instead of deselecting
+  aceCard.cooldown = 0;
+  assert.equal(engine.selectCard(aceIdx), true);
+  assert.ok(aceCard.cooldown > 0, 'Clicking capped off-cooldown selected mecha should trigger barrage cooldown');
+
+  // Clicking already-selected card while cooling toggles selection off
+  assert.equal(engine.selectCard(aceIdx), true);
+  assert.equal(engine.selectedCardIdx, null, 'Clicking selected card again should deselect back to balanced auto-deploy');
+
+  // Manual mode: clicking unaffordable card reserves it, deploys 1 when ready, then clears reservation
+  engine.setAutoDeploy(false);
+  const missileIdx = engine.cards.findIndex((c) => c.def.id === 'missile');
+  engine.cards[missileIdx].cooldown = 0;
+  engine.energy = 80;
+  assert.equal(engine.selectCard(missileIdx), true);
+  assert.equal(engine.selectedCardIdx, missileIdx, 'Manual click on unaffordable card should reserve it');
+  engine.reactorTimer = 6.5;
+  engine.energy = engine.cards[missileIdx].cost;
+  engine.update(0.35);
+  assert.equal(engine.allies.filter((a) => a.typeId === 'missile').length, 1, 'Reserved manual card should deploy once affordable');
+  assert.equal(engine.selectedCardIdx, null, 'Manual reservation should auto-clear after deploying 1 unit');
+});
+
 
 

@@ -41,10 +41,11 @@ export class BattleEngine {
     this.unitCapPerType = this.hasTalent('b3') ? 4 : 3;
     this.baseEvoStage = getBaseEvolutionStage(save.level || 1);
 
-    // Auto-deploy & mid-battle airdrop modifiers
+    // Auto-deploy, player-selected priority mecha & mid-battle airdrop modifiers
     this.autoDeploy = save.settings?.autoDeploy !== false;
     this.autoDeployTimer = 0.2;
     this.deployCursor = 0;
+    this.selectedCardIdx = null;
     this.chipAtkMult = 1.0;
     this.chipCdMult = 1.0;
 
@@ -686,8 +687,60 @@ export class BattleEngine {
   }
 
   // ============================================================
-  // Mecha Deployment (Auto-Deploy + One-Click Priority Deploy)
+  // Mecha Deployment (Mouse Priority Selection + Auto-Deploy)
   // ============================================================
+  selectCard(cardIdx) {
+    const card = this.cards[cardIdx];
+    if (!card) return false;
+
+    const activeCount = this.allies.filter((a) => a.typeId === card.def.id).length;
+    const isCappedReady = activeCount >= this.unitCapPerType && card.cooldown <= 0;
+
+    // Clicking a capped & off-cooldown mecha always triggers synchronized barrage
+    if (isCappedReady) {
+      return this.deployCard(cardIdx, true);
+    }
+
+    // Clicking the already-selected card toggles selection off (or deploys immediately in manual mode if ready)
+    if (this.selectedCardIdx === cardIdx) {
+      if (!this.autoDeploy && this.deployCard(cardIdx, true)) {
+        this.selectedCardIdx = null;
+        this.emitHud();
+        return true;
+      }
+      this.selectedCardIdx = null;
+      sound.keyHit(2);
+      this.emitHud();
+      return true;
+    }
+
+    if (this.autoDeploy) {
+      this.selectedCardIdx = cardIdx;
+      this.autoDeployTimer = Math.min(this.autoDeployTimer, 0.05);
+      const deployed = this.deployCard(cardIdx, true);
+      if (!deployed) {
+        sound.keyHit(4);
+        this.emitHud();
+      }
+      return true;
+    }
+
+    // Manual mode: deploy immediately if ready & affordable; otherwise reserve it so it deploys once ready
+    if (this.deployCard(cardIdx, true)) {
+      if (this.selectedCardIdx !== null) {
+        this.selectedCardIdx = null;
+        this.emitHud();
+      }
+      return true;
+    }
+
+    this.selectedCardIdx = cardIdx;
+    this.autoDeployTimer = Math.min(this.autoDeployTimer, 0.05);
+    sound.keyHit(4);
+    this.emitHud();
+    return true;
+  }
+
   deployCard(cardIdx, isManual = false) {
     const card = this.cards[cardIdx];
     if (!card || card.cooldown > 0) return false;
@@ -721,10 +774,39 @@ export class BattleEngine {
   }
 
   stepAutoDeploy(dt) {
-    if (!this.autoDeploy || this.cards.length === 0 || this.reactorTimer <= 0) return;
+    if (this.cards.length === 0 || this.reactorTimer <= 0) return;
+    if (!this.autoDeploy && this.selectedCardIdx === null) return;
     this.autoDeployTimer -= dt;
     if (this.autoDeployTimer > 0) return;
     this.autoDeployTimer = 0.26;
+
+    // 0. Player-selected priority mecha: save energy exclusively for it until deployed or capped!
+    if (this.selectedCardIdx !== null) {
+      const selCard = this.cards[this.selectedCardIdx];
+      if (selCard) {
+        const selCount = this.allies.filter((a) => a.typeId === selCard.def.id).length;
+        if (selCount < this.unitCapPerType) {
+          // If selected mecha costs more than current max energy (e.g. Ace 310 vs Lv1 cap 240),
+          // upgrade energy furnace first so the selected mecha is always reachable.
+          if (selCard.cost > this.getMaxEnergy() && this.walletLevel < this.maxWalletLevel) {
+            if (this.energy >= this.getWalletUpgradeCost()) {
+              this.upgradeWallet();
+            }
+            return;
+          }
+          if (this.deployCard(this.selectedCardIdx, false)) {
+            if (!this.autoDeploy) {
+              this.selectedCardIdx = null;
+              this.emitHud();
+            }
+          }
+          return;
+        }
+        if (!this.autoDeploy) return;
+      }
+    }
+
+    if (!this.autoDeploy) return;
 
     // 1. Always keep at least 1 front-line shield mecha when available
     const shieldIdx = this.cards.findIndex((c) => c.def.id === 'shield');
@@ -1901,6 +1983,7 @@ export class BattleEngine {
       combo: this.combo,
       kills: this.kills,
       autoDeploy: this.autoDeploy,
+      selectedCardIdx: this.selectedCardIdx,
       unitCapPerType: this.unitCapPerType,
       cards: this.cards.map((c) => ({
         ...c,
