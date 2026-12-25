@@ -839,3 +839,67 @@ test('Demon-King stages enforce hex shields, burst cap, shock/flame affixes, bos
   assert.ok(afkRes.events.end, 'AFK run on Demon Stage 1 must end');
   assert.equal(afkRes.events.end.victory, false, 'Maxed Diablo 0-typing AFK must lose Demon Stage 1');
 });
+
+test('Anti-mash weapon overheat: slow beginner typos never jam, rapid mashing locks barrel and blocks lucky hits until cool', () => {
+  const save = createDefaultSave();
+  save.talentRanks.c1 = 3; // Even maxed Miss Shield cannot bypass overheat!
+  save.settings.lang = 'en';
+  save.settings.difficulty = 'starter';
+  const res = createStubCallbacks();
+  const engine = new BattleEngine(STAGES[0], save, createStubRenderer(), res.callbacks);
+  engine.running = true;
+
+  const enemy = engine.spawnEnemy('cube', 1, false);
+  engine.syncTargetPrompts();
+  const validCode = enemy.prompt.keys[0].code;
+  const wrongCode = validCode === 'KeyZ' ? 'KeyQ' : 'KeyZ';
+
+  // 1. Slow beginner typos (1.2s apart) must NOT overheat
+  engine.handleKeyCode(wrongCode);
+  assert.equal(engine.overheatTimer, 0, 'Single typo must not overheat');
+  engine.update(1.2);
+  engine.handleKeyCode(wrongCode);
+  assert.equal(engine.overheatTimer, 0, 'Second slow typo (1.2s later) must not overheat');
+  engine.update(1.2);
+  engine.handleKeyCode(wrongCode);
+  assert.equal(engine.overheatTimer, 0, 'Slow beginner mistakes must never trigger overheat jam');
+
+  // Let cool down completely
+  engine.update(3.0);
+  assert.equal(engine.overheatHeat, 0);
+
+  // 2. Rapid blind mashing (3 wrong keys within 0.3s) triggers overheat jam even with c1 rank 3
+  engine.combo = 5;
+  engine.handleKeyCode(wrongCode);
+  engine.update(0.1);
+  engine.handleKeyCode(wrongCode);
+  assert.equal(engine.overheatTimer, 0, 'Accidental double-tap should stay below jam threshold');
+  engine.update(0.1);
+  engine.handleKeyCode(wrongCode);
+  assert.ok(engine.overheatTimer >= 1.9, '3rd rapid miss must trigger 2.0s overheat jam');
+  assert.equal(engine.combo, 0, 'Overheat jam must reset combo even with c1 Miss Shield');
+  assert.equal(engine.enlargeHint, true, 'Overheat jam must enlarge target hint');
+
+  // 3. During overheat, even pressing the exact valid target key is blocked AND extends lock
+  const hitsBefore = engine.hits;
+  const energyBefore = engine.energy;
+  const enemyHpBefore = enemy.hp;
+  const lockBefore = engine.overheatTimer;
+  engine.handleKeyCode(validCode);
+  assert.equal(engine.hits, hitsBefore, 'Typing hits must be blocked while overheated');
+  assert.equal(engine.energy, energyBefore, 'Energy must not be awarded while overheated');
+  assert.equal(enemy.hp, enemyHpBefore, 'Enemy must not take sniper damage while overheated');
+  assert.ok(engine.overheatTimer > lockBefore, 'Mashing during overheat must extend cooldown timer');
+
+  // Spamming more keys caps lockout at 3.5s
+  for (let i = 0; i < 10; i++) engine.handleKeyCode(wrongCode);
+  assert.ok(engine.overheatTimer <= 3.51, 'Overheat extension must respect 3.5s cap');
+
+  // 4. Stopping hands lets barrel cool completely and restores normal typing immediately
+  for (let i = 0; i < 80; i++) engine.update(0.05); // 4.0s
+  assert.equal(engine.overheatTimer, 0, 'Barrel must finish cooling once player stops mashing');
+  assert.equal(engine.overheatHeat, 0, 'Heat gauge resets cleanly after cooldown');
+  const nextValid = enemy.prompt?.keys[enemy.prompt.progress]?.code || engine.enemyBasePrompt?.keys[0]?.code;
+  engine.handleKeyCode(nextValid);
+  assert.equal(engine.hits, hitsBefore + 1, 'Normal typing resumes immediately after cooling down');
+});

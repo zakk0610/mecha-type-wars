@@ -292,6 +292,22 @@ export class BattleRenderer {
       ctx.textAlign = 'center';
       ctx.fillText(isSuper ? `💥 超級大招 ${sec}秒` : `⚠️ 敵堡大招 ${sec}秒`, W / 2, 27);
       ctx.restore();
+    } else if (state.overheatTimer > 0) {
+      const sec = Math.max(1, Math.ceil(state.overheatTimer));
+      const pulse = 0.88 + Math.sin(state.time * 14) * 0.12;
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = 'rgba(194, 65, 12, 0.94)';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.5;
+      this.roundRect(ctx, W / 2 - 90, 8, 180, 28, 14);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = '900 13px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`🔥 過熱冷卻 ${sec}秒`, W / 2, 27);
+      ctx.restore();
     } else if (state.redOverdriveTimer > 0) {
       ctx.save();
       ctx.fillStyle = 'rgba(239, 68, 68, 0.92)';
@@ -484,9 +500,11 @@ export class BattleRenderer {
     // Roof-mounted selectable Base Turret (mounted directly onto right hangar dome!)
     const turret = state.turretDef;
     const ready = state.cannonCharge >= turret.chargeTime;
+    const isOverheated = (state.overheatTimer || 0) > 0;
+    const isWarm = !isOverheated && (state.overheatHeat || 0) >= 45;
     const tx = 20;
     const ty = -size * 0.3;
-    ctx.fillStyle = turret.color;
+    ctx.fillStyle = isOverheated ? '#ef4444' : isWarm ? '#fb923c' : turret.color;
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2.5;
     this.roundRect(ctx, tx, ty - 6, 26, 12, 5);
@@ -497,7 +515,28 @@ export class BattleRenderer {
     ctx.fill();
     ctx.stroke();
 
-    if (ready) {
+    if (isOverheated) {
+      // Rising cel-shaded steam puffs & compact cooling gauge above turret
+      for (let i = 0; i < 3; i++) {
+        const phase = ((state.time * 2.4 + i * 0.33) % 1);
+        const sx = tx + 16 + Math.sin(state.time * 8 + i * 2) * 5;
+        const sy = ty - 12 - phase * 26;
+        ctx.fillStyle = `rgba(226, 232, 240, ${(0.72 * (1 - phase)).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 4 + phase * 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const ratio = Math.max(0, Math.min(1, state.overheatTimer / Math.max(0.1, state.overheatMaxTimer || 2.0)));
+      const bw = 42;
+      const bx = tx - 8;
+      const by = ty - 26;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      this.roundRect(ctx, bx, by, bw, 7, 3);
+      ctx.fill();
+      ctx.fillStyle = '#f97316';
+      this.roundRect(ctx, bx + 1, by + 1, Math.max(2, (bw - 2) * ratio), 5, 2);
+      ctx.fill();
+    } else if (ready) {
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = 3;
       ctx.beginPath();

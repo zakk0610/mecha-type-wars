@@ -285,6 +285,13 @@ body.in-battle #app {
   text-overflow: ellipsis;
 }
 
+.target-readout.is-overheated {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(154, 52, 18, 0.55);
+  border: 1.5px solid #fb923c;
+}
+
 .target-word {
   color: #fde047;
   font-size: 17px;

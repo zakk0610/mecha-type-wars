@@ -670,7 +670,7 @@ export const TALENT_TREES = [
     name: '⚡ 輔助',
     color: '#f59e0b',
     nodes: [
-      { id: 'c1', tier: 1, name: '失誤護盾', desc: '按錯鍵也不會中斷連擊' },
+      { id: 'c1', tier: 1, name: '失誤護盾', desc: '每打完一詞保護 1 次不中斷連擊' },
       { id: 'c2', tier: 2, name: '打字充能', desc: '每打對 1 鍵額外 +6 能量' },
       { id: 'c3', tier: 3, name: '高能開局', desc: '開戰額外獲得 +65 能量' },
     ],

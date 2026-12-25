@@ -319,8 +319,11 @@ export class BattleRenderer {
       ctx.restore();
     }
 
-    // 15. Compact Top Banner (Overdrive or Prep Banner inside top margin)
-    if (state.redOverdriveTimer > 0) {
+    // 15. Compact Top Banner (Overheat, Overdrive, or Prep Banner inside top margin)
+    if (state.overheatTimer > 0) {
+      const sec = Math.max(1, Math.ceil(state.overheatTimer));
+      this.drawTopPill(ctx, m.W, `🔥 過熱冷卻 ${sec}秒`, 'rgba(194, 65, 12, 0.94)', '#fff');
+    } else if (state.redOverdriveTimer > 0) {
       this.drawTopPill(ctx, m.W, '🔥 連擊加速中！', 'rgba(239, 68, 68, 0.94)', '#fff');
     } else if (state.phase === 'prep') {
       const sec = Math.ceil(Math.max(0, state.prepTimer));
@@ -408,18 +411,20 @@ export class BattleRenderer {
 
     // Command Turret sled sliding smoothly along rail (recoils visibly when firing!)
     const flash = state.railFireFlash > 0;
+    const isOverheated = (state.overheatTimer || 0) > 0;
+    const isWarm = !isOverheated && (state.overheatHeat || 0) >= 45;
     const recoil = flash ? Math.sin(Math.min(1, state.railFireFlash / 0.26) * Math.PI) * 8 : 0;
     const sledW = 30;
     const sledH = Math.min(44, m.cellH * 0.56);
-    ctx.fillStyle = flash ? '#facc15' : '#1e293b';
-    ctx.strokeStyle = state.turretDef?.color || '#38bdf8';
+    ctx.fillStyle = isOverheated ? '#7f1d1d' : flash ? '#facc15' : '#1e293b';
+    ctx.strokeStyle = isOverheated ? '#f97316' : state.turretDef?.color || '#38bdf8';
     ctx.lineWidth = 3;
     this.roundRect(ctx, railX - sledW / 2 - recoil * 0.4, cy - sledH / 2, sledW, sledH, 8);
     ctx.fill();
     ctx.stroke();
 
     // Cannon barrel pointing right
-    ctx.fillStyle = flash ? '#fef08a' : '#e2e8f0';
+    ctx.fillStyle = isOverheated ? '#ef4444' : isWarm ? '#fb923c' : flash ? '#fef08a' : '#e2e8f0';
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2;
     this.roundRect(ctx, railX + 6 - recoil, cy - 6, 24, 12, 4);
@@ -427,10 +432,33 @@ export class BattleRenderer {
     ctx.stroke();
 
     // Energy core dot
-    ctx.fillStyle = state.turretDef?.color || '#38bdf8';
+    ctx.fillStyle = isOverheated ? '#fb923c' : state.turretDef?.color || '#38bdf8';
     ctx.beginPath();
     ctx.arc(railX, cy, 5.5, 0, Math.PI * 2);
     ctx.fill();
+
+    if (isOverheated) {
+      // Rising cel-shaded steam puffs & compact cooling gauge above rail sled
+      for (let i = 0; i < 3; i++) {
+        const phase = ((state.time * 2.4 + i * 0.33) % 1);
+        const sx = railX + 18 + Math.sin(state.time * 8 + i * 2) * 4;
+        const sy = cy - 10 - phase * 22;
+        ctx.fillStyle = `rgba(226, 232, 240, ${(0.72 * (1 - phase)).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.5 + phase * 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const ratio = Math.max(0, Math.min(1, state.overheatTimer / Math.max(0.1, state.overheatMaxTimer || 2.0)));
+      const bw = 38;
+      const bx = railX - 16;
+      const by = cy - sledH / 2 - 12;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      this.roundRect(ctx, bx, by, bw, 7, 3);
+      ctx.fill();
+      ctx.fillStyle = '#f97316';
+      this.roundRect(ctx, bx + 1, by + 1, Math.max(2, (bw - 2) * ratio), 5, 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 

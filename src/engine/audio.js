@@ -913,6 +913,40 @@ export class SoundEngine {
     this.playTone(190, 0.12, 'sine', 0.08, 145);
   }
 
+  overheat() {
+    if (this.muted) return;
+    this.playTone(420, 0.28, 'sawtooth', 0.12, 110);
+    this.playTone(260, 0.34, 'triangle', 0.09, 75);
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    // Short filtered noise burst for steam hiss
+    const dur = 0.32;
+    const bufSize = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1900, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(650, ctx.currentTime + dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.11, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(ctx.currentTime);
+    src.stop(ctx.currentTime + dur);
+  }
+
+  overheatJam() {
+    this.playTone(135, 0.08, 'triangle', 0.09, 82);
+  }
+
   summon(isAce = false) {
     if (isAce) {
       this.playTone(330, 0.12, 'sawtooth', 0.12, 660);

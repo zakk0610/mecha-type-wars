@@ -16,6 +16,15 @@ const MAX_PARTICLES = 180;
 const MAX_FLOATING_TEXTS = 52;
 const EARLY_START_BONUS = 15;
 const RECYCLE_REFUND_RATIO = 0.6;
+const OVERHEAT_MAX = 100;
+const OVERHEAT_MISS_GAIN = 35;
+const OVERHEAT_RAPID_GAIN = 50;
+const OVERHEAT_RAPID_WINDOW = 0.45;
+const OVERHEAT_HIT_COOL = 20;
+const OVERHEAT_DECAY_PER_SEC = 25;
+const OVERHEAT_LOCK_SEC = 2.0;
+const OVERHEAT_MASH_EXTEND = 0.35;
+const OVERHEAT_MAX_LOCK_SEC = 3.5;
 
 export class BattleEngine {
   constructor(stage, save, renderer, callbacks) {
@@ -133,6 +142,13 @@ export class BattleEngine {
     this.redOverdriveTimer = 0;
     this.enlargeHint = false;
     this.pinchActive = false;
+    this.missShieldLeft = this.hasTalent('c1') ? 1 : 0;
+    this.overheatHeat = 0;
+    this.overheatTimer = 0;
+    this.overheatMaxTimer = OVERHEAT_LOCK_SEC;
+    this.lastMissAt = -99;
+    this.lastJamSfxAt = -99;
+    this.overheatSmokeAccum = 0;
 
     // Single Battlefield Typing Target Lock
     this.lockedTarget = null; // { kind: 'enemy'|'airdrop', uid } | null
@@ -460,6 +476,9 @@ export class BattleEngine {
     this.prepTimer = this.waves[nextWaveIdx]?.prepSec || 8;
     this.lockedTarget = null;
     this.airdrop = null;
+    this.overheatHeat = 0;
+    this.overheatTimer = 0;
+    this.overheatMaxTimer = OVERHEAT_LOCK_SEC;
     // Reset card cooldowns cleanly for smooth tactical prep
     for (const c of this.cards) {
       c.cooldown = 0;
@@ -620,6 +639,21 @@ export class BattleEngine {
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     if (this.redOverdriveTimer > 0) this.redOverdriveTimer = Math.max(0, this.redOverdriveTimer - dt);
     if (this.railFireFlash > 0) this.railFireFlash = Math.max(0, this.railFireFlash - dt);
+    if (this.overheatTimer > 0) {
+      this.overheatTimer = Math.max(0, this.overheatTimer - dt);
+      this.overheatSmokeAccum += dt;
+      if (this.overheatSmokeAccum >= 0.18) {
+        this.overheatSmokeAccum = 0;
+        this.spawnParticles(-0.18, this.railLane, '#cbd5e1', 2);
+      }
+      if (this.overheatTimer === 0) {
+        this.overheatHeat = 0;
+        this.overheatMaxTimer = OVERHEAT_LOCK_SEC;
+        this.emitHud();
+      }
+    } else if (this.overheatHeat > 0) {
+      this.overheatHeat = Math.max(0, this.overheatHeat - OVERHEAT_DECAY_PER_SEC * dt);
+    }
 
     // Smoothly slide left Rail Command Cannon toward active lane
     const railDiff = this.railLaneTarget - this.railLane;
@@ -1463,6 +1497,22 @@ export class BattleEngine {
     const keyObj = CODE_TO_KEY[code];
     if (!keyObj) return;
 
+    // Overheated / jammed rail cannon: ignore typing keys & extend cooldown if still mashing
+    if (this.overheatTimer > 0) {
+      this.misses++;
+      this.overheatTimer = Math.min(OVERHEAT_MAX_LOCK_SEC, this.overheatTimer + OVERHEAT_MASH_EXTEND);
+      this.overheatMaxTimer = Math.max(this.overheatMaxTimer, this.overheatTimer);
+      this.enlargeHint = true;
+      if (this.time - this.lastJamSfxAt >= 0.14) {
+        this.lastJamSfxAt = this.time;
+        sound.overheatJam();
+      }
+      this.spawnParticles(-0.18, this.railLane, '#94a3b8', 3);
+      this.callbacks.onKeyFeedback?.(code, false);
+      this.emitHud();
+      return;
+    }
+
     // 1. Check locked target
     let targetObj = this.getLockedTargetObj();
     if (targetObj && targetObj.prompt) {
@@ -1500,6 +1550,7 @@ export class BattleEngine {
     this.combo++;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
     this.enlargeHint = false;
+    this.overheatHeat = Math.max(0, this.overheatHeat - OVERHEAT_HIT_COOL);
     this.earnedExp += 1;
     this.recordKeyStat(code, true);
     this.callbacks.onExpGain?.(1);
@@ -1574,6 +1625,7 @@ export class BattleEngine {
 
     if (prompt.progress >= prompt.keys.length) {
       const completedPrompt = prompt;
+      this.missShieldLeft = this.hasTalent('c1') ? 1 : 0;
       if (completedPrompt.speakText) {
         sound.speak(completedPrompt.speakText, this.save.settings.lang);
       }
@@ -1867,14 +1919,34 @@ export class BattleEngine {
     this.misses++;
     this.recordKeyStat(expectedCode || code, false);
     this.callbacks.onKeyFeedback?.(code, false);
-    sound.keyMiss();
 
-    if (this.hasTalent('c1')) {
-      this.enlargeHint = true;
-    } else {
+    const isRapid = this.time - this.lastMissAt <= OVERHEAT_RAPID_WINDOW;
+    this.lastMissAt = this.time;
+    this.overheatHeat = Math.min(OVERHEAT_MAX, this.overheatHeat + (isRapid ? OVERHEAT_RAPID_GAIN : OVERHEAT_MISS_GAIN));
+
+    if (this.overheatHeat >= OVERHEAT_MAX) {
+      this.overheatTimer = OVERHEAT_LOCK_SEC;
+      this.overheatMaxTimer = OVERHEAT_LOCK_SEC;
+      this.overheatSmokeAccum = 0;
       this.combo = 0;
       this.enlargeHint = true;
       sound.setBgmCombo(0);
+      sound.overheat();
+      this.shakeTimer = 0.2;
+      this.shakeIntensity = 5;
+      this.spawnParticles(-0.18, this.railLane, '#94a3b8', 9);
+      this.spawnParticles(-0.18, this.railLane, '#f97316', 6);
+      this.addFloatingText(0.95, Math.max(0.35, this.railLane - 0.12), '🔥 砲管過熱！', '#fb923c', 18);
+    } else {
+      sound.keyMiss();
+      if (this.missShieldLeft > 0) {
+        this.missShieldLeft -= 1;
+        this.enlargeHint = true;
+      } else {
+        this.combo = 0;
+        this.enlargeHint = true;
+        sound.setBgmCombo(0);
+      }
     }
     this.emitHud();
   }
@@ -2054,6 +2126,9 @@ export class BattleEngine {
       primaryCode,
       candidateCodes,
       enlargeHint: this.enlargeHint,
+      overheatTimer: this.overheatTimer,
+      overheatRatio: this.overheatTimer > 0 ? Math.min(1, this.overheatTimer / Math.max(0.1, this.overheatMaxTimer)) : 0,
+      overheatHeat: this.overheatHeat,
       activePrompt,
       activeTargetLabel,
       isLocked: Boolean(lockedObj),

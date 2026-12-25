@@ -1299,6 +1299,7 @@ function startBattle(stage) {
           cannonReady: hud.cannonReady,
           lang: save.settings.lang,
           enlargeHint: hud.enlargeHint,
+          overheated: hud.overheatTimer > 0,
         });
       }
     },
@@ -1390,6 +1391,7 @@ function startBattle(stage) {
     if (!activeBattle) return;
     if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape' || CODE_TO_KEY[e.code]) {
       e.preventDefault();
+      if (e.repeat) return;
       activeBattle.handleKeyCode(e.code);
     }
   };

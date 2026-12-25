@@ -367,3 +367,66 @@ test('multi-lane combat SFX throttles burst volleys and finishBattle preserves B
   assert.ok(ended && ended.victory === true);
 });
 
+test('Anti-mash weapon overheat (PvZ): slow typos forgiven, rapid mashing jams rail cannon & c1 cannot bypass overheat', () => {
+  const save = createDefaultSave();
+  save.talents.push('c1');
+  save.settings.lang = 'en';
+  save.settings.difficulty = 'starter';
+  const engine = new BattleEngine(STAGES[0], save, null, {});
+  engine.running = true;
+  engine.startWaveNow(false);
+
+  const enemy = engine.spawnEnemy('cube', 1, false);
+  enemy.x = 6.5;
+  engine.syncTargetPrompts();
+  const validCode = enemy.prompt.keys[0].code;
+  const wrongCode = validCode === 'KeyZ' ? 'KeyQ' : 'KeyZ';
+
+  // 1. Bounded c1 shield absorbs 1 slow typo without breaking combo, 2nd slow typo breaks combo, neither overheats
+  engine.combo = 4;
+  engine.handleKeyCode(wrongCode);
+  assert.equal(engine.combo, 4, 'c1 Miss Shield protects 1st typo per word');
+  assert.equal(engine.overheatTimer, 0);
+  engine.update(1.2);
+  engine.handleKeyCode(wrongCode);
+  assert.equal(engine.combo, 0, 'c1 Miss Shield is bounded to 1 protection per word');
+  assert.equal(engine.overheatTimer, 0, 'Slow beginner typos must never overheat');
+
+  // Cool down
+  engine.update(3.0);
+  assert.equal(engine.overheatHeat, 0);
+
+  // 2. Rapid mashing (3 wrong keys within 0.3s) triggers overheat jam
+  engine.combo = 6;
+  engine.handleKeyCode(wrongCode);
+  engine.update(0.1);
+  engine.handleKeyCode(wrongCode);
+  assert.equal(engine.overheatTimer, 0);
+  engine.update(0.1);
+  engine.handleKeyCode(wrongCode);
+  assert.ok(engine.overheatTimer >= 1.9, '3rd rapid miss must jam rail cannon for 2.0s');
+  assert.equal(engine.combo, 0, 'Overheat jam resets combo even with c1');
+
+  // 3. Valid keystrokes are blocked while overheated & extend jam timer
+  const hitsBefore = engine.hits;
+  const energyBefore = engine.energy;
+  const hpBefore = enemy.hp;
+  const lockBefore = engine.overheatTimer;
+  engine.handleKeyCode(validCode);
+  assert.equal(engine.hits, hitsBefore);
+  assert.equal(engine.energy, energyBefore);
+  assert.equal(enemy.hp, hpBefore);
+  assert.ok(engine.overheatTimer > lockBefore);
+
+  // 4. Stopping mashing cools down cleanly & restores normal hits
+  for (let i = 0; i < 80; i++) engine.update(0.05);
+  assert.equal(engine.overheatTimer, 0);
+  assert.equal(engine.overheatHeat, 0);
+  engine.syncTargetPrompts();
+  const nextValid = engine.getHudSnapshot().candidateCodes[0];
+  assert.ok(nextValid);
+  engine.handleKeyCode(nextValid);
+  assert.equal(engine.hits, hitsBefore + 1);
+});
+
+

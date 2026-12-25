@@ -66,13 +66,16 @@ export class VirtualKeyboardUI {
   /**
    * Highlights active next keys:
    * - `primaryCode`: The locked-on target's next key (strongest pulse!)
-   * - `candidateCodes`: Set of valid next keys across tagged battlefield targets
+   * - `candidateCodes`: Set or Array of valid next keys across tagged battlefield targets
    * - `cannonReady`: Highlight Spacebar if base cannon is 100% charged
    * - `lang`: 'zh' | 'en'
-   * - `enlargeHint`: true if error-shield talent triggered extra big hint
+   * - `enlargeHint`: true if error-shield talent or typo triggered extra big hint
+   * - `overheated`: true while sniper cannon is overheated/jammed from rapid mashing
    */
-  updateHighlights({ primaryCode, candidateCodes, cannonReady, lang, enlargeHint }) {
+  updateHighlights({ primaryCode, candidateCodes, cannonReady, lang, enlargeHint, overheated = false }) {
     this.containerEl.dataset.lang = lang;
+    this.containerEl.classList.toggle('kb-overheated', Boolean(overheated));
+    const candSet = candidateCodes instanceof Set ? candidateCodes : new Set(candidateCodes || []);
 
     for (const [code, el] of this.keyEls.entries()) {
       el.classList.remove('kb-primary', 'kb-candidate', 'kb-enlarge', 'kb-cannon-ready');
@@ -82,13 +85,23 @@ export class VirtualKeyboardUI {
       }
       if (primaryCode && code === primaryCode) {
         el.classList.add('kb-primary');
-        if (enlargeHint) el.classList.add('kb-enlarge');
-      } else if (candidateCodes && candidateCodes.has(code)) {
+        if (enlargeHint || overheated) el.classList.add('kb-enlarge');
+      } else if (candSet.has(code)) {
         el.classList.add('kb-candidate');
+        if (overheated) el.classList.add('kb-enlarge');
       }
     }
 
-    if (primaryCode && CODE_TO_KEY[primaryCode]) {
+    if (overheated) {
+      if (primaryCode && CODE_TO_KEY[primaryCode]) {
+        const info = CODE_TO_KEY[primaryCode];
+        const symbol = lang === 'zh' ? info.zh : info.en;
+        const fingerName = FINGER_LABELS[info.finger] || '';
+        this.hintBannerEl.innerHTML = `👀 先看鍵盤 → <strong class="kb-banner-key">${symbol}</strong>（${fingerName}）`;
+      } else {
+        this.hintBannerEl.textContent = '👀 先停一下，看發光按鍵！';
+      }
+    } else if (primaryCode && CODE_TO_KEY[primaryCode]) {
       const info = CODE_TO_KEY[primaryCode];
       const symbol = lang === 'zh' ? info.zh : info.en;
       const fingerName = FINGER_LABELS[info.finger] || '';

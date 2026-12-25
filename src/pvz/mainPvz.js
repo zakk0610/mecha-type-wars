@@ -915,13 +915,15 @@ function startBattle(stage) {
 
     // Combat phase: display active/locked typing target readout + optional quick-build button
     const p = hud.activePrompt;
+    const isOverheated = (hud.overheatTimer || 0) > 0;
     const keySig = p ? `${p.wordLabel || ''}:${p.progress}:${p.keys.map((k) => k.label).join('')}` : 'idle';
     const buildSig = hud.canQuickBuild ? `b:${hud.quickBuildName}` : 'b:0';
-    const sig = `combat:${hud.isLocked ? 1 : 0}:${keySig}:${buildSig}`;
+    const sig = `combat:${hud.isLocked ? 1 : 0}:${isOverheated ? 1 : 0}:${keySig}:${buildSig}`;
     if (sig === lastCenterSig) return;
     lastCenterSig = sig;
 
-    let targetHtml = `<div class="target-readout">⌨️ 打字攻擊！</div>`;
+    const heatCls = isOverheated ? ' is-overheated' : '';
+    let targetHtml = `<div class="target-readout${heatCls}">⌨️ 打字攻擊！</div>`;
     if (p) {
       const keysHtml = p.keys
         .map((k, idx) => {
@@ -930,8 +932,8 @@ function startBattle(stage) {
         })
         .join('');
       const wordHtml = p.wordLabel ? `<span class="target-word">${p.wordLabel}</span>` : '';
-      const lockIcon = hud.isLocked ? '🎯' : '⌨️';
-      targetHtml = `<div class="target-readout">${lockIcon} ${wordHtml} ${keysHtml}</div>`;
+      const lockIcon = isOverheated ? '👀' : hud.isLocked ? '🎯' : '⌨️';
+      targetHtml = `<div class="target-readout${heatCls}">${lockIcon} ${wordHtml} ${keysHtml}</div>`;
     }
 
     const buildHtml = hud.canQuickBuild
@@ -1016,6 +1018,7 @@ function startBattle(stage) {
           cannonReady: hud.cannonReady,
           lang: save.settings.lang,
           enlargeHint: hud.enlargeHint,
+          overheated: hud.overheatTimer > 0,
         });
       }
     },
@@ -1115,6 +1118,7 @@ function startBattle(stage) {
     if (!activeBattle) return;
     if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape' || e.code === 'Tab' || CODE_TO_KEY[e.code]) {
       e.preventDefault();
+      if (e.repeat) return;
       activeBattle.handleKeyCode(e.code);
     }
   };

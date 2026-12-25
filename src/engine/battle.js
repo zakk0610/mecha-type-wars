@@ -16,6 +16,15 @@ const MAX_PARTICLES = 160;
 const MAX_FLOATING_TEXTS = 48;
 const MAX_FIRE_ZONES = 10;
 const REACTOR_ACTIVE_WINDOW = 6.5;
+const OVERHEAT_MAX = 100;
+const OVERHEAT_MISS_GAIN = 35;
+const OVERHEAT_RAPID_GAIN = 50;
+const OVERHEAT_RAPID_WINDOW = 0.45;
+const OVERHEAT_HIT_COOL = 20;
+const OVERHEAT_DECAY_PER_SEC = 25;
+const OVERHEAT_LOCK_SEC = 2.0;
+const OVERHEAT_MASH_EXTEND = 0.35;
+const OVERHEAT_MAX_LOCK_SEC = 3.5;
 
 export class BattleEngine {
   constructor(stage, save, renderer, callbacks) {
@@ -142,6 +151,12 @@ export class BattleEngine {
     this.missShieldLeft = this.talentRank('c1');
     this.cappedBarrageCd = 0;
     this.enlargeHint = false;
+    this.overheatHeat = 0;
+    this.overheatTimer = 0;
+    this.overheatMaxTimer = OVERHEAT_LOCK_SEC;
+    this.lastMissAt = -99;
+    this.lastJamSfxAt = -99;
+    this.overheatSmokeAccum = 0;
 
     // Boss & dynamic BGM tracking
     this.bossSpawned = false;
@@ -494,6 +509,23 @@ export class BattleEngine {
       return;
     }
 
+    // Overheated / jammed sniper barrel: ignore typing input & extend cooldown if still mashing
+    if (this.overheatTimer > 0) {
+      this.misses += 1;
+      this.overheatTimer = Math.min(OVERHEAT_MAX_LOCK_SEC, this.overheatTimer + OVERHEAT_MASH_EXTEND);
+      this.overheatMaxTimer = Math.max(this.overheatMaxTimer, this.overheatTimer);
+      this.enlargeHint = true;
+      if (this.time - this.lastJamSfxAt >= 0.14) {
+        this.lastJamSfxAt = this.time;
+        sound.overheatJam();
+      }
+      const gy = this.renderer?.groundY || 320;
+      this.spawnExplosion(42, gy - 60, '#94a3b8', 3);
+      this.callbacks.onKeyFeedback(code, false);
+      this.emitHud();
+      return;
+    }
+
     // Ensure targets have fresh prompts before matching
     this.syncTargetPrompts();
 
@@ -676,6 +708,7 @@ export class BattleEngine {
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.enlargeHint = false;
     this.reactorTimer = REACTOR_ACTIVE_WINDOW;
+    this.overheatHeat = Math.max(0, this.overheatHeat - OVERHEAT_HIT_COOL);
 
     if (!this.save.keyStats[code]) this.save.keyStats[code] = { hits: 0, misses: 0 };
     this.save.keyStats[code].hits += 1;
@@ -743,15 +776,34 @@ export class BattleEngine {
       if (!this.save.keyStats[expectedCode]) this.save.keyStats[expectedCode] = { hits: 0, misses: 0 };
       this.save.keyStats[expectedCode].misses += 1;
     }
-    sound.keyMiss();
 
-    if (this.missShieldLeft > 0) {
-      this.missShieldLeft -= 1;
-      this.enlargeHint = true;
-    } else {
+    const isRapid = this.time - this.lastMissAt <= OVERHEAT_RAPID_WINDOW;
+    this.lastMissAt = this.time;
+    this.overheatHeat = Math.min(OVERHEAT_MAX, this.overheatHeat + (isRapid ? OVERHEAT_RAPID_GAIN : OVERHEAT_MISS_GAIN));
+
+    if (this.overheatHeat >= OVERHEAT_MAX) {
+      this.overheatTimer = OVERHEAT_LOCK_SEC;
+      this.overheatMaxTimer = OVERHEAT_LOCK_SEC;
+      this.overheatSmokeAccum = 0;
       this.combo = 0;
       sound.setBgmCombo(0);
       this.enlargeHint = true;
+      sound.overheat();
+      this.triggerShake(5, 0.2);
+      const gy = this.renderer?.groundY || 320;
+      this.spawnExplosion(42, gy - 60, '#94a3b8', 9);
+      this.spawnExplosion(42, gy - 60, '#f97316', 6);
+      this.spawnText(105, gy - 115, '🔥 砲管過熱！', '#fb923c', 19);
+    } else {
+      sound.keyMiss();
+      if (this.missShieldLeft > 0) {
+        this.missShieldLeft -= 1;
+        this.enlargeHint = true;
+      } else {
+        this.combo = 0;
+        sound.setBgmCombo(0);
+        this.enlargeHint = true;
+      }
     }
     this.callbacks.onKeyFeedback(code, false);
     this.emitHud();
@@ -1715,6 +1767,22 @@ export class BattleEngine {
     if (this.enemyBaseHitFlash > 0) this.enemyBaseHitFlash = Math.max(0, this.enemyBaseHitFlash - dt);
     if (this.playerBaseHitFlash > 0) this.playerBaseHitFlash = Math.max(0, this.playerBaseHitFlash - dt);
     if (this.reactorTimer > 0) this.reactorTimer = Math.max(0, this.reactorTimer - dt);
+    if (this.overheatTimer > 0) {
+      this.overheatTimer = Math.max(0, this.overheatTimer - dt);
+      this.overheatSmokeAccum += dt;
+      if (this.overheatSmokeAccum >= 0.18) {
+        this.overheatSmokeAccum = 0;
+        const gy = this.renderer?.groundY || 320;
+        this.spawnExplosion(42, gy - 62, '#cbd5e1', 2);
+      }
+      if (this.overheatTimer === 0) {
+        this.overheatHeat = 0;
+        this.overheatMaxTimer = OVERHEAT_LOCK_SEC;
+        this.emitHud();
+      }
+    } else if (this.overheatHeat > 0) {
+      this.overheatHeat = Math.max(0, this.overheatHeat - OVERHEAT_DECAY_PER_SEC * dt);
+    }
     const reactorActive = this.reactorTimer > 0;
     this.syncBgmMode();
 
@@ -3200,6 +3268,9 @@ export class BattleEngine {
       primaryCode,
       candidateCodes,
       enlargeHint: this.enlargeHint,
+      overheatTimer: this.overheatTimer,
+      overheatRatio: this.overheatTimer > 0 ? Math.min(1, this.overheatTimer / Math.max(0.1, this.overheatMaxTimer)) : 0,
+      overheatHeat: this.overheatHeat,
     });
   }
 }
