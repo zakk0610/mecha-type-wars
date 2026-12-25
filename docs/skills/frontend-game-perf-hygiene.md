@@ -16,6 +16,7 @@
 - **嚴禁於每幀粒子／單位繪製迴圈內使用 `ctx.shadowBlur`**（軟體光柵成本極高，改以預繪漸層圓或實心外輪廓模擬發光）。
 - **嚴禁在粒子／浮字 `for` 迴圈內逐顆呼叫 `ctx.save()` / `ctx.restore()`**：將共用狀態（對齊、描邊寬度、顏色）提到迴圈外，整批只包一次 `save()/restore()`。
 - **嚴禁於 `render()` 每幀呼叫 `resize()` 或 `getBoundingClientRect()`**：畫布尺寸應透過 `ResizeObserver` 或 `window.resize` 事件快取，避免每幀觸發強制同步版面重排（Forced Synchronous Layout）。
+- **Flexbox 內的 `<canvas>` 須脫離內在尺寸並於 `resize()` 即時重繪**：容器設 `position: relative; flex: 1 1 0;`，畫布設 `position: absolute; inset: 0; width: 100%; height: 100%;`；`resize()` 讀取 `parent.clientWidth / clientHeight` 並以 `Math.round(w * dpr)` 取整，尺寸變更後若已快取最近狀態（`_lastState`）立即呼叫 `render(_lastState)`，徹底避開 `ResizeObserver` 於 `rAF` 之後、Paint 之前清空畫布導致抽屜開關閃白或全黑。
 
 ### 1.3 延遲計時器雙重防護與無頭可測性
 - 凡排程延遲命中、震波、魔王登場或連段音效，皆應於換關／暫停／結束時主動取消（或綁定於模擬時間 `this.time` 而非裸 `setTimeout`）；若使用非同步回呼，進入時必二次檢查 `this.running` 與目標 `hp > 0`。
@@ -54,14 +55,16 @@
 - **文案守門測試（`copy-guard.test.mjs`）**：掃描所有面向使用者的檔案（排除註解行），以正則封鎖禁用術語（`Lv.`、`EXP`、`BOSS`、`OVERDRIVE`、年齡標籤、已淘汰舊名稱等），確保人工審稿結論永久自動化生效。
 - **靜態資料完整性測試（`gamedata.test.mjs`）**：驗證關卡波次引用的敵人 ID、天賦節點 ID、解鎖階段皆有效且無斷鏈。
 - **存檔遷移與邊界測試（`storage.test.mjs`）**：驗證 v1 舊存檔遷移、壞代碼拒絕、超界數值夾限與金幣解鎖邏輯。
+- **實機截圖驗收精靈載入（防靜默降級）**：若畫布渲染器保留純色矩形 fallback，單元測試無法發現錯誤的精靈鍵名（如誤傳兩參數而非 `'ally:id'`）；凡改動渲染器或精靈註冊表後，必須透過無頭瀏覽器截圖肉眼確認真實 WebP 精靈繪製成功。
 
 ---
 
-## 5. 雙模式打包與推前防呆
+## 5. 雙模式打包、多頁 A/B 試玩與推前防呆
 
 - **雙模式建置（[`vite.config.js`](../../vite.config.js)）**：
   - `npm run build`：產出標準 `dist/` 部署至 GitHub Pages（`base: './'`）。
   - `npm run build:single`：以 `SINGLE_FILE=true` 搭配 `vite-plugin-singlefile` 與 `assetsInlineLimit: 100000`，將所有 JS、CSS 與 WebP 精靈圖壓成單一離線 HTML（`dist-single/index.html`），方便無網路教室或家長直接雙擊離線試玩。
+- **多頁 A/B 試玩並行建置**：進行核心玩法大改版時，可在 `vite.config.js` 僅於非單檔模式（`!isSingle`）設定 `build.rollupOptions.input`（如 `index.html` ＋ `pvz.html`），共用靜態精靈、音訊與鍵盤模組，並為試玩頁配置獨立 `localStorage` 鍵名與大廳雙向切換連結，同時不破壞 `npm run build:single` 單檔離線打包。
 - **提交前單一指令全驗**：
   ```bash
   npm run lint && npm run test:unit:dot && npm run build && npm run build:single
