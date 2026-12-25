@@ -17,7 +17,7 @@ import {
 import { MECHA_UNITS as PVZ_MECHA_UNITS } from '../../src/pvz/gameDataPvz.js';
 
 test('all mecha units have 3 evolution tiers with perks, signature skills, positive stats, and larger scale for stronger tiers', () => {
-  assert.equal(MECHA_UNITS.length, 6);
+  assert.equal(MECHA_UNITS.length, 7);
   for (const u of MECHA_UNITS) {
     assert.equal(u.evolutions.length, 3, `Unit ${u.id} must have 3 evolution stages`);
     for (const ev of u.evolutions) {
@@ -27,7 +27,11 @@ test('all mecha units have 3 evolution tiers with perks, signature skills, posit
     assert.ok(u.cost > 0 && u.baseHp > 0 && u.baseAtk > 0);
   }
   const funnel = MECHA_UNITS.find((u) => u.id === 'funnel');
+  const falcon = MECHA_UNITS.find((u) => u.id === 'falcon');
   assert.equal(funnel.flying, true, 'Funnel mecha must be a true flying unit');
+  assert.equal(falcon.flying, true, 'Sonic Falcon mecha must be a true flying unit');
+  assert.equal(falcon.antiAir, true, 'Sonic Falcon must target aerial enemies');
+  assert.equal(ENEMY_TYPES.bat.flying, true, 'Crimson Bat must be a flying enemy');
 
   for (const [label, roster] of [['classic', MECHA_UNITS], ['pvz', PVZ_MECHA_UNITS]]) {
     const sortedByCost = [...roster].sort((a, b) => a.cost - b.cost);
@@ -38,9 +42,9 @@ test('all mecha units have 3 evolution tiers with perks, signature skills, posit
       );
     }
   }
-  for (const classicUnit of MECHA_UNITS) {
-    const pvzUnit = PVZ_MECHA_UNITS.find((u) => u.id === classicUnit.id);
-    assert.ok(pvzUnit, `Multi-lane roster must contain mecha ${classicUnit.id}`);
+  for (const pvzUnit of PVZ_MECHA_UNITS) {
+    const classicUnit = MECHA_UNITS.find((u) => u.id === pvzUnit.id);
+    assert.ok(classicUnit, `Classic roster must contain shared mecha ${pvzUnit.id}`);
     assert.deepEqual(
       pvzUnit.evolutions.map(({ lv, title }) => ({ lv, title })),
       classicUnit.evolutions.map(({ lv, title }) => ({ lv, title })),

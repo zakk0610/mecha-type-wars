@@ -44,6 +44,7 @@ export function createDefaultSave() {
     unitLevels: {
       shield: 1,
       beam: 1,
+      falcon: 1,
       missile: 1,
       saber: 1,
       funnel: 1,

@@ -91,40 +91,89 @@ export class BattleRenderer {
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
     }
 
-    // 1. Sky gradient
-    const sky = ctx.createLinearGradient(0, 0, 0, this.groundY);
-    sky.addColorStop(0, theme.skyTop);
-    sky.addColorStop(1, theme.skyBot);
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, W, H);
+    // 1. Stage Backdrop Image (with Demon-King atmospheric wash or crisp procedural fallback)
+    const rawTheme = state.stage.theme || 'meadow';
+    const isDemonTheme = rawTheme.startsWith('demon_');
+    const baseTheme = isDemonTheme ? rawTheme.slice(6) : rawTheme;
+    const bgImg = getSprite(`bg:${baseTheme}`);
 
-    this.drawBackdropDecor(ctx, W, state.time, state.stage.theme);
+    if (bgImg) {
+      // Aspect-cover draw aligned to bottom so painted battle runway sits flush under units
+      const imgAspect = bgImg.naturalWidth / bgImg.naturalHeight;
+      const canvasAspect = W / H;
+      let dw = W;
+      let dh = H;
+      let dx = 0;
+      let dy = 0;
+      if (canvasAspect > imgAspect) {
+        dw = W;
+        dh = W / imgAspect;
+        dy = H - dh;
+      } else {
+        dh = H;
+        dw = H * imgAspect;
+        dx = (W - dw) * 0.5;
+      }
+      ctx.drawImage(bgImg, dx, dy, dw, dh);
 
-    // Distant rolling hills
-    ctx.fillStyle = theme.hill;
-    ctx.beginPath();
-    ctx.moveTo(0, this.groundY);
-    for (let x = 0; x <= W; x += 60) {
-      const y = this.groundY - 28 - Math.sin(x * 0.014 + 1) * 18;
-      ctx.lineTo(x, y);
-    }
-    ctx.lineTo(W, this.groundY);
-    ctx.closePath();
-    ctx.fill();
+      if (isDemonTheme) {
+        // Demon-King crimson/violet eclipse atmosphere over the scenic stage
+        const wash = ctx.createLinearGradient(0, 0, 0, H);
+        wash.addColorStop(0, rawTheme === 'demon_canyon' ? 'rgba(69, 10, 10, 0.66)' : 'rgba(24, 8, 52, 0.68)');
+        wash.addColorStop(0.65, rawTheme === 'demon_fortress' ? 'rgba(88, 28, 135, 0.44)' : 'rgba(88, 28, 135, 0.50)');
+        wash.addColorStop(1, 'rgba(15, 10, 28, 0.42)');
+        ctx.fillStyle = wash;
+        ctx.fillRect(0, 0, W, H);
+      } else {
+        // Subtle top readability vignette so white/gold prompt badges & banners always pop
+        const topShade = ctx.createLinearGradient(0, 0, 0, 74);
+        topShade.addColorStop(0, 'rgba(15, 23, 42, 0.24)');
+        topShade.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = topShade;
+        ctx.fillRect(0, 0, W, 74);
+      }
 
-    // 2. Ground lane
-    ctx.fillStyle = theme.lane;
-    ctx.fillRect(0, this.groundY - 12, W, H - this.groundY + 12);
-    ctx.fillStyle = theme.border;
-    ctx.fillRect(0, this.groundY - 14, W, 4);
+      this.drawBackdropDecor(ctx, W, state.time, rawTheme);
 
-    ctx.strokeStyle = 'rgba(15,23,42,0.08)';
-    ctx.lineWidth = 2;
-    for (let x = 130; x < W - 130; x += 90) {
+      // Subtle glowing battle lane edge line so unit grounding stays crystal-clear
+      ctx.fillStyle = isDemonTheme ? 'rgba(232, 121, 249, 0.36)' : 'rgba(15, 23, 42, 0.16)';
+      ctx.fillRect(0, this.groundY - 12, W, 2.5);
+    } else {
+      // Procedural fallback while WebP loads or in headless Node tests
+      const sky = ctx.createLinearGradient(0, 0, 0, this.groundY);
+      sky.addColorStop(0, theme.skyTop);
+      sky.addColorStop(1, theme.skyBot);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
+
+      this.drawBackdropDecor(ctx, W, state.time, rawTheme);
+
+      // Distant rolling hills
+      ctx.fillStyle = theme.hill;
       ctx.beginPath();
-      ctx.moveTo(x, this.groundY - 8);
-      ctx.lineTo(x - 12, H);
-      ctx.stroke();
+      ctx.moveTo(0, this.groundY);
+      for (let x = 0; x <= W; x += 60) {
+        const y = this.groundY - 28 - Math.sin(x * 0.014 + 1) * 18;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(W, this.groundY);
+      ctx.closePath();
+      ctx.fill();
+
+      // 2. Ground lane
+      ctx.fillStyle = theme.lane;
+      ctx.fillRect(0, this.groundY - 12, W, H - this.groundY + 12);
+      ctx.fillStyle = theme.border;
+      ctx.fillRect(0, this.groundY - 14, W, 4);
+
+      ctx.strokeStyle = 'rgba(15,23,42,0.08)';
+      ctx.lineWidth = 2;
+      for (let x = 130; x < W - 130; x += 90) {
+        ctx.beginPath();
+        ctx.moveTo(x, this.groundY - 8);
+        ctx.lineTo(x - 12, H);
+        ctx.stroke();
+      }
     }
 
     const toX = (wx) => 98 + (wx / 1000) * (W - 196);
@@ -455,18 +504,19 @@ export class BattleRenderer {
     ctx.translate(x, gy);
 
     const evo = state.baseEvoStage || 0;
-    const sprite = getSprite('base:player');
-    const size = 164 + evo * 10;
+    const baseKey = evo >= 2 ? 'base:player_evo2' : evo === 1 ? 'base:player_evo1' : 'base:player';
+    const sprite = getSprite(baseKey) || getSprite('base:player');
+    const size = 166 + evo * 12;
 
     // Base evolution glow aura
     if (evo >= 1) {
       ctx.save();
-      const grad = ctx.createRadialGradient(-10, -70, 14, -10, -70, 92);
-      grad.addColorStop(0, evo >= 2 ? 'rgba(250, 204, 21, 0.34)' : 'rgba(56, 189, 248, 0.28)');
+      const grad = ctx.createRadialGradient(-10, -70, 14, -10, -70, 96);
+      grad.addColorStop(0, evo >= 2 ? 'rgba(250, 204, 21, 0.32)' : 'rgba(56, 189, 248, 0.24)');
       grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(-10, -70, 92, 0, Math.PI * 2);
+      ctx.arc(-10, -70, 96, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -552,8 +602,10 @@ export class BattleRenderer {
     ctx.save();
     ctx.translate(x, gy);
 
-    const sprite = getSprite('base:enemy');
-    const size = 172;
+    const sprite = state.isDemon
+      ? (getSprite('base:enemy_demon') || getSprite('base:enemy'))
+      : getSprite('base:enemy');
+    const size = state.isDemon ? 182 : 172;
 
     // Demon Fortress rotating dark-purple & gold crystal ring behind fortress
     if (state.isDemon) {
@@ -851,6 +903,7 @@ export class BattleRenderer {
     let sx = 1;
     let sy = 1;
     const id = u.typeId;
+    const diveP = kbZ <= 0 && u.diveAnim > 0 ? Math.sin(Math.min(1, u.diveAnim) * Math.PI) : 0;
     if (atkP > 0) {
       if (id === 'shield') {
         offsetX = atkP * 16;
@@ -866,6 +919,11 @@ export class BattleRenderer {
         tilt = -atkP * 0.11;
         sx = 1 - atkP * 0.06;
         sy = 1 + atkP * 0.07;
+      } else if (id === 'falcon') {
+        offsetX = atkP * 14 + diveP * 22;
+        offsetY = diveP * 18 - atkP * 5;
+        tilt = atkP * 0.16 + diveP * 0.22;
+        sx = 1 + atkP * 0.09;
       } else if (id === 'missile') {
         offsetX = -atkP * 11;
         offsetY = atkP * 4;
@@ -879,6 +937,10 @@ export class BattleRenderer {
       } else {
         offsetX = atkP * 11;
       }
+    } else if (diveP > 0 && id === 'falcon') {
+      offsetX = diveP * 22;
+      offsetY = diveP * 18;
+      tilt = diveP * 0.22;
     }
 
     ctx.translate(x + offsetX + hitJitter, y + bob - kbZ);
@@ -886,12 +948,55 @@ export class BattleRenderer {
     const spriteOffsetY = u.flying ? -drawSize * 0.65 : -drawSize + drawSize * 0.06;
     const centerY = spriteOffsetY + drawSize * 0.5;
 
-    // Special back aura during Ace / Funnel attack
-    if (atkP > 0 && (id === 'ace' || id === 'funnel')) {
-      ctx.strokeStyle = id === 'ace' ? '#facc15' : '#c084fc';
+    // Cel-shaded jet thruster flames & speed trails for flying mechas (falcon & funnel)
+    if (u.flying && kbZ <= 0) {
+      const flicker = 0.78 + Math.sin(time * 28 + u.uid * 3) * 0.22;
+      const flameLen = (id === 'falcon' ? 22 + diveP * 16 : 16) * flicker;
+      const outerCol = id === 'falcon' ? '#38bdf8' : '#c084fc';
+      const innerCol = id === 'falcon' ? '#fef08a' : '#e0f2fe';
+      const jetX = -drawSize * 0.26;
+      const jetY = centerY + offsetY + drawSize * 0.08;
+
+      ctx.fillStyle = outerCol;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(jetX + 4, jetY - 6);
+      ctx.lineTo(jetX - flameLen, jetY + 2);
+      ctx.lineTo(jetX + 4, jetY + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = innerCol;
+      ctx.beginPath();
+      ctx.moveTo(jetX + 2, jetY - 2.8);
+      ctx.lineTo(jetX - flameLen * 0.56, jetY + 2);
+      ctx.lineTo(jetX + 2, jetY + 4.2);
+      ctx.closePath();
+      ctx.fill();
+
+      if (id === 'falcon') {
+        // Crisp aerial wind streaks behind Sonic Falcon
+        ctx.strokeStyle = diveP > 0 ? 'rgba(253, 224, 71, 0.82)' : 'rgba(125, 211, 252, 0.55)';
+        ctx.lineWidth = diveP > 0 ? 2.5 : 1.8;
+        for (let i = 0; i < 3; i++) {
+          const ly = centerY + offsetY - 18 + i * 14;
+          const len = (18 + (i % 2) * 10) * (1 + diveP * 0.7);
+          ctx.beginPath();
+          ctx.moveTo(-drawSize * 0.34, ly);
+          ctx.lineTo(-drawSize * 0.34 - len, ly);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Special back aura during Ace / Funnel / Falcon attack
+    if ((atkP > 0 || diveP > 0) && (id === 'ace' || id === 'funnel' || id === 'falcon')) {
+      ctx.strokeStyle = id === 'ace' ? '#facc15' : id === 'falcon' ? '#38bdf8' : '#c084fc';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.arc(0, centerY + offsetY, drawSize * (0.4 + atkP * 0.15), 0, Math.PI * 2);
+      ctx.arc(0, centerY + offsetY, drawSize * (0.4 + Math.max(atkP, diveP) * 0.15), 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -1372,6 +1477,67 @@ export class BattleRenderer {
     const kind = p.kind || 'rocket';
     ctx.save();
     ctx.translate(x, y);
+
+    if (kind === 'sky_feather') {
+      // Aerodynamic cyan-gold energy feather blade from Sonic Falcon!
+      ctx.rotate(p.angle || 0);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+      ctx.beginPath();
+      ctx.moveTo(r * 2.5, 0);
+      ctx.lineTo(-r * 2.4, -r * 1.15);
+      ctx.lineTo(-r * 1.4, 0);
+      ctx.lineTo(-r * 2.4, r * 1.15);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = p.color || '#0ea5e9';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(r * 2.1, 0);
+      ctx.lineTo(-r * 1.8, -r * 0.82);
+      ctx.lineTo(-r * 0.9, 0);
+      ctx.lineTo(-r * 1.8, r * 0.82);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = p.accent || '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(r * 1.25, 0);
+      ctx.lineTo(-r * 0.85, -r * 0.34);
+      ctx.lineTo(-r * 0.4, 0);
+      ctx.lineTo(-r * 0.85, r * 0.34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'crimson_bomb') {
+      // Fiery crimson-orange winged plasma bomb from Crimson Bat!
+      const pulse = 1 + Math.sin(time * 24) * 0.14;
+      ctx.rotate(p.angle || Math.PI);
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.38)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.55 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = p.color || '#dc2626';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = p.accent || '#facc15';
+      ctx.beginPath();
+      ctx.arc(r * 0.15, 0, r * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
 
     if (kind === 'pulse_bolt') {
       // Twin parallel high-speed neon-green/lime laser darts!

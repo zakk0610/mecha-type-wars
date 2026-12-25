@@ -44,7 +44,7 @@ import {
   unlockTurretWithGold,
 } from './engine/storage.js';
 import { sound } from './engine/audio.js';
-import { MECHA_SPRITE_URLS, preloadAllSprites } from './engine/sprites.js';
+import { MECHA_SPRITE_URLS, getStageBgUrl, preloadAllSprites } from './engine/sprites.js';
 import { BattleRenderer } from './engine/renderer.js';
 import { BattleEngine } from './engine/battle.js';
 import { VirtualKeyboardUI } from './ui/keyboard.js';
@@ -293,24 +293,28 @@ function renderStagesTab(container) {
         const starStr = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
         const pendingRewards = isDemonTab ? [] : getStageUnlocks(st.id).filter((r) => !r.unlocked);
         const locked = isDemonTab && !demonUnlocked;
+        const bgUrl = getStageBgUrl(st.theme);
         return `
-          <div class="stage-card ${isDemonTab ? 'stage-card-demon' : ''} ${locked ? 'locked-card' : ''}">
-            <div>
-              <div class="stage-head">
-                <span class="stage-title">${st.name}</span>
-                <span class="talent-node-actions">
-                  <button class="stage-stars" type="button" data-star-help title="關卡星數說明" aria-label="關卡星數說明">${starStr}</button>
-                  <button type="button" class="help-btn ${isDemonTab ? '' : 'help-btn-light'} help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
-                </span>
+          <div class="stage-card stage-card-has-bg ${isDemonTab ? 'stage-card-demon' : ''} ${locked ? 'locked-card' : ''}">
+            <div class="stage-card-bg" style="background-image:url('${bgUrl}')"></div>
+            <div class="stage-card-body">
+              <div>
+                <div class="stage-head">
+                  <span class="stage-title">${st.name}</span>
+                  <span class="talent-node-actions">
+                    <button class="stage-stars" type="button" data-star-help title="關卡星數說明" aria-label="關卡星數說明">${starStr}</button>
+                    <button type="button" class="help-btn help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
+                  </span>
+                </div>
+                ${pendingRewards.length > 0 ? `<div class="stage-gift-pill">🎁 解鎖：${pendingRewards.map((r) => r.name).join('・')}</div>` : ''}
               </div>
-              ${pendingRewards.length > 0 ? `<div class="stage-gift-pill">🎁 解鎖：${pendingRewards.map((r) => r.name).join('・')}</div>` : ''}
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span class="stage-reward-gold">💰 ${st.rewardGold}</span>
-              ${locked
-                ? `<button class="btn-ghost" disabled style="opacity:0.55;cursor:not-allowed;">🔒 未解鎖</button>`
-                : `<button class="${isDemonTab ? 'btn-demon' : 'btn-primary'}" data-start-stage="${st.id}">${isDemonTab ? '🔥 挑戰' : '🚀 出擊'}</button>`
-              }
+              <div class="stage-card-foot">
+                <span class="stage-reward-gold">💰 ${st.rewardGold}</span>
+                ${locked
+                  ? `<button class="btn-ghost" disabled style="opacity:0.55;cursor:not-allowed;">🔒 未解鎖</button>`
+                  : `<button class="${isDemonTab ? 'btn-demon' : 'btn-primary'}" data-start-stage="${st.id}">${isDemonTab ? '🔥 挑戰' : '🚀 出擊'}</button>`
+                }
+              </div>
             </div>
           </div>
         `;
@@ -826,22 +830,25 @@ function renderHangarTab(container) {
           const inDeck = save.deck.includes(u.id);
           const spriteUrl = MECHA_SPRITE_URLS[u.id];
           return `
-            <div class="unit-card-hangar ${inDeck ? 'in-deck' : ''} ${unlocked ? '' : 'locked-unit'}">
+            <div class="unit-card-hangar ${inDeck ? 'in-deck' : ''} ${unlocked ? '' : 'locked-unit'}" style="--unit-accent:${u.color};">
               <div class="hangar-card-head">
-                <img class="hangar-sprite ${evo >= 2 ? 'evo-max' : evo >= 1 ? 'evo-mid' : ''}" src="${spriteUrl}" alt="${evoTitle}" />
+                <div class="hangar-bay ${evo >= 2 ? 'evo-max' : evo >= 1 ? 'evo-mid' : ''}">
+                  <img class="hangar-sprite" src="${spriteUrl}" alt="${evoTitle}" />
+                  ${u.flying ? '<span class="hangar-air-badge" title="空中機甲" aria-hidden="true">✈️</span>' : ''}
+                </div>
                 <div style="flex:1;min-width:0;">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                    <span style="font-weight:900;font-size:17px;">${evoTitle}</span>
+                    <span class="hangar-unit-title">${evoTitle}</span>
                     <span class="talent-node-actions">
                       ${unlocked
-                        ? `<span style="background:${u.color};color:#fff;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:900;">${lv} 級</span>`
+                        ? `<span class="hangar-lv-pill" style="background:${u.color};">${lv} 級</span>`
                         : `<span style="font-size:15px;">🔒</span>`
                       }
-                      <button type="button" class="help-btn help-btn-light help-btn-sm" data-unit-info="${u.id}" aria-label="${evoTitle}說明">?</button>
+                      <button type="button" class="help-btn help-btn-sm" data-unit-info="${u.id}" aria-label="${evoTitle}說明">?</button>
                     </span>
                   </div>
-                  <div style="font-size:13px;font-weight:800;color:#2563eb;margin-top:4px;">${u.role}</div>
-                  <div style="font-size:13px;font-weight:800;color:#0f172a;margin-top:6px;">
+                  <div class="hangar-unit-role">${u.role}</div>
+                  <div class="hangar-unit-stats">
                     ⚡${u.cost} ｜ ❤️${Math.round(u.baseHp * (1 + (lv - 1) * 0.14))} ｜ ⚔️${Math.round(u.baseAtk * (1 + (lv - 1) * 0.14))}
                   </div>
                 </div>
@@ -851,13 +858,13 @@ function renderHangarTab(container) {
                   <button class="btn-gold" style="flex:1;" data-upgrade="${u.id}" ${save.gold < upCost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
                     ⬆️ 💰${upCost}
                   </button>
-                  <button class="btn-ghost" data-toggle-deck="${u.id}" style="background:${inDeck ? '#2563eb' : '#475569'};color:#fff;">
+                  <button class="btn-ghost" data-toggle-deck="${u.id}" style="background:${inDeck ? '#2563eb' : '#334155'};border-color:${inDeck ? '#93c5fd' : '#475569'};color:#fff;">
                     ${inDeck ? '✅ 已上場' : '上場'}
                   </button>
                 </div>
               ` : `
                 <div class="unlock-row-light">
-                  <span style="font-size:13px;font-weight:800;color:#64748b;">第 ${u.unlockStage} 關解鎖</span>
+                  <span style="font-size:13px;font-weight:800;color:#94a3b8;">第 ${u.unlockStage} 關解鎖</span>
                   <button class="btn-gold btn-sm" data-unlock-unit="${u.id}" ${save.gold < u.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
                     💰${u.unlockGold} 搶先買
                   </button>

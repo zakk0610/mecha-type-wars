@@ -34,8 +34,9 @@ test('progressive unlock starts with 2 mechas & 1 cannon and unlocks on stage cl
   assert.deepEqual(save.deck, ['shield', 'beam']);
 
   const u1 = syncStageUnlocks(save, 1);
-  assert.equal(u1.newUnits.length, 1);
-  assert.equal(u1.newUnits[0].id, 'missile');
+  assert.equal(u1.newUnits.length, 2);
+  assert.deepEqual(u1.newUnits.map((u) => u.id), ['falcon', 'missile']);
+  assert.ok(save.deck.includes('falcon'));
   assert.ok(save.deck.includes('missile'));
 
   save.gold = 500;
@@ -464,6 +465,7 @@ test('all 6 classic mechas fire distinct signature bullet/slash kinds and Ace st
     shield: ['slash', 'shield_bash'],
     saber: ['slash', 'cross_slash'],
     beam: ['proj', 'pulse_bolt'],
+    falcon: ['proj', 'sky_feather'],
     missile: ['proj', 'rocket'],
     funnel: ['proj', 'plasma_orb'],
     ace: ['proj', 'star_nova'],
@@ -909,3 +911,41 @@ test('Anti-mash weapon overheat: slow beginner typos never jam, rapid mashing lo
   engine.handleKeyCode(nextValid);
   assert.equal(engine.hits, hitsBefore + 1, 'Normal typing resumes immediately after cooling down');
 });
+
+test('Sonic Falcon aerial striker fires sky_feather dive-bombs and Crimson Bat drops crimson_bomb projectiles', () => {
+  const save = createDefaultSave();
+  save.unlockedUnits = ['shield', 'beam', 'falcon'];
+  save.deck = ['shield', 'beam', 'falcon'];
+  save.unitLevels.falcon = 5;
+  const engine = new BattleEngine(STAGES[2], save, createStubRenderer(), createStubCallbacks().callbacks);
+  engine.energy = 500;
+  engine.reactorTimer = 10;
+
+  const falconIdx = engine.cards.findIndex((c) => c.def.id === 'falcon');
+  assert.ok(falconIdx >= 0, 'Falcon card must be present in deck');
+  assert.equal(engine.deployCard(falconIdx), true);
+  const falcon = engine.allies.find((u) => u.typeId === 'falcon');
+  assert.ok(falcon && falcon.flying, 'Sonic Falcon must spawn as a flying ally');
+
+  engine.spawnEnemy('bat');
+  const bat = engine.enemies.find((e) => e.typeId === 'bat');
+  assert.ok(bat && bat.flying, 'Crimson Bat must spawn as a flying enemy');
+
+  // Position in range and trigger Falcon dive-bomb + Bat bomb drop
+  falcon.x = 300;
+  falcon.diveCd = 0;
+  bat.x = 440;
+  engine.performAllyAttack(falcon, bat, 330, 145);
+  assert.ok(
+    engine.projectiles.some((p) => p.kind === 'sky_feather' && p.aoe),
+    'Sonic Falcon dive-bomb must launch AoE sky_feather projectiles'
+  );
+  assert.ok(falcon.diveAnim > 0, 'Sonic Falcon dive-bomb must trigger dive animation');
+
+  engine.performEnemyAttack(bat, falcon, 330, 145);
+  assert.ok(
+    engine.projectiles.some((p) => p.kind === 'crimson_bomb' && p.aoe),
+    'Crimson Bat must launch AoE crimson_bomb projectiles'
+  );
+});
+

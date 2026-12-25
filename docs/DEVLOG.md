@@ -425,3 +425,20 @@
 
 - **模式正式定名與全介面同步（`pvz.html`、`src/main.js`、`src/pvz/mainPvz.js`、`README.md`、`tests/unit/copy-guard.test.mjs`）**：
   - 將「多線試玩」正式更名為 **`守城模式`**，與 **`經典模式`** 維持 4 字工整對稱且不與頂欄標題「機甲打字大戰爭」重複用字；同步更新頁籤標題、大廳切換鈕、模式徽章與 `README.md`，並於 `copy-guard.test.mjs` 鎖定 `守城模式` 與禁用舊稱 `多線試玩`。
+
+---
+
+## 2026-12-25｜v4.2 經典模式美術大升級：5 大賽璐珞關卡背景 × 基地 3 階進化與魔王要塞 × 空中新機甲與空戰敵軍 × 指揮艙 UI 美化
+
+- **5 張 2D 賽璐珞關卡場景背景（`src/assets/backgrounds/bg_*.webp`、`src/engine/sprites.js`、`src/engine/renderer.js`）**：
+  - 依 `docs/skills/mecha-art-audio-pipeline.md` 產出 `綠野前線`、`赤岩峽谷`、`雲端空橋`、`鋼鐵軍港`、`黑曜要塞` 5 張 16:9 賽璐珞寬景背景（960×540 WebP，合計 236 KB），戰場渲染採底緣對齊等比鋪滿讓跑道自然承接雙基地與單位接地線；魔王級 5 關自動疊加暗紫／血紅蝕日濾鏡與既有血月、雷電、上升餘燼特效。
+- **基地 3 階段進化造型 × 魔王級專屬魔龍要塞（`src/assets/sprites/base_*.webp`、`src/engine/renderer.js`）**：
+  - 以原 `base_player.webp` 單一錨點延伸 5 階重裝能量塔（`base_player_evo1.webp`）與 10 階光翼星辰要塞（`base_player_evo2.webp`），並以 `base_enemy.webp` 延伸魔王級專屬暗黑魔龍要塞（`base_enemy_demon.webp`），去背經內外封閉綠洞清除與 2px despill 驗證零綠邊。
+- **天空戰線擴充：第 7 台機甲「音速戰鷹」× 第 7 種敵軍「赤翼機蝠」（`src/data/gameData.js`、`src/engine/battle.js`、`src/engine/renderer.js`、`src/engine/storage.js`）**：
+  - 新增前期過第 1 關即可解鎖之高速空中攔截機 **`音速戰鷹`**（`falcon`，115⚡，1/5/10 級：`音速戰鷹 → 超音戰鷹 → 極光神鷹`），具備定期俯衝轟炸、專屬 `sky_feather` 光羽彈體與滿員特技 `🦅 極光俯衝！`，並同步為 `音速戰鷹` 與 `銀翼空騎` 加上賽璐珞噴射尾焰與速度線演出。
+  - 新增空中重裝轟炸敵軍 **`赤翼機蝠`**（`bat`，發射範圍 `crimson_bomb` 電漿炸彈），編入普通第 3～5 關與魔王第 3～5 關波次與空戰首領陣容。
+- **全頁日系機甲指揮艙 UI 美化（`src/main.js`、`src/style.css`）**：
+  - 全面升級深海藍能量網格底圖、頂欄流光飾條、賽璐珞立體按壓分頁鈕、`出擊` 頁嵌入對應關卡背景縮圖卡、`機甲` 頁升級為帶機甲主題光束的發光停機坪展示台（空中機甲標記 `✈️`）、以及 `強化`／`成就`／`存檔`／戰鬥 HUD 統一駕駛艙視覺質感。
+- **文案審閱、實機瀏覽器 QA 與回歸驗證**：
+  - 經唯讀文案審閱微調 `音速戰鷹` 敘述消除重複字與縮寫，並於本機瀏覽器 `1280×800` 實機檢視 `出擊`、`機甲` 與第 1 關實戰畫面（即時修正暗底戰鬥卡機甲名稱與未得星等對比度）；於 `gamedata.test.mjs`、`battle-v2.test.mjs` 補齊 7 機甲／空中戰回歸測試，全套 `lint`、57 項單元測試、`build` 與 `build:single`（1.1 MB 單檔全內嵌）全數通過。
+

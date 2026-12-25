@@ -1307,6 +1307,56 @@ export class BattleEngine {
       return;
     }
 
+    if (typeId === 'falcon') {
+      // 🦅 極光俯衝: High-altitude sky-feather volley with 2x anti-air damage!
+      units.forEach((u) => {
+        u.overdriveTimer = mini ? 1.1 : 2.6;
+        u.attackAnim = 1;
+        const targets = this.enemies
+          .filter((e) => e.hp > 0)
+          .sort((a, b) => (b.flying ? 1 : 0) - (a.flying ? 1 : 0) || a.x - b.x)
+          .slice(0, mini ? 2 : 4);
+        const baseDmg = Math.round(u.atk * bonusMult * 1.15);
+        if (targets.length > 0) {
+          targets.forEach((t, idx) => {
+            const ty = (t.flying ? ay - 16 : gy - 34) - (t.kbZ || 0);
+            const dmg = t.flying ? Math.round(baseDmg * 1.65) : baseDmg;
+            this.projectiles.push({
+              side: 'ally',
+              kind: 'sky_feather',
+              x0: u.x + 14,
+              y0: ay - 14 - idx * 4,
+              x1: t.x,
+              y1: ty,
+              x: u.x + 14,
+              y: ay - 14,
+              angle: Math.atan2(ty - (ay - 14), t.x - (u.x + 14)),
+              arcHeight: 16,
+              elapsed: 0,
+              duration: 0.16 + idx * 0.03,
+              radius: 6.5,
+              color: '#0ea5e9',
+              accent: '#fde047',
+              smoke: false,
+              dmg,
+              isCrit: !mini,
+              aoe: true,
+              aoeRadius: u.evoStage >= 1 ? 68 : 48,
+              antiAir: true,
+              slowEffect: 0,
+              targetUid: t.uid,
+              hitBase: false,
+            });
+          });
+          this.spawnShockwave(u.x + 18, ay - 12, '#38bdf8', mini ? 42 : 68);
+        } else {
+          this.damageEnemyBase(Math.round(baseDmg * 0.75), false);
+        }
+      });
+      if (!mini) this.spawnText(lead.x, ay - 62, '🦅 極光俯衝！', '#38bdf8', 19);
+      return;
+    }
+
     if (typeId === 'funnel') {
       // ✨ 星辰電網: Chain lightning across up to 4 enemies + slow + energy refund!
       let refunded = false;
@@ -1601,6 +1651,8 @@ export class BattleEngine {
       survivedOnce: false,
       invulnTimer: 0,
       dashCd: def.id === 'saber' ? 0.45 : 0,
+      diveCd: def.id === 'falcon' ? 1.5 : 0,
+      diveAnim: 0,
       counterCd: 0,
       kbCount,
       kbRemaining: kbCount - 1,
@@ -1874,6 +1926,8 @@ export class BattleEngine {
       }
 
       if (a.attackCd > 0) a.attackCd -= dt * aspdMult * allyPowerMult;
+      if (a.diveCd > 0) a.diveCd = Math.max(0, a.diveCd - dt * allyPowerMult);
+      if (a.diveAnim > 0) a.diveAnim = Math.max(0, a.diveAnim - dt * 2.8);
 
       // Saber Signature Form: Blink-Dash past frontline straight to backline artillery / boss!
       if (reactorActive && a.typeId === 'saber' && a.dashCd <= 0) {
@@ -2334,6 +2388,59 @@ export class BattleEngine {
       return;
     }
 
+    if (a.typeId === 'falcon') {
+      // High-speed aerial striker: twin cyan-gold sky_feather + periodic 4s Dive-Bomb AoE burst!
+      sound.laser();
+      const isDive = a.diveCd <= 0;
+      const antiAirBonus = target.flying ? (a.evoStage >= 2 ? 1.45 : 1.25) : 1.0;
+      const baseDmg = Math.round(effAtk * antiAirBonus);
+      if (isDive) {
+        a.diveCd = 4.0;
+        a.diveAnim = 1;
+        this.spawnMuzzleFlash(mx + 4, uy - 6, '#38bdf8', 22, 0.22);
+        this.spawnShockwave(mx + 6, uy - 4, '#38bdf8', a.evoStage >= 2 ? 64 : 44);
+      } else {
+        this.spawnMuzzleFlash(mx, uy - 6, '#38bdf8', 16, 0.16);
+      }
+      const shots = isDive ? 2 : a.evoStage >= 1 ? 2 : 1;
+      for (let i = 0; i < shots; i++) {
+        const yOff = shots === 2 ? (i === 0 ? -10 : 4) : -4;
+        const shotDmg = isDive
+          ? Math.round(baseDmg * (a.evoStage >= 2 ? 0.92 : 0.78))
+          : shots === 2
+            ? Math.round(baseDmg * 0.65)
+            : baseDmg;
+        this.projectiles.push({
+          side: 'ally',
+          kind: 'sky_feather',
+          x0: mx,
+          y0: uy + yOff,
+          x1: target.x,
+          y1: ty,
+          x: mx,
+          y: uy + yOff,
+          angle: Math.atan2(ty - (uy + yOff), target.x - mx),
+          arcHeight: isDive ? 18 : 6,
+          elapsed: 0,
+          duration: 0.15 + i * 0.03,
+          radius: isDive ? 7 : 5.5,
+          color: '#0ea5e9',
+          accent: '#fde047',
+          smoke: false,
+          dmg: shotDmg,
+          isCrit: isCrit || isDive,
+          aoe: isDive,
+          aoeRadius: isDive ? (a.evoStage >= 1 ? 76 : 56) : 0,
+          antiAir: true,
+          slowEffect: 0,
+          targetUid: target.uid,
+          hitBase: false,
+        });
+      }
+      maybeSpawnExtraHomingBolt();
+      return;
+    }
+
     if (a.typeId === 'funnel') {
       // Hovering air unit firing crystal plasma_orb that arcs chain lightning across 2/3 targets!
       sound.laser();
@@ -2522,17 +2629,18 @@ export class BattleEngine {
       ? Math.round(a.atk * auraMult * a3bMult)
       : Math.max(1, Math.round(a.atk * 0.25));
 
-    if (a.typeId === 'missile' || a.typeId === 'funnel' || a.typeId === 'beam' || a.typeId === 'ace') {
+    if (a.typeId === 'missile' || a.typeId === 'funnel' || a.typeId === 'beam' || a.typeId === 'falcon' || a.typeId === 'ace') {
       const kindMap = {
         missile: 'rocket',
         funnel: 'plasma_orb',
         beam: 'pulse_bolt',
+        falcon: 'sky_feather',
         ace: 'star_nova',
       };
       if (a.typeId !== 'missile') sound.laser();
       this.spawnMuzzleFlash(
         mx,
-        uy - (a.typeId === 'funnel' ? 12 : 4),
+        uy - (a.typeId === 'funnel' || a.typeId === 'falcon' ? 10 : 4),
         a.typeId === 'ace' ? '#facc15' : a.color,
         a.typeId === 'ace' ? 24 : 18,
         0.18
@@ -2541,15 +2649,15 @@ export class BattleEngine {
         side: 'ally',
         kind: kindMap[a.typeId],
         x0: mx,
-        y0: uy - (a.typeId === 'funnel' ? 8 : 4),
+        y0: uy - (a.typeId === 'funnel' || a.typeId === 'falcon' ? 8 : 4),
         x1: 955,
         y1: gy - 64,
         x: mx,
         y: uy - 4,
         angle: -0.25,
-        arcHeight: a.typeId === 'beam' ? 0 : a.typeId === 'ace' ? 24 : 56,
+        arcHeight: a.typeId === 'beam' ? 0 : a.typeId === 'falcon' ? 14 : a.typeId === 'ace' ? 24 : 56,
         elapsed: 0,
-        duration: a.typeId === 'beam' ? 0.14 : a.typeId === 'ace' ? 0.22 : 0.3,
+        duration: a.typeId === 'beam' || a.typeId === 'falcon' ? 0.16 : a.typeId === 'ace' ? 0.22 : 0.3,
         radius: a.typeId === 'ace' ? 10.5 : a.typeId === 'missile' ? 7 : 6,
         color: a.typeId === 'ace' ? '#facc15' : a.color,
         accent: a.typeId === 'ace' ? '#38bdf8' : a.accent,
@@ -2628,6 +2736,35 @@ export class BattleEngine {
         dmg: e.atk,
         aoe: true,
         aoeRadius: e.aoeRadius || 65,
+        targetUid: target?.uid || null,
+        hitBase: !target,
+      });
+      return;
+    }
+
+    if (e.typeId === 'bat') {
+      // Crimson Bat aerial bomber: drops fiery crimson plasma bomb with AoE blast!
+      this.spawnMuzzleFlash(e.x - 10, ey + 8, isDemonMob ? '#e879f9' : '#f97316', 20, 0.18);
+      this.projectiles.push({
+        side: 'enemy',
+        kind: 'crimson_bomb',
+        x0: e.x - 10,
+        y0: ey + 8,
+        x1: tx,
+        y1: ty,
+        x: e.x - 10,
+        y: ey + 8,
+        angle: Math.atan2(ty - (ey + 8), tx - (e.x - 10)),
+        arcHeight: 24,
+        elapsed: 0,
+        duration: 0.3,
+        radius: isDemonMob ? 8.5 : 7.2,
+        color: isDemonMob ? '#c026d3' : '#dc2626',
+        accent: '#facc15',
+        smoke: true,
+        dmg: e.atk,
+        aoe: true,
+        aoeRadius: e.aoeRadius || 64,
         targetUid: target?.uid || null,
         hitBase: !target,
       });

@@ -1857,3 +1857,482 @@ textarea.save-box {
   .b-card-thumb { width: 32px; height: 32px; }
   .b-card-name { font-size: 11px; }
 }
+
+/* ============================================================
+   v4.2 Heroic Japanese Mecha Cockpit UI Visual Overhaul
+   ============================================================ */
+body {
+  background-color: #081021;
+  background-image:
+    radial-gradient(circle at 18% 8%, rgba(56, 189, 248, 0.16), transparent 38%),
+    radial-gradient(circle at 86% 14%, rgba(99, 102, 241, 0.16), transparent 40%),
+    linear-gradient(rgba(56, 189, 248, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.045) 1px, transparent 1px),
+    linear-gradient(165deg, #070e1d 0%, #0f1b33 52%, #131c3a 100%);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px, 100% 100%;
+  background-attachment: fixed;
+}
+
+.topbar {
+  position: relative;
+  background: linear-gradient(180deg, rgba(22, 35, 62, 0.96) 0%, rgba(13, 22, 42, 0.98) 100%);
+  border: 2px solid #2c4a7c;
+  box-shadow:
+    0 5px 0 #050a14,
+    0 12px 26px rgba(2, 6, 23, 0.55),
+    inset 0 1px 0 rgba(125, 211, 252, 0.28);
+  overflow: hidden;
+}
+
+.topbar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #38bdf8, #818cf8 48%, #facc15);
+  pointer-events: none;
+}
+
+.brand h1 {
+  background: linear-gradient(180deg, #fef08a 0%, #facc15 65%, #f59e0b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(15, 23, 42, 0.85));
+}
+
+.pill {
+  background: linear-gradient(180deg, #101d36 0%, #091224 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 0 rgba(2, 6, 23, 0.7);
+}
+
+.tab-btn {
+  background: linear-gradient(180deg, #1b2c4d 0%, #111d36 100%);
+  border: 2px solid #2b446e;
+  box-shadow: 0 4px 0 #060c18, inset 0 1px 0 rgba(148, 163, 184, 0.18);
+  letter-spacing: 0.4px;
+}
+
+.tab-btn:hover {
+  border-color: #60a5fa;
+  color: #f8fafc;
+  transform: translateY(-1px);
+}
+
+.tab-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #060c18;
+}
+
+.tab-btn.active {
+  background: linear-gradient(180deg, #38bdf8 0%, #2563eb 52%, #1d4ed8 100%);
+  border-color: #bae6fd;
+  box-shadow:
+    0 4px 0 #0c2359,
+    0 8px 20px rgba(37, 99, 235, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.typing-bar {
+  background: linear-gradient(180deg, rgba(20, 33, 58, 0.96), rgba(11, 20, 38, 0.98));
+  border: 2px solid #2b446e;
+  box-shadow: 0 4px 0 #050a14, inset 0 1px 0 rgba(125, 211, 252, 0.2);
+}
+
+.typing-bar.demon-bar {
+  background: linear-gradient(180deg, rgba(46, 16, 68, 0.96), rgba(22, 8, 38, 0.98));
+  border-color: #9333ea;
+  box-shadow: 0 4px 0 #140524, inset 0 1px 0 rgba(232, 121, 249, 0.28);
+}
+
+.panel {
+  position: relative;
+  background: linear-gradient(180deg, rgba(21, 34, 60, 0.95) 0%, rgba(12, 21, 40, 0.97) 100%);
+  border: 2px solid #2a436d;
+  box-shadow:
+    0 5px 0 #060b16,
+    0 12px 24px rgba(2, 6, 23, 0.42),
+    inset 0 1px 0 rgba(125, 211, 252, 0.2);
+}
+
+.panel-title {
+  color: #e0f2fe;
+  text-shadow: 0 2px 0 rgba(2, 6, 23, 0.65);
+}
+
+/* Scenic Stage Cards (出擊頁) */
+.stage-card.stage-card-has-bg {
+  position: relative;
+  overflow: hidden;
+  min-height: 158px;
+  padding: 0;
+  background: #0b1326;
+  border: 2.5px solid #38bdf8;
+  box-shadow:
+    0 5px 0 #060d1c,
+    0 10px 22px rgba(2, 6, 23, 0.5);
+  color: #ffffff;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.stage-card.stage-card-has-bg:hover {
+  transform: translateY(-3px);
+  border-color: #fde047;
+  box-shadow:
+    0 8px 0 #060d1c,
+    0 14px 28px rgba(56, 189, 248, 0.28);
+}
+
+.stage-card-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center 62%;
+  transition: transform 0.35s ease;
+  z-index: 0;
+}
+
+.stage-card.stage-card-has-bg:hover .stage-card-bg {
+  transform: scale(1.06);
+}
+
+.stage-card-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 15, 34, 0.78) 0%,
+    rgba(8, 15, 34, 0.24) 48%,
+    rgba(8, 15, 34, 0.86) 100%
+  );
+}
+
+.stage-card.stage-card-demon.stage-card-has-bg {
+  border-color: #c026d3;
+  box-shadow:
+    0 5px 0 #170528,
+    0 10px 24px rgba(192, 38, 211, 0.25);
+}
+
+.stage-card.stage-card-demon.stage-card-has-bg:hover {
+  border-color: #facc15;
+}
+
+.stage-card.stage-card-demon .stage-card-bg {
+  filter: saturate(1.15) hue-rotate(-14deg) brightness(0.76);
+}
+
+.stage-card.stage-card-demon .stage-card-bg::after {
+  background: linear-gradient(
+    180deg,
+    rgba(36, 7, 56, 0.82) 0%,
+    rgba(76, 14, 78, 0.32) 48%,
+    rgba(19, 6, 36, 0.9) 100%
+  );
+}
+
+.stage-card-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 158px;
+  padding: 13px 14px;
+  gap: 10px;
+}
+
+.stage-card.stage-card-has-bg .stage-title {
+  color: #ffffff;
+  font-size: 17px;
+  text-shadow: 0 2px 6px rgba(2, 6, 23, 0.95);
+}
+
+.stage-card.stage-card-has-bg .stage-stars {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1.5px solid rgba(250, 204, 21, 0.45);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 14px;
+}
+
+.stage-card.stage-card-has-bg .stage-gift-pill {
+  background: rgba(15, 23, 42, 0.84);
+  border: 1.5px solid #facc15;
+  color: #fef08a;
+  box-shadow: 0 2px 6px rgba(2, 6, 23, 0.6);
+}
+
+.stage-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.stage-card.stage-card-has-bg .stage-reward-gold {
+  background: rgba(15, 23, 42, 0.82);
+  border: 1.5px solid rgba(250, 204, 21, 0.55);
+  color: #fde047;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+/* Primary & Demon Action Buttons — Cel-Shaded Mecha Feel */
+.btn-primary {
+  background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%);
+  border: 2px solid #bae6fd;
+  box-shadow: 0 3px 0 #1e3a8a;
+}
+
+.btn-primary:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.btn-gold {
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  border: 2px solid #fef9c3;
+  box-shadow: 0 3px 0 #92400e;
+}
+
+.btn-demon {
+  background: linear-gradient(180deg, #e879f9 0%, #a21caf 55%, #7e22ce 100%);
+  border: 2px solid #f5d0fe;
+  box-shadow: 0 3px 0 #3b0764;
+}
+
+/* Hangar Docking-Bay Cards (機甲頁) */
+.unit-card-hangar {
+  background: linear-gradient(180deg, #162442 0%, #0e182e 100%);
+  color: #f8fafc;
+  border: 2px solid #2e4a79;
+  box-shadow: 0 4px 0 #050a14, inset 0 1px 0 rgba(125, 211, 252, 0.16);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.unit-card-hangar:hover {
+  transform: translateY(-2px);
+  border-color: var(--unit-accent, #38bdf8);
+}
+
+.unit-card-hangar.in-deck {
+  border-color: #38bdf8;
+  box-shadow:
+    0 4px 0 #0c2359,
+    0 0 0 1px rgba(56, 189, 248, 0.35),
+    inset 0 1px 0 rgba(186, 230, 253, 0.25);
+}
+
+.hangar-bay {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 50% 82%, color-mix(in srgb, var(--unit-accent, #38bdf8) 38%, transparent), transparent 68%),
+    linear-gradient(180deg, #0b1428 0%, #152546 68%, #0a1224 100%);
+  border: 2px solid #335080;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: inset 0 -10px 16px rgba(2, 6, 23, 0.65);
+}
+
+.hangar-bay::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 8px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--unit-accent, #38bdf8);
+  opacity: 0.35;
+}
+
+.hangar-bay.evo-mid {
+  border-color: #38bdf8;
+  box-shadow: inset 0 0 14px rgba(56, 189, 248, 0.32);
+}
+
+.hangar-bay.evo-max {
+  border-color: #facc15;
+  box-shadow: inset 0 0 18px rgba(250, 204, 21, 0.36);
+}
+
+.hangar-bay .hangar-sprite {
+  width: 86px;
+  height: 86px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  position: relative;
+  z-index: 1;
+  filter: drop-shadow(0 4px 6px rgba(2, 6, 23, 0.6));
+}
+
+.hangar-air-badge {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 2;
+  background: rgba(14, 165, 233, 0.9);
+  border: 1.5px solid #bae6fd;
+  border-radius: 7px;
+  font-size: 11px;
+  line-height: 1;
+  padding: 2px 4px;
+}
+
+.hangar-unit-title {
+  font-weight: 900;
+  font-size: 17px;
+  color: #f8fafc;
+}
+
+.hangar-lv-pill {
+  color: #ffffff;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 900;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+}
+
+.hangar-unit-role {
+  font-size: 13px;
+  font-weight: 800;
+  color: #7dd3fc;
+  margin-top: 4px;
+}
+
+.hangar-unit-stats {
+  font-size: 13px;
+  font-weight: 800;
+  color: #e2e8f0;
+  margin-top: 6px;
+}
+
+.unit-card-hangar .unlock-row-light {
+  border-top: 1px dashed rgba(148, 163, 184, 0.3);
+  padding-top: 8px;
+}
+
+.turret-card {
+  background: linear-gradient(180deg, #162442 0%, #0e182e 100%);
+  border: 2px solid #2e4a79;
+  box-shadow: 0 3px 0 #050a14;
+}
+
+.turret-card.selected {
+  border-color: #facc15;
+  background: linear-gradient(180deg, #253459 0%, #142240 100%);
+  box-shadow: 0 3px 0 #78350f, 0 0 16px rgba(250, 204, 21, 0.22);
+}
+
+/* Pilot Stats & Diablo Talent Tree (強化頁) */
+.stat-card {
+  background: linear-gradient(180deg, #162442 0%, #0e182e 100%);
+  border: 2px solid #2e4a79;
+  box-shadow: 0 4px 0 #050a14;
+}
+
+.talent-branch {
+  background: linear-gradient(180deg, rgba(16, 28, 52, 0.95), rgba(10, 18, 36, 0.98));
+  border: 2px solid #2a436d;
+  box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.14);
+}
+
+.talent-node {
+  background: linear-gradient(180deg, #182848 0%, #101b34 100%);
+  border-color: #334e7d;
+  box-shadow: 0 3px 0 #050a14;
+}
+
+.talent-node.owned {
+  border-color: #38bdf8;
+  background: linear-gradient(180deg, #1a3660 0%, #112242 100%);
+}
+
+.talent-node.keystone-node.owned {
+  border-color: #facc15;
+  background: linear-gradient(180deg, #3b2a14 0%, #1f1629 100%);
+  box-shadow: 0 3px 0 #78350f, 0 0 18px rgba(250, 204, 21, 0.28);
+}
+
+/* Achievements Metallic Sheen (成就頁) */
+.ach-card {
+  background: linear-gradient(180deg, #162442 0%, #0e182e 100%);
+  border: 2px solid #2e4a79;
+  box-shadow: 0 4px 0 #050a14;
+}
+
+.ach-card.ach-ready {
+  border-color: #facc15;
+  background: linear-gradient(135deg, #2d2514 0%, #162442 100%);
+  box-shadow: 0 4px 0 #78350f, 0 0 18px rgba(250, 204, 21, 0.24);
+}
+
+.ach-card.ach-claimed {
+  border-color: #22c55e;
+  background: linear-gradient(180deg, #122c29 0%, #0d1d24 100%);
+}
+
+/* Save Terminal (存檔頁) */
+.save-code-box {
+  background: #070f20;
+  border: 2px solid #2b446e;
+  color: #7dd3fc;
+  box-shadow: inset 0 2px 8px rgba(2, 6, 23, 0.7);
+}
+
+/* Battle Cockpit HUD */
+.battle-top {
+  background: linear-gradient(180deg, rgba(20, 34, 62, 0.96), rgba(10, 18, 36, 0.98));
+  border: 2px solid #2c4a7c;
+  box-shadow: 0 4px 0 #050a14, inset 0 1px 0 rgba(125, 211, 252, 0.25);
+}
+
+.canvas-wrap {
+  border: 2.5px solid #38bdf8;
+  box-shadow: 0 6px 0 #050a14, 0 14px 30px rgba(2, 6, 23, 0.55);
+}
+
+.b-card {
+  background: linear-gradient(180deg, #182848 0%, #0f1b34 100%);
+  border: 2px solid #335080;
+  color: #f8fafc;
+  box-shadow: 0 3px 0 #050a14;
+}
+
+.b-card .b-card-name {
+  color: #f8fafc;
+  text-shadow: 0 1px 2px rgba(2, 6, 23, 0.85);
+}
+
+.b-card .b-card-cost {
+  color: #fde047;
+}
+
+.b-card.ready {
+  border-color: #38bdf8;
+  box-shadow: 0 3px 0 #0c2359, 0 0 12px rgba(56, 189, 248, 0.25);
+}
+
+.b-card.selected {
+  border-color: #facc15;
+  box-shadow: 0 3px 0 #78350f, 0 0 14px rgba(250, 204, 21, 0.35);
+}
+
+.stage-card.stage-card-has-bg .stage-stars {
+  color: #fde047;
+}
+
