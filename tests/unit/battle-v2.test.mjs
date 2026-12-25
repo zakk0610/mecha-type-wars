@@ -467,6 +467,7 @@ test('all 6 classic mechas fire distinct signature bullet/slash kinds and Ace st
     engine.projectiles = [];
     engine.slashes = [];
     engine.beams = [];
+    engine.muzzleFlashes = [];
     const card = { def: unit, lv: 1, evoStage: 0, cost: unit.cost, cooldown: 0, maxCooldown: unit.cooldown };
     engine.spawnAlly(card);
     const ally = engine.allies[engine.allies.length - 1];
@@ -474,6 +475,7 @@ test('all 6 classic mechas fire distinct signature bullet/slash kinds and Ace st
     const hpBefore = target.hp;
     engine.performAllyAttack(ally, target);
 
+    assert.ok(engine.muzzleFlashes.length > 0, `${unit.id} attack must emit a muzzle flash`);
     const [bucket, kind] = expected[unit.id];
     if (bucket === 'proj') {
       assert.equal(engine.projectiles.length, 1, `${unit.id} should fire a projectile`);
@@ -616,4 +618,25 @@ test('Diablo milestones and exclusive Tier 4 Keystones trigger distinct combat p
   assert.equal(afkCb.events.end.victory, false, 'Maxed Diablo build with 0 typing must still lose');
 });
 
+test('classic typing hits and kills emit muzzle flashes and flying energy orbs that clean up cleanly', () => {
+  const save = createDefaultSave();
+  const { callbacks } = createStubCallbacks();
+  const engine = new BattleEngine(STAGES[0], save, createStubRenderer(), callbacks);
+  engine.running = true;
 
+  const enemy = engine.spawnEnemy('cube');
+  enemy.x = 620;
+  engine.syncTargetPrompts();
+  assert.ok(enemy.prompt && enemy.prompt.keys.length > 0);
+
+  engine.muzzleFlashes = [];
+  engine.energyOrbs = [];
+  engine.handleKeyCode(enemy.prompt.keys[0].code);
+
+  assert.ok(engine.muzzleFlashes.length > 0, 'Sniper shot must emit a muzzle flash');
+  assert.ok(engine.energyOrbs.length >= 1, 'Correct keystroke must spawn flying golden energy orbs');
+
+  for (let i = 0; i < 20; i++) engine.update(0.05);
+  assert.equal(engine.muzzleFlashes.length, 0, 'Muzzle flashes must expire cleanly');
+  assert.equal(engine.energyOrbs.length, 0, 'Energy orbs must finish arcing and clean up');
+});

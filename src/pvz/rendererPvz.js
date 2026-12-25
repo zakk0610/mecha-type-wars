@@ -1099,38 +1099,81 @@ export class BattleRenderer {
       ctx.fill();
       ctx.stroke();
     } else if (p.kind === 'funnel_orb') {
-      ctx.fillStyle = 'rgba(168, 85, 247, 0.35)';
-      ctx.beginPath();
-      ctx.arc(0, 0, 16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#a855f7';
+      // Enlarged cel-shaded twin orbiting violet-cyan crystal orbs with crackling arc!
+      const spin = time * 16 + t * 10;
+      const r = 10.5;
+      const ox = Math.cos(spin) * 10;
+      const oy = Math.sin(spin) * 10;
+
       ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 4.6;
       ctx.beginPath();
-      ctx.arc(0, 0, 11, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(-ox, -oy);
+      ctx.lineTo(-oy * 0.45, ox * 0.45);
+      ctx.lineTo(ox, oy);
       ctx.stroke();
-      ctx.fillStyle = '#67e8f9';
-      ctx.beginPath();
-      ctx.arc(-2, -2, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(-3, -3, 2.5, 0, Math.PI * 2);
-      ctx.fill();
+
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      for (const [dx, dy, fill] of [
+        [ox, oy, '#a855f7'],
+        [-ox, -oy, '#38bdf8'],
+      ]) {
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(dx, dy - r * 0.95);
+        ctx.lineTo(dx + r * 0.78, dy);
+        ctx.lineTo(dx, dy + r * 0.95);
+        ctx.lineTo(dx - r * 0.78, dy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(dx, dy, r * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (p.kind === 'star_blast') {
+      // Enlarged cel-shaded sapphire-gold lance crowned with a rotating 4-point star!
+      ctx.save();
       ctx.rotate(ang);
-      ctx.fillStyle = 'rgba(250, 204, 21, 0.45)';
-      this.roundRect(ctx, -38, -8, 42, 16, 8);
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.42)';
+      this.roundRect(ctx, -40, -9, 44, 18, 9);
       ctx.fill();
       ctx.fillStyle = '#3b82f6';
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 2.5;
-      this.roundRect(ctx, -18, -8, 36, 16, 8);
+      this.roundRect(ctx, -18, -8, 34, 16, 8);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#fef08a';
-      this.roundRect(ctx, -10, -4, 24, 8, 4);
+      this.roundRect(ctx, -10, -4, 22, 8, 4);
+      ctx.fill();
+      ctx.restore();
+
+      const sr = 15;
+      ctx.rotate(time * 11);
+      ctx.fillStyle = '#facc15';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const rad = i % 2 === 0 ? sr : sr * 0.42;
+        const a = (i * Math.PI) / 4;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
       ctx.fill();
     } else if (p.kind === 'enemy_shell') {
       // Enlarged rotating spiky crimson mortar bomb

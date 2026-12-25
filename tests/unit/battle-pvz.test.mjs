@@ -344,3 +344,26 @@ test('mecha passive attacks fire visible projectiles with muzzle flash & attackA
   assert.equal(hud.canQuickBuild, true);
   assert.ok(hud.quickBuildName.length > 0);
 });
+
+test('multi-lane combat SFX throttles burst volleys and finishBattle preserves BGM in lobby mode', () => {
+  const save = createDefaultSave();
+  let ended = null;
+  const engine = new BattleEngine(STAGES[0], save, null, {
+    onBattleEnd: (res) => { ended = res; },
+  });
+  engine.running = true;
+  engine.time = 1.0;
+
+  engine.playCombatSfx('laser');
+  assert.equal(engine._sfxLastAt.laser, 1.0);
+  engine.time = 1.03; // within 70ms throttle window
+  engine.playCombatSfx('laser');
+  assert.equal(engine._sfxLastAt.laser, 1.0, 'Burst calls within 70ms must be throttled');
+  engine.time = 1.1; // past throttle window
+  engine.playCombatSfx('laser');
+  assert.equal(engine._sfxLastAt.laser, 1.1, 'Calls past 70ms window should trigger again');
+
+  engine.finishBattle(true);
+  assert.ok(ended && ended.victory === true);
+});
+

@@ -114,6 +114,8 @@ export class BattleEngine {
     this.fireZones = []; // ground scorch areas from missile / a2b
     this.chainArcs = []; // lightning arcs from funnel / a2 crit chain
     this.afterimages = []; // blink dash trails from saber
+    this.muzzleFlashes = []; // 8-point cel-shaded weapon fire bursts
+    this.energyOrbs = []; // golden energy orbs arcing from typed hits/kills toward energy HUD
     this.particles = [];
     this.floatingTexts = [];
 
@@ -754,13 +756,16 @@ export class BattleEngine {
     const isCrit = !isFinisher && this.rollCrit();
     const baseChipDmg = Math.round((16 + atkPts * 4) * this.atkMult * this.chipAtkMult * comboMult * (isCrit ? 1.65 : 1));
 
+    this.spawnMuzzleFlash(32, gy - 52, isFinisher ? '#facc15' : '#38bdf8', isFinisher ? 28 : 20, isFinisher ? 0.24 : 0.18);
+    this.spawnEnergyOrbs(tx, ty, 1);
+
     this.beams.push({
       x1: 32,
       y1: gy - 52,
       x2: tx,
       y2: ty,
       color: isFinisher ? '#facc15' : isCrit ? '#fde047' : '#38bdf8',
-      width: isFinisher ? 13 : isCrit ? 8 : 5.5,
+      width: isFinisher ? 14 : isCrit ? 9.5 : 7.5,
       life: isFinisher ? 0.28 : 0.2,
       maxLife: isFinisher ? 0.28 : 0.2,
     });
@@ -819,6 +824,7 @@ export class BattleEngine {
       this.spawnShockwave(955, gy - 70, '#facc15', 66);
       this.spawnExplosion(955, gy - 70, '#facc15', 14);
       this.addEnergy(Math.round(18 * lenMult));
+      this.spawnEnergyOrbs(955, gy - 70, 2);
       this.spawnText(915, gy - 110, `💥 -${siegeDmg}`, '#fde047', 19);
       this.damageEnemyBase(siegeDmg, false);
       return;
@@ -846,6 +852,7 @@ export class BattleEngine {
         this.damageEnemy(e, breakDmg, '#facc15', true, true, true);
         if (isCrit) this.triggerCritEffects(e, breakDmg, true);
         this.addEnergy(55);
+        this.spawnEnergyOrbs(e.x, ty, 3);
         this.spawnShockwave(e.x, ty, '#facc15', 92);
         this.spawnExplosion(e.x, ty, '#ef4444', 18);
         this.spawnExplosion(e.x, ty, '#facc15', 16);
@@ -1696,7 +1703,7 @@ export class BattleEngine {
     const ay = this.renderer?.airY || 145;
 
     for (const a of this.allies) {
-      if (a.attackAnim > 0) a.attackAnim = Math.max(0, a.attackAnim - dt * 4.5);
+      if (a.attackAnim > 0) a.attackAnim = Math.max(0, a.attackAnim - dt * 3.4);
       if (a.hitFlash > 0) a.hitFlash = Math.max(0, a.hitFlash - dt);
       if (a.overdriveTimer > 0) a.overdriveTimer = Math.max(0, a.overdriveTimer - dt);
       if (a.invulnTimer > 0) a.invulnTimer = Math.max(0, a.invulnTimer - dt);
@@ -1787,7 +1794,7 @@ export class BattleEngine {
 
     // Update Enemies
     for (const e of this.enemies) {
-      if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt * 4.5);
+      if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt * 3.4);
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       if (e.markedTimer > 0) e.markedTimer = Math.max(0, e.markedTimer - dt);
       if (e.armorBreakTimer > 0) e.armorBreakTimer = Math.max(0, e.armorBreakTimer - dt);
@@ -1885,7 +1892,7 @@ export class BattleEngine {
       this.syncTargetPrompts();
     }
 
-    // Update beams, slashes, shockwaves, chainArcs, afterimages, particles, floating texts
+    // Update beams, slashes, shockwaves, chainArcs, afterimages, muzzle flashes, energy orbs, particles, floating texts
     for (const b of this.beams) b.life -= dt;
     this.beams = this.beams.filter((b) => b.life > 0);
 
@@ -1900,6 +1907,14 @@ export class BattleEngine {
 
     for (const ai of this.afterimages) ai.life -= dt;
     this.afterimages = this.afterimages.filter((ai) => ai.life > 0);
+
+    for (const mf of this.muzzleFlashes) mf.life -= dt;
+    this.muzzleFlashes = this.muzzleFlashes.filter((mf) => mf.life > 0);
+
+    for (const orb of this.energyOrbs) {
+      orb.t += dt / orb.duration;
+    }
+    this.energyOrbs = this.energyOrbs.filter((orb) => orb.t < 1);
 
     for (const pt of this.particles) {
       pt.x += pt.vx * dt;
@@ -2091,6 +2106,7 @@ export class BattleEngine {
     if (a.typeId === 'missile') {
       // Heavy cel-shaded finned rocket that leaves burning fire zone on impact!
       const fireRadius = a.evoStage >= 1 ? 102 : 76;
+      this.spawnMuzzleFlash(mx, uy - 6, '#f97316', 20, 0.2);
       this.projectiles.push({
         side: 'ally',
         kind: 'rocket',
@@ -2130,6 +2146,7 @@ export class BattleEngine {
       const jumps = a.evoStage >= 1 ? 2 : 1;
       const slowDur = a.slowEffect + (a.evoStage >= 1 ? 0.8 : 0);
       const dmg = a.evoStage >= 2 ? Math.round(effAtk * 1.25) : effAtk;
+      this.spawnMuzzleFlash(mx - 4, uy - 8, '#a855f7', 19, 0.2);
       this.projectiles.push({
         side: 'ally',
         kind: 'plasma_orb',
@@ -2166,6 +2183,7 @@ export class BattleEngine {
       sound.laser();
       target.markedTimer = Math.max(target.markedTimer || 0, 4.5);
       const beamDmg = a.evoStage >= 1 ? Math.round(effAtk * 1.3) : effAtk;
+      this.spawnMuzzleFlash(mx, uy, '#4ade80', 17, 0.16);
       this.projectiles.push({
         side: 'ally',
         kind: 'pulse_bolt',
@@ -2202,6 +2220,7 @@ export class BattleEngine {
       // Royal Star-Nova Cannonball + twin wing-cannon flare streaks (Lv.10 +35% wider impact!)
       sound.laser();
       const aceDmg = a.evoStage >= 2 ? Math.round(effAtk * 1.35) : effAtk;
+      this.spawnMuzzleFlash(mx + 4, uy - 4, '#facc15', 24, 0.22);
       this.beams.push({
         x1: mx - 6,
         y1: uy - 18,
@@ -2254,6 +2273,7 @@ export class BattleEngine {
 
     if (a.typeId === 'saber') {
       sound.slash();
+      this.spawnMuzzleFlash(mx + 6, uy, '#ef4444', 19, 0.18);
       this.slashes.push({
         kind: 'cross_slash',
         x: target.x - 6,
@@ -2280,6 +2300,7 @@ export class BattleEngine {
 
     // Shield Mecha bash
     sound.shieldHit();
+    this.spawnMuzzleFlash(mx + 4, uy + 2, '#38bdf8', 18, 0.16);
     this.slashes.push({
       kind: 'shield_bash',
       x: mx + 8,
@@ -2315,6 +2336,13 @@ export class BattleEngine {
         ace: 'star_nova',
       };
       if (a.typeId !== 'missile') sound.laser();
+      this.spawnMuzzleFlash(
+        mx,
+        uy - (a.typeId === 'funnel' ? 12 : 4),
+        a.typeId === 'ace' ? '#facc15' : a.color,
+        a.typeId === 'ace' ? 24 : 18,
+        0.18
+      );
       this.projectiles.push({
         side: 'ally',
         kind: kindMap[a.typeId],
@@ -2344,6 +2372,7 @@ export class BattleEngine {
     }
     if (a.typeId === 'saber') {
       sound.slash();
+      this.spawnMuzzleFlash(mx + 6, uy, '#ef4444', 19, 0.18);
       this.slashes.push({
         kind: 'cross_slash',
         x: 945,
@@ -2357,6 +2386,7 @@ export class BattleEngine {
       });
     } else {
       sound.shieldHit();
+      this.spawnMuzzleFlash(mx + 4, uy + 2, '#38bdf8', 18, 0.16);
       this.slashes.push({
         kind: 'shield_bash',
         x: 945,
@@ -2381,6 +2411,7 @@ export class BattleEngine {
       : gy - 64;
 
     if (e.typeId === 'artillery') {
+      this.spawnMuzzleFlash(e.x - 14, ey - 8, '#f43f5e', 18, 0.18);
       this.projectiles.push({
         side: 'enemy',
         kind: 'mortar_shell',
@@ -2408,6 +2439,7 @@ export class BattleEngine {
     }
 
     if (e.typeId === 'ufo') {
+      this.spawnMuzzleFlash(e.x - 10, ey + 6, '#34d399', 15, 0.16);
       this.projectiles.push({
         side: 'enemy',
         kind: 'ufo_ring',
@@ -2555,6 +2587,9 @@ export class BattleEngine {
         : (this.reactorTimer > 0 ? Math.max(4, Math.round(e.reward * 0.25)) : 0);
       if (energyGain > 0) {
         this.addEnergy(energyGain);
+        if (fromTyping) {
+          this.spawnEnergyOrbs(e.x, (e.flying ? ay : gy) - 32, 3);
+        }
       }
       this.spawnExplosion(e.x, (e.flying ? ay : gy) - 32, e.color, e.isBoss ? 24 : 11);
       this.spawnShockwave(e.x, (e.flying ? ay : gy) - 32, e.accent || '#fde047', e.isBoss ? 90 : 48);
@@ -2762,6 +2797,30 @@ export class BattleEngine {
       life: 0.26,
       maxLife: 0.26,
     });
+  }
+
+  spawnMuzzleFlash(x, y, color = '#facc15', radius = 18, life = 0.18) {
+    if (this.muzzleFlashes.length >= 24) this.muzzleFlashes.shift();
+    this.muzzleFlashes.push({
+      x,
+      y,
+      color,
+      radius,
+      life,
+      maxLife: life,
+    });
+  }
+
+  spawnEnergyOrbs(x, y, count = 1) {
+    for (let i = 0; i < count; i++) {
+      if (this.energyOrbs.length >= 30) this.energyOrbs.shift();
+      this.energyOrbs.push({
+        fromX: x + (i - (count - 1) / 2) * 18,
+        fromY: y + (i - (count - 1) / 2) * 8,
+        t: -i * 0.08,
+        duration: count > 1 ? 0.6 : 0.52,
+      });
+    }
   }
 
   spawnText(x, y, text, color = '#fff', size = 15) {

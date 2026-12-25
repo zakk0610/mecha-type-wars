@@ -54,18 +54,26 @@ export class BattleRenderer {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(640, Math.floor(rect.width || 960));
     const h = Math.max(280, Math.min(460, Math.floor(rect.height || 360)));
-    if (this.canvas.width !== w * dpr || this.canvas.height !== h * dpr) {
-      this.canvas.width = w * dpr;
-      this.canvas.height = h * dpr;
+    const pixelW = Math.round(w * dpr);
+    const pixelH = Math.round(h * dpr);
+    let resized = false;
+    if (this.canvas.width !== pixelW || this.canvas.height !== pixelH) {
+      this.canvas.width = pixelW;
+      this.canvas.height = pixelH;
+      resized = true;
     }
     this.dpr = dpr;
     this.width = w;
     this.height = h;
     this.groundY = h - 48;
     this.airY = Math.max(108, Math.round(h * 0.42));
+    if (resized && this._lastState) {
+      this.render(this._lastState);
+    }
   }
 
   render(state) {
+    this._lastState = state;
     const ctx = this.ctx;
     const W = this.width;
     const H = this.height;
@@ -197,9 +205,12 @@ export class BattleRenderer {
       });
     }
 
-    // 7. Shockwaves, Projectiles, Slashes, Chain Lightning, Laser Beams
+    // 7. Shockwaves, Muzzle Flashes, Projectiles, Slashes, Chain Lightning, Laser Beams, Flying Energy Orbs
     for (const sw of state.shockwaves || []) {
       this.drawShockwave(ctx, toX(sw.x), sw.y, sw);
+    }
+    for (const mf of state.muzzleFlashes || []) {
+      this.drawMuzzleFlash(ctx, toX(mf.x), mf.y, mf);
     }
     for (const p of state.projectiles || []) {
       this.drawProjectile(ctx, toX(p.x), p.y, p, state.time);
@@ -212,6 +223,9 @@ export class BattleRenderer {
     }
     for (const b of state.beams || []) {
       this.drawBeam(ctx, toX(b.x1), b.y1, toX(b.x2), b.y2, b);
+    }
+    for (const orb of state.energyOrbs || []) {
+      this.drawEnergyOrb(ctx, orb, W, toX);
     }
 
     // 8. Particles (single save/restore outside hot loop)
@@ -597,21 +611,71 @@ export class BattleRenderer {
     }
 
     const bob = kbZ > 0 ? 0 : u.flying ? Math.sin(time * 5.5 + u.uid) * 6.5 : Math.sin(time * 9 + u.uid) * 2.5;
-    const attackKick = u.attackAnim > 0 ? Math.sin(u.attackAnim * Math.PI) * 11 : 0;
     const hitJitter = u.hitFlash > 0 ? (Math.random() - 0.5) * 4 : 0;
-    ctx.translate(x + attackKick + hitJitter, y + bob - kbZ);
-    if (kbRot) ctx.rotate(kbRot);
+    const atkP = kbZ <= 0 && u.attackAnim > 0 ? Math.sin(Math.min(1, u.attackAnim) * Math.PI) : 0;
+    let offsetX = 0;
+    let offsetY = 0;
+    let tilt = 0;
+    let sx = 1;
+    let sy = 1;
+    const id = u.typeId;
+    if (atkP > 0) {
+      if (id === 'shield') {
+        offsetX = atkP * 16;
+        tilt = atkP * 0.1;
+        sx = 1 + atkP * 0.1;
+        sy = 1 - atkP * 0.06;
+      } else if (id === 'saber') {
+        offsetX = atkP * 24;
+        tilt = atkP * 0.2;
+        sx = 1 + atkP * 0.14;
+      } else if (id === 'beam') {
+        offsetX = -atkP * 10;
+        tilt = -atkP * 0.11;
+        sx = 1 - atkP * 0.06;
+        sy = 1 + atkP * 0.07;
+      } else if (id === 'missile') {
+        offsetX = -atkP * 11;
+        offsetY = atkP * 4;
+        tilt = -atkP * 0.13;
+        sx = 1 + atkP * 0.13;
+        sy = 1 - atkP * 0.11;
+      } else if (id === 'funnel' || id === 'ace') {
+        offsetY = -atkP * 11;
+        sx = 1 + atkP * 0.08;
+        sy = 1 + atkP * 0.08;
+      } else {
+        offsetX = atkP * 11;
+      }
+    }
+
+    ctx.translate(x + offsetX + hitJitter, y + bob - kbZ);
 
     const spriteOffsetY = u.flying ? -drawSize * 0.65 : -drawSize + drawSize * 0.06;
     const centerY = spriteOffsetY + drawSize * 0.5;
+
+    // Special back aura during Ace / Funnel attack
+    if (atkP > 0 && (id === 'ace' || id === 'funnel')) {
+      ctx.strokeStyle = id === 'ace' ? '#facc15' : '#c084fc';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, centerY + offsetY, drawSize * (0.4 + atkP * 0.15), 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Overdrive / Red Awakening Aura
     if (u.overdriveTimer > 0 || globalOverdrive) {
       ctx.fillStyle = u.overdriveTimer > 0 ? 'rgba(250, 204, 21, 0.34)' : 'rgba(239, 68, 68, 0.28)';
       ctx.beginPath();
-      ctx.arc(0, centerY, drawSize * 0.46, 0, Math.PI * 2);
+      ctx.arc(0, centerY + offsetY, drawSize * 0.46, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    ctx.save();
+    ctx.translate(0, offsetY);
+    if (kbRot) ctx.rotate(kbRot);
+    else if (tilt !== 0) ctx.rotate(tilt);
+    if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
 
     // Saber fast motion lines behind sprite
     if (u.typeId === 'saber') {
@@ -684,6 +748,7 @@ export class BattleRenderer {
       ctx.arc(0, centerY, drawSize * 0.34, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
 
     // Energy Shield & Proportional HP Bars
     const barY = spriteOffsetY - 6;
@@ -716,12 +781,16 @@ export class BattleRenderer {
     }
 
     const bob = kbZ > 0 ? 0 : (e.flying ? Math.sin(time * 6 + e.uid) * 6 : Math.sin(time * 8 + e.uid) * 2.2);
-    const kick = e.attackAnim > 0 ? -Math.sin(e.attackAnim * Math.PI) * 10 : 0;
+    const atkP = kbZ <= 0 && e.attackAnim > 0 ? Math.sin(Math.min(1, e.attackAnim) * Math.PI) : 0;
+    const isArtillery = e.typeId === 'artillery';
+    const kick = isArtillery ? atkP * 9 : -atkP * 14;
+    const atkTilt = isArtillery ? atkP * 0.13 : -atkP * 0.14;
     const hitJitter = e.hitFlash > 0 ? (Math.random() - 0.5) * 6 : 0;
     const drawX = x + kick + hitJitter;
     const drawY = y + bob - kbZ;
     ctx.translate(drawX, drawY);
     if (kbRot) ctx.rotate(kbRot);
+    else if (atkTilt !== 0) ctx.rotate(atkTilt);
 
     const spriteOffsetY = e.flying ? -drawSize * 0.65 : -drawSize + drawSize * 0.06;
     const centerY = spriteOffsetY + drawSize * 0.5;
@@ -889,7 +958,7 @@ export class BattleRenderer {
     const headerText = isBoss
       ? (p.wordLabel ? `💥 ${pd.chargeSec}秒・${p.wordLabel}` : `💥 破盾 ${pd.chargeSec}秒`)
       : pd.isAirdrop
-        ? `${pd.chipBadge}`
+        ? (p.wordLabel ? `${pd.chipBadge}・${p.wordLabel}` : `${pd.chipBadge}`)
         : pd.isBaseTarget
           ? `🎯 基地${p.wordLabel ? `・${p.wordLabel}` : ''}`
           : p.wordLabel;
@@ -1271,19 +1340,78 @@ export class BattleRenderer {
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
-    // Outer translucent glow pass (zero shadowBlur)
-    ctx.globalAlpha = alpha * 0.32;
-    ctx.strokeStyle = b.color;
-    ctx.lineWidth = w * 2.2;
+    // Dark cel outline for high contrast on bright skies & grass
+    ctx.globalAlpha = alpha * 0.72;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = w + 4;
     ctx.stroke();
     // Main beam pass
     ctx.globalAlpha = alpha;
+    ctx.strokeStyle = b.color;
     ctx.lineWidth = w;
     ctx.stroke();
     // Inner white core
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = Math.max(2, w * 0.42);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  drawMuzzleFlash(ctx, x, y, mf) {
+    const p = Math.max(0, mf.life / mf.maxLife);
+    const r = Math.max(4, (mf.radius || 18) * (0.55 + (1 - p) * 0.65));
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = p;
+    ctx.fillStyle = mf.color;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const ang = (i * Math.PI) / 4;
+      const rad = i % 2 === 0 ? r : r * 0.36;
+      const px = Math.cos(ang) * rad;
+      const py = Math.sin(ang) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawEnergyOrb(ctx, orb, W, toX) {
+    if (orb.t < 0) return;
+    const t = Math.max(0, Math.min(1, orb.t));
+    const ease = 1 - Math.pow(1 - t, 2.2);
+    const startX = toX(orb.fromX);
+    const startY = orb.fromY;
+    const endX = Math.max(120, W - 210);
+    const endY = 12;
+    const sx = startX + (endX - startX) * ease;
+    const sy = startY + (endY - startY) * ease - Math.sin(t * Math.PI) * 52;
+    const r = 9.5 * (1 - t * 0.3);
+
+    ctx.save();
+    ctx.globalAlpha = t > 0.85 ? (1 - t) / 0.15 : 0.95;
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(sx, sy, Math.max(3, r), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fef9c3';
+    ctx.beginPath();
+    ctx.arc(sx - r * 0.25, sy - r * 0.25, Math.max(1.5, r * 0.42), 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 

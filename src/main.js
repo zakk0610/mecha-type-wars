@@ -427,9 +427,9 @@ function renderHangarTab(container) {
               <div style="font-size:12px;color:#cbd5e1;margin-top:5px;">${t.desc}</div>
               ${!unlocked ? `
                 <div class="unlock-row">
-                  <span class="unlock-cond">過第 ${t.unlockStage} 關送</span>
+                  <span class="unlock-cond">過第 ${t.unlockStage} 關免費送</span>
                   <button class="btn-gold btn-sm" data-unlock-turret="${t.id}" ${save.gold < t.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                    🔓 💰${t.unlockGold}
+                    🔓 💰${t.unlockGold} 搶先買
                   </button>
                 </div>
               ` : ''}
@@ -488,9 +488,9 @@ function renderHangarTab(container) {
                 </div>
               ` : `
                 <div class="unlock-row-light">
-                  <span style="font-size:12px;font-weight:800;color:#64748b;">過第 ${u.unlockStage} 關送</span>
+                  <span style="font-size:12px;font-weight:800;color:#64748b;">過第 ${u.unlockStage} 關免費送</span>
                   <button class="btn-gold btn-sm" data-unlock-unit="${u.id}" ${save.gold < u.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                    🔓 💰${u.unlockGold}
+                    🔓 💰${u.unlockGold} 搶先買
                   </button>
                 </div>
               `}
@@ -568,7 +568,7 @@ function renderSaveTab(container) {
     <div class="panel">
       <h3 class="panel-title">💾 存檔代碼</h3>
       <p style="font-size:13px;color:#cbd5e1;line-height:1.5;">
-        進度會自動保存，換裝置時貼上代碼就能繼續玩。
+        進度會自動儲存，換裝置時貼上代碼就能繼續玩。
       </p>
       <div style="margin-bottom:10px;">
         <div style="font-size:13px;font-weight:800;margin-bottom:4px;">📤 匯出</div>
@@ -726,7 +726,16 @@ function startBattle(stage) {
 
   let cardRefs = null;
   let lastEnergyStr = '';
+  let lastEnergyVal = 0;
+  let energyPopTimer = null;
   let lastComboStr = '';
+
+  const clearEnergyPopTimer = () => {
+    if (energyPopTimer) {
+      clearTimeout(energyPopTimer);
+      energyPopTimer = null;
+    }
+  };
 
   const initCardRefs = (cards, unitCapPerType) => {
     cardsEl.style.gridTemplateColumns = `repeat(${cards.length}, minmax(0, 1fr))`;
@@ -775,12 +784,18 @@ function startBattle(stage) {
       addPilotExp(save, amt);
     },
     onKeyFeedback: (code, isHit) => {
-      if (virtualKb) virtualKb.flashKey(code, isHit);
+      if (virtualKb && !save.settings.kbCollapsed) virtualKb.flashKey(code, isHit);
     },
     onHudUpdate: (hud) => {
       const energyStr = `⚡ ${hud.energy}/${hud.maxEnergy}`;
       if (energyStr !== lastEnergyStr) {
         energyEl.textContent = energyStr;
+        if (lastEnergyStr && hud.energy > lastEnergyVal) {
+          energyEl.classList.add('energy-pop');
+          clearEnergyPopTimer();
+          energyPopTimer = setTimeout(() => energyEl.classList.remove('energy-pop'), 180);
+        }
+        lastEnergyVal = hud.energy;
         lastEnergyStr = energyStr;
       }
       const comboStr = `🔥 ${hud.combo}`;
@@ -841,7 +856,7 @@ function startBattle(stage) {
         }
       });
 
-      if (virtualKb) {
+      if (virtualKb && !save.settings.kbCollapsed) {
         virtualKb.updateHighlights({
           primaryCode: hud.primaryCode,
           candidateCodes: hud.candidateCodes,
@@ -852,6 +867,7 @@ function startBattle(stage) {
       }
     },
     onBattleEnd: (res) => {
+      clearEnergyPopTimer();
       cleanupBattleListeners();
       if (activeRenderer) {
         activeRenderer.destroy();
@@ -892,6 +908,9 @@ function startBattle(stage) {
     kbToggleBtn.blur();
     persistSave(save);
     if (activeRenderer) activeRenderer.resize();
+    if (!save.settings.kbCollapsed && activeBattle) {
+      activeBattle.emitHud();
+    }
   };
 
   const battleBgmBtn = document.getElementById('btn-battle-bgm');
@@ -907,6 +926,7 @@ function startBattle(stage) {
     persistSave(save);
   };
   document.getElementById('btn-exit-battle').onclick = () => {
+    clearEnergyPopTimer();
     if (activeBattle) {
       activeBattle.stop();
       activeBattle = null;
@@ -966,7 +986,7 @@ function showResultModal(stage, res, leveledUp, unlocks) {
       <div class="modal-actions">
         <button class="btn-primary" id="btn-retry">🔄 再玩</button>
         <button class="btn-gold" id="btn-to-pilot">⚡ 強化</button>
-        <button class="btn-ghost" id="btn-to-home">🗺️ 選關</button>
+        <button class="btn-ghost" id="btn-to-home">🗺️ 出擊</button>
       </div>
     </div>
   `;

@@ -86,7 +86,7 @@ export const MECHA_UNITS = [
     scale: 1.18,
     evolutions: [
       { lv: 1, title: '爆炎砲手' },
-      { lv: 5, title: '赤炎重砲' },
+      { lv: 5, title: '爆裂轟雷' },
       { lv: 10, title: '炎龍重砲' },
     ],
   },

@@ -35,6 +35,15 @@ test('all mecha units have 3 evolution tiers with perks, signature skills, posit
       );
     }
   }
+  for (const classicUnit of MECHA_UNITS) {
+    const pvzUnit = PVZ_MECHA_UNITS.find((u) => u.id === classicUnit.id);
+    assert.ok(pvzUnit, `Multi-lane roster must contain mecha ${classicUnit.id}`);
+    assert.deepEqual(
+      pvzUnit.evolutions.map(({ lv, title }) => ({ lv, title })),
+      classicUnit.evolutions.map(({ lv, title }) => ({ lv, title })),
+      `Evolution titles for ${classicUnit.id} must stay synced between classic and multi-lane`
+    );
+  }
 });
 
 test('all stages reference valid enemy types, boss types, and monotonic scaling', () => {

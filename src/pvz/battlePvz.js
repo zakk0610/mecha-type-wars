@@ -574,6 +574,7 @@ export class BattleEngine {
   start() {
     this.running = true;
     this.lastTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    sound.unlockAudio();
     sound.setBgmCombo(0);
     sound.startStageBgm(this.stage, 'lobby');
     this.emitHud();
@@ -868,11 +869,23 @@ export class BattleEngine {
     return best;
   }
 
+  playCombatSfx(kind) {
+    if (!this._sfxLastAt) this._sfxLastAt = {};
+    const last = this._sfxLastAt[kind];
+    if (last !== undefined && this.time - last < 0.07) return;
+    this._sfxLastAt[kind] = this.time;
+    if (kind === 'shield') sound.shieldHit();
+    else if (kind === 'slash') sound.slash();
+    else if (kind === 'laser') sound.laser();
+    else if (kind === 'explosion') sound.explosion();
+  }
+
   performMechaPassiveAction(m, target) {
     // Passive attacks ALWAYS block/slow/mark & fire big visible projectiles while respecting anti-AFK floor!
     const id = m.def.id;
     m.attackAnim = 0.34;
     if (id === 'shield') {
+      this.playCombatSfx('shield');
       this.muzzleFlashes.push({ x: m.x + 0.42, lane: m.lane, color: '#38bdf8', accent: '#facc15', radius: 22, life: 0.2, maxLife: 0.2 });
       this.slashes.push({ kind: 'shield_bash', x: m.x + 0.48, lane: m.lane, color: '#38bdf8', accent: '#facc15', life: 0.28, maxLife: 0.28, scale: 1.25 });
       this.applyPassiveChip(target, m.atk);
@@ -880,6 +893,7 @@ export class BattleEngine {
         target.slowTimer = Math.max(target.slowTimer, 1.0);
       }
     } else if (id === 'beam') {
+      this.playCombatSfx('laser');
       this.muzzleFlashes.push({ x: m.x + 0.38, lane: m.lane, color: '#4ade80', accent: '#fef08a', radius: 18, life: 0.18, maxLife: 0.18 });
       const dist = Math.max(0.5, target.x - m.x);
       this.projectiles.push({
@@ -917,6 +931,7 @@ export class BattleEngine {
         applyBurn: true,
       });
     } else if (id === 'saber') {
+      this.playCombatSfx('slash');
       this.muzzleFlashes.push({ x: m.x + 0.48, lane: m.lane, color: '#ef4444', accent: '#67e8f9', radius: 22, life: 0.22, maxLife: 0.22 });
       this.slashes.push({ kind: 'cross_slash', x: m.x + 0.62, lane: m.lane, color: '#67e8f9', accent: '#ef4444', life: 0.28, maxLife: 0.28, scale: 1.55 });
       for (const e of this.enemies) {
@@ -926,6 +941,7 @@ export class BattleEngine {
         }
       }
     } else if (id === 'funnel') {
+      this.playCombatSfx('laser');
       this.muzzleFlashes.push({ x: m.x + 0.3, lane: m.lane, color: '#a855f7', accent: '#67e8f9', radius: 20, life: 0.22, maxLife: 0.22 });
       const targets = [target];
       if (m.lv >= 5) {
@@ -953,6 +969,7 @@ export class BattleEngine {
         });
       }
     } else if (id === 'ace') {
+      this.playCombatSfx('laser');
       this.muzzleFlashes.push({ x: m.x + 0.38, lane: m.lane, color: '#3b82f6', accent: '#facc15', radius: 26, life: 0.24, maxLife: 0.24 });
       const dist = Math.hypot(target.x - m.x, target.lane - m.lane);
       this.projectiles.push({
@@ -1284,6 +1301,7 @@ export class BattleEngine {
 
       if (p.t >= 1) {
         if (p.kind === 'missile') {
+          this.playCombatSfx('explosion');
           this.shockwaves.push({
             x: p.toX,
             lane: p.toLane,
@@ -1318,9 +1336,11 @@ export class BattleEngine {
           }
           this.spawnParticles(p.toX, p.toLane, p.accent || p.color, p.kind === 'star_blast' ? 12 : 7);
           if (p.kind === 'star_blast') {
+            this.playCombatSfx('explosion');
             this.shockwaves.push({ x: p.toX, lane: p.toLane, radius: 10, maxRadius: 56, color: '#facc15', life: 0.25, maxLife: 0.25 });
           }
         } else if (p.kind === 'enemy_shell') {
+          this.playCombatSfx('explosion');
           const victim = this.getPlacedMechas().find((m) => m.uid === p.targetUid);
           if (victim) {
             this.damageMecha(victim, p.dmg);
@@ -1957,7 +1977,7 @@ export class BattleEngine {
     if (!this.running) return;
     this.stop();
     sound.setBgmMode('lobby');
-    sound.stopBgm();
+    sound.duckBgmForSpeech(1400);
     if (victory) sound.victory();
     else sound.defeat();
 
