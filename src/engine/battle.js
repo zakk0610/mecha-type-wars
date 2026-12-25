@@ -104,6 +104,12 @@ export class BattleEngine {
     this.playerBaseHitFlash = 0;
     this.emergencyWaveUsed = false;
 
+    // Demon-King stage metadata & VFX pools
+    this.isDemon = Boolean(stage.isDemon);
+    this.stageTier = stage.demonStageNum || stage.id || 1;
+    this.enemySpawnSeq = 0;
+    this.bossBreaks = 0;
+
     // Entities & Combat Juice VFX
     this.allies = [];
     this.enemies = [];
@@ -112,7 +118,9 @@ export class BattleEngine {
     this.slashes = []; // melee slash arcs & shield bash waves
     this.shockwaves = []; // expanding cel-shaded impact rings
     this.fireZones = []; // ground scorch areas from missile / a2b
-    this.chainArcs = []; // lightning arcs from funnel / a2 crit chain
+    this.enemyFireZones = []; // demon artillery molten lava puddles
+    this.demonShards = []; // shattered hex shield crystal shards
+    this.chainArcs = []; // lightning arcs from funnel / a2 crit chain / demon shock
     this.afterimages = []; // blink dash trails from saber
     this.muzzleFlashes = []; // 8-point cel-shaded weapon fire bursts
     this.energyOrbs = []; // golden energy orbs arcing from typed hits/kills toward energy HUD
@@ -676,6 +684,9 @@ export class BattleEngine {
     sound.setBgmCombo(this.combo);
     this.earnedExp += 1;
     this.callbacks.onExpGain(1);
+    if (this.combo === 30) {
+      this.callbacks.onAchievementCheck?.({ maxCombo: this.maxCombo, bossBreaks: this.bossBreaks });
+    }
 
     const energyBonus = 14 + this.talentRank('c1b') * 4;
     this.addEnergy(energyBonus);
@@ -847,14 +858,15 @@ export class BattleEngine {
       // Boss Charging Red-Ring Shield Break!
       if (e.isBoss && e.charging) {
         e.charging = false;
-        e.chargeTimer = Math.max(7.5, 11.5 - (this.stage.id - 1) * 0.7);
+        e.chargeTimer = Math.max(7.5, 11.5 - (this.stageTier - 1) * 0.7);
         e.freezeTimer = Math.max(e.freezeTimer, 3.4 + this.stunBonus);
         e.prompt = null;
+        this.bossBreaks += 1;
         sound.bossBreak();
         this.triggerShake(16, 0.4);
-        const breakDmg = Math.round(e.maxHp * 0.15 * Math.min(1.3, comboMult) * (1 + this.talentRank('a3b') * 0.15));
+        const breakDmg = Math.round(e.maxHp * (this.isDemon ? 0.12 : 0.15) * Math.min(1.3, comboMult) * (1 + this.talentRank('a3b') * 0.15));
         this.applyKnockback(e, 'enemy', 1.25);
-        this.damageEnemy(e, breakDmg, '#facc15', true, true, true);
+        this.damageEnemy(e, breakDmg, '#facc15', true, true, true, true);
         if (isCrit) this.triggerCritEffects(e, breakDmg, true);
         this.addEnergy(55);
         this.spawnEnergyOrbs(e.x, ty, 3);
@@ -862,6 +874,9 @@ export class BattleEngine {
         this.spawnExplosion(e.x, ty, '#ef4444', 18);
         this.spawnExplosion(e.x, ty, '#facc15', 16);
         this.spawnText(e.x, ty - 68, '💥 破盾暈眩！', '#fde047', 22);
+        if (this.bossBreaks >= 3) {
+          this.callbacks.onAchievementCheck?.({ maxCombo: this.maxCombo, bossBreaks: this.bossBreaks });
+        }
         this.triggerCappedBarrageBonus();
         return;
       }
@@ -1350,7 +1365,7 @@ export class BattleEngine {
   getSwarmChargeRate(allyCount) {
     if (allyCount < this.swarmThreshold) return 0;
     const excess = allyCount - this.swarmThreshold;
-    return Math.min(1.55, 1 + excess * (0.12 + (this.stage.id - 1) * 0.025));
+    return Math.min(1.55, 1 + excess * (0.12 + (this.stageTier - 1) * 0.025));
   }
 
   stepEnemyFortressUltimate(dt) {
@@ -1373,7 +1388,7 @@ export class BattleEngine {
       this.enemyUltCharge += dt * this.getSwarmChargeRate(allyCount);
       if (this.enemyUltCharge >= this.enemyUltCooldown) {
         const escalateByCount =
-          this.stage.id >= 3 &&
+          this.stageTier >= 3 &&
           this.enemyUltCount > 0 &&
           (this.enemyUltCount + 1) % 4 === 0;
         const isSuper =
@@ -1411,7 +1426,7 @@ export class BattleEngine {
 
     if (kind === 'super' && aliveAllies.length > 1) {
       this.superUltCount += 1;
-      this.superUltLockout = Math.max(32, 42 - (this.stage.id - 2) * 3);
+      this.superUltLockout = Math.max(32, 42 - (this.stageTier - 2) * 3);
       sound.explosion();
       sound.bossSpawn();
       this.triggerShake(20, 0.5);
@@ -1468,16 +1483,16 @@ export class BattleEngine {
       y1: gy - 62,
       x2: 40,
       y2: gy - 50,
-      color: '#f43f5e',
-      width: 26,
+      color: this.isDemon ? '#c026d3' : '#f43f5e',
+      width: this.isDemon ? 32 : 26,
       life: 0.4,
       maxLife: 0.4,
     });
-    this.spawnShockwave(520, gy - 56, '#f43f5e', 140);
+    this.spawnShockwave(520, gy - 56, this.isDemon ? '#c026d3' : '#f43f5e', 140);
 
-    const baseDmg = Math.round(65 + this.stage.id * 35);
+    const baseDmg = Math.round((65 + this.stageTier * 35) * (this.isDemon ? 1.45 : 1));
     for (const a of aliveAllies) {
-      const rawHit = Math.max(baseDmg, Math.round(a.maxHp * 0.2));
+      const rawHit = Math.max(baseDmg, Math.round(a.maxHp * (this.isDemon ? 0.26 : 0.2)));
       const hitDmg = Math.max(12, Math.round(rawHit * (1 - this.ultDmgReduce)));
       this.damageAlly(a, hitDmg);
       if (a.hp > 0 && a.kbTimer <= 0) {
@@ -1568,17 +1583,33 @@ export class BattleEngine {
     const def = ENEMY_TYPES[typeKey] || ENEMY_TYPES.cube;
     const stageScale = this.stage.enemyStatScale || 1.0;
     const frenzyBoost =
-      !isStageBoss && this.stage.id >= 2 && this.time > 85
+      !isStageBoss && this.stageTier >= 2 && this.time > 85
         ? 1 + Math.min(0.85, (this.time - 85) * 0.02)
         : 1;
     const hpScale = isStageBoss
       ? scaleBoost * (def.isBoss ? 1 : 2.6 * stageScale)
       : scaleBoost * stageScale;
-    const atkScale = isStageBoss
-      ? (def.isBoss ? (1 + (stageScale - 1) * 0.25) : 1.4 * (1 + (stageScale - 1) * 0.65))
-      : (1 + (stageScale - 1) * 0.78) * frenzyBoost;
+    const demonAtkBoost = this.isDemon ? (isStageBoss ? 2.15 : 1.8) : 1;
+    const atkScale = (isStageBoss
+      ? (def.isBoss ? (1 + (stageScale - 1) * (this.isDemon ? 0.45 : 0.25)) : 1.4 * (1 + (stageScale - 1) * 0.65))
+      : (1 + (stageScale - 1) * 0.78) * frenzyBoost) * demonAtkBoost;
     const maxHp = Math.round(def.hp * hpScale);
     const kbCount = isStageBoss ? Math.max(def.kbCount || 2, 3) : (def.kbCount || 2);
+
+    this.enemySpawnSeq += 1;
+    let demonAffix = null;
+    if (this.isDemon) {
+      const pool = this.stage.affixPool || ['flame', 'shield', 'shock'];
+      if (isStageBoss) {
+        demonAffix = pool[0] || 'shield';
+      } else if ((def.weight || 1) >= 2 || this.enemySpawnSeq % 3 === 0) {
+        demonAffix = pool[this.enemySpawnSeq % pool.length];
+      }
+    }
+    const isFlame = demonAffix === 'flame';
+    const hasDemonShield = this.isDemon && (demonAffix === 'shield' || isStageBoss);
+    const demonShieldHp = hasDemonShield ? Math.round(maxHp * (isStageBoss ? 0.35 : 0.42)) : 0;
+
     const e = {
       uid: this.uidCounter++,
       typeId: def.id,
@@ -1586,10 +1617,16 @@ export class BattleEngine {
       yJitter: (Math.random() - 0.5) * 14,
       hp: maxHp,
       maxHp,
+      demonShieldHp,
+      demonShieldMaxHp: demonShieldHp,
+      demonAffix,
+      shockCharge: 0,
+      isDemonEnemy: this.isDemon,
+      enraged: false,
       atk: Math.round(def.atk * atkScale),
       range: def.range,
-      speed: def.speed * (frenzyBoost > 1.1 ? 1.16 : 1),
-      attackInterval: def.attackInterval,
+      speed: Math.round(def.speed * (frenzyBoost > 1.1 ? 1.16 : 1) * (isFlame ? 1.22 : 1)),
+      attackInterval: Number((def.attackInterval * (isFlame ? 0.82 : 1)).toFixed(2)),
       attackCd: 0.4,
       attackAnim: 0,
       hitFlash: 0,
@@ -1601,15 +1638,15 @@ export class BattleEngine {
       reward: def.reward,
       color: def.color,
       accent: def.accent,
-      scale: def.scale * (isStageBoss && !def.isBoss ? 1.24 : 1),
+      scale: def.scale * (isStageBoss && !def.isBoss ? 1.24 : 1) * (this.isDemon && isStageBoss ? 1.08 : 1),
       isBoss: def.isBoss || isStageBoss,
       freezeTimer: 0,
       slowTimer: 0,
       markedTimer: 0,
       armorBreakTimer: 0,
       charging: false,
-      chargeTimer: 5.5,
-      chargeDuration: 8.5,
+      chargeTimer: this.isDemon ? 4.8 : 5.5,
+      chargeDuration: this.isDemon ? 7.8 : 8.5,
       chargeRemaining: 0,
       prompt: null,
       kbCount,
@@ -1729,7 +1766,7 @@ export class BattleEngine {
       if (this.enemies.length < 14) {
         const pool = this.stage.waves.map((w) => w.type);
         this.spawnEnemy(pool[Math.floor(Math.random() * pool.length)]);
-        if (this.stage.id >= 3 && this.time >= 85 && this.endlessTicks % 2 === 0 && this.enemies.length < 14) {
+        if (this.stageTier >= 3 && this.time >= 85 && this.endlessTicks % 2 === 0 && this.enemies.length < 14) {
           const escort = this.spawnEnemy(pool[Math.floor(Math.random() * pool.length)]);
           if (escort) escort.x = 924;
         }
@@ -1837,6 +1874,21 @@ export class BattleEngine {
     }
     this.fireZones = this.fireZones.filter((z) => z.life > 0);
 
+    // Update Demon Enemy Lava Fire Zones (from Demon Artillery molten meteors)
+    for (const ez of this.enemyFireZones) {
+      ez.life -= dt;
+      ez.tickTimer -= dt;
+      if (ez.tickTimer <= 0 && ez.life > 0) {
+        ez.tickTimer = 0.45;
+        for (const a of this.allies) {
+          if (a.hp > 0 && !a.flying && Math.abs(a.x - ez.x) <= ez.radius) {
+            this.damageAlly(a, ez.dps);
+          }
+        }
+      }
+    }
+    this.enemyFireZones = this.enemyFireZones.filter((ez) => ez.life > 0);
+
     // Update Enemies
     for (const e of this.enemies) {
       if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt * 3.4);
@@ -1870,13 +1922,13 @@ export class BattleEngine {
         const aliveAllyCount = this.allies.filter((a) => a.hp > 0).length;
         const bossSwarmRate =
           aliveAllyCount >= this.swarmThreshold
-            ? 1 + (aliveAllyCount - this.swarmThreshold + 1) * (0.15 + (this.stage.id - 1) * 0.05)
+            ? 1 + (aliveAllyCount - this.swarmThreshold + 1) * (0.15 + (this.stageTier - 1) * 0.05)
             : 1;
         if (!e.charging) {
-          e.chargeTimer -= dt * bossSwarmRate;
+          e.chargeTimer -= dt * bossSwarmRate * (e.enraged ? 1.25 : 1);
           if (e.chargeTimer <= 0) {
             e.charging = true;
-            e.chargeRemaining = e.chargeDuration;
+            e.chargeRemaining = e.enraged ? Math.max(6.2, e.chargeDuration - 1.5) : e.chargeDuration;
             const isLockedHere = this.lockedTarget?.kind === 'enemy' && this.lockedTarget.uid === e.uid;
             if (!isLockedHere || !e.prompt || e.prompt.progress === 0) {
               const { lang, difficulty } = this.save.settings;
@@ -1890,18 +1942,24 @@ export class BattleEngine {
           e.chargeRemaining -= dt;
           if (e.chargeRemaining <= 0) {
             e.charging = false;
-            e.chargeTimer = Math.max(5.5, 9.0 - (this.stage.id - 1) * 0.8);
+            e.chargeTimer = Math.max(5.5, 9.0 - (this.stageTier - 1) * 0.8);
             sound.explosion();
             this.triggerShake(14, 0.34);
-            this.spawnShockwave(e.x, gy - 50, '#ef4444', 175);
+            this.spawnShockwave(e.x, gy - 50, this.isDemon ? '#c026d3' : '#ef4444', 175);
+            if (this.isDemon && e.enraged) {
+              for (const ox of [-140, -50, 40]) {
+                const lx = Math.max(80, Math.min(920, e.x + ox));
+                this.beams.push({ x1: lx, y1: 12, x2: lx, y2: gy - 12, color: '#e879f9', width: 12, life: 0.32, maxLife: 0.32 });
+              }
+            }
             this.allies.forEach((a) => {
               if (Math.abs(a.x - e.x) < 280) {
                 this.applyKnockback(a, 'ally', 1.35);
                 this.damageAlly(a, Math.round(e.atk * 1.35), e);
               }
             });
-            if (this.stage.id >= 2) {
-              this.spawnEnemy(this.stage.id >= 3 ? 'ufo' : 'runner');
+            if (this.stageTier >= 2) {
+              this.spawnEnemy(this.stageTier >= 3 ? 'ufo' : 'runner');
             }
             this.spawnText(e.x, gy - 115, '💢 魔王震波！', '#f87171', 20);
           }
@@ -1963,6 +2021,15 @@ export class BattleEngine {
       orb.t += dt / orb.duration;
     }
     this.energyOrbs = this.energyOrbs.filter((orb) => orb.t < 1);
+
+    for (const sh of this.demonShards) {
+      sh.x += sh.vx * dt;
+      sh.y += sh.vy * dt;
+      sh.vy += 320 * dt;
+      sh.rot += sh.vRot * dt;
+      sh.life -= dt;
+    }
+    this.demonShards = this.demonShards.filter((sh) => sh.life > 0);
 
     for (const pt of this.particles) {
       pt.x += pt.vx * dt;
@@ -2086,6 +2153,17 @@ export class BattleEngine {
       }
     } else {
       // Enemy projectile impact
+      if (p.spawnEnemyFire) {
+        if (this.enemyFireZones.length >= 6) this.enemyFireZones.shift();
+        this.enemyFireZones.push({
+          x: p.x1,
+          radius: 68,
+          dps: Math.max(12, Math.round(p.dmg * 0.24)),
+          life: 2.6,
+          maxLife: 2.6,
+          tickTimer: 0.35,
+        });
+      }
       if (p.aoe) {
         sound.explosion();
         this.spawnShockwave(p.x1, p.y1, p.color, p.aoeRadius * 0.8);
@@ -2457,12 +2535,13 @@ export class BattleEngine {
     const ty = target
       ? (target.flying ? ay - 16 : gy - 36) - (target.kbZ || 0)
       : gy - 64;
+    const isDemonMob = Boolean(e.isDemonEnemy || this.isDemon);
 
     if (e.typeId === 'artillery') {
-      this.spawnMuzzleFlash(e.x - 14, ey - 8, '#f43f5e', 18, 0.18);
+      this.spawnMuzzleFlash(e.x - 14, ey - 8, isDemonMob ? '#c026d3' : '#f43f5e', isDemonMob ? 22 : 18, 0.18);
       this.projectiles.push({
         side: 'enemy',
-        kind: 'mortar_shell',
+        kind: isDemonMob ? 'demon_meteor' : 'mortar_shell',
         x0: e.x - 14,
         y0: ey - 8,
         x1: tx,
@@ -2470,13 +2549,14 @@ export class BattleEngine {
         x: e.x - 14,
         y: ey - 8,
         angle: -2.6,
-        arcHeight: 72,
+        arcHeight: isDemonMob ? 84 : 72,
         elapsed: 0,
         duration: 0.42,
-        radius: 6.5,
-        color: '#f43f5e',
-        accent: '#fda4af',
+        radius: isDemonMob ? 8.5 : 6.5,
+        color: isDemonMob ? '#a855f7' : '#f43f5e',
+        accent: isDemonMob ? '#f97316' : '#fda4af',
         smoke: true,
+        spawnEnemyFire: isDemonMob,
         dmg: e.atk,
         aoe: true,
         aoeRadius: e.aoeRadius || 65,
@@ -2487,10 +2567,10 @@ export class BattleEngine {
     }
 
     if (e.typeId === 'ufo') {
-      this.spawnMuzzleFlash(e.x - 10, ey + 6, '#34d399', 15, 0.16);
+      this.spawnMuzzleFlash(e.x - 10, ey + 6, isDemonMob ? '#c084fc' : '#34d399', isDemonMob ? 19 : 15, 0.16);
       this.projectiles.push({
         side: 'enemy',
-        kind: 'ufo_ring',
+        kind: isDemonMob ? 'demon_plasma_ring' : 'ufo_ring',
         x0: e.x - 10,
         y0: ey + 6,
         x1: tx,
@@ -2501,9 +2581,9 @@ export class BattleEngine {
         arcHeight: 10,
         elapsed: 0,
         duration: 0.25,
-        radius: 6,
-        color: '#34d399',
-        accent: '#a7f3d0',
+        radius: isDemonMob ? 7.5 : 6,
+        color: isDemonMob ? '#a855f7' : '#34d399',
+        accent: isDemonMob ? '#facc15' : '#a7f3d0',
         smoke: false,
         dmg: e.atk,
         aoe: false,
@@ -2514,17 +2594,74 @@ export class BattleEngine {
       return;
     }
 
-    // Melee / Boss slash VFX
-    this.slashes.push({
-      x: tx + 6,
-      y: ty,
-      dir: -1,
-      radius: e.isBoss ? 52 : 28,
-      color: '#f43f5e',
-      accent: '#fde047',
-      life: 0.16,
-      maxLife: 0.16,
-    });
+    // Demon Obsidian Dragon Emperor: Piercing Black-Crimson Flame Breath Beam!
+    if (isDemonMob && e.typeId === 'boss') {
+      const reachX = Math.max(44, Math.min(tx - 40, e.x - e.range - 50));
+      this.spawnMuzzleFlash(e.x - 28, gy - 62, '#ef4444', 28, 0.22);
+      this.beams.push({
+        kind: 'demon_breath',
+        x1: e.x - 24,
+        y1: gy - 58,
+        x2: reachX,
+        y2: gy - 42,
+        color: e.enraged ? '#c026d3' : '#dc2626',
+        width: e.enraged ? 24 : 16,
+        life: 0.34,
+        maxLife: 0.34,
+      });
+      this.spawnShockwave(tx, gy - 40, e.enraged ? '#c026d3' : '#ef4444', e.enraged ? 118 : 88);
+      if (target) {
+        this.allies.forEach((a) => {
+          if (a.hp > 0 && a.x >= reachX - 20 && a.x <= e.x + 15) {
+            this.damageAlly(a, e.atk, e);
+          }
+        });
+        this.spawnExplosion(target.x, gy - 36, '#ef4444', 12);
+      } else {
+        this.damagePlayerBase(e.atk);
+      }
+      return;
+    }
+
+    // Demon melee attack VFX variants (magma_fissure for tank, demon_claw for runner/cube)
+    if (isDemonMob && e.typeId === 'tank') {
+      this.slashes.push({
+        kind: 'magma_fissure',
+        x: tx + 4,
+        y: gy - 12,
+        dir: -1,
+        radius: e.isBoss ? 64 : 44,
+        color: '#f97316',
+        accent: '#c026d3',
+        life: 0.24,
+        maxLife: 0.24,
+      });
+      this.spawnShockwave(tx, gy - 10, '#f97316', e.isBoss ? 86 : 56);
+    } else if (isDemonMob) {
+      this.slashes.push({
+        kind: 'demon_claw',
+        x: tx + 6,
+        y: ty,
+        dir: -1,
+        radius: e.isBoss ? 56 : 34,
+        color: '#e879f9',
+        accent: '#dc2626',
+        life: 0.2,
+        maxLife: 0.2,
+      });
+    } else {
+      // Standard Melee / Boss slash VFX
+      this.slashes.push({
+        x: tx + 6,
+        y: ty,
+        dir: -1,
+        radius: e.isBoss ? 52 : 28,
+        color: '#f43f5e',
+        accent: '#fde047',
+        life: 0.16,
+        maxLife: 0.16,
+      });
+    }
 
     if (target) {
       if (e.aoe) {
@@ -2533,7 +2670,7 @@ export class BattleEngine {
             this.damageAlly(a, e.atk, e);
           }
         });
-        this.spawnExplosion(target.x, gy - 32, '#f43f5e', 8);
+        this.spawnExplosion(target.x, gy - 32, isDemonMob ? '#c026d3' : '#f43f5e', 8);
       } else {
         this.damageAlly(target, e.atk, e);
       }
@@ -2573,7 +2710,27 @@ export class BattleEngine {
     return best;
   }
 
-  damageEnemy(e, rawDmg, color = '#ffffff', showNumber = false, isCrit = false, fromTyping = false) {
+  spawnDemonShards(x, y, count = 9) {
+    for (let i = 0; i < count; i++) {
+      if (this.demonShards.length >= 48) this.demonShards.shift();
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+      const spd = 75 + Math.random() * 145;
+      this.demonShards.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 95,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 14,
+        size: 5 + Math.random() * 4,
+        color: i % 2 === 0 ? '#c084fc' : '#facc15',
+        life: 0.55 + Math.random() * 0.25,
+        maxLife: 0.8,
+      });
+    }
+  }
+
+  damageEnemy(e, rawDmg, color = '#ffffff', showNumber = false, isCrit = false, fromTyping = false, bypassBossCap = false) {
     if (e.hp <= 0) return;
     let dmg = rawDmg;
 
@@ -2602,21 +2759,105 @@ export class BattleEngine {
       const chillMult = c2Rank === 1 ? 1.2 : c2Rank === 2 ? 1.35 : 1.5;
       dmg = Math.round(dmg * chillMult);
     }
-    e.hp -= dmg;
-    e.hitFlash = 0.11;
+
+    // Demon-King Boss single-hit burst cap (prevents 3-second full-Diablo melts while preserving sustained DPS!)
+    if (this.isDemon && e.isBoss && !bypassBossCap) {
+      const capRatio = this.stage.bossDamageCapRatio || 0.08;
+      dmg = Math.min(dmg, Math.max(40, Math.round(e.maxHp * capRatio)));
+    }
 
     const gy = this.renderer?.groundY || 320;
     const ay = this.renderer?.airY || 145;
+    const midY = (e.flying ? ay : gy) - 34 - (e.kbZ || 0);
     const baseY = (e.flying ? ay : gy) - 44 - (e.kbZ || 0);
 
-    if (showNumber) {
+    // Demon Hex Shield barrier absorbs damage before HP (armor break & typing finishers shred it +35%!)
+    let hpDmg = dmg;
+    if ((e.demonShieldHp || 0) > 0) {
+      const shieldEff = fromTyping || e.armorBreakTimer > 0 || this.armorPen >= 0.2 ? 1.35 : 1.0;
+      const shieldDmg = Math.round(dmg * shieldEff);
+      if (shieldDmg >= e.demonShieldHp) {
+        const overflow = Math.max(0, Math.round((shieldDmg - e.demonShieldHp) / shieldEff));
+        e.demonShieldHp = 0;
+        hpDmg = overflow;
+        sound.bossBreak();
+        this.spawnDemonShards(e.x, midY, e.isBoss ? 14 : 9);
+        this.spawnShockwave(e.x, midY, '#c084fc', e.isBoss ? 88 : 58);
+        this.spawnText(e.x, baseY - 22, '💥 魔盾碎裂！', '#e879f9', 16);
+      } else {
+        e.demonShieldHp -= shieldDmg;
+        hpDmg = 0;
+        e.hitFlash = 0.11;
+        if (showNumber) {
+          this.spawnText(e.x + (Math.random() - 0.5) * 16, baseY - 12, `🛡️ -${shieldDmg}`, '#c084fc', 14);
+        }
+      }
+    }
+
+    if (hpDmg > 0) {
+      e.hp -= hpDmg;
+    }
+    e.hitFlash = 0.11;
+
+    if (showNumber && hpDmg > 0) {
       this.spawnText(
         e.x + (Math.random() - 0.5) * 18,
         baseY - 12,
-        isCrit ? `💥 -${dmg}` : `-${dmg}`,
+        isCrit ? `💥 -${hpDmg}` : `-${hpDmg}`,
         isCrit ? '#fde047' : color,
         isCrit ? 19 : 14
       );
+    }
+
+    // Demon Shock Affix: retaliates with purple electric knockback pulse every 5 hits!
+    if (e.hp > 0 && e.demonAffix === 'shock') {
+      e.shockCharge = (e.shockCharge || 0) + 1;
+      if (e.shockCharge >= 5) {
+        e.shockCharge = 0;
+        this.spawnShockwave(e.x, midY, '#e879f9', 112);
+        const pulseDmg = Math.max(12, Math.round(e.atk * 0.48));
+        for (const a of this.allies) {
+          if (a.hp > 0 && !a.flying && Math.abs(a.x - e.x) <= 115) {
+            this.chainArcs.push({
+              x1: e.x,
+              y1: midY,
+              x2: a.x,
+              y2: gy - 36,
+              color: '#e879f9',
+              life: 0.22,
+              maxLife: 0.22,
+            });
+            this.damageAlly(a, pulseDmg, e);
+            if (a.hp > 0 && a.kbTimer <= 0) this.applyKnockback(a, 'ally', 0.6);
+          }
+        }
+      }
+    }
+
+    // Demon Boss Phase 2 Enrage at <= 50% HP!
+    if (this.isDemon && e.isBoss && !e.enraged && e.hp > 0 && e.hp <= e.maxHp * 0.5) {
+      e.enraged = true;
+      e.scale = Number((e.scale * 1.12).toFixed(2));
+      e.attackInterval = Number((e.attackInterval * 0.78).toFixed(2));
+      e.speed = Math.round(e.speed * 1.15);
+      e.chargeTimer = Math.min(e.chargeTimer, 3.0);
+      e.demonShieldHp = Math.max(e.demonShieldHp || 0, Math.round(e.maxHp * 0.18));
+      e.demonShieldMaxHp = Math.max(e.demonShieldMaxHp || 1, e.demonShieldHp);
+      sound.bossSpawn();
+      this.triggerShake(18, 0.45);
+      this.spawnShockwave(e.x, midY, '#ef4444', 180);
+      this.spawnShockwave(e.x, midY, '#c026d3', 130);
+      this.allies.forEach((a) => {
+        if (a.hp > 0 && Math.abs(a.x - e.x) < 260) {
+          this.applyKnockback(a, 'ally', 1.25);
+        }
+      });
+      const rally = this.stageTier >= 4 ? ['tank', 'artillery'] : ['runner', 'ufo'];
+      rally.forEach((rk, i) => {
+        const mob = this.spawnEnemy(rk);
+        if (mob) mob.x = Math.min(936, e.x + 35 + i * 24);
+      });
+      this.spawnText(e.x, baseY - 38, '🔥 魔王狂化！', '#f43f5e', 23);
     }
 
     // Battle Cats KB threshold check!
@@ -2635,6 +2876,18 @@ export class BattleEngine {
         this.addEnergy(energyGain);
         if (fromTyping) {
           this.spawnEnergyOrbs(e.x, (e.flying ? ay : gy) - 32, 3);
+        }
+      }
+      // Demon Flame Affix: death nova flame wave!
+      if (e.demonAffix === 'flame') {
+        const novaDmg = Math.max(15, Math.round(e.atk * 0.58));
+        this.spawnShockwave(e.x, midY, '#f97316', 105);
+        this.spawnShockwave(e.x, midY, '#c026d3', 72);
+        this.spawnExplosion(e.x, midY, '#f97316', 14);
+        for (const a of this.allies) {
+          if (a.hp > 0 && !a.flying && Math.abs(a.x - e.x) <= 95) {
+            this.damageAlly(a, novaDmg, e);
+          }
         }
       }
       this.spawnExplosion(e.x, (e.flying ? ay : gy) - 32, e.color, e.isBoss ? 24 : 11);
@@ -2724,28 +2977,44 @@ export class BattleEngine {
 
   damageEnemyBase(dmg, showNumber = false) {
     if (this.enemyBaseHp <= 0) return;
-    this.enemyBaseHp = Math.max(0, this.enemyBaseHp - dmg);
+    let effDmg = dmg;
+    if (this.isDemon) {
+      const bossAlive = this.enemies.some((e) => e.isBoss && e.hp > 0);
+      if (bossAlive) {
+        effDmg = Math.max(10, Math.round(effDmg * 0.3));
+      }
+      effDmg = Math.min(effDmg, Math.max(80, Math.round(this.enemyBaseMaxHp * 0.03)));
+    }
+    this.enemyBaseHp = Math.max(0, this.enemyBaseHp - effDmg);
     this.enemyBaseHitFlash = 0.11;
 
     if (showNumber) {
-      this.spawnText(935, (this.renderer?.groundY || 320) - 96, `-${dmg}`, '#38bdf8', 14);
+      this.spawnText(935, (this.renderer?.groundY || 320) - 96, `-${effDmg}`, '#38bdf8', 14);
     }
 
     if (!this.bossSpawned && this.stage.bossTriggerRatio > 0 && this.enemyBaseHp / this.enemyBaseMaxHp <= this.stage.bossTriggerRatio) {
       this.bossSpawned = true;
       sound.bossSpawn();
       this.triggerShake(16, 0.45);
-      this.spawnShockwave(920, (this.renderer?.groundY || 320) - 56, '#f43f5e', 160);
+      this.spawnShockwave(920, (this.renderer?.groundY || 320) - 56, this.isDemon ? '#c026d3' : '#f43f5e', 160);
       this.allies.forEach((a) => {
         this.applyKnockback(a, 'ally', 1.4);
       });
-      this.spawnEnemy(this.stage.bossType || 'boss', this.stage.bossScaleBoost || 1.0, true);
+      if (this.stage.doubleBoss) {
+        const boost = (this.stage.bossScaleBoost || 1.0) * 0.68;
+        const b1 = this.spawnEnemy(this.stage.bossType || 'boss', boost, true);
+        const b2 = this.spawnEnemy(this.stage.bossType || 'boss', boost, true);
+        if (b1) b1.x = 940;
+        if (b2) b2.x = 900;
+      } else {
+        this.spawnEnemy(this.stage.bossType || 'boss', this.stage.bossScaleBoost || 1.0, true);
+      }
       const escorts = this.stage.bossEscorts || [];
       escorts.forEach((typeKey, idx) => {
         const mob = this.spawnEnemy(typeKey);
         if (mob) mob.x = 936 - idx * 18;
       });
-      this.spawnText(560, 110, '⚠️ 大魔王登場！', '#f43f5e', 25);
+      this.spawnText(560, 110, this.isDemon ? '👑 魔王降臨！' : '⚠️ 大魔王登場！', this.isDemon ? '#e879f9' : '#f43f5e', 25);
     }
 
     if (this.enemyBaseHp <= 0) {
@@ -2805,7 +3074,7 @@ export class BattleEngine {
     }
 
     const goldReward = victory ? this.stage.rewardGold : Math.round(this.stage.rewardGold * 0.3);
-    const bonusExp = victory ? 20 + this.stage.id * 8 : 5;
+    const bonusExp = victory ? 20 + this.stageTier * 8 + (this.isDemon ? 45 : 0) : 5;
 
     this.callbacks.onBattleEnd({
       victory,
@@ -2818,6 +3087,10 @@ export class BattleEngine {
       kills: this.kills,
       accuracy,
       maxCombo: this.maxCombo,
+      bossBreaks: this.bossBreaks,
+      fullBaseHp: this.playerBaseHp >= this.playerBaseMaxHp,
+      isDemon: this.isDemon,
+      demonStageNum: this.stage.demonStageNum || 0,
     });
   }
 

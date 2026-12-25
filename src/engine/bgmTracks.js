@@ -930,6 +930,11 @@ export const STAGE_THEME_TO_BGM = {
   skybridge: 'skybridge',
   port: 'port',
   fortress: 'fortress',
+  demon_meadow: 'canyon',
+  demon_canyon: 'port',
+  demon_skybridge: 'skybridge',
+  demon_port: 'fortress',
+  demon_fortress: 'fortress',
 };
 
 export function getBgmTrackForStage(stage) {

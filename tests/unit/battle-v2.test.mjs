@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, MECHA_UNITS, BASE_TURRETS } from '../../src/data/gameData.js';
-import { createDefaultSave, syncStageUnlocks, unlockUnitWithGold, unlockTurretWithGold } from '../../src/engine/storage.js';
+import { STAGES, DEMON_STAGES, MECHA_UNITS, BASE_TURRETS } from '../../src/data/gameData.js';
+import {
+  createDefaultSave,
+  syncStageUnlocks,
+  unlockUnitWithGold,
+  unlockTurretWithGold,
+  applyBuildPreset,
+} from '../../src/engine/storage.js';
 import { BattleEngine } from '../../src/engine/battle.js';
 
 function createStubRenderer() {
@@ -716,4 +722,120 @@ test('classic Option B balance: scaled mobs survive weak finishers, boss resists
   }
   assert.ok(res.events.end, 'Lv1 casual run on Stage 5 must resolve decisively');
   assert.equal(res.events.end.victory, false, 'Lv1 unupgraded casual player must not beat Stage 5 without upgrades');
+});
+
+test('Demon-King stages enforce hex shields, burst cap, shock/flame affixes, boss Phase 2 enrage, doubleBoss, and custom attack VFX', () => {
+  const save = createDefaultSave();
+  save.level = 30;
+  save.unlockedUnits = ['shield', 'saber', 'beam', 'missile', 'funnel', 'ace'];
+  save.deck = ['shield', 'saber', 'beam', 'missile', 'ace'];
+  for (const k of Object.keys(save.unitLevels)) save.unitLevels[k] = 10;
+  save.statPointsSpent = { atk: 12, def: 12, spd: 12, eco: 12 };
+  applyBuildPreset(save, 'assault');
+
+  // 1. Demon Stage 5: Boss hex shield shatter, single-hit burst cap, Phase 2 enrage, and Demon Dragon Breath beam
+  const { callbacks } = createStubCallbacks();
+  const d5 = new BattleEngine(DEMON_STAGES[4], save, createStubRenderer(), callbacks);
+  d5.running = true;
+  const boss = d5.spawnEnemy('boss', DEMON_STAGES[4].bossScaleBoost, true);
+  boss.x = 680;
+  assert.equal(boss.isDemonEnemy, true);
+  assert.ok(boss.demonShieldHp > 0, 'Demon boss must spawn with a hex shield');
+
+  // Single massive hit is capped by bossDamageCapRatio and absorbed by hex shield first
+  const shieldBefore = boss.demonShieldHp;
+  d5.damageEnemy(boss, 999999, '#fff', false, false, false, false);
+  assert.ok(boss.demonShieldHp < shieldBefore, 'Hex shield must absorb damage');
+  assert.equal(boss.hp, boss.maxHp, 'Capped damage absorbed by hex shield should not one-shot boss HP');
+
+  // Shattering hex shield emits demonShards
+  boss.demonShieldHp = 20;
+  d5.demonShards = [];
+  d5.damageEnemy(boss, 500, '#fff', false, false, true, true);
+  assert.equal(boss.demonShieldHp, 0);
+  assert.ok(d5.demonShards.length > 0, 'Breaking hex shield must spawn crystal demonShards');
+
+  // Dropping boss <= 50% HP triggers Phase 2 Enrage with shield refresh and escorts
+  const enemiesBeforeEnrage = d5.enemies.length;
+  boss.hp = Math.round(boss.maxHp * 0.52);
+  d5.damageEnemy(boss, Math.round(boss.maxHp * 0.1), '#fff', false, false, true, true);
+  assert.equal(boss.enraged, true, 'Demon boss must enter Phase 2 Enrage at <= 50% HP');
+  assert.ok(boss.demonShieldHp > 0, 'Phase 2 Enrage must refresh a fresh hex shield');
+  assert.ok(d5.enemies.length > enemiesBeforeEnrage, 'Phase 2 Enrage must summon rally escorts');
+
+  // Demon Fortress Boss Barrier reduces direct siege damage by 70% while boss is alive
+  const baseBefore = d5.enemyBaseHp;
+  d5.damageEnemyBase(1000, false);
+  assert.equal(baseBefore - d5.enemyBaseHp, 300, 'Demon Fortress barrier must cut damage to 30% while Demon Boss lives');
+
+  // Demon attack VFX: boss -> demon_breath, artillery -> demon_meteor -> enemyFireZones, ufo -> demon_plasma_ring, tank -> magma_fissure, runner -> demon_claw
+  const shieldCard = d5.cards.find((c) => c.def.id === 'shield');
+  d5.spawnAlly(shieldCard);
+  const ally = d5.allies[0];
+  ally.x = 560;
+
+  d5.beams = [];
+  d5.performEnemyAttack(boss, ally, 320, 145);
+  assert.ok(d5.beams.some((b) => b.kind === 'demon_breath'), 'Demon Dragon Emperor must fire demon_breath beam');
+
+  const art = d5.spawnEnemy('artillery');
+  d5.projectiles = [];
+  d5.performEnemyAttack(art, ally, 320, 145);
+  const meteor = d5.projectiles.find((p) => p.kind === 'demon_meteor');
+  assert.ok(meteor, 'Demon artillery must fire demon_meteor');
+  d5.enemyFireZones = [];
+  d5.resolveProjectileImpact(meteor);
+  assert.ok(d5.enemyFireZones.length > 0, 'demon_meteor impact must leave a molten enemyFireZone');
+
+  const ufo = d5.spawnEnemy('ufo');
+  d5.projectiles = [];
+  d5.performEnemyAttack(ufo, ally, 320, 145);
+  assert.ok(d5.projectiles.some((p) => p.kind === 'demon_plasma_ring'), 'Demon UFO must fire demon_plasma_ring');
+
+  const tank = d5.spawnEnemy('tank');
+  d5.slashes = [];
+  d5.performEnemyAttack(tank, ally, 320, 145);
+  assert.ok(d5.slashes.some((s) => s.kind === 'magma_fissure'), 'Demon tank must emit magma_fissure');
+
+  const runner = d5.spawnEnemy('runner');
+  d5.slashes = [];
+  d5.performEnemyAttack(runner, ally, 320, 145);
+  assert.ok(d5.slashes.some((s) => s.kind === 'demon_claw'), 'Demon runner must emit demon_claw');
+
+  // Shock affix retaliation pulse after 5 hits & Flame affix death nova
+  const shockMob = d5.spawnEnemy('tank');
+  shockMob.demonAffix = 'shock';
+  shockMob.demonShieldHp = 0;
+  shockMob.x = 580;
+  ally.hp = ally.maxHp;
+  d5.chainArcs = [];
+  for (let i = 0; i < 5; i++) d5.damageEnemy(shockMob, 10);
+  assert.ok(d5.chainArcs.length > 0, 'Shock affix must fire electric retaliation chainArcs every 5 hits');
+
+  const flameMob = d5.spawnEnemy('cube');
+  flameMob.demonAffix = 'flame';
+  flameMob.demonShieldHp = 0;
+  flameMob.x = 570;
+  const allyHpBeforeNova = ally.hp;
+  d5.damageEnemy(flameMob, flameMob.maxHp + 50);
+  assert.ok(ally.hp < allyHpBeforeNova, 'Flame affix death nova must damage nearby ground allies');
+
+  // 2. Demon Stage 1 doubleBoss spawns 2 bosses on trigger (respects 3% single-hit Demon Fortress cap)
+  const d1 = new BattleEngine(DEMON_STAGES[0], save, createStubRenderer(), callbacks);
+  d1.running = true;
+  d1.enemies = [];
+  d1.enemyBaseHp = Math.round(d1.enemyBaseMaxHp * 0.73);
+  d1.damageEnemyBase(900, false);
+  const spawnedBosses = d1.enemies.filter((e) => e.isBoss);
+  assert.equal(spawnedBosses.length, 2, 'Demon Stage 1 doubleBoss must spawn 2 bosses');
+
+  // 3. Maxed Diablo AFK (0 typing) must still lose Demon Stage 1 cleanly
+  const afkRes = createStubCallbacks();
+  const afkSim = new BattleEngine(DEMON_STAGES[0], save, createStubRenderer(), afkRes.callbacks);
+  afkSim.running = true;
+  for (let step = 0; step < 1200 && !afkRes.events.end; step++) {
+    afkSim.update(0.05);
+  }
+  assert.ok(afkRes.events.end, 'AFK run on Demon Stage 1 must end');
+  assert.equal(afkRes.events.end.victory, false, 'Maxed Diablo 0-typing AFK must lose Demon Stage 1');
 });

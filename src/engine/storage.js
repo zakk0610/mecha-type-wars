@@ -3,9 +3,12 @@
 import {
   MECHA_UNITS,
   BASE_TURRETS,
+  STAGES,
+  DEMON_STAGES,
   TALENT_TREES,
   TALENT_TIER_REQ,
   BUILD_PRESETS,
+  ACHIEVEMENTS,
 } from '../data/gameData.js';
 
 const STORAGE_KEY = 'mecha_type_wars_save_v1';
@@ -19,6 +22,9 @@ for (const tree of TALENT_TREES) {
     TALENT_MAP.set(node.id, { ...node, branch: tree.branch });
   }
 }
+
+const ACHIEVEMENT_MAP = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
+const VALID_KEYSTONES = new Set(['a4', 'b4', 'c4']);
 
 function clampInt(val, min, max, fallback) {
   const n = Number(val);
@@ -48,6 +54,11 @@ export function createDefaultSave() {
     deck: [...INITIAL_UNITS], // 2..5 active battle slots
     selectedTurret: 'knockback',
     stageStars: {}, // { 1: 3, 2: 2 }
+    demonStageStars: {}, // { 1: 3, 2: 2, ... }
+    achievements: [], // unlocked achievement IDs
+    claimedAchievements: [], // claimed reward IDs
+    clearedKeystones: [], // ['a4', 'b4', 'c4']
+    equippedBadge: '', // title badge icon from unlocked achievements
     settings: {
       lang: 'zh', // 'zh' | 'en'
       difficulty: 'starter', // 'starter' | 'combo' | 'word'
@@ -102,6 +113,13 @@ function normalizeSave(parsed) {
     for (const [k, v] of Object.entries(safeParsed.stageStars)) {
       const id = clampInt(k, 1, 99, 0);
       if (id > 0) stageStars[id] = clampInt(v, 0, 3, 0);
+    }
+  }
+  const demonStageStars = {};
+  if (safeParsed.demonStageStars && typeof safeParsed.demonStageStars === 'object') {
+    for (const [k, v] of Object.entries(safeParsed.demonStageStars)) {
+      const id = clampInt(k, 1, 99, 0);
+      if (id > 0) demonStageStars[id] = clampInt(v, 0, 3, 0);
     }
   }
   const maxClearedStage = Object.entries(stageStars).reduce(
@@ -171,6 +189,25 @@ function normalizeSave(parsed) {
   const talentRanks = normalizeTalentRanks(safeParsed.talentRanks, safeParsed.talents);
   const talents = Object.keys(talentRanks);
 
+  const achievements = Array.isArray(safeParsed.achievements)
+    ? [...new Set(safeParsed.achievements)].filter((id) => ACHIEVEMENT_MAP.has(id))
+    : [];
+  const achSet = new Set(achievements);
+  const claimedAchievements = Array.isArray(safeParsed.claimedAchievements)
+    ? [...new Set(safeParsed.claimedAchievements)].filter((id) => achSet.has(id))
+    : [];
+  const clearedKeystones = Array.isArray(safeParsed.clearedKeystones)
+    ? [...new Set(safeParsed.clearedKeystones)].filter((id) => VALID_KEYSTONES.has(id))
+    : [];
+
+  const unlockedBadges = new Set(
+    achievements.map((id) => ACHIEVEMENT_MAP.get(id)?.titleBadge).filter(Boolean)
+  );
+  const equippedBadge =
+    typeof safeParsed.equippedBadge === 'string' && unlockedBadges.has(safeParsed.equippedBadge)
+      ? safeParsed.equippedBadge
+      : '';
+
   return {
     pilotName: typeof safeParsed.pilotName === 'string' && safeParsed.pilotName.trim()
       ? safeParsed.pilotName.trim().slice(0, 16)
@@ -182,6 +219,11 @@ function normalizeSave(parsed) {
     unitLevels,
     settings,
     stageStars,
+    demonStageStars,
+    achievements,
+    claimedAchievements,
+    clearedKeystones,
+    equippedBadge,
     keyStats: safeParsed.keyStats && typeof safeParsed.keyStats === 'object' ? { ...safeParsed.keyStats } : {},
     unlockedUnits,
     unlockedTurrets,
@@ -454,4 +496,105 @@ export function getBaseEvolutionStage(pilotLevel) {
   if (pilotLevel >= 5) return 1;
   return 0;
 }
+
+export function isDemonModeUnlocked(save) {
+  return Boolean((save?.stageStars?.[5] || 0) > 0);
+}
+
+export function getTotalDemonStars(save) {
+  return Object.values(save?.demonStageStars || {}).reduce((a, b) => a + b, 0);
+}
+
+export function getUnclaimedAchievementCount(save) {
+  if (!save) return 0;
+  const unlocked = Array.isArray(save.achievements) ? save.achievements : [];
+  const claimed = new Set(Array.isArray(save.claimedAchievements) ? save.claimedAchievements : []);
+  return unlocked.filter((id) => !claimed.has(id)).length;
+}
+
+export function evaluateAchievements(save, ctx = null) {
+  if (!save) return [];
+  if (!Array.isArray(save.achievements)) save.achievements = [];
+  if (!Array.isArray(save.claimedAchievements)) save.claimedAchievements = [];
+  if (!Array.isArray(save.clearedKeystones)) save.clearedKeystones = [];
+
+  // Record keystone clear if victory with active Tier 4 keystone
+  if (ctx?.victory) {
+    const ks = ctx.keystone || getSelectedKeystone(save);
+    if (ks && VALID_KEYSTONES.has(ks) && !save.clearedKeystones.includes(ks)) {
+      save.clearedKeystones.push(ks);
+    }
+  }
+
+  const unlockedSet = new Set(save.achievements);
+  const newlyUnlocked = [];
+
+  const grant = (id) => {
+    if (!unlockedSet.has(id) && ACHIEVEMENT_MAP.has(id)) {
+      unlockedSet.add(id);
+      save.achievements.push(id);
+      newlyUnlocked.push(ACHIEVEMENT_MAP.get(id));
+    }
+  };
+
+  // Growth achievements
+  if ((save.stageStars?.[1] || 0) > 0) grant('first_win');
+  if (STAGES.every((st) => (save.stageStars?.[st.id] || 0) >= 3)) grant('normal_all_stars');
+  if (Object.values(save.unitLevels || {}).some((lv) => lv >= 10)) grant('unit_max_evo');
+
+  // Typing skill achievements (can trigger live mid-battle or at battle end!)
+  if ((ctx?.maxCombo || 0) >= 30) grant('combo_30');
+  if (ctx?.victory && (ctx?.accuracy || 0) >= 95) grant('sharpshooter');
+  if ((ctx?.bossBreaks || 0) >= 3) grant('shield_breaker');
+
+  // Diablo build achievements
+  if (getSelectedKeystone(save)) grant('keystone_awake');
+  if (save.clearedKeystones.length >= 3) grant('keystone_master');
+
+  // Demon-King endgame achievements
+  if ((save.demonStageStars?.[1] || 0) > 0 || (ctx?.victory && ctx?.isDemon && ctx?.demonStageNum === 1)) {
+    grant('demon_first');
+  }
+  if ((save.demonStageStars?.[5] || 0) > 0 || (ctx?.victory && ctx?.isDemon && ctx?.demonStageNum === 5)) {
+    grant('demon_dragon');
+  }
+  if (ctx?.victory && ctx?.isDemon && ctx?.fullBaseHp) {
+    grant('demon_flawless');
+  }
+  if (DEMON_STAGES.every((st) => (save.demonStageStars?.[st.demonStageNum] || 0) >= 3)) {
+    grant('demon_all_stars');
+  }
+
+  return newlyUnlocked;
+}
+
+export function claimAchievementReward(save, id) {
+  const ach = ACHIEVEMENT_MAP.get(id);
+  if (!ach || !save) return false;
+  if (!Array.isArray(save.achievements) || !save.achievements.includes(id)) return false;
+  if (!Array.isArray(save.claimedAchievements)) save.claimedAchievements = [];
+  if (save.claimedAchievements.includes(id)) return false;
+
+  save.claimedAchievements.push(id);
+  save.gold += ach.rewardGold;
+  if (ach.titleBadge && !save.equippedBadge) {
+    save.equippedBadge = ach.titleBadge;
+  }
+  return true;
+}
+
+export function equipTitleBadge(save, badge) {
+  if (!save) return false;
+  if (!badge) {
+    save.equippedBadge = '';
+    return true;
+  }
+  const unlockedBadges = new Set(
+    (save.achievements || []).map((id) => ACHIEVEMENT_MAP.get(id)?.titleBadge).filter(Boolean)
+  );
+  if (!unlockedBadges.has(badge)) return false;
+  save.equippedBadge = badge;
+  return true;
+}
+
 

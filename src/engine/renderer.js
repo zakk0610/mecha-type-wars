@@ -12,6 +12,11 @@ const STAGE_THEMES = {
   skybridge: { skyTop: '#6366f1', skyBot: '#dbeafe', hill: '#93c5fd', ground: '#64748b', lane: '#e2e8f0', border: '#3b82f6' },
   port: { skyTop: '#0284c7', skyBot: '#bae6fd', hill: '#94a3b8', ground: '#475569', lane: '#cbd5e1', border: '#0ea5e9' },
   fortress: { skyTop: '#312e81', skyBot: '#6d28d9', hill: '#4c1d95', ground: '#475569', lane: '#64748b', border: '#f43f5e' },
+  demon_meadow: { skyTop: '#1e1b4b', skyBot: '#581c87', hill: '#312e81', ground: '#3b2f5c', lane: '#433863', border: '#c026d3' },
+  demon_canyon: { skyTop: '#450a0a', skyBot: '#9a3412', hill: '#7c2d12', ground: '#451a1a', lane: '#522222', border: '#f97316' },
+  demon_skybridge: { skyTop: '#0f172a', skyBot: '#3b0764', hill: '#312e81', ground: '#1e293b', lane: '#334155', border: '#e879f9' },
+  demon_port: { skyTop: '#172554', skyBot: '#701a75', hill: '#334155', ground: '#27273f', lane: '#353554', border: '#f43f5e' },
+  demon_fortress: { skyTop: '#090514', skyBot: '#450a0a', hill: '#1f1235', ground: '#1c1429', lane: '#2d1b3d', border: '#facc15' },
 };
 
 export class BattleRenderer {
@@ -134,9 +139,12 @@ export class BattleRenderer {
       this.drawLockSightline(ctx, toX(32), this.groundY - 52, toX(tc.x), tc.y, state.time);
     }
 
-    // 4.5 Ground Fire Zones (Missile & Scorched Earth)
+    // 4.5 Ground Fire Zones (Missile & Scorched Earth + Demon Molten Lava Zones)
     if (state.fireZones?.length > 0) {
       this.drawFireZones(ctx, toX, state.fireZones, state.time);
+    }
+    if (state.enemyFireZones?.length > 0) {
+      this.drawEnemyFireZones(ctx, toX, state.enemyFireZones, state.time);
     }
 
     // 4.6 Saber Blink-Dash Afterimages
@@ -222,13 +230,13 @@ export class BattleRenderer {
       this.drawChainArcs(ctx, toX, state.chainArcs);
     }
     for (const b of state.beams || []) {
-      this.drawBeam(ctx, toX(b.x1), b.y1, toX(b.x2), b.y2, b);
+      this.drawBeam(ctx, toX(b.x1), b.y1, toX(b.x2), b.y2, b, state.time);
     }
     for (const orb of state.energyOrbs || []) {
       this.drawEnergyOrb(ctx, orb, W, toX);
     }
 
-    // 8. Particles (single save/restore outside hot loop)
+    // 8. Particles & Demon Shield Shards (single save/restore outside hot loop)
     if (state.particles.length > 0) {
       ctx.save();
       for (const pt of state.particles) {
@@ -239,6 +247,9 @@ export class BattleRenderer {
         ctx.fill();
       }
       ctx.restore();
+    }
+    if (state.demonShards?.length > 0) {
+      this.drawDemonShards(ctx, toX, state.demonShards);
     }
 
     // 9. Target Word Prompts (drawn above units & VFX so typing targets are ALWAYS razor-clear!)
@@ -310,6 +321,64 @@ export class BattleRenderer {
   }
 
   drawBackdropDecor(ctx, W, time, theme) {
+    if (theme && theme.startsWith('demon_')) {
+      // Blood-Moon Eclipse Disc (cel-shaded, zero shadowBlur)
+      const moonX = W * 0.72;
+      const moonY = 66;
+      const pulse = 1 + Math.sin(time * 2.4) * 0.04;
+      ctx.fillStyle = theme === 'demon_fortress' ? 'rgba(250, 204, 21, 0.14)' : 'rgba(244, 63, 94, 0.16)';
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, 54 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = theme === 'demon_skybridge' ? '#e879f9' : '#f43f5e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, 38 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#090514';
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, 33, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = theme === 'demon_fortress' ? '#facc15' : '#fb923c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, 33, -0.8, 1.4);
+      ctx.stroke();
+
+      // Occasional distant violet lightning bolt in storm/fortress themes
+      if ((theme === 'demon_skybridge' || theme === 'demon_fortress') && Math.sin(time * 2.7) > 0.94) {
+        const lx = W * 0.32 + Math.sin(Math.floor(time * 2)) * 120;
+        ctx.strokeStyle = '#f5d0fe';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(lx, 0);
+        ctx.lineTo(lx - 14, 42);
+        ctx.lineTo(lx + 10, 74);
+        ctx.lineTo(lx - 8, 120);
+        ctx.stroke();
+      }
+
+      // Rising crimson/violet/gold embers (deterministic, zero allocation)
+      const emberColors = ['#f97316', '#e879f9', '#facc15'];
+      for (let i = 0; i < 20; i++) {
+        const x = ((i * 73 + Math.sin(time * 1.4 + i) * 18) % W + W) % W;
+        const y = ((this.groundY - ((time * (18 + (i % 4) * 7) + i * 29) % this.groundY)) + this.groundY) % this.groundY;
+        const sz = 2.2 + (i % 3) * 0.9;
+        ctx.fillStyle = emberColors[i % 3];
+        ctx.beginPath();
+        ctx.moveTo(x, y - sz);
+        ctx.lineTo(x + sz * 0.8, y);
+        ctx.lineTo(x, y + sz);
+        ctx.lineTo(x - sz * 0.8, y);
+        ctx.closePath();
+        ctx.fill();
+      }
+      return;
+    }
+
     if (theme === 'fortress') {
       ctx.fillStyle = 'rgba(255,255,255,0.65)';
       for (let i = 0; i < 26; i++) {
@@ -446,6 +515,40 @@ export class BattleRenderer {
 
     const sprite = getSprite('base:enemy');
     const size = 172;
+
+    // Demon Fortress rotating dark-purple & gold crystal ring behind fortress
+    if (state.isDemon) {
+      const cy = -size * 0.5;
+      ctx.strokeStyle = 'rgba(192, 38, 211, 0.55)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.ellipse(6, cy, 76, 22, -0.18, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(6, cy, 62, 16, 0.22, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let i = 0; i < 4; i++) {
+        const ang = state.time * 1.9 + (i * Math.PI) / 2;
+        const ox = 6 + Math.cos(ang) * 74;
+        const oy = cy + Math.sin(ang) * 20;
+        ctx.fillStyle = i % 2 === 0 ? '#e879f9' : '#facc15';
+        ctx.strokeStyle = '#090514';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy - 7);
+        ctx.lineTo(ox + 5, oy);
+        ctx.lineTo(ox, oy + 7);
+        ctx.lineTo(ox - 5, oy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
     if (sprite) {
       ctx.drawImage(sprite, -size * 0.44, -size + size * 0.06, size, size);
     } else {
@@ -474,7 +577,7 @@ export class BattleRenderer {
       ctx.globalAlpha = 1;
     }
 
-    this.drawHpBar(ctx, 8, -size - 6, 86, 11, state.enemyBaseHp, state.enemyBaseMaxHp, '#ef4444');
+    this.drawHpBar(ctx, 8, -size - 6, 86, 11, state.enemyBaseHp, state.enemyBaseMaxHp, state.isDemon ? '#c026d3' : '#ef4444');
     if (state.enemyUltWindup > 0 || (state.enemyUltCharge > 0 && state.enemyUltCooldown > 0)) {
       const ratio = state.enemyUltWindup > 0
         ? 1
@@ -520,6 +623,96 @@ export class BattleRenderer {
       }
     }
     ctx.restore();
+  }
+
+  drawEnemyFireZones(ctx, toX, zones, time) {
+    ctx.save();
+    for (const z of zones) {
+      const sx = toX(z.x);
+      const alpha = Math.min(1, z.life / 0.6) * 0.82;
+      const rx = Math.max(28, (z.radius || 58) * 0.7);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(112, 26, 117, 0.62)';
+      ctx.beginPath();
+      ctx.ellipse(sx, this.groundY + 2, rx, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(sx, this.groundY + 2, rx * 0.82, 7.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Demon magenta & magma flame spikes (zero shadowBlur)
+      for (let i = -2; i <= 2; i++) {
+        const fx = sx + i * (rx * 0.32);
+        const fh = 12 + Math.sin(time * 18 + i * 2.4 + z.x) * 6;
+        ctx.fillStyle = i % 2 === 0 ? '#e879f9' : '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(fx - 5.5, this.groundY + 1);
+        ctx.lineTo(fx, this.groundY - fh);
+        ctx.lineTo(fx + 5.5, this.groundY + 1);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  drawDemonShards(ctx, toX, shards) {
+    ctx.save();
+    ctx.strokeStyle = '#090514';
+    ctx.lineWidth = 1.6;
+    for (const sh of shards) {
+      const sx = toX(sh.x);
+      const sy = sh.y;
+      const r = sh.size || 6;
+      const c = Math.cos(sh.rot || 0);
+      const s = Math.sin(sh.rot || 0);
+      ctx.globalAlpha = Math.max(0, sh.life / (sh.maxLife || 0.8));
+      ctx.fillStyle = sh.color || '#c084fc';
+      ctx.beginPath();
+      ctx.moveTo(sx + c * r, sy + s * r);
+      ctx.lineTo(sx - s * r * 0.65, sy + c * r * 0.65);
+      ctx.lineTo(sx - c * r * 0.9, sy - s * r * 0.9);
+      ctx.lineTo(sx + s * r * 0.65, sy - c * r * 0.65);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawHexBarrier(ctx, cx, cy, r, time, enraged = false) {
+    const rot = time * (enraged ? 1.4 : 0.7);
+    ctx.fillStyle = enraged ? 'rgba(220, 38, 38, 0.16)' : 'rgba(168, 85, 247, 0.18)';
+    ctx.strokeStyle = enraged ? '#f43f5e' : '#c084fc';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = rot + (i * Math.PI) / 3;
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner gold-accented counter-rotating hex rim
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = -rot * 0.7 + (i * Math.PI) / 3;
+      const px = cx + Math.cos(a) * (r * 0.86);
+      const py = cy + Math.sin(a) * (r * 0.86);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
   }
 
   drawAfterimages(ctx, toX, afterimages) {
@@ -771,13 +964,35 @@ export class BattleRenderer {
     const kbRot = e.kbRot || 0;
     const s = e.scale || 1;
     const drawSize = 94 * s;
+    const isDemon = Boolean(e.isDemonEnemy);
 
     if (!e.flying) {
       const shadowScale = Math.max(0.35, 1 - kbZ / 72);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+      ctx.fillStyle = isDemon ? 'rgba(59, 7, 100, 0.42)' : 'rgba(15, 23, 42, 0.28)';
       ctx.beginPath();
       ctx.ellipse(x, y + 2, 28 * s * shadowScale, 7.5 * s * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Demon-King Ground Magic Circle (dual rotating crimson-violet rune ring)
+      if (isDemon && kbZ <= 0) {
+        const ringRx = (e.isBoss ? 48 : 31) * s;
+        const ringRy = (e.isBoss ? 13 : 8.5) * s;
+        ctx.strokeStyle = e.enraged ? '#f43f5e' : e.demonAffix === 'flame' ? '#f97316' : '#c026d3';
+        ctx.lineWidth = e.isBoss ? 3 : 2;
+        ctx.beginPath();
+        ctx.ellipse(x, y + 2, ringRx, ringRy, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = e.enraged ? '#fde047' : '#e879f9';
+        for (let i = 0; i < 4; i++) {
+          const a = time * (e.enraged ? 3.8 : 2.1) + (i * Math.PI) / 2 + e.uid;
+          const rx = x + Math.cos(a) * ringRx;
+          const ry = y + 2 + Math.sin(a) * ringRy;
+          ctx.beginPath();
+          ctx.arc(rx, ry, e.isBoss ? 3.2 : 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
 
     const bob = kbZ > 0 ? 0 : (e.flying ? Math.sin(time * 6 + e.uid) * 6 : Math.sin(time * 8 + e.uid) * 2.2);
@@ -794,6 +1009,42 @@ export class BattleRenderer {
 
     const spriteOffsetY = e.flying ? -drawSize * 0.65 : -drawSize + drawSize * 0.06;
     const centerY = spriteOffsetY + drawSize * 0.5;
+
+    // Demon Boss Rotating Thunder Wheel & Phase 2 Enraged Crown Aura behind sprite!
+    if (isDemon && e.isBoss) {
+      const wheelR = drawSize * (e.enraged ? 0.56 : 0.48);
+      const rot = time * (e.enraged ? 2.6 : 1.3);
+      ctx.strokeStyle = e.enraged ? '#ef4444' : '#a855f7';
+      ctx.lineWidth = e.enraged ? 4 : 3;
+      ctx.beginPath();
+      ctx.arc(0, centerY, wheelR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let i = 0; i < 8; i++) {
+        const a = rot + (i * Math.PI) / 4;
+        const inner = wheelR - 6;
+        const outer = wheelR + (i % 2 === 0 ? 11 : 6);
+        ctx.strokeStyle = e.enraged ? '#facc15' : '#e879f9';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * inner, centerY + Math.sin(a) * inner);
+        ctx.lineTo(Math.cos(a) * outer, centerY + Math.sin(a) * outer);
+        ctx.stroke();
+      }
+
+      if (e.enraged) {
+        // Phase 2 Enraged Crimson-Gold Inner Burst Ring
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
+        ctx.beginPath();
+        ctx.arc(0, centerY, wheelR * 0.94 + Math.sin(time * 16) * 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, centerY, wheelR * 0.78, -rot * 1.4, -rot * 1.4 + Math.PI * 1.35);
+        ctx.stroke();
+      }
+    }
 
     // Boss Red-Ring QTE Shield Dome!
     if (e.isBoss && e.charging) {
@@ -832,6 +1083,37 @@ export class BattleRenderer {
       ctx.fillStyle = e.color;
       this.roundRect(ctx, -20 * s, -48 * s, 40 * s, 48 * s, 10);
       ctx.fill();
+    }
+
+    // Demon Hexagonal Shield Dome around shielded mobs & bosses
+    if ((e.demonShieldHp || 0) > 0) {
+      this.drawHexBarrier(ctx, 0, centerY, drawSize * 0.48, time + e.uid * 0.3, Boolean(e.enraged));
+    }
+
+    // Rising deterministic crimson/violet diamond flecks on Demon bosses & affixed elites
+    if (isDemon && (e.isBoss || e.demonAffix)) {
+      const fleckColor = e.enraged
+        ? '#facc15'
+        : e.demonAffix === 'flame'
+          ? '#f97316'
+          : e.demonAffix === 'shock'
+            ? '#38bdf8'
+            : '#e879f9';
+      ctx.fillStyle = fleckColor;
+      const count = e.isBoss ? 4 : 2;
+      for (let i = 0; i < count; i++) {
+        const phase = ((time * 1.4 + i * 0.37 + e.uid * 0.13) % 1 + 1) % 1;
+        const fx = Math.sin(time * 4 + i * 2.2 + e.uid) * drawSize * 0.34;
+        const fy = spriteOffsetY + drawSize * (0.9 - phase * 0.85);
+        const sz = (e.isBoss ? 4.2 : 3) * (1 - phase * 0.45);
+        ctx.beginPath();
+        ctx.moveTo(fx, fy - sz);
+        ctx.lineTo(fx + sz * 0.75, fy);
+        ctx.lineTo(fx, fy + sz);
+        ctx.lineTo(fx - sz * 0.75, fy);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
 
     // Crisp Hit Flash burst when struck!
@@ -881,15 +1163,36 @@ export class BattleRenderer {
       ctx.stroke();
     }
 
-    // Aligned HP Bar (tight to actual spriteTop for both ground and flying units!)
+    // Aligned HP Bar + Demon Shield Bar + Affix Badge
     const hpBarY = spriteOffsetY - 8;
-    if (e.hp < e.maxHp || e.isBoss) {
-      const bw = e.isBoss ? 78 : 42;
-      this.drawHpBar(ctx, 0, hpBarY, bw, e.isBoss ? 8 : 5.5, e.hp, e.maxHp, '#ef4444');
+    let topBarY = hpBarY;
+    const bw = e.isBoss ? 78 : 44;
+    if (e.hp < e.maxHp || e.isBoss || (e.demonShieldHp || 0) > 0) {
+      this.drawHpBar(ctx, 0, hpBarY, bw, e.isBoss ? 8 : 5.5, e.hp, e.maxHp, e.enraged ? '#f43f5e' : '#ef4444');
+    }
+    if ((e.demonShieldHp || 0) > 0 && (e.demonShieldMaxHp || 0) > 0) {
+      topBarY = hpBarY - 6;
+      this.drawHpBar(ctx, 0, topBarY, bw, 4.5, e.demonShieldHp, e.demonShieldMaxHp, '#c084fc');
+    }
+    if (isDemon && e.demonAffix) {
+      const icon = e.demonAffix === 'flame' ? '🔥' : e.demonAffix === 'shock' ? '⚡' : '🛡️';
+      ctx.font = '900 12px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(icon, -bw / 2 - 4, hpBarY + 6);
+      if (e.demonAffix === 'shock' && (e.shockCharge || 0) > 0) {
+        // Tiny purple charge pips indicating retaliation pulse buildup
+        const pipY = topBarY - 5;
+        for (let p = 0; p < 5; p++) {
+          ctx.fillStyle = p < e.shockCharge ? '#e879f9' : 'rgba(148,163,184,0.35)';
+          ctx.fillRect(-14 + p * 6, pipY, 4, 3);
+        }
+        topBarY = pipY;
+      }
     }
 
     ctx.restore();
-    return drawY + hpBarY;
+    return drawY + topBarY;
   }
 
   drawAirdrop(ctx, x, y, sway, chip, isLocked, time) {
@@ -1134,6 +1437,80 @@ export class BattleRenderer {
       return;
     }
 
+    if (kind === 'demon_plasma_ring') {
+      // Twin counter-spinning violet-gold Demon UFO plasma ring!
+      const spin = time * 14;
+      ctx.rotate(p.angle || 0);
+      ctx.strokeStyle = '#090514';
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.65, r * 0.85, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#c026d3';
+      ctx.lineWidth = 3.6;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.15, r * 0.56, spin * 0.25, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'demon_meteor') {
+      // Blazing molten violet-orange meteor with twin comet tail!
+      ctx.rotate(p.angle || 0);
+      const flick = 0.86 + Math.sin(time * 38) * 0.2;
+      // Violet-orange jagged flame tail
+      ctx.fillStyle = '#c026d3';
+      ctx.beginPath();
+      ctx.moveTo(-r * 3.2 * flick, 0);
+      ctx.lineTo(-r * 0.9, -r * 1.05);
+      ctx.lineTo(-r * 1.4, 0);
+      ctx.lineTo(-r * 0.9, r * 1.05);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(-r * 2.2 * flick, 0);
+      ctx.lineTo(-r * 0.7, -r * 0.65);
+      ctx.lineTo(-r * 0.7, r * 0.65);
+      ctx.closePath();
+      ctx.fill();
+
+      // Spiky dark obsidian-lava core
+      ctx.rotate(time * 9);
+      ctx.fillStyle = '#701a75';
+      ctx.strokeStyle = '#090514';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? r * 1.35 : r * 0.82;
+        const a = (i * Math.PI) / 5;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
     if (kind === 'ufo_ring') {
       // Glowing emerald saucer energy ring!
       ctx.rotate(p.angle || 0);
@@ -1252,6 +1629,68 @@ export class BattleRenderer {
     ctx.globalAlpha = t;
     ctx.lineCap = 'round';
 
+    if (sl.kind === 'demon_claw') {
+      // Triple parallel crimson-violet beast claw tears!
+      const r = sl.radius || 36;
+      for (const offset of [-10, 0, 10]) {
+        ctx.strokeStyle = sl.accent || '#dc2626';
+        ctx.lineWidth = 7.5 * t + 1.5;
+        ctx.beginPath();
+        ctx.arc(-8, offset, r * 0.96, -0.78, 0.78);
+        ctx.stroke();
+
+        ctx.strokeStyle = sl.color || '#e879f9';
+        ctx.lineWidth = 3.5 * t + 1;
+        ctx.beginPath();
+        ctx.arc(-5, offset, r * 0.9, -0.72, 0.72);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5 * t;
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (sl.kind === 'magma_fissure') {
+      // Jagged volcanic magma eruption spikes bursting upward from ground!
+      const r = sl.radius || 46;
+      const spread = (1 - t) * 12;
+      for (const side of [-1, 0, 1]) {
+        const bx = side * (r * 0.42 + spread * 0.5);
+        const h = (side === 0 ? r * 1.08 : r * 0.76) * (0.45 + 0.55 * Math.sin(t * Math.PI));
+        ctx.fillStyle = sl.accent || '#c026d3';
+        ctx.strokeStyle = '#090514';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(bx - 11, 6);
+        ctx.lineTo(bx + side * 6, -h);
+        ctx.lineTo(bx + 11, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = sl.color || '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(bx - 6, 6);
+        ctx.lineTo(bx + side * 4, -h * 0.78);
+        ctx.lineTo(bx + 6, 6);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(bx - 2.5, 6);
+        ctx.lineTo(bx + side * 2, -h * 0.52);
+        ctx.lineTo(bx + 2.5, 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
     if (sl.kind === 'shield_bash') {
       // Triple-layered thick energy shield shock-barrier!
       const push = (1 - t) * 14;
@@ -1332,11 +1771,48 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawBeam(ctx, x1, y1, x2, y2, b) {
+  drawBeam(ctx, x1, y1, x2, y2, b, time = 0) {
     const alpha = Math.max(0, b.life / b.maxLife);
     const w = b.width || 6;
     ctx.save();
     ctx.lineCap = 'round';
+    if (b.kind === 'demon_breath') {
+      // Piercing Obsidian-Crimson Dragon Emperor Flame Breath!
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.strokeStyle = '#090514';
+      ctx.lineWidth = w + 8;
+      ctx.stroke();
+
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = b.color || '#dc2626';
+      ctx.lineWidth = w;
+      ctx.stroke();
+
+      // Jagged molten orange-gold flame ribbon inside the breath
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = Math.max(4, w * 0.56);
+      ctx.stroke();
+
+      ctx.beginPath();
+      const segs = 7;
+      for (let i = 0; i <= segs; i++) {
+        const f = i / segs;
+        const px = x1 + (x2 - x1) * f;
+        const amp = i === 0 || i === segs ? 0 : Math.sin(time * 42 + i * 2.1) * (w * 0.38);
+        const py = y1 + (y2 - y1) * f + amp;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = Math.max(2.5, w * 0.28);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);

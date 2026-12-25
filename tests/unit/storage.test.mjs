@@ -17,6 +17,12 @@ import {
   allocateTalent,
   applyBuildPreset,
   getEvolutionStage,
+  isDemonModeUnlocked,
+  getTotalDemonStars,
+  getUnclaimedAchievementCount,
+  evaluateAchievements,
+  claimAchievementReward,
+  equipTitleBadge,
 } from '../../src/engine/storage.js';
 
 test('pilot EXP level-up awards Diablo stat (3/lv) and talent points properly', () => {
@@ -121,6 +127,11 @@ test('save import sanitizes out-of-range numbers, unknown talents, excess ranks,
     gold: -999,
     talentRanks: { a1: 99, HACKED_TALENT: 3, a4: 1, b4: 1 },
     stageStars: { 1: 99, 2: -3 },
+    demonStageStars: { 1: 8, 5: -2 },
+    achievements: ['first_win', 'FAKE_ACH'],
+    claimedAchievements: ['first_win', 'demon_dragon'],
+    clearedKeystones: ['a4', 'z9'],
+    equippedBadge: '👑',
     settings: { lang: 'jp', difficulty: 'insane' },
   };
   const code = exportSaveCode(dirty);
@@ -132,8 +143,83 @@ test('save import sanitizes out-of-range numbers, unknown talents, excess ranks,
   assert.equal(getTalentRank(clean, 'a4') + getTalentRank(clean, 'b4'), 1, 'At most 1 keystone allowed');
   assert.equal(clean.stageStars[1], 3);
   assert.equal(clean.stageStars[2], 0);
+  assert.equal(clean.demonStageStars[1], 3);
+  assert.equal(clean.demonStageStars[5], 0);
+  assert.deepEqual(clean.achievements, ['first_win']);
+  assert.deepEqual(clean.claimedAchievements, ['first_win']);
+  assert.deepEqual(clean.clearedKeystones, ['a4']);
+  assert.equal(clean.equippedBadge, '', 'Unearned badge must be stripped on import');
   assert.equal(clean.settings.lang, 'zh');
   assert.equal(clean.settings.difficulty, 'starter');
+});
+
+test('Demon-King unlock, 12 achievements evaluation, idempotent gold claim, and title badge equip work end-to-end', () => {
+  const s = createDefaultSave();
+  assert.equal(isDemonModeUnlocked(s), false);
+  assert.equal(getTotalDemonStars(s), 0);
+
+  s.stageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 };
+  assert.equal(isDemonModeUnlocked(s), true);
+
+  s.unitLevels.ace = 10;
+  s.level = 20;
+  applyBuildPreset(s, 'assault'); // unlocks keystone a4
+
+  const unlocked1 = evaluateAchievements(s, {
+    victory: true,
+    maxCombo: 35,
+    accuracy: 97,
+    bossBreaks: 3,
+    isDemon: true,
+    demonStageNum: 1,
+    fullBaseHp: true,
+  });
+  const ids1 = new Set(unlocked1.map((a) => a.id));
+  for (const expected of [
+    'first_win',
+    'normal_all_stars',
+    'unit_max_evo',
+    'combo_30',
+    'sharpshooter',
+    'shield_breaker',
+    'keystone_awake',
+    'demon_first',
+    'demon_flawless',
+  ]) {
+    assert.ok(ids1.has(expected), `Expected achievement ${expected} to unlock`);
+  }
+  assert.equal(getUnclaimedAchievementCount(s), unlocked1.length);
+
+  // Claiming awards gold once and auto-equips first title badge
+  const goldBefore = s.gold;
+  assert.equal(claimAchievementReward(s, 'demon_flawless'), true);
+  assert.equal(s.gold, goldBefore + 450);
+  assert.equal(s.equippedBadge, '🛡️');
+  assert.equal(claimAchievementReward(s, 'demon_flawless'), false, 'Double claim must be blocked');
+  assert.equal(s.gold, goldBefore + 450);
+
+  // Equipping locked badge fails; equipping unlocked badge & clearing badge succeeds
+  assert.equal(equipTitleBadge(s, '👑'), false);
+  assert.equal(equipTitleBadge(s, '🌟'), true);
+  assert.equal(s.equippedBadge, '🌟');
+  assert.equal(equipTitleBadge(s, ''), true);
+  assert.equal(s.equippedBadge, '');
+
+  // Clearing with all 3 keystones + all Demon stars unlocks remaining endgame achievements
+  evaluateAchievements(s, { victory: true, keystone: 'b4' });
+  s.demonStageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 };
+  const finalBatch = evaluateAchievements(s, {
+    victory: true,
+    keystone: 'c4',
+    isDemon: true,
+    demonStageNum: 5,
+  });
+  const finalIds = new Set(finalBatch.map((a) => a.id));
+  assert.ok(finalIds.has('keystone_master'));
+  assert.ok(finalIds.has('demon_dragon'));
+  assert.ok(finalIds.has('demon_all_stars'));
+  assert.equal(s.achievements.length, 12);
+  assert.equal(getTotalDemonStars(s), 15);
 });
 
 test('resetSave removes persisted localStorage entry and returns fresh default save', () => {

@@ -9,6 +9,9 @@ import {
   TALENT_TREES,
   TALENT_TIER_REQ,
   BUILD_PRESETS,
+  DEMON_AFFIXES,
+  DEMON_STAGES,
+  ACHIEVEMENTS,
 } from '../../src/data/gameData.js';
 
 import { MECHA_UNITS as PVZ_MECHA_UNITS } from '../../src/pvz/gameDataPvz.js';
@@ -80,5 +83,41 @@ test('base turrets, Diablo milestone stats, 3x4-tier talent trees, and presets a
     assert.equal(keystones[0].maxRank, 1);
   }
   assert.equal(BUILD_PRESETS.length, 3);
+});
+
+test('Demon-King endgame stages and 12 achievements are well-formed with monotonic scaling and valid affixes', () => {
+  assert.equal(DEMON_STAGES.length, 5);
+  const validAffixes = new Set(Object.keys(DEMON_AFFIXES));
+  assert.ok(validAffixes.has('flame') && validAffixes.has('shield') && validAffixes.has('shock'));
+
+  let prevHp = 0;
+  let prevScale = 0;
+  for (let i = 0; i < DEMON_STAGES.length; i++) {
+    const st = DEMON_STAGES[i];
+    assert.equal(st.isDemon, true);
+    assert.equal(st.demonStageNum, i + 1);
+    assert.ok(st.theme.startsWith('demon_'));
+    assert.ok(st.enemyBaseHp > prevHp, `Demon stage ${st.demonStageNum} enemyBaseHp must increase monotonically`);
+    assert.ok(st.enemyStatScale > prevScale, `Demon stage ${st.demonStageNum} enemyStatScale must increase monotonically`);
+    assert.ok(st.bossDamageCapRatio > 0 && st.bossDamageCapRatio <= 0.1);
+    prevHp = st.enemyBaseHp;
+    prevScale = st.enemyStatScale;
+    for (const af of st.affixPool) {
+      assert.ok(validAffixes.has(af), `Unknown demon affix ${af}`);
+    }
+    for (const w of st.waves) {
+      assert.ok(ENEMY_TYPES[w.type], `Unknown enemy type ${w.type} in demon stage ${st.demonStageNum}`);
+    }
+    assert.ok(ENEMY_TYPES[st.bossType], `Unknown boss type ${st.bossType} in demon stage ${st.demonStageNum}`);
+  }
+
+  assert.equal(ACHIEVEMENTS.length, 12);
+  const ids = new Set();
+  for (const a of ACHIEVEMENTS) {
+    assert.ok(a.id && !ids.has(a.id), `Duplicate or missing achievement id ${a.id}`);
+    ids.add(a.id);
+    assert.ok(a.name && a.desc && a.icon && a.category);
+    assert.ok(a.rewardGold > 0);
+  }
 });
 
