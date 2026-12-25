@@ -84,6 +84,7 @@ function renderHome() {
         <h1>機甲打字大戰爭</h1>
       </div>
       <div class="pilot-pill-row">
+        <a class="mode-switch-link" href="./pvz.html">🧪 多線試玩</a>
         <span class="pill pill-lv">🧑‍🚀 ${save.level} 級</span>
         <span class="pill pill-gold">💰 ${save.gold}</span>
         <span class="pill pill-star">⭐ ${totalStars}/${STAGES.length * 3}</span>

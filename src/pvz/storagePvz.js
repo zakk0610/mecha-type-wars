@@ -1,0 +1,304 @@
+// LocalStorage Persistence + Save Transfer Code + Pilot RPG & Progressive Unlock Helpers
+
+import { MECHA_UNITS, BASE_TURRETS, TALENT_TREES } from './gameDataPvz.js';
+
+const STORAGE_KEY = 'mecha_type_wars_pvz_v1';
+
+const INITIAL_UNITS = ['shield', 'beam'];
+const INITIAL_TURRETS = ['knockback'];
+const VALID_TALENT_IDS = new Set(TALENT_TREES.flatMap((t) => t.nodes.map((n) => n.id)));
+
+function clampInt(val, min, max, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(n)));
+}
+
+export function createDefaultSave() {
+  return {
+    pilotName: '小王牌',
+    level: 1,
+    exp: 0,
+    gold: 120,
+    statPointsSpent: { atk: 0, def: 0, spd: 0, eco: 0 },
+    talents: [],
+    unitLevels: {
+      shield: 1,
+      beam: 1,
+      missile: 1,
+      saber: 1,
+      funnel: 1,
+      ace: 1,
+    },
+    unlockedUnits: [...INITIAL_UNITS],
+    unlockedTurrets: [...INITIAL_TURRETS],
+    deck: [...INITIAL_UNITS], // 2..5 active battle slots
+    selectedTurret: 'knockback',
+    stageStars: {}, // { 1: 3, 2: 2 }
+    settings: {
+      lang: 'zh', // 'zh' | 'en'
+      difficulty: 'starter', // 'starter' | 'combo' | 'word'
+      muted: false,
+      bgm: true,
+      tts: true,
+      kbCollapsed: true,
+    },
+    keyStats: {},
+  };
+}
+
+function normalizeSave(parsed) {
+  const def = createDefaultSave();
+  const safeParsed = parsed && typeof parsed === 'object' ? parsed : {};
+
+  const stageStars = {};
+  if (safeParsed.stageStars && typeof safeParsed.stageStars === 'object') {
+    for (const [k, v] of Object.entries(safeParsed.stageStars)) {
+      const id = clampInt(k, 1, 99, 0);
+      if (id > 0) stageStars[id] = clampInt(v, 0, 3, 0);
+    }
+  }
+  const maxClearedStage = Object.entries(stageStars).reduce(
+    (max, [id, stars]) => (stars > 0 ? Math.max(max, Number(id)) : max),
+    0
+  );
+
+  // Derive unlocked units/turrets safely (supports v1 save migration)
+  const unlockedUnitsSet = new Set(
+    Array.isArray(safeParsed.unlockedUnits) && safeParsed.unlockedUnits.length > 0
+      ? safeParsed.unlockedUnits
+      : INITIAL_UNITS
+  );
+  INITIAL_UNITS.forEach((id) => unlockedUnitsSet.add(id));
+  MECHA_UNITS.forEach((u) => {
+    if (u.unlockStage <= maxClearedStage) unlockedUnitsSet.add(u.id);
+  });
+  const unlockedUnits = MECHA_UNITS.map((u) => u.id).filter((id) => unlockedUnitsSet.has(id));
+
+  const unlockedTurretsSet = new Set(
+    Array.isArray(safeParsed.unlockedTurrets) && safeParsed.unlockedTurrets.length > 0
+      ? safeParsed.unlockedTurrets
+      : INITIAL_TURRETS
+  );
+  INITIAL_TURRETS.forEach((id) => unlockedTurretsSet.add(id));
+  BASE_TURRETS.forEach((t) => {
+    if (t.unlockStage <= maxClearedStage) unlockedTurretsSet.add(t.id);
+  });
+  const unlockedTurrets = BASE_TURRETS.map((t) => t.id).filter((id) => unlockedTurretsSet.has(id));
+
+  // Filter deck to unlocked units (1..5 unique)
+  const rawDeck = Array.isArray(safeParsed.deck) ? safeParsed.deck : [];
+  let deck = [...new Set(rawDeck)].filter((id) => unlockedUnitsSet.has(id)).slice(0, 5);
+  if (deck.length === 0) {
+    deck = unlockedUnits.slice(0, Math.min(5, unlockedUnits.length));
+  }
+
+  const selectedTurret = unlockedTurretsSet.has(safeParsed.selectedTurret)
+    ? safeParsed.selectedTurret
+    : 'knockback';
+
+  const rawStats = safeParsed.statPointsSpent && typeof safeParsed.statPointsSpent === 'object' ? safeParsed.statPointsSpent : {};
+  const statPointsSpent = {
+    atk: clampInt(rawStats.atk, 0, 999, 0),
+    def: clampInt(rawStats.def, 0, 999, 0),
+    spd: clampInt(rawStats.spd, 0, 999, 0),
+    eco: clampInt(rawStats.eco, 0, 999, 0),
+  };
+
+  const rawUnitLvs = safeParsed.unitLevels && typeof safeParsed.unitLevels === 'object' ? safeParsed.unitLevels : {};
+  const unitLevels = {};
+  MECHA_UNITS.forEach((u) => {
+    unitLevels[u.id] = clampInt(rawUnitLvs[u.id], 1, 99, 1);
+  });
+
+  const rawSettings = safeParsed.settings && typeof safeParsed.settings === 'object' ? safeParsed.settings : {};
+  const settings = {
+    lang: rawSettings.lang === 'en' ? 'en' : 'zh',
+    difficulty: ['starter', 'combo', 'word'].includes(rawSettings.difficulty) ? rawSettings.difficulty : 'starter',
+    muted: Boolean(rawSettings.muted),
+    bgm: rawSettings.bgm === undefined ? true : Boolean(rawSettings.bgm),
+    tts: rawSettings.tts === undefined ? true : Boolean(rawSettings.tts),
+    kbCollapsed: rawSettings.kbCollapsed === undefined ? true : Boolean(rawSettings.kbCollapsed),
+  };
+
+  const talents = Array.isArray(safeParsed.talents)
+    ? [...new Set(safeParsed.talents)].filter((id) => VALID_TALENT_IDS.has(id))
+    : [];
+
+  return {
+    pilotName: typeof safeParsed.pilotName === 'string' && safeParsed.pilotName.trim()
+      ? safeParsed.pilotName.trim().slice(0, 16)
+      : def.pilotName,
+    level: clampInt(safeParsed.level, 1, 999, 1),
+    exp: clampInt(safeParsed.exp, 0, 999999, 0),
+    gold: clampInt(safeParsed.gold, 0, 9999999, def.gold),
+    statPointsSpent,
+    unitLevels,
+    settings,
+    stageStars,
+    keyStats: safeParsed.keyStats && typeof safeParsed.keyStats === 'object' ? { ...safeParsed.keyStats } : {},
+    unlockedUnits,
+    unlockedTurrets,
+    deck,
+    selectedTurret,
+    talents,
+  };
+}
+
+export function loadSave() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createDefaultSave();
+    return normalizeSave(JSON.parse(raw));
+  } catch {
+    return createDefaultSave();
+  }
+}
+
+export function persistSave(save) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
+  } catch {
+    // Ignore quota/sandbox errors
+  }
+}
+
+export function resetSave() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage/sandbox errors
+  }
+  return createDefaultSave();
+}
+
+export function exportSaveCode(save) {
+  const json = JSON.stringify(save);
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  return 'MTW1-' + btoa(bin);
+}
+
+export function importSaveCode(code) {
+  const trimmed = (code || '').trim();
+  if (!trimmed.startsWith('MTW1-')) throw new Error('存檔代碼格式不正確');
+  let parsed;
+  try {
+    const bin = atob(trimmed.slice(5));
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    const json = new TextDecoder().decode(bytes);
+    parsed = JSON.parse(json);
+  } catch {
+    throw new Error('存檔代碼無效，請確認是否複製完整');
+  }
+  if (!parsed || typeof parsed.level !== 'number') throw new Error('存檔資料損毀');
+  const merged = normalizeSave(parsed);
+  persistSave(merged);
+  return merged;
+}
+
+export function isUnitUnlocked(save, unitId) {
+  return Array.isArray(save.unlockedUnits) && save.unlockedUnits.includes(unitId);
+}
+
+export function isTurretUnlocked(save, turretId) {
+  return Array.isArray(save.unlockedTurrets) && save.unlockedTurrets.includes(turretId);
+}
+
+export function syncStageUnlocks(save, clearedStageId) {
+  const newUnits = [];
+  const newTurrets = [];
+
+  for (const u of MECHA_UNITS) {
+    if (u.unlockStage <= clearedStageId && !save.unlockedUnits.includes(u.id)) {
+      save.unlockedUnits.push(u.id);
+      newUnits.push(u);
+      if (save.deck.length < 5 && !save.deck.includes(u.id)) {
+        save.deck.push(u.id);
+      }
+    }
+  }
+
+  for (const t of BASE_TURRETS) {
+    if (t.unlockStage <= clearedStageId && !save.unlockedTurrets.includes(t.id)) {
+      save.unlockedTurrets.push(t.id);
+      newTurrets.push(t);
+    }
+  }
+
+  return { newUnits, newTurrets };
+}
+
+export function unlockUnitWithGold(save, unitDef) {
+  if (!unitDef || isUnitUnlocked(save, unitDef.id)) return false;
+  if (save.gold < unitDef.unlockGold) return false;
+  save.gold -= unitDef.unlockGold;
+  save.unlockedUnits.push(unitDef.id);
+  if (save.deck.length < 5 && !save.deck.includes(unitDef.id)) {
+    save.deck.push(unitDef.id);
+  }
+  return true;
+}
+
+export function unlockTurretWithGold(save, turretDef) {
+  if (!turretDef || isTurretUnlocked(save, turretDef.id)) return false;
+  if (save.gold < turretDef.unlockGold) return false;
+  save.gold -= turretDef.unlockGold;
+  save.unlockedTurrets.push(turretDef.id);
+  return true;
+}
+
+export function expForNextLevel(level) {
+  return 25 + (level - 1) * 18;
+}
+
+export function addPilotExp(save, amount) {
+  let leveledUp = 0;
+  save.exp += amount;
+  while (save.exp >= expForNextLevel(save.level)) {
+    save.exp -= expForNextLevel(save.level);
+    save.level += 1;
+    leveledUp += 1;
+  }
+  return leveledUp;
+}
+
+export function getTotalStatPoints(save) {
+  return (save.level - 1) * 2;
+}
+
+export function getAvailableStatPoints(save) {
+  const spent = Object.values(save.statPointsSpent).reduce((a, b) => a + b, 0);
+  return Math.max(0, getTotalStatPoints(save) - spent);
+}
+
+export function getTotalStars(save) {
+  return Object.values(save.stageStars).reduce((a, b) => a + b, 0);
+}
+
+export function getTotalTalentPoints(save) {
+  return 1 + Math.floor((save.level - 1) / 2) + Math.floor(getTotalStars(save) / 3);
+}
+
+export function getAvailableTalentPoints(save) {
+  return Math.max(0, getTotalTalentPoints(save) - save.talents.length);
+}
+
+export function getUnitUpgradeCost(currentLevel) {
+  return 60 + (currentLevel - 1) * 55;
+}
+
+export function getEvolutionStage(level) {
+  if (level >= 10) return 2;
+  if (level >= 5) return 1;
+  return 0;
+}
+
+export function getBaseEvolutionStage(pilotLevel) {
+  if (pilotLevel >= 10) return 2;
+  if (pilotLevel >= 5) return 1;
+  return 0;
+}

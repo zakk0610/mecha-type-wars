@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { fileURLToPath } from 'node:url';
 
 const isSingle = process.env.SINGLE_FILE === 'true';
 
@@ -8,6 +9,16 @@ export default defineConfig({
   plugins: isSingle ? [viteSingleFile()] : [],
   build: {
     target: 'es2020',
-    assetsInlineLimit: 100000
-  }
+    assetsInlineLimit: 100000,
+    ...(isSingle
+      ? {}
+      : {
+          rollupOptions: {
+            input: {
+              main: fileURLToPath(new URL('index.html', import.meta.url)),
+              pvz: fileURLToPath(new URL('pvz.html', import.meta.url)),
+            },
+          },
+        }),
+  },
 });

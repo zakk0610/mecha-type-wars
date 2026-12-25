@@ -1,0 +1,314 @@
+/* ==================== PvZ Multi-Lane Playtest Overrides (v4.0) ==================== */
+body.in-battle {
+  overflow: hidden;
+  height: 100dvh;
+}
+
+body.in-battle #app {
+  max-width: 1280px;
+  height: 100dvh;
+  padding: 6px 10px 8px;
+  display: flex;
+  flex-direction: column;
+}
+
+.battle-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+}
+
+.pvz-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 2px solid #334155;
+  border-radius: 14px;
+  padding: 5px 10px;
+  flex-shrink: 0;
+}
+
+.pvz-top-left,
+.pvz-top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pvz-topbar .energy-box {
+  background: #1e293b;
+  border: 2px solid #facc15;
+  border-radius: 12px;
+  padding: 5px 10px;
+  font-weight: 900;
+  color: #fde047;
+  font-size: 16px;
+  min-width: 78px;
+  text-align: center;
+}
+
+.pvz-topbar .battle-cards {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pvz-topbar .battle-cards::-webkit-scrollbar {
+  display: none;
+}
+
+.pvz-topbar .b-card {
+  background: #f8fafc;
+  color: #0f172a;
+  border-radius: 12px;
+  border: 3px solid #64748b;
+  padding: 4px 8px;
+  min-height: 48px;
+  min-width: 112px;
+  flex: 1 1 0;
+  max-width: 168px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  position: relative;
+  overflow: hidden;
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.1s, border-color 0.12s, box-shadow 0.12s;
+}
+
+.pvz-topbar .b-card:hover {
+  transform: translateY(-1px);
+}
+
+.pvz-topbar .b-card.affordable {
+  border-color: #22c55e;
+  box-shadow: none;
+}
+
+.pvz-topbar .b-card.selected {
+  border-color: #facc15;
+  background: #fefce8;
+  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.55);
+  transform: translateY(-2px);
+}
+
+.pvz-topbar .b-card.cooling {
+  border-color: #475569;
+  background: #cbd5e1;
+}
+
+.pvz-topbar .b-card-thumb {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.pvz-topbar .b-card-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.pvz-topbar .b-card-name {
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.b-card-cost {
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.shovel-btn {
+  border: 2px solid #475569;
+  background: #1e293b;
+  color: #e2e8f0;
+  border-radius: 12px;
+  padding: 6px 10px;
+  min-height: 46px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+.shovel-btn.active {
+  background: #dc2626;
+  border-color: #fca5a5;
+  color: #fff;
+}
+
+.wave-pill {
+  background: #1e293b;
+  border: 2px solid #38bdf8;
+  color: #e0f2fe;
+  border-radius: 10px;
+  padding: 5px 9px;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.battle-shell .canvas-wrap,
+.battle-shell.kb-collapsed .canvas-wrap {
+  position: relative;
+  width: 100%;
+  height: auto;
+  flex: 1 1 0;
+  min-height: 180px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 3px solid #38bdf8;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  background: #0f172a;
+  touch-action: none;
+  transition: none;
+}
+
+.battle-shell .canvas-wrap canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: pointer;
+}
+
+.pvz-bottombar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 2px solid #334155;
+  border-radius: 14px;
+  padding: 5px 10px;
+  min-height: 48px;
+  flex-shrink: 0;
+}
+
+.pvz-bot-left,
+.pvz-bot-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pvz-bot-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.prep-action-btn {
+  border: none;
+  border-radius: 10px;
+  padding: 7px 14px;
+  min-height: 36px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.prep-action-btn.start-wave {
+  background: linear-gradient(135deg, #22c55e, #4ade80);
+  color: #052e16;
+}
+
+.prep-action-btn.auto-place {
+  background: #1e293b;
+  border: 2px solid #facc15;
+  color: #fde047;
+}
+
+.target-readout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.target-word {
+  color: #fde047;
+  font-size: 17px;
+}
+
+.target-key-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 900;
+  background: #334155;
+  color: #f8fafc;
+}
+.target-key-pill.done {
+  background: #22c55e;
+  color: #052e16;
+}
+.target-key-pill.next {
+  background: #facc15;
+  color: #0f172a;
+}
+
+.pvz-bottombar .cannon-btn {
+  padding: 7px 14px;
+  min-height: 36px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.battle-shell .keyboard-wrap {
+  padding: 5px 8px 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1080px) {
+  .pvz-topbar { gap: 5px; padding: 4px 8px; }
+  .pvz-topbar .energy-box { font-size: 14px; padding: 4px 8px; min-width: 68px; }
+  .pvz-topbar .b-card { min-width: 96px; padding: 4px 6px; gap: 5px; }
+  .pvz-topbar .b-card-thumb { width: 34px; height: 34px; }
+  .shovel-btn { padding: 5px 8px; font-size: 12px; }
+  .wave-pill { padding: 4px 7px; font-size: 12px; }
+}
+
+@media (max-width: 780px) {
+  .pvz-topbar .b-card { min-width: 82px; padding: 4px 5px; gap: 4px; }
+  .pvz-topbar .b-card-thumb { width: 30px; height: 30px; }
+  .pvz-topbar .b-card-name { font-size: 11px; }
+}

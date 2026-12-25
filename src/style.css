@@ -68,6 +68,34 @@ body {
   color: #94a3b8;
 }
 
+.mode-tag {
+  background: linear-gradient(135deg, #22c55e, #0ea5e9);
+  color: #052e16;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.mode-switch-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #0ea5e9, #6366f1);
+  border: 1.5px solid #93c5fd;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 900;
+  text-decoration: none;
+  transition: transform 0.12s, filter 0.12s;
+}
+.mode-switch-link:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
 .pilot-pill-row {
   display: flex;
   align-items: center;

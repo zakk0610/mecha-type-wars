@@ -1,0 +1,316 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { STAGES, MECHA_UNITS, BASE_TURRETS, AIRDROP_CHIPS } from '../../src/pvz/gameDataPvz.js';
+import {
+  createDefaultSave,
+  syncStageUnlocks,
+  unlockUnitWithGold,
+  isUnitUnlocked,
+  isTurretUnlocked,
+} from '../../src/pvz/storagePvz.js';
+import { BattleEngine } from '../../src/pvz/battlePvz.js';
+
+test('PvZ stages progress 3 -> 4 -> 5 lanes with 3 waves and 3 airdrop chips', () => {
+  assert.deepEqual(
+    STAGES.map((s) => s.lanes),
+    [3, 4, 4, 5, 5]
+  );
+  assert.equal(AIRDROP_CHIPS.length, 3);
+  for (const st of STAGES) {
+    assert.equal(st.cols, 8);
+    assert.equal(st.waves.length, 3);
+  }
+});
+
+function createMaxedSave() {
+  const save = createDefaultSave();
+  save.level = 15;
+  save.gold = 9999;
+  save.statPointsSpent = { atk: 8, def: 8, spd: 8, eco: 8 };
+  save.talents = ['a1', 'a2', 'a3', 'b1', 'b2', 'b3', 'c1', 'c2', 'c3'];
+  save.unlockedUnits = MECHA_UNITS.map((u) => u.id);
+  save.unlockedTurrets = BASE_TURRETS.map((t) => t.id);
+  save.deck = ['shield', 'beam', 'missile', 'saber', 'ace'];
+  for (const u of MECHA_UNITS) {
+    save.unitLevels[u.id] = 10;
+  }
+  return save;
+}
+
+function simulateBattle(stage, save, opts = {}) {
+  const {
+    keysPerSec = 0,
+    accuracy = 1.0,
+    placeInPrep = true,
+    fillMaxedBoard = false,
+    skipPrep = true,
+    maxSeconds = 180,
+  } = opts;
+
+  let result = null;
+  const engine = new BattleEngine(stage, save, null, {
+    onBattleEnd: (res) => {
+      result = res;
+    },
+  });
+  engine.running = true;
+
+  if (fillMaxedBoard) {
+    engine.energy = 9999;
+    for (let l = 0; l < engine.lanes; l++) {
+      engine.placeMechaAt(l, 5, 0); // shield frontline
+      engine.cards[0].cooldown = 0;
+      engine.placeMechaAt(l, 3, 2); // missile mid
+      engine.cards[2].cooldown = 0;
+      engine.placeMechaAt(l, 1, 1); // beam back
+      engine.cards[1].cooldown = 0;
+      if (engine.cards[4]) {
+        engine.placeMechaAt(l, 0, 4); // ace back
+        engine.cards[4].cooldown = 0;
+      }
+    }
+  }
+
+  const dt = 0.05;
+  let keyAccum = 0;
+  let stepIndex = 0;
+
+  for (let t = 0; t < maxSeconds && !result; t += dt) {
+    if (engine.phase === 'prep') {
+      if (placeInPrep && !fillMaxedBoard) {
+        let safety = 0;
+        while (safety < 6 && engine.autoPlaceRecommended()) {
+          safety++;
+        }
+      }
+      if (skipPrep) {
+        engine.startWaveNow(false);
+      }
+    }
+
+    engine.update(dt);
+    if (result) break;
+
+    if (engine.phase === 'combat' && keysPerSec > 0) {
+      keyAccum += keysPerSec * dt;
+      while (keyAccum >= 1 && !result && engine.phase === 'combat') {
+        keyAccum -= 1;
+        stepIndex++;
+
+        if (engine.cannonCharge >= engine.turretDef.chargeTime) {
+          engine.handleKeyCode('Space');
+          continue;
+        }
+
+        const hud = engine.getHudSnapshot();
+        const code = hud.primaryCode || hud.candidateCodes[0];
+        if (!code) break;
+
+        const isHit = (stepIndex % 5 !== 0) || accuracy >= 1.0;
+        if (isHit) {
+          engine.handleKeyCode(code);
+        } else {
+          engine.handleKeyCode('KeyZ' === code ? 'KeyX' : 'KeyZ');
+        }
+      }
+    }
+  }
+
+  return { engine, result };
+}
+
+test('default save starts with virtual keyboard hidden and progressive initial unlocks', () => {
+  const save = createDefaultSave();
+  assert.equal(save.settings.kbCollapsed, true);
+  assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
+  assert.deepEqual(save.unlockedTurrets, ['knockback']);
+
+  const u1 = syncStageUnlocks(save, 1);
+  assert.equal(u1.newUnits.length, 1);
+  assert.equal(u1.newUnits[0].id, 'missile');
+  assert.ok(isUnitUnlocked(save, 'missile'));
+
+  const u2 = syncStageUnlocks(save, 2);
+  assert.ok(u2.newUnits.some((u) => u.id === 'saber'));
+  assert.ok(u2.newTurrets.some((t) => t.id === 'freeze'));
+  assert.ok(isTurretUnlocked(save, 'freeze'));
+
+  save.gold = 500;
+  const funnelDef = MECHA_UNITS.find((u) => u.id === 'funnel');
+  assert.equal(unlockUnitWithGold(save, funnelDef), true);
+  assert.ok(isUnitUnlocked(save, 'funnel'));
+});
+
+test('two-phase prep rhythm supports grid placement, 60% recycle refund, and early-start energy bonus', () => {
+  const save = createDefaultSave();
+  const engine = new BattleEngine(STAGES[0], save, null, {});
+  engine.running = true;
+
+  assert.equal(engine.phase, 'prep');
+  assert.equal(engine.lanes, 3);
+  assert.equal(engine.cols, 8);
+  const startE = engine.energy;
+
+  assert.equal(engine.placeMechaAt(1, 3, 0), true); // Iron Shield costs 45
+  assert.equal(engine.energy, startE - 45);
+  assert.ok(engine.grid[1][3]);
+
+  // Recycling refunds 60%
+  assert.equal(engine.recycleMechaAt(1, 3), true);
+  assert.equal(engine.grid[1][3], null);
+  assert.equal(engine.energy, startE - 45 + Math.round(45 * 0.6));
+
+  // Early wave start awards +15 energy bonus
+  const beforeStart = engine.energy;
+  assert.equal(engine.startWaveNow(true), true);
+  assert.equal(engine.phase, 'combat');
+  assert.equal(engine.energy, beforeStart + 15);
+});
+
+test('pole-vaulter runner leaps over Lv.1 shield but is intercepted by Lv.5+ shield', () => {
+  // Lv.1 Shield -> runner leaps over
+  const save1 = createDefaultSave();
+  const e1 = new BattleEngine(STAGES[0], save1, null, {});
+  e1.running = true;
+  e1.placeMechaAt(1, 4, 0);
+  e1.startWaveNow(false);
+  const runner1 = e1.spawnEnemy('runner', 1, false);
+  runner1.x = 4.9;
+  for (let i = 0; i < 20; i++) e1.update(0.05);
+  assert.equal(runner1.jumped, true);
+  assert.ok(runner1.x < 4.5, 'Runner must vault past Lv.1 shield');
+
+  // Lv.5 Shield -> runner is intercepted in front!
+  const save5 = createDefaultSave();
+  save5.unitLevels.shield = 5;
+  const e5 = new BattleEngine(STAGES[0], save5, null, {});
+  e5.running = true;
+  e5.placeMechaAt(1, 4, 0);
+  e5.startWaveNow(false);
+  const runner5 = e5.spawnEnemy('runner', 1, false);
+  runner5.x = 4.9;
+  for (let i = 0; i < 20; i++) e5.update(0.05);
+  assert.equal(runner5.jumped, true);
+  assert.ok(runner5.x >= 4.4, 'Lv.5 shield must intercept runner leap');
+});
+
+test('lane resonance finisher triggers lane mechas and detonates burn marks', () => {
+  const save = createDefaultSave();
+  save.unlockedUnits = ['shield', 'beam', 'missile'];
+  save.deck = ['shield', 'beam', 'missile'];
+  const engine = new BattleEngine(STAGES[0], save, null, {});
+  engine.running = true;
+  engine.energy = 500;
+  engine.placeMechaAt(1, 4, 0); // shield
+  engine.placeMechaAt(1, 1, 1); // beam
+  engine.startWaveNow(false);
+
+  const tank = engine.spawnEnemy('tank', 1, false);
+  tank.x = 5.5;
+  tank.burnMark = 5.0;
+  const sideEnemy = engine.spawnEnemy('cube', 0, false);
+  sideEnemy.x = 5.5;
+  const sideHpBefore = sideEnemy.hp;
+
+  engine.syncTargetPrompts();
+  assert.ok(tank.prompt);
+  const hpBefore = tank.hp;
+  for (const k of tank.prompt.keys) {
+    engine.handleKeyCode(k.code);
+  }
+
+  assert.ok(tank.hp < hpBefore - 100, 'Typing finisher + lane resonance must deal massive damage');
+  assert.ok(sideEnemy.hp < sideHpBefore, 'Burn mark detonation must splash adjacent lane');
+});
+
+test('orbital plasma sweeper rescues first breach and second breach on same lane causes defeat', () => {
+  const save = createDefaultSave();
+  const resHolder = { res: null };
+  const engine = new BattleEngine(STAGES[0], save, null, {
+    onBattleEnd: (res) => {
+      resHolder.res = res;
+    },
+  });
+  engine.running = true;
+  engine.startWaveNow(false);
+
+  const e1 = engine.spawnEnemy('cube', 0, false);
+  e1.x = -0.2;
+  engine.update(0.05);
+  assert.equal(engine.sweepers[0].state, 'running');
+  assert.equal(resHolder.res, null);
+
+  for (let i = 0; i < 40; i++) engine.update(0.05);
+  assert.equal(engine.sweepers[0].state, 'used');
+
+  const e2 = engine.spawnEnemy('cube', 0, false);
+  e2.x = -0.2;
+  engine.update(0.05);
+  assert.ok(resHolder.res && resHolder.res.victory === false);
+});
+
+test('base cannon charges only on 3+ combo streak and fires across all lanes', () => {
+  const save = createDefaultSave();
+  const engine = new BattleEngine(STAGES[0], save, null, {});
+  engine.running = true;
+  engine.startWaveNow(false);
+  engine.spawnEnemy('tank', 0, false).x = 5;
+  engine.spawnEnemy('tank', 2, false).x = 5;
+  engine.syncTargetPrompts();
+
+  assert.equal(engine.cannonCharge, 0);
+  // First 2 hits do not charge cannon
+  for (let i = 0; i < 2; i++) {
+    const hud = engine.getHudSnapshot();
+    const code = hud.primaryCode || hud.candidateCodes[0];
+    engine.handleKeyCode(code);
+  }
+  assert.equal(engine.cannonCharge, 0);
+
+  // 3rd hit starts charging
+  const hud = engine.getHudSnapshot();
+  engine.handleKeyCode(hud.primaryCode || hud.candidateCodes[0]);
+  assert.ok(engine.cannonCharge > 0);
+
+  // Force full charge and fire Space
+  engine.cannonCharge = engine.turretDef.chargeTime;
+  const x0Before = engine.enemies[0].x;
+  assert.equal(engine.fireBaseCannon(), true);
+  assert.ok(engine.enemies[0].x > x0Before, 'Knockback cannon pushes all lanes back');
+});
+
+test('STRUCTURAL ANTI-AFK: 0 typing loses on ALL 5 stages even with Lv.10 maxed board + all 9 talents', () => {
+  for (const stage of STAGES) {
+    const fresh = simulateBattle(stage, createDefaultSave(), {
+      keysPerSec: 0,
+      placeInPrep: true,
+      skipPrep: true,
+    });
+    assert.ok(
+      fresh.result && fresh.result.victory === false,
+      `Stage ${stage.id} fresh save must NOT win with 0 typing`
+    );
+
+    const maxed = simulateBattle(stage, createMaxedSave(), {
+      keysPerSec: 0,
+      fillMaxedBoard: true,
+      skipPrep: true,
+    });
+    assert.ok(
+      maxed.result && maxed.result.victory === false,
+      `Stage ${stage.id} maxed Lv.10 full board must NOT win with 0 typing`
+    );
+  }
+});
+
+test('6-year-old starter player (0.45 keys/s, 80% accuracy) clears Stage 1 smoothly', () => {
+  const save = createDefaultSave();
+  save.settings.difficulty = 'starter';
+  const sim = simulateBattle(STAGES[0], save, {
+    keysPerSec: 0.45,
+    accuracy: 0.8,
+    placeInPrep: true,
+    skipPrep: true,
+  });
+  assert.ok(sim.result && sim.result.victory === true, 'Starter typing player must be able to clear Stage 1');
+});

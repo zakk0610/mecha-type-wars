@@ -5,6 +5,7 @@ import path from 'node:path';
 
 const USER_FACING_FILES = [
   'index.html',
+  'pvz.html',
   'src/main.js',
   'src/data/gameData.js',
   'src/ui/keyboard.js',
@@ -13,6 +14,11 @@ const USER_FACING_FILES = [
   'src/engine/storage.js',
   'src/engine/audio.js',
   'src/engine/bgmTracks.js',
+  'src/pvz/mainPvz.js',
+  'src/pvz/gameDataPvz.js',
+  'src/pvz/rendererPvz.js',
+  'src/pvz/battlePvz.js',
+  'src/pvz/storagePvz.js',
 ];
 
 const FORBIDDEN_PATTERNS = [
