@@ -9,6 +9,7 @@ const USER_FACING_FILES = [
   'src/main.js',
   'src/data/gameData.js',
   'src/ui/keyboard.js',
+  'src/ui/infoModal.js',
   'src/engine/renderer.js',
   'src/engine/battle.js',
   'src/engine/storage.js',
@@ -37,6 +38,7 @@ const FORBIDDEN_PATTERNS = [
   /豆豆光束機/,
   /圓肚飛彈機/,
   /天線寶寶機/,
+  /🤖 裝備/,
 ];
 
 test('user-facing UI copy contains zero forbidden jargon or age-labeled difficulty strings', () => {
@@ -55,6 +57,20 @@ test('user-facing UI copy contains zero forbidden jargon or age-labeled difficul
           `Forbidden copy pattern ${re} found in ${rel}:${num} -> ${line.trim()}`
         );
       }
+    }
+  }
+});
+
+test('both Classic and PvZ lobbies use 機甲 tab and collapse dense card details behind ? help buttons', () => {
+  for (const rel of ['src/main.js', 'src/pvz/mainPvz.js']) {
+    const content = fs.readFileSync(path.resolve(rel), 'utf8');
+    assert.ok(content.includes('🤖 機甲'), `${rel} must label hangar tab as 🤖 機甲`);
+    assert.ok(content.includes('🌟 天賦・剩餘'), `${rel} must unify talent section title as 🌟 天賦`);
+    for (const attr of ['data-stat-info', 'data-talent-info', 'data-unit-info', 'data-turret-info', 'data-stage-info']) {
+      assert.ok(content.includes(attr), `${rel} must provide ? detail trigger ${attr}`);
+    }
+    for (const removedCls of ['class="stat-desc"', 'class="talent-node-desc"', 'class="milestone-pill', 'class="evo-perk-pill']) {
+      assert.equal(content.includes(removedCls), false, `${rel} must not inline dense small text block ${removedCls}`);
     }
   }
 });

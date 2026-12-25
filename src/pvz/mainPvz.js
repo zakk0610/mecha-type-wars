@@ -26,6 +26,7 @@ import { MECHA_SPRITE_URLS, preloadAllSprites } from '../engine/sprites.js';
 import { BattleRenderer } from './rendererPvz.js';
 import { BattleEngine } from './battlePvz.js';
 import { VirtualKeyboardUI } from '../ui/keyboard.js';
+import { showInfoModal, closeInfoModal } from '../ui/infoModal.js';
 
 const appEl = document.getElementById('app');
 
@@ -61,9 +62,10 @@ function saveAndRender() {
 }
 
 // ============================================================
-// HOME / LOBBY SCREENS (出擊 / 強化 / 裝備 / 存檔)
+// HOME / LOBBY SCREENS (出擊 / 強化 / 機甲 / 存檔)
 // ============================================================
 function renderHome() {
+  closeInfoModal();
   document.body.classList.remove('in-battle');
   const availStat = getAvailableStatPoints(save);
   const availTalent = getAvailableTalentPoints(save);
@@ -77,7 +79,7 @@ function renderHome() {
         <span class="mode-tag">多線試玩</span>
       </div>
       <div class="pilot-pill-row">
-        <a class="mode-switch-link" href="./index.html">⬅️ 經典模式</a>
+        <a class="mode-switch-link" href="./index.html">🔄 經典模式</a>
         <span class="pill pill-lv">🧑‍🚀 ${save.level} 級</span>
         <span class="pill pill-gold">💰 ${save.gold}</span>
         <span class="pill pill-star">⭐ ${totalStars}/${STAGES.length * 3}</span>
@@ -93,7 +95,7 @@ function renderHome() {
         ⚡ 強化
         ${availStat + availTalent > 0 ? `<span class="badge-dot">+${availStat + availTalent}</span>` : ''}
       </button>
-      <button class="tab-btn ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar">🤖 裝備</button>
+      <button class="tab-btn ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar">🤖 機甲</button>
       <button class="tab-btn ${activeTab === 'save' ? 'active' : ''}" data-tab="save">💾 存檔</button>
     </nav>
 
@@ -139,6 +141,21 @@ function renderHome() {
   else renderSaveTab(content);
 }
 
+function getStageUnlocks(stageId) {
+  const rewards = [];
+  for (const u of MECHA_UNITS) {
+    if (u.unlockStage === stageId) {
+      rewards.push({ name: u.name, unlocked: isUnitUnlocked(save, u.id) });
+    }
+  }
+  for (const t of BASE_TURRETS) {
+    if (t.unlockStage === stageId) {
+      rewards.push({ name: t.name, unlocked: isTurretUnlocked(save, t.id) });
+    }
+  }
+  return rewards;
+}
+
 function renderStagesTab(container) {
   const { lang, difficulty } = save.settings;
   container.innerHTML = `
@@ -153,6 +170,7 @@ function renderStagesTab(container) {
         <button class="seg-btn ${difficulty === 'starter' ? 'active' : ''}" data-diff="starter" title="單鍵入門">⭐</button>
         <button class="seg-btn ${difficulty === 'combo' ? 'active' : ''}" data-diff="combo" title="短詞練習">⭐⭐</button>
         <button class="seg-btn ${difficulty === 'word' ? 'active' : ''}" data-diff="word" title="詞彙挑戰">⭐⭐⭐</button>
+        <button type="button" class="help-btn help-btn-sm" id="btn-typing-help" aria-label="輸入與難度說明">?</button>
       </div>
     </div>
 
@@ -160,17 +178,21 @@ function renderStagesTab(container) {
       ${STAGES.map((st) => {
         const stars = save.stageStars[st.id] || 0;
         const starStr = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
+        const pendingRewards = getStageUnlocks(st.id).filter((r) => !r.unlocked);
         return `
           <div class="stage-card">
             <div>
               <div class="stage-head">
-                <span class="stage-title">${st.name}</span>
-                <span class="stage-stars">${starStr}</span>
+                <span class="stage-title">${st.name}<span class="stage-lane-pill">${st.lanes} 路</span></span>
+                <span class="talent-node-actions">
+                  <span class="stage-stars">${starStr}</span>
+                  <button type="button" class="help-btn help-btn-light help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
+                </span>
               </div>
-              <p class="stage-sub">${st.subtitle}</p>
+              ${pendingRewards.length > 0 ? `<div class="stage-gift-pill">🎁 解鎖：${pendingRewards.map((r) => r.name).join('・')}</div>` : ''}
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:13px;font-weight:900;color:#b45309;">💰 ${st.rewardGold}</span>
+              <span style="font-size:14px;font-weight:900;color:#b45309;">💰 ${st.rewardGold}</span>
               <button class="btn-primary" data-start-stage="${st.id}">🚀 出擊</button>
             </div>
           </div>
@@ -178,6 +200,48 @@ function renderStagesTab(container) {
       }).join('')}
     </div>
   `;
+
+  document.getElementById('btn-typing-help').onclick = () => {
+    showInfoModal({
+      title: '⌨️ 打字與難度',
+      accent: '#38bdf8',
+      summary: '免切換電腦輸入法，直接照敵人身上的亮燈按鍵敲就能發射攻擊！',
+      items: [
+        { label: '⭐ 單鍵入門', text: '一次打 1 個注音或字母，輕鬆熟悉鍵盤位置。', state: 'accent' },
+        { label: '⭐⭐ 短詞練習', text: '練習雙鍵短音與短字，節奏更明快。', state: 'accent' },
+        { label: '⭐⭐⭐ 詞彙挑戰', text: '挑戰完整國字詞彙與英文單字，傷害更高！', state: 'accent' },
+      ],
+    });
+  };
+
+  container.querySelectorAll('[data-stage-info]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const stageId = Number(b.dataset.stageInfo);
+      const st = STAGES.find((s) => s.id === stageId);
+      if (!st) return;
+      const stars = save.stageStars[st.id] || 0;
+      const starStr = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
+      const brief = st.subtitle.split('｜')[0];
+      const unlocks = getStageUnlocks(st.id);
+      const items = [
+        { label: '🛣️ 戰場規模', text: `${st.lanes} 路戰線・共 ${st.waves.length} 波敵軍`, state: 'accent' },
+        { label: '💰 過關獎勵', text: `${st.rewardGold} 金幣`, state: 'accent' },
+        ...unlocks.map((r) => ({
+          label: r.unlocked ? '✅ 已解鎖' : '🎁 過關解鎖',
+          text: r.name,
+          state: r.unlocked ? 'active' : 'locked',
+        })),
+      ];
+      showInfoModal({
+        title: st.name,
+        badge: starStr,
+        accent: '#38bdf8',
+        summary: brief,
+        items,
+      });
+    };
+  });
 
   container.querySelectorAll('[data-lang]').forEach((b) => {
     b.onclick = () => {
@@ -215,7 +279,7 @@ function renderPilotTab(container) {
     <div class="panel">
       <div class="panel-header">
         <h3 class="panel-title">🧑‍🚀 機師經驗</h3>
-        <span style="font-size:12px;color:#94a3b8;font-weight:700;">${save.exp} / ${nextExp}</span>
+        <span style="font-size:13px;color:#cbd5e1;font-weight:800;">${save.exp} / ${nextExp}</span>
       </div>
       <div class="exp-bar-wrap"><div class="exp-bar-fill" style="width:${pct}%"></div></div>
     </div>
@@ -223,23 +287,25 @@ function renderPilotTab(container) {
     <div class="panel">
       <div class="panel-header">
         <h3 class="panel-title">📊 能力・剩餘 <span style="color:#4ade80">${availStat}</span> 點</h3>
-        <button class="btn-ghost" id="btn-reset-stats">🔄 重新分配</button>
+        <button class="btn-ghost" id="btn-reset-stats">🔄 重配</button>
       </div>
       <div class="stat-grid">
         ${PILOT_STATS.map((st) => {
           const val = save.statPointsSpent[st.id] || 0;
           return `
             <div class="stat-card">
-              <div>
-                <div class="stat-top">
+              <div class="stat-top">
+                <span class="stat-name-wrap">
                   <span>${st.icon} ${st.name}</span>
-                  <span class="stat-val">+${val}</span>
-                </div>
-                <div class="stat-desc">${st.desc}</div>
+                  <button type="button" class="help-btn help-btn-sm" data-stat-info="${st.id}" aria-label="${st.name}說明">?</button>
+                </span>
+                <span class="stat-val">+${val}</span>
               </div>
-              <button class="btn-gold" data-add-stat="${st.id}" ${availStat <= 0 ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                ＋1
-              </button>
+              <div class="stat-btns">
+                <button class="btn-gold btn-sm" data-add-stat="${st.id}" ${availStat <= 0 ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
+                  ＋1
+                </button>
+              </div>
             </div>
           `;
         }).join('')}
@@ -248,24 +314,26 @@ function renderPilotTab(container) {
 
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">🌟 技能・剩餘 <span style="color:#facc15">${availTalent}</span> 點</h3>
-        <button class="btn-ghost" id="btn-reset-talents">🔄 重新分配</button>
+        <h3 class="panel-title">🌟 天賦・剩餘 <span style="color:#facc15">${availTalent}</span> 點</h3>
+        <button class="btn-ghost" id="btn-reset-talents">🔄 重配</button>
       </div>
       <div class="talent-grid">
         ${TALENT_TREES.map((tree) => `
           <div class="talent-branch">
-            <h4 style="color:${tree.color}">${tree.name}</h4>
+            <div class="talent-branch-head">
+              <h4 style="color:${tree.color};margin:0;">${tree.name}</h4>
+            </div>
             ${tree.nodes.map((node, idx) => {
               const unlocked = save.talents.includes(node.id);
               const prevUnlocked = idx === 0 || save.talents.includes(tree.nodes[idx - 1].id);
               const canUnlock = !unlocked && prevUnlocked && availTalent > 0;
               return `
-                <div class="talent-node ${unlocked ? 'unlocked' : canUnlock ? '' : 'locked'}" data-talent="${node.id}">
-                  <div class="talent-node-title">
-                    <span>${node.name}</span>
-                    <span>${unlocked ? '✅' : canUnlock ? '✨ 學習' : '🔒'}</span>
-                  </div>
-                  <div class="talent-node-desc">${node.desc}</div>
+                <div class="talent-node talent-node-row ${unlocked ? 'unlocked' : canUnlock ? 'can-add' : 'locked'}" data-talent="${node.id}">
+                  <span class="talent-node-name" style="font-size:15px;font-weight:900;">${node.name}</span>
+                  <span class="talent-node-actions">
+                    <span class="talent-rank-badge">${unlocked ? '✅' : canUnlock ? '✨ 學習' : '🔒'}</span>
+                    <button type="button" class="help-btn help-btn-sm" data-talent-info="${node.id}" aria-label="${node.name}說明">?</button>
+                  </span>
                 </div>
               `;
             }).join('')}
@@ -276,17 +344,86 @@ function renderPilotTab(container) {
 
     ${weakKeys.length > 0 ? `
       <div class="panel">
-        <h3 class="panel-title" style="margin-bottom:8px;">🎯 常按錯的鍵</h3>
+        <div class="panel-header" style="margin-bottom:8px;">
+          <span class="panel-title-wrap">
+            <h3 class="panel-title">🎯 常按錯的鍵</h3>
+            <button type="button" class="help-btn help-btn-sm" id="btn-weak-help" aria-label="錯鍵說明">?</button>
+          </span>
+        </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${weakKeys.map(([code, st]) => {
             const k = CODE_TO_KEY[code];
             const label = k ? `${k.zh} / ${k.en}` : code;
-            return `<span class="pill" style="border-color:#f87171;">${label} ✗${st.misses} ✓${st.hits}</span>`;
+            return `<span class="pill" style="border-color:#f87171;">${label} 錯 ${st.misses} 次</span>`;
           }).join('')}
         </div>
       </div>
     ` : ''}
   `;
+
+  container.querySelectorAll('[data-stat-info]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const st = PILOT_STATS.find((x) => x.id === b.dataset.statInfo);
+      if (!st) return;
+      const val = save.statPointsSpent[st.id] || 0;
+      showInfoModal({
+        title: `${st.icon} ${st.name}`,
+        badge: `目前 +${val}`,
+        accent: '#38bdf8',
+        summary: st.desc,
+      });
+    };
+  });
+
+  container.querySelectorAll('[data-talent-info]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const id = b.dataset.talentInfo;
+      let targetTree = null;
+      let targetNode = null;
+      let targetIdx = 0;
+      for (const tree of TALENT_TREES) {
+        const idx = tree.nodes.findIndex((n) => n.id === id);
+        if (idx >= 0) {
+          targetTree = tree;
+          targetNode = tree.nodes[idx];
+          targetIdx = idx;
+          break;
+        }
+      }
+      if (!targetTree || !targetNode) return;
+      const unlocked = save.talents.includes(targetNode.id);
+      const prevNode = targetIdx > 0 ? targetTree.nodes[targetIdx - 1] : null;
+      const prevUnlocked = !prevNode || save.talents.includes(prevNode.id);
+      let note = '';
+      if (unlocked) {
+        note = '✅ 已學會此天賦！';
+      } else if (!prevUnlocked) {
+        note = `🔒 需先學會上一個天賦「${prevNode.name}」。`;
+      } else if (availTalent <= 0) {
+        note = '升級機師即可獲得更多天賦點數。';
+      }
+      showInfoModal({
+        title: targetNode.name,
+        badge: `${targetTree.name}・${unlocked ? '已學會' : prevUnlocked ? '可學習' : '未解鎖'}`,
+        accent: targetTree.color,
+        summary: targetNode.desc,
+        note,
+      });
+    };
+  });
+
+  const weakHelpBtn = document.getElementById('btn-weak-help');
+  if (weakHelpBtn) {
+    weakHelpBtn.onclick = () => {
+      showInfoModal({
+        title: '🎯 常按錯的鍵',
+        accent: '#f87171',
+        summary: '戰鬥中按錯次數最多的按鍵會記在這裡，多練幾次就會越來越準！',
+      });
+    };
+  }
 
   container.querySelectorAll('[data-add-stat]').forEach((b) => {
     b.onclick = () => {
@@ -333,16 +470,18 @@ function renderHangarTab(container) {
           const selected = save.selectedTurret === t.id;
           return `
             <div class="turret-card ${selected ? 'selected' : ''} ${unlocked ? '' : 'locked-card'}" data-turret="${unlocked ? t.id : ''}">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
-                <span style="font-size:16px;font-weight:900;color:${t.color};">${t.icon} ${t.name}</span>
-                <span>${selected ? '✅' : unlocked ? '' : '🔒'}</span>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span style="font-size:17px;font-weight:900;color:${t.color};">${t.icon} ${t.name}</span>
+                <span class="talent-node-actions">
+                  <span>${selected ? '✅' : unlocked ? '' : '🔒'}</span>
+                  <button type="button" class="help-btn help-btn-sm" data-turret-info="${t.id}" aria-label="${t.name}說明">?</button>
+                </span>
               </div>
-              <div style="font-size:12px;color:#cbd5e1;margin-top:5px;">${t.desc}</div>
               ${!unlocked ? `
                 <div class="unlock-row">
-                  <span class="unlock-cond">過第 ${t.unlockStage} 關免費送</span>
+                  <span class="unlock-cond">第 ${t.unlockStage} 關解鎖</span>
                   <button class="btn-gold btn-sm" data-unlock-turret="${t.id}" ${save.gold < t.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                    🔓 💰${t.unlockGold} 搶先買
+                    💰${t.unlockGold} 搶先買
                   </button>
                 </div>
               ` : ''}
@@ -354,8 +493,8 @@ function renderHangarTab(container) {
 
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">🤖 機甲編隊（5 / 10 級進化）</h3>
-        <span style="font-size:13px;color:#bae6fd;font-weight:700;">出戰 ${save.deck.length}/5</span>
+        <h3 class="panel-title">⚔️ 出戰陣容</h3>
+        <span style="font-size:14px;color:#bae6fd;font-weight:800;">${save.deck.length}/5</span>
       </div>
       <div class="hangar-grid">
         ${MECHA_UNITS.map((u) => {
@@ -372,18 +511,20 @@ function renderHangarTab(container) {
                 <img class="hangar-sprite ${evo >= 2 ? 'evo-max' : evo >= 1 ? 'evo-mid' : ''}" src="${spriteUrl}" alt="${evoTitle}" />
                 <div style="flex:1;min-width:0;">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                    <span style="font-weight:900;font-size:16px;">${evoTitle}</span>
-                    ${unlocked
-                      ? `<span style="background:${u.color};color:#fff;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:900;">${lv} 級</span>`
-                      : `<span style="font-size:15px;">🔒</span>`
-                    }
+                    <span style="font-weight:900;font-size:17px;">${evoTitle}</span>
+                    <span class="talent-node-actions">
+                      ${unlocked
+                        ? `<span style="background:${u.color};color:#fff;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:900;">${lv} 級</span>`
+                        : `<span style="font-size:15px;">🔒</span>`
+                      }
+                      <button type="button" class="help-btn help-btn-light help-btn-sm" data-unit-info="${u.id}" aria-label="${evoTitle}說明">?</button>
+                    </span>
                   </div>
-                  <div style="font-size:12px;font-weight:800;color:#2563eb;margin-top:2px;">${u.role}</div>
-                  <div style="font-size:12px;color:#475569;margin-top:2px;">${u.desc}</div>
+                  <div style="font-size:13px;font-weight:800;color:#2563eb;margin-top:4px;">${u.role}</div>
+                  <div style="font-size:13px;font-weight:800;color:#0f172a;margin-top:6px;">
+                    ⚡${u.cost} ｜ ❤️${Math.round(u.baseHp * (1 + (lv - 1) * 0.16))} ｜ ⚔️${Math.round(u.baseAtk * (1 + (lv - 1) * 0.16))}
+                  </div>
                 </div>
-              </div>
-              <div style="font-size:12px;font-weight:800;color:#0f172a;">
-                ⚡${u.cost} ｜ ❤️${Math.round(u.baseHp * (1 + (lv - 1) * 0.16))} ｜ ⚔️${Math.round(u.baseAtk * (1 + (lv - 1) * 0.16))}
               </div>
               ${unlocked ? `
                 <div style="display:flex;gap:8px;margin-top:2px;">
@@ -391,14 +532,14 @@ function renderHangarTab(container) {
                     ⬆️ 💰${upCost}
                   </button>
                   <button class="btn-ghost" data-toggle-deck="${u.id}" style="background:${inDeck ? '#2563eb' : '#475569'};color:#fff;">
-                    ${inDeck ? '✅ 出戰中' : '出戰'}
+                    ${inDeck ? '✅ 已上場' : '上場'}
                   </button>
                 </div>
               ` : `
                 <div class="unlock-row-light">
-                  <span style="font-size:12px;font-weight:800;color:#64748b;">過第 ${u.unlockStage} 關免費送</span>
+                  <span style="font-size:13px;font-weight:800;color:#64748b;">第 ${u.unlockStage} 關解鎖</span>
                   <button class="btn-gold btn-sm" data-unlock-unit="${u.id}" ${save.gold < u.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                    🔓 💰${u.unlockGold} 搶先買
+                    💰${u.unlockGold} 搶先買
                   </button>
                 </div>
               `}
@@ -408,6 +549,53 @@ function renderHangarTab(container) {
       </div>
     </div>
   `;
+
+  container.querySelectorAll('[data-turret-info]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const t = BASE_TURRETS.find((x) => x.id === b.dataset.turretInfo);
+      if (!t) return;
+      const unlocked = isTurretUnlocked(save, t.id);
+      const selected = save.selectedTurret === t.id;
+      showInfoModal({
+        title: `${t.icon} ${t.name}`,
+        badge: selected ? '✅ 使用中' : unlocked ? '已解鎖' : '🔒 未解鎖',
+        accent: t.color,
+        summary: t.desc,
+        items: [
+          { label: '⚡ 充能方式', text: `3 連擊起打字集能（約 ${t.chargeTime} 鍵集滿，8 連擊更快）`, state: 'accent' },
+          { label: '💥 基礎威力', text: `${t.baseDmg}`, state: 'accent' },
+        ],
+        note: unlocked ? '' : `過第 ${t.unlockStage} 關免費解鎖，或花 💰${t.unlockGold} 搶先買。`,
+      });
+    };
+  });
+
+  container.querySelectorAll('[data-unit-info]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const u = MECHA_UNITS.find((x) => x.id === b.dataset.unitInfo);
+      if (!u) return;
+      const unlocked = isUnitUnlocked(save, u.id);
+      const lv = save.unitLevels[u.id] || 1;
+      const evo = getEvolutionStage(lv);
+      const evoTitle = u.evolutions[evo].title;
+      showInfoModal({
+        title: evoTitle,
+        badge: `${u.role}・${unlocked ? `${lv} 級` : '🔒 未解鎖'}`,
+        accent: u.color,
+        summary: u.desc,
+        items: u.evolutions.map((ev, idx) => ({
+          label: `${evo >= idx ? '✅' : '🔒'} ${ev.lv} 級進化形態`,
+          text: ev.title,
+          state: evo >= idx ? 'active' : 'locked',
+        })),
+        note: unlocked
+          ? '每升 1 級血量與攻擊 +16%，達 5 級與 10 級外觀進化！'
+          : `過第 ${u.unlockStage} 關免費解鎖，或花 💰${u.unlockGold} 搶先買。`,
+      });
+    };
+  });
 
   container.querySelectorAll('[data-turret]').forEach((el) => {
     if (!el.dataset.turret) return;
@@ -474,10 +662,12 @@ function renderSaveTab(container) {
   const code = exportSaveCode(save);
   container.innerHTML = `
     <div class="panel">
-      <h3 class="panel-title">💾 存檔代碼</h3>
-      <p style="font-size:13px;color:#cbd5e1;line-height:1.5;">
-        進度會自動儲存，換裝置時貼上代碼就能繼續玩。
-      </p>
+      <div class="panel-header" style="margin-bottom:10px;">
+        <span class="panel-title-wrap">
+          <h3 class="panel-title">💾 存檔代碼</h3>
+          <button type="button" class="help-btn help-btn-sm" id="btn-save-help" aria-label="存檔說明">?</button>
+        </span>
+      </div>
       <div style="margin-bottom:10px;">
         <div style="font-size:13px;font-weight:800;margin-bottom:4px;">📤 匯出</div>
         <textarea class="save-box" id="export-box" readonly>${code}</textarea>
@@ -489,23 +679,34 @@ function renderSaveTab(container) {
         <textarea class="save-box" id="import-box" placeholder="貼上存檔代碼"></textarea>
         <button class="btn-gold" id="btn-import-save" style="margin-top:6px;">✅ 匯入</button>
       </div>
+      ${saveNotice ? `<div class="save-notice">${saveNotice}</div>` : ''}
     </div>
 
     <div class="panel panel-danger">
-      <div class="panel-header" style="margin-bottom:6px;">
-        <h3 class="panel-title danger-title">⚠️ 重新開始</h3>
-        <button class="btn-danger" id="btn-reset-save">🗑️ 重設遊戲紀錄</button>
+      <div class="panel-header" style="margin-bottom:0;">
+        <h3 class="panel-title danger-title">⚠️ 清空進度</h3>
+        <button class="btn-danger" id="btn-reset-save">🗑️ 重新開始</button>
       </div>
-      <p class="danger-desc">清除所有遊玩進度，無法復原。</p>
-      ${saveNotice ? `<div class="save-notice">${saveNotice}</div>` : ''}
     </div>
   `;
+
+  document.getElementById('btn-save-help').onclick = () => {
+    showInfoModal({
+      title: '💾 存檔說明',
+      accent: '#38bdf8',
+      summary: '這台裝置會自動保存遊戲進度，不用每次手動存檔。',
+      items: [
+        { label: '換電腦或平板怎麼辦？', text: '先按「複製」保存代碼，再到新裝置貼上並按「匯入」就能接續遊玩。', state: 'accent' },
+      ],
+    });
+  };
 
   document.getElementById('btn-copy-save').onclick = () => {
     const box = document.getElementById('export-box');
     box.select();
     navigator.clipboard?.writeText(box.value).catch(() => {});
-    alert('已複製存檔代碼！');
+    saveNotice = '✅ 已複製存檔代碼！';
+    renderHome();
   };
 
   document.getElementById('btn-import-save').onclick = () => {
@@ -515,11 +716,11 @@ function renderSaveTab(container) {
       sound.setMuted(save.settings.muted);
       sound.setBgmEnabled(save.settings.bgm);
       sound.ttsEnabled = save.settings.tts;
-      saveNotice = '';
-      alert('匯入成功！');
+      saveNotice = '✅ 存檔匯入成功！';
       renderHome();
     } catch (err) {
-      alert('匯入失敗：' + err.message);
+      saveNotice = '⚠️ 匯入失敗：' + err.message;
+      renderHome();
     }
   };
 
@@ -541,7 +742,7 @@ function showResetConfirmModal() {
       <p class="modal-desc">等級、金幣、機甲與關卡都會清空，建議先複製存檔代碼備份。</p>
       <div class="modal-actions">
         <button class="btn-ghost" id="btn-cancel-reset">取消</button>
-        <button class="btn-danger" id="btn-confirm-reset">🗑️ 確定重設</button>
+        <button class="btn-danger" id="btn-confirm-reset">🗑️ 確定重新開始</button>
       </div>
     </div>
   `;
@@ -567,7 +768,7 @@ function showResetConfirmModal() {
     if (save.settings.bgm && !save.settings.muted) {
       sound.startBgm('lobby', 'lobby');
     }
-    saveNotice = '✅ 已重設遊戲紀錄';
+    saveNotice = '✅ 已重新開始遊戲';
     renderHome();
   };
 
@@ -579,6 +780,7 @@ function showResetConfirmModal() {
 // BATTLE SCREEN (v4.0 PvZ Multi-Lane + iPad/Desktop Responsive)
 // ============================================================
 function startBattle(stage) {
+  closeInfoModal();
   if (activeRenderer) {
     activeRenderer.destroy();
     activeRenderer = null;
@@ -716,7 +918,7 @@ function startBattle(stage) {
     if (sig === lastCenterSig) return;
     lastCenterSig = sig;
 
-    let targetHtml = `<div class="target-readout">🎯 鎖定目標中</div>`;
+    let targetHtml = `<div class="target-readout">⌨️ 打字攻擊！</div>`;
     if (p) {
       const keysHtml = p.keys
         .map((k, idx) => {

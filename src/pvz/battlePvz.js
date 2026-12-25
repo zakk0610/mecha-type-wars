@@ -773,7 +773,7 @@ export class BattleEngine {
       sound.bossSpawn();
       this.shakeTimer = 0.45;
       this.shakeIntensity = 9;
-      this.addFloatingText(this.cols - 1.2, clampedLane, `⚠️ ${def.name}來襲！`, '#facc15', 20);
+      this.addFloatingText(this.cols - 1.2, clampedLane, '⚠️ 魔王來襲！', '#facc15', 20);
       this.syncTargetPrompts();
     }
     return enemy;
@@ -1915,7 +1915,7 @@ export class BattleEngine {
         e.stunTimer = Math.max(e.stunTimer, 4.5 + this.stunBonus);
       }
     } else if (this.turretDef.id === 'pierce') {
-      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, '🔥 滅星雷射砲！', '#f97316', 21);
+      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, '🔥 滅星砲！', '#f97316', 21);
       const targets = [...this.enemies]
         .filter((e) => e.hp > 0)
         .sort((a, b) => (b.isBoss ? 100 : 0) + (b.armored ? 40 : 0) - a.x - ((a.isBoss ? 100 : 0) + (a.armored ? 40 : 0) - b.x))

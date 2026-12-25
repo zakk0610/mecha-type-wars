@@ -1,0 +1,98 @@
+// Shared "?" detail modal for both Classic and Multi-Lane lobby views.
+// Keeps card faces clean & large-font for kids while preserving full details on demand.
+
+let activeCloseHandler = null;
+
+function escapeHtml(text) {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function closeInfoModal() {
+  if (typeof document === 'undefined') return;
+  if (activeCloseHandler) {
+    activeCloseHandler();
+    activeCloseHandler = null;
+  } else {
+    const existing = document.getElementById('info-detail-modal');
+    if (existing) existing.remove();
+  }
+}
+
+/**
+ * Show a kid-friendly high-contrast detail modal triggered by a "?" button.
+ * @param {object} opts
+ * @param {string} opts.title - Main heading text
+ * @param {string} [opts.badge] - Optional status pill shown under/beside title
+ * @param {string} [opts.accent] - Optional border/title accent CSS color
+ * @param {string} [opts.summary] - Optional primary explanation paragraph
+ * @param {Array<{label?: string, text: string, state?: 'active'|'locked'|'accent'|'neutral'}>} [opts.items] - Structured detail lines
+ * @param {string} [opts.note] - Optional footer tip or lock requirement callout
+ */
+export function showInfoModal({ title, badge = '', accent = '#38bdf8', summary = '', items = [], note = '' }) {
+  if (typeof document === 'undefined') return;
+  closeInfoModal();
+
+  const modal = document.createElement('div');
+  modal.id = 'info-detail-modal';
+  modal.className = 'modal-backdrop';
+
+  const itemsHtml = items.length > 0
+    ? `
+      <div class="info-modal-list">
+        ${items.map((item) => {
+          const stateCls = item.state ? `is-${item.state}` : '';
+          return `
+            <div class="info-modal-item ${stateCls}">
+              ${item.label ? `<div class="info-modal-item-label">${escapeHtml(item.label)}</div>` : ''}
+              <div class="info-modal-item-text">${escapeHtml(item.text)}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `
+    : '';
+
+  modal.innerHTML = `
+    <div class="modal-card info-modal-card" role="dialog" aria-modal="true" aria-labelledby="info-modal-title" style="border-color:${escapeHtml(accent)};">
+      <div class="info-modal-head">
+        <div class="info-modal-title-wrap">
+          <h2 id="info-modal-title" class="info-modal-title" style="color:${escapeHtml(accent)};">${escapeHtml(title)}</h2>
+          ${badge ? `<span class="info-modal-badge">${escapeHtml(badge)}</span>` : ''}
+        </div>
+        <button type="button" class="info-modal-close" id="btn-info-close" aria-label="關閉">✕</button>
+      </div>
+      ${summary ? `<p class="info-modal-summary">${escapeHtml(summary)}</p>` : ''}
+      ${itemsHtml}
+      ${note ? `<div class="info-modal-note">${escapeHtml(note)}</div>` : ''}
+      <div class="modal-actions">
+        <button type="button" class="btn-primary info-modal-ok" id="btn-info-ok">知道了</button>
+      </div>
+    </div>
+  `;
+
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') cleanup();
+  };
+
+  const cleanup = () => {
+    window.removeEventListener('keydown', onKeyDown);
+    modal.remove();
+    if (activeCloseHandler === cleanup) activeCloseHandler = null;
+  };
+
+  activeCloseHandler = cleanup;
+
+  modal.onclick = (e) => {
+    if (e.target === modal) cleanup();
+  };
+  modal.querySelector('#btn-info-close').onclick = cleanup;
+  modal.querySelector('#btn-info-ok').onclick = cleanup;
+
+  document.body.appendChild(modal);
+  window.addEventListener('keydown', onKeyDown);
+}
