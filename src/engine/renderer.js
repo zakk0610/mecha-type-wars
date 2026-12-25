@@ -126,11 +126,21 @@ export class BattleRenderer {
       this.drawLockSightline(ctx, toX(32), this.groundY - 52, toX(tc.x), tc.y, state.time);
     }
 
+    // 4.5 Ground Fire Zones (Missile & Scorched Earth)
+    if (state.fireZones?.length > 0) {
+      this.drawFireZones(ctx, toX, state.fireZones, state.time);
+    }
+
+    // 4.6 Saber Blink-Dash Afterimages
+    if (state.afterimages?.length > 0) {
+      this.drawAfterimages(ctx, toX, state.afterimages);
+    }
+
     // 5. Units
     for (const u of state.allies) {
       const sx = toX(u.x);
-      const sy = this.groundY + (u.yJitter || 0);
-      this.drawQMecha(ctx, sx, sy, u, state.time, state.redOverdriveTimer > 0);
+      const sy = (u.flying ? this.airY : this.groundY) + (u.yJitter || 0);
+      this.drawQMecha(ctx, sx, sy, u, state.time, state.redOverdriveTimer > 0 || state.cannonFrenzyTimer > 0);
     }
 
     const promptDraws = [];
@@ -187,7 +197,7 @@ export class BattleRenderer {
       });
     }
 
-    // 7. Shockwaves, Projectiles, Slashes, Laser Beams
+    // 7. Shockwaves, Projectiles, Slashes, Chain Lightning, Laser Beams
     for (const sw of state.shockwaves || []) {
       this.drawShockwave(ctx, toX(sw.x), sw.y, sw);
     }
@@ -196,6 +206,9 @@ export class BattleRenderer {
     }
     for (const sl of state.slashes || []) {
       this.drawSlash(ctx, toX(sl.x), sl.y, sl);
+    }
+    if (state.chainArcs?.length > 0) {
+      this.drawChainArcs(ctx, toX, state.chainArcs);
     }
     for (const b of state.beams || []) {
       this.drawBeam(ctx, toX(b.x1), b.y1, toX(b.x2), b.y2, b);
@@ -461,6 +474,91 @@ export class BattleRenderer {
     ctx.restore();
   }
 
+  drawFireZones(ctx, toX, zones, time) {
+    ctx.save();
+    for (const z of zones) {
+      const sx = toX(z.x);
+      const alpha = Math.min(1, z.life / 0.6) * 0.72;
+      const rx = Math.max(26, z.radius * 0.68);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = z.armorBreak ? 'rgba(234, 88, 12, 0.52)' : 'rgba(249, 115, 22, 0.44)';
+      ctx.beginPath();
+      ctx.ellipse(sx, this.groundY + 2, rx, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(sx, this.groundY + 2, rx * 0.72, 6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Flickering flame tongues (pure crisp triangles, zero shadowBlur)
+      ctx.fillStyle = '#facc15';
+      for (let i = -2; i <= 2; i++) {
+        const fx = sx + i * (rx * 0.34);
+        const fh = 10 + Math.sin(time * 16 + i * 2.1 + z.x) * 5;
+        ctx.beginPath();
+        ctx.moveTo(fx - 5, this.groundY + 1);
+        ctx.lineTo(fx, this.groundY - fh);
+        ctx.lineTo(fx + 5, this.groundY + 1);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  drawAfterimages(ctx, toX, afterimages) {
+    ctx.save();
+    for (const ai of afterimages) {
+      const sx = toX(ai.x);
+      const sy = this.groundY + (ai.yJitter || 0);
+      const drawSize = 94 * (ai.scale || 1);
+      ctx.globalAlpha = Math.max(0, (ai.life / ai.maxLife) * 0.45);
+      const sprite = getSprite(`ally:${ai.typeId}`);
+      if (sprite) {
+        ctx.drawImage(sprite, sx - drawSize / 2, sy - drawSize + drawSize * 0.06, drawSize, drawSize);
+      }
+      ctx.strokeStyle = ai.color || '#67e8f9';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(sx - 26, sy - drawSize * 0.55);
+      ctx.lineTo(sx + 18, sy - drawSize * 0.55);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawChainArcs(ctx, toX, arcs) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const ca of arcs) {
+      const alpha = Math.max(0, ca.life / ca.maxLife);
+      const x1 = toX(ca.x1);
+      const x2 = toX(ca.x2);
+      const y1 = ca.y1;
+      const y2 = ca.y2;
+      const mx = (x1 + x2) * 0.5;
+      const my = (y1 + y2) * 0.5 - 14;
+
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = ca.color || '#67e8f9';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(mx - 8, my);
+      ctx.lineTo(mx + 8, my + 12);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   drawQMecha(ctx, x, y, u, time, globalOverdrive) {
     ctx.save();
     const kbZ = u.kbZ || 0;
@@ -470,58 +568,133 @@ export class BattleRenderer {
     const s = (u.scale || 1) * evoScale;
     const drawSize = 94 * s;
 
-    // Ground contact shadow
-    const shadowScale = Math.max(0.35, 1 - kbZ / 72);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+    // Ground contact shadow (flying Funnel casts soft shadow down on groundY!)
+    const shadowScale = u.flying ? 0.58 : Math.max(0.35, 1 - kbZ / 72);
+    const shadowY = u.flying ? this.groundY + 2 : y + 2;
+    ctx.fillStyle = u.flying ? 'rgba(15, 23, 42, 0.18)' : 'rgba(15, 23, 42, 0.28)';
     ctx.beginPath();
-    ctx.ellipse(x, y + 2, 26 * s * shadowScale, 7 * s * shadowScale, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, shadowY, 26 * s * shadowScale, 7 * s * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // Ace Golden Command Aura on ground
+    if (u.typeId === 'ace' && kbZ <= 0) {
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 2, (evo >= 1 ? 56 : 44) * s, 12 * s, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Lv.5 & Lv.10 Cel-Shaded Ground Energy Ring (clean, never clashes with wings!)
-    if (evo >= 1 && kbZ <= 0) {
-      ctx.save();
+    if (evo >= 1 && kbZ <= 0 && !u.flying) {
       ctx.strokeStyle = evo >= 2 ? '#facc15' : '#38bdf8';
       ctx.lineWidth = evo >= 2 ? 3 : 2;
       ctx.globalAlpha = 0.65 + Math.sin(time * 6 + u.uid) * 0.2;
       ctx.beginPath();
       ctx.ellipse(x, y + 1, 32 * s, 9 * s, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.restore();
+      ctx.globalAlpha = 1;
     }
 
-    const bob = kbZ > 0 ? 0 : Math.sin(time * 9 + u.uid) * 2.5;
+    const bob = kbZ > 0 ? 0 : u.flying ? Math.sin(time * 5.5 + u.uid) * 6.5 : Math.sin(time * 9 + u.uid) * 2.5;
     const attackKick = u.attackAnim > 0 ? Math.sin(u.attackAnim * Math.PI) * 11 : 0;
     const hitJitter = u.hitFlash > 0 ? (Math.random() - 0.5) * 4 : 0;
     ctx.translate(x + attackKick + hitJitter, y + bob - kbZ);
     if (kbRot) ctx.rotate(kbRot);
 
+    const spriteOffsetY = u.flying ? -drawSize * 0.65 : -drawSize + drawSize * 0.06;
+    const centerY = spriteOffsetY + drawSize * 0.5;
+
     // Overdrive / Red Awakening Aura
     if (u.overdriveTimer > 0 || globalOverdrive) {
       ctx.fillStyle = u.overdriveTimer > 0 ? 'rgba(250, 204, 21, 0.34)' : 'rgba(239, 68, 68, 0.28)';
       ctx.beginPath();
-      ctx.arc(0, -drawSize * 0.44, drawSize * 0.46, 0, Math.PI * 2);
+      ctx.arc(0, centerY, drawSize * 0.46, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Saber fast motion lines behind sprite
+    if (u.typeId === 'saber') {
+      ctx.strokeStyle = 'rgba(103, 232, 249, 0.62)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-drawSize * 0.52, centerY - 10);
+      ctx.lineTo(-drawSize * 0.24, centerY - 10);
+      ctx.moveTo(-drawSize * 0.46, centerY + 6);
+      ctx.lineTo(-drawSize * 0.2, centerY + 6);
+      ctx.stroke();
     }
 
     const sprite = getSprite(`ally:${u.typeId}`);
     if (sprite) {
-      ctx.drawImage(sprite, -drawSize / 2, -drawSize + drawSize * 0.06, drawSize, drawSize);
+      ctx.drawImage(sprite, -drawSize / 2, spriteOffsetY, drawSize, drawSize);
     } else {
       ctx.fillStyle = u.color;
       this.roundRect(ctx, -20 * s, -48 * s, 40 * s, 48 * s, 10);
       ctx.fill();
     }
 
+    // Shield Mecha Form: Front Energy Barrier Arc (double barrier at Lv.10!)
+    if (u.typeId === 'shield') {
+      const shieldRadius = drawSize * 0.44;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = evo >= 2 ? 4.5 : 3;
+      ctx.beginPath();
+      ctx.arc(8, centerY + 2, shieldRadius, -0.82, 0.82);
+      ctx.stroke();
+      if (evo >= 2) {
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(12, centerY + 2, shieldRadius + 5, -0.7, 0.7);
+        ctx.stroke();
+      }
+    }
+
+    // Funnel Mecha Form: Orbiting Sub-Drones (2 drones; 3 at Lv.10!)
+    if (u.typeId === 'funnel') {
+      const droneCount = evo >= 2 ? 3 : 2;
+      for (let i = 0; i < droneCount; i++) {
+        const ang = time * 3.4 + (i * Math.PI * 2) / droneCount + u.uid;
+        const dx = Math.cos(ang) * (drawSize * 0.5);
+        const dy = centerY + Math.sin(ang) * (drawSize * 0.26);
+        ctx.fillStyle = '#c084fc';
+        ctx.beginPath();
+        ctx.arc(dx, dy, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#67e8f9';
+        ctx.beginPath();
+        ctx.arc(dx, dy, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Ace Mecha Form: Overhead Radiant Crown Arc
+    if (u.typeId === 'ace') {
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, spriteOffsetY + 12, drawSize * 0.34, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+    }
+
     if (u.hitFlash > 0) {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
       ctx.beginPath();
-      ctx.arc(0, -drawSize * 0.44, drawSize * 0.34, 0, Math.PI * 2);
+      ctx.arc(0, centerY, drawSize * 0.34, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    if (u.hp < u.maxHp) {
+    // Energy Shield & Proportional HP Bars
+    const barY = spriteOffsetY - 6;
+    if (u.hp < u.maxHp || (u.shieldHp || 0) > 0) {
       const hpW = Math.round(34 + s * 14);
-      this.drawHpBar(ctx, 0, -drawSize - 4, hpW, 5.5, u.hp, u.maxHp, '#22c55e');
+      this.drawHpBar(ctx, 0, barY, hpW, 5.5, u.hp, u.maxHp, '#22c55e');
+      if ((u.shieldHp || 0) > 0) {
+        const shRatio = Math.min(1, u.shieldHp / u.maxHp);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-hpW / 2, barY - 4, hpW * shRatio, 3);
+      }
     }
 
     ctx.restore();
@@ -598,6 +771,29 @@ export class BattleRenderer {
       ctx.beginPath();
       ctx.arc(0, centerY, drawSize * 0.36, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Beam Weakpoint Mark Crosshair (+25% damage taken)
+    if (e.markedTimer > 0) {
+      const r = drawSize * 0.24;
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, centerY, r, 0, Math.PI * 2);
+      ctx.moveTo(-r - 5, centerY);
+      ctx.lineTo(-r + 4, centerY);
+      ctx.moveTo(r - 4, centerY);
+      ctx.lineTo(r + 5, centerY);
+      ctx.stroke();
+    }
+
+    // Armor Break tint from Lv.10 Missile Fire Zone
+    if (e.armorBreakTimer > 0) {
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, centerY, drawSize * 0.34, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     // Freeze Ice Block or Slow Ring overlay

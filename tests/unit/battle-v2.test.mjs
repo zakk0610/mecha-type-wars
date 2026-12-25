@@ -487,5 +487,133 @@ test('all 6 classic mechas fire distinct signature bullet/slash kinds and Ace st
   }
 });
 
+test('mecha forms: funnel hovers above ground melee + chain lightning, saber blinks to backline, missile leaves fire zone, beam marks, shield guards', () => {
+  const save = createDefaultSave();
+  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+  save.deck = ['shield', 'beam', 'missile', 'saber', 'funnel'];
+
+  const engine = new BattleEngine(STAGES[3], save, createStubRenderer(), createStubCallbacks().callbacks);
+  engine.running = true;
+  engine.reactorTimer = 6;
+
+  // 1. Funnel flies and cannot be targeted by ground melee cube, while its plasma_orb jumps chain lightning on impact
+  const funnelCard = engine.cards.find((c) => c.def.id === 'funnel');
+  const funnel = engine.spawnAlly(funnelCard);
+  funnel.x = 400;
+  assert.equal(funnel.flying, true);
+  assert.equal(engine.findNearestAlly(420, 40, false), null, 'Ground melee must NOT hit flying Funnel mecha');
+
+  const e1 = engine.spawnEnemy('cube');
+  const e2 = engine.spawnEnemy('cube');
+  e1.x = 500;
+  e2.x = 580;
+  engine.performAllyAttack(funnel, e1);
+  for (let i = 0; i < 5; i++) engine.update(0.05);
+  assert.ok(engine.chainArcs.length >= 1, 'Funnel orb impact must jump chain lightning across multiple enemies');
+  assert.ok(e1.slowTimer > 0 && e2.slowTimer > 0, 'Funnel chain lightning must slow jumped targets');
+
+  // 2. Saber blink-dashes past frontline cube straight to backline artillery and records afterimages
+  const saberCard = engine.cards.find((c) => c.def.id === 'saber');
+  const saber = engine.spawnAlly(saberCard);
+  saber.x = 300;
+  saber.dashCd = 0;
+  const frontDog = engine.spawnEnemy('cube');
+  frontDog.x = 360;
+  const backScorpion = engine.spawnEnemy('artillery');
+  backScorpion.x = 600;
+  const scorpStartHp = backScorpion.hp;
+  engine.update(0.05);
+  assert.ok(saber.x > frontDog.x, 'Saber must blink past frontline enemy to reach backline artillery');
+  assert.ok(engine.afterimages.length > 0, 'Saber blink dash must spawn afterimages');
+  assert.ok(backScorpion.hp < scorpStartHp, 'Saber blink dash must slash backline artillery');
+
+  // 3. Missile spawns a ground fireZone on impact
+  const missileCard = engine.cards.find((c) => c.def.id === 'missile');
+  const missile = engine.spawnAlly(missileCard);
+  missile.x = 200;
+  const burnTarget = engine.spawnEnemy('tank');
+  burnTarget.x = 420;
+  engine.performAllyAttack(missile, burnTarget);
+  engine.update(0.4);
+  assert.ok(engine.fireZones.length >= 1, 'Missile impact must create a burning ground fireZone');
+
+  // 4. Beam marks enemy for +25% bonus damage & Shield starts with energy shield
+  const beamCard = engine.cards.find((c) => c.def.id === 'beam');
+  const beam = engine.spawnAlly(beamCard);
+  beam.x = 250;
+  engine.performAllyAttack(beam, burnTarget);
+  assert.ok(burnTarget.markedTimer > 0, 'Beam attack must apply weakpoint mark');
+
+  const shieldCard = engine.cards.find((c) => c.def.id === 'shield');
+  const shield = engine.spawnAlly(shieldCard);
+  assert.ok(shield.shieldHp > 0, 'Shield mecha must spawn with inherent energy shield');
+});
+
+test('Diablo milestones and exclusive Tier 4 Keystones trigger distinct combat payoffs while preserving AFK loss guard', () => {
+  // 1. Assault Keystone (a4 Laser Storm at 8 combo) + Eco 10-pt Cannon Frenzy
+  const aSave = createDefaultSave();
+  aSave.statPointsSpent = { atk: 10, spd: 10, def: 5, eco: 10 };
+  aSave.talentRanks = { a1: 3, a1b: 3, a2: 3, a4: 1 };
+  aSave.talents = Object.keys(aSave.talentRanks);
+  const aEng = new BattleEngine(STAGES[0], aSave, createStubRenderer(), createStubCallbacks().callbacks);
+  aEng.running = true;
+
+  assert.equal(aEng.energy, 100, 'Eco 5-pt milestone must grant +70 starting energy');
+  const enemy = aEng.spawnEnemy('tank');
+  enemy.x = 600;
+  aEng.combo = 7;
+  aEng.syncTargetPrompts();
+  const code = enemy.prompt.keys[0].code;
+  aEng.handleKeyCode(code);
+  assert.equal(aEng.combo, 8);
+  assert.ok(aEng.redOverdriveTimer > 0, 'a4 Laser Storm at 8 combo must activate overdrive');
+
+  aEng.cannonCharge = aEng.turretDef.chargeTime;
+  aEng.fireBaseCannon();
+  assert.ok(aEng.cannonFrenzyTimer > 0, 'Eco 10-pt milestone must trigger cannon frenzy');
+
+  // 2. Ironwall Keystone (b4 Titan Fortress drops 2 free shields + knockback at <=45% base HP while active)
+  const bSave = createDefaultSave();
+  bSave.talentRanks = { b1: 3, b1b: 3, b2: 3, b4: 1 };
+  bSave.talents = Object.keys(bSave.talentRanks);
+  const bEng = new BattleEngine(STAGES[0], bSave, createStubRenderer(), createStubCallbacks().callbacks);
+  bEng.running = true;
+  bEng.reactorTimer = 5;
+  bEng.damagePlayerBase(Math.round(bEng.playerBaseMaxHp * 0.6));
+  assert.equal(bEng.emergencyWaveUsed, true, 'b4 Titan Fortress must fire emergency knockback wave');
+  assert.equal(
+    bEng.allies.filter((a) => a.typeId === 'shield').length,
+    2,
+    'b4 Titan Fortress must drop 2 free Shield reinforcements'
+  );
+
+  // 3. Navigator Keystone (c4 Quantum Overclock triggers signature overdrive on energy overflow)
+  const cSave = createDefaultSave();
+  cSave.talentRanks = { c1b: 3, c2: 3, c3: 2, c4: 1 };
+  cSave.talents = Object.keys(cSave.talentRanks);
+  const cEng = new BattleEngine(STAGES[0], cSave, createStubRenderer(), createStubCallbacks().callbacks);
+  cEng.running = true;
+  cEng.reactorTimer = 5;
+  cEng.spawnAlly(cEng.cards[0]);
+  cEng.energy = cEng.getMaxEnergy();
+  cEng.addEnergy(25);
+  assert.ok(cEng.overflowTriggerCd > 0, 'c4 Quantum Overclock must fire signature overdrive on energy overflow');
+
+  // 4. Maxed Diablo build with 0 typing STILL loses Stage 1 (Anti-AFK invariant preserved!)
+  const afkSave = createDefaultSave();
+  for (let s = 1; s <= 5; s++) syncStageUnlocks(afkSave, s);
+  for (const id of Object.keys(afkSave.unitLevels)) afkSave.unitLevels[id] = 10;
+  afkSave.statPointsSpent = { atk: 12, spd: 12, def: 12, eco: 12 };
+  afkSave.talentRanks = { b1: 3, b1b: 3, b2: 3, b3: 2, b4: 1 };
+  afkSave.talents = Object.keys(afkSave.talentRanks);
+  const afkCb = createStubCallbacks();
+  const afkEng = new BattleEngine(STAGES[0], afkSave, createStubRenderer(), afkCb.callbacks);
+  afkEng.running = true;
+  for (let step = 0; step < 2200 && !afkCb.events.end; step++) {
+    afkEng.update(0.05);
+  }
+  assert.ok(afkCb.events.end, 'Maxed Diablo AFK battle must finish');
+  assert.equal(afkCb.events.end.victory, false, 'Maxed Diablo build with 0 typing must still lose');
+});
 
 

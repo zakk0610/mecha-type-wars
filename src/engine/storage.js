@@ -1,12 +1,24 @@
-// LocalStorage Persistence + Save Transfer Code + Pilot RPG & Progressive Unlock Helpers
+// LocalStorage Persistence + Save Transfer Code + Diablo-Style Pilot RPG & Progressive Unlock Helpers
 
-import { MECHA_UNITS, BASE_TURRETS, TALENT_TREES } from '../data/gameData.js';
+import {
+  MECHA_UNITS,
+  BASE_TURRETS,
+  TALENT_TREES,
+  TALENT_TIER_REQ,
+  BUILD_PRESETS,
+} from '../data/gameData.js';
 
 const STORAGE_KEY = 'mecha_type_wars_save_v1';
 
 const INITIAL_UNITS = ['shield', 'beam'];
 const INITIAL_TURRETS = ['knockback'];
-const VALID_TALENT_IDS = new Set(TALENT_TREES.flatMap((t) => t.nodes.map((n) => n.id)));
+
+const TALENT_MAP = new Map();
+for (const tree of TALENT_TREES) {
+  for (const node of tree.nodes) {
+    TALENT_MAP.set(node.id, { ...node, branch: tree.branch });
+  }
+}
 
 function clampInt(val, min, max, fallback) {
   const n = Number(val);
@@ -21,6 +33,7 @@ export function createDefaultSave() {
     exp: 0,
     gold: 120,
     statPointsSpent: { atk: 0, def: 0, spd: 0, eco: 0 },
+    talentRanks: {},
     talents: [],
     unitLevels: {
       shield: 1,
@@ -46,6 +59,38 @@ export function createDefaultSave() {
     },
     keyStats: {},
   };
+}
+
+function normalizeTalentRanks(rawRanks, rawLegacyList) {
+  const ranks = {};
+  let keystoneChosen = null;
+
+  if (rawRanks && typeof rawRanks === 'object' && !Array.isArray(rawRanks)) {
+    for (const [id, val] of Object.entries(rawRanks)) {
+      const node = TALENT_MAP.get(id);
+      if (!node) continue;
+      const r = clampInt(val, 0, node.maxRank || 1, 0);
+      if (r <= 0) continue;
+      if (node.isKeystone) {
+        if (keystoneChosen) continue;
+        keystoneChosen = id;
+      }
+      ranks[id] = r;
+    }
+  } else if (Array.isArray(rawLegacyList)) {
+    // Seamless migration from v2/v3 boolean talent IDs array
+    for (const id of rawLegacyList) {
+      const node = TALENT_MAP.get(id);
+      if (!node || ranks[id]) continue;
+      if (node.isKeystone) {
+        if (keystoneChosen) continue;
+        keystoneChosen = id;
+      }
+      ranks[id] = 1;
+    }
+  }
+
+  return ranks;
 }
 
 function normalizeSave(parsed) {
@@ -123,9 +168,8 @@ function normalizeSave(parsed) {
     kbCollapsed: Boolean(rawSettings.kbCollapsed),
   };
 
-  const talents = Array.isArray(safeParsed.talents)
-    ? [...new Set(safeParsed.talents)].filter((id) => VALID_TALENT_IDS.has(id))
-    : [];
+  const talentRanks = normalizeTalentRanks(safeParsed.talentRanks, safeParsed.talents);
+  const talents = Object.keys(talentRanks);
 
   return {
     pilotName: typeof safeParsed.pilotName === 'string' && safeParsed.pilotName.trim()
@@ -143,6 +187,7 @@ function normalizeSave(parsed) {
     unlockedTurrets,
     deck,
     selectedTurret,
+    talentRanks,
     talents,
   };
 }
@@ -269,24 +314,129 @@ export function addPilotExp(save, amount) {
 }
 
 export function getTotalStatPoints(save) {
-  return (save.level - 1) * 2;
+  return (save.level - 1) * 3;
 }
 
 export function getAvailableStatPoints(save) {
-  const spent = Object.values(save.statPointsSpent).reduce((a, b) => a + b, 0);
+  const spent = Object.values(save.statPointsSpent || {}).reduce((a, b) => a + b, 0);
   return Math.max(0, getTotalStatPoints(save) - spent);
 }
 
 export function getTotalStars(save) {
-  return Object.values(save.stageStars).reduce((a, b) => a + b, 0);
+  return Object.values(save.stageStars || {}).reduce((a, b) => a + b, 0);
 }
 
 export function getTotalTalentPoints(save) {
-  return 1 + Math.floor((save.level - 1) / 2) + Math.floor(getTotalStars(save) / 3);
+  return 2 + (save.level - 1) + Math.floor(getTotalStars(save) / 2);
+}
+
+export function getTalentNode(id) {
+  return TALENT_MAP.get(id) || null;
+}
+
+export function getTalentRank(save, id) {
+  if (!save) return 0;
+  if (save.talentRanks && typeof save.talentRanks === 'object' && Object.prototype.hasOwnProperty.call(save.talentRanks, id)) {
+    return clampInt(save.talentRanks[id], 0, 99, 0);
+  }
+  if (Array.isArray(save.talents) && save.talents.includes(id)) {
+    return 1;
+  }
+  return 0;
+}
+
+export function getSpentTalentPoints(save) {
+  if (!save) return 0;
+  let total = 0;
+  for (const id of TALENT_MAP.keys()) {
+    total += getTalentRank(save, id);
+  }
+  return total;
 }
 
 export function getAvailableTalentPoints(save) {
-  return Math.max(0, getTotalTalentPoints(save) - save.talents.length);
+  return Math.max(0, getTotalTalentPoints(save) - getSpentTalentPoints(save));
+}
+
+export function getBranchPoints(save, branchId) {
+  const tree = TALENT_TREES.find((t) => t.branch === branchId);
+  if (!tree) return 0;
+  return tree.nodes.reduce((sum, node) => sum + getTalentRank(save, node.id), 0);
+}
+
+export function getSelectedKeystone(save) {
+  for (const [id, node] of TALENT_MAP.entries()) {
+    if (node.isKeystone && getTalentRank(save, id) > 0) return id;
+  }
+  return null;
+}
+
+export function canAllocateTalent(save, id) {
+  const node = TALENT_MAP.get(id);
+  if (!node) return { ok: false, reason: 'invalid' };
+  const rank = getTalentRank(save, id);
+  if (rank >= (node.maxRank || 1)) return { ok: false, reason: 'maxed' };
+  if (getAvailableTalentPoints(save) <= 0) return { ok: false, reason: 'no_points' };
+
+  const req = TALENT_TIER_REQ[node.tier] ?? 0;
+  const branchPts = getBranchPoints(save, node.branch);
+  if (branchPts < req) return { ok: false, reason: 'tier_locked', req, branchPts };
+
+  if (node.isKeystone) {
+    const activeKeystone = getSelectedKeystone(save);
+    if (activeKeystone && activeKeystone !== id) {
+      return { ok: false, reason: 'keystone_taken', activeKeystone };
+    }
+  }
+  return { ok: true, reason: 'ok' };
+}
+
+export function allocateTalent(save, id) {
+  const check = canAllocateTalent(save, id);
+  if (!check.ok) return false;
+  if (!save.talentRanks || typeof save.talentRanks !== 'object') {
+    save.talentRanks = normalizeTalentRanks(null, save.talents);
+  }
+  save.talentRanks[id] = getTalentRank(save, id) + 1;
+  save.talents = Object.keys(save.talentRanks).filter((k) => save.talentRanks[k] > 0);
+  return true;
+}
+
+export function resetTalents(save) {
+  save.talentRanks = {};
+  save.talents = [];
+}
+
+export function applyBuildPreset(save, presetId) {
+  const preset = BUILD_PRESETS.find((p) => p.id === presetId);
+  if (!preset) return false;
+
+  // Reset and redistribute all available stat points following preset weights
+  save.statPointsSpent = { atk: 0, def: 0, spd: 0, eco: 0 };
+  const totalStats = getTotalStatPoints(save);
+  for (let i = 0; i < totalStats; i++) {
+    const key = preset.statWeights[i % preset.statWeights.length];
+    save.statPointsSpent[key] = (save.statPointsSpent[key] || 0) + 1;
+  }
+
+  // Reset and redistribute all available talent points following preset ladder order
+  resetTalents(save);
+  let safety = 0;
+  for (const id of preset.talentOrder) {
+    if (getAvailableTalentPoints(save) <= 0 || safety++ > 100) break;
+    allocateTalent(save, id);
+  }
+  // If extra talent points remain, fill any legal nodes in preset branch first
+  if (getAvailableTalentPoints(save) > 0) {
+    const branchTree = TALENT_TREES.find((t) => t.branch === preset.id);
+    const fallbackIds = branchTree ? branchTree.nodes.map((n) => n.id) : [];
+    for (const id of fallbackIds) {
+      while (getAvailableTalentPoints(save) > 0 && allocateTalent(save, id)) {
+        // allocate up to maxRank
+      }
+    }
+  }
+  return true;
 }
 
 export function getUnitUpgradeCost(currentLevel) {
@@ -304,3 +454,4 @@ export function getBaseEvolutionStage(pilotLevel) {
   if (pilotLevel >= 5) return 1;
   return 0;
 }
+

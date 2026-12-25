@@ -1,5 +1,13 @@
 import './style.css';
-import { MECHA_UNITS, BASE_TURRETS, STAGES, PILOT_STATS, TALENT_TREES } from './data/gameData.js';
+import {
+  MECHA_UNITS,
+  BASE_TURRETS,
+  STAGES,
+  PILOT_STATS,
+  TALENT_TREES,
+  TALENT_TIER_REQ,
+  BUILD_PRESETS,
+} from './data/gameData.js';
 import { CODE_TO_KEY } from './data/keyboardMap.js';
 import {
   loadSave,
@@ -11,6 +19,13 @@ import {
   addPilotExp,
   getAvailableStatPoints,
   getAvailableTalentPoints,
+  getTalentRank,
+  getBranchPoints,
+  getSelectedKeystone,
+  canAllocateTalent,
+  allocateTalent,
+  resetTalents,
+  applyBuildPreset,
   getTotalStars,
   getUnitUpgradeCost,
   getEvolutionStage,
@@ -218,6 +233,8 @@ function renderPilotTab(container) {
     .sort((a, b) => b[1].misses - a[1].misses)
     .slice(0, 6);
 
+  const activeKeystone = getSelectedKeystone(save);
+
   container.innerHTML = `
     <div class="panel">
       <div class="panel-header">
@@ -225,6 +242,14 @@ function renderPilotTab(container) {
         <span style="font-size:12px;color:#94a3b8;font-weight:700;">${save.exp} / ${nextExp}</span>
       </div>
       <div class="exp-bar-wrap"><div class="exp-bar-fill" style="width:${pct}%"></div></div>
+      <div class="preset-bar">
+        <span class="preset-label">✨ 一鍵配點</span>
+        ${BUILD_PRESETS.map((p) => `
+          <button class="btn-preset" data-preset="${p.id}" style="border-color:${p.color};color:${p.color};">
+            ${p.name}
+          </button>
+        `).join('')}
+      </div>
     </div>
 
     <div class="panel">
@@ -237,16 +262,25 @@ function renderPilotTab(container) {
           const val = save.statPointsSpent[st.id] || 0;
           return `
             <div class="stat-card">
-              <div>
+              <div style="flex:1;min-width:0;">
                 <div class="stat-top">
-                  <span>${st.icon} ${st.name}</span>
+                  <span style="color:${st.color || '#f8fafc'}">${st.icon} ${st.name}</span>
                   <span class="stat-val">+${val}</span>
                 </div>
                 <div class="stat-desc">${st.desc}</div>
+                <div class="milestone-row">
+                  ${(st.milestones || []).map((m) => {
+                    const hit = val >= m.pts;
+                    return `<span class="milestone-pill ${hit ? 'hit' : ''}">${hit ? '🔓' : '🔒'} ${m.pts}點：${m.label}</span>`;
+                  }).join('')}
+                </div>
               </div>
-              <button class="btn-gold" data-add-stat="${st.id}" ${availStat <= 0 ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                ＋1
-              </button>
+              <div class="stat-btns">
+                <button class="btn-gold btn-sm" data-add-stat="${st.id}" data-amt="1" ${availStat <= 0 ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
+                  ＋1
+                </button>
+                ${availStat >= 5 ? `<button class="btn-ghost btn-sm" data-add-stat="${st.id}" data-amt="5">＋5</button>` : ''}
+              </div>
             </div>
           `;
         }).join('')}
@@ -255,29 +289,68 @@ function renderPilotTab(container) {
 
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">🌟 技能・剩餘 <span style="color:#facc15">${availTalent}</span> 點</h3>
+        <div>
+          <h3 class="panel-title">🌟 天賦樹・剩餘 <span style="color:#facc15">${availTalent}</span> 點</h3>
+          <div style="font-size:12px;color:#94a3b8;margin-top:2px;">終極核心限選 1 個</div>
+        </div>
         <button class="btn-ghost" id="btn-reset-talents">🔄 重新分配</button>
       </div>
       <div class="talent-grid">
-        ${TALENT_TREES.map((tree) => `
-          <div class="talent-branch">
-            <h4 style="color:${tree.color}">${tree.name}</h4>
-            ${tree.nodes.map((node, idx) => {
-              const unlocked = save.talents.includes(node.id);
-              const prevUnlocked = idx === 0 || save.talents.includes(tree.nodes[idx - 1].id);
-              const canUnlock = !unlocked && prevUnlocked && availTalent > 0;
-              return `
-                <div class="talent-node ${unlocked ? 'unlocked' : canUnlock ? '' : 'locked'}" data-talent="${node.id}">
-                  <div class="talent-node-title">
-                    <span>${node.name}</span>
-                    <span>${unlocked ? '✅' : canUnlock ? '✨ 學習' : '🔒'}</span>
+        ${TALENT_TREES.map((tree) => {
+          const branchPts = getBranchPoints(save, tree.branch);
+          const tiers = [1, 2, 3, 4];
+          return `
+            <div class="talent-branch" style="border-color:${branchPts > 0 ? tree.color : '#334155'}">
+              <div class="talent-branch-head">
+                <h4 style="color:${tree.color};margin:0;">${tree.name}</h4>
+                <span class="branch-pts-pill" style="border-color:${tree.color};color:${tree.color};">${branchPts} 點</span>
+              </div>
+              ${tiers.map((tier) => {
+                const req = TALENT_TIER_REQ[tier] ?? 0;
+                const tierUnlocked = branchPts >= req;
+                const nodes = tree.nodes.filter((n) => n.tier === tier);
+                return `
+                  <div class="talent-tier-group ${tierUnlocked ? '' : 'tier-locked'}">
+                    ${req > 0 ? `<div class="talent-tier-label">${tier === 4 ? '🌟 終極核心' : `第 ${tier} 層`}${tierUnlocked ? '' : `・🔒 需 ${req} 點`}</div>` : ''}
+                    <div class="talent-tier-nodes ${tier === 4 ? 'single-node' : ''}">
+                      ${nodes.map((node) => {
+                        const rank = getTalentRank(save, node.id);
+                        const maxRank = node.maxRank || 1;
+                        const check = canAllocateTalent(save, node.id);
+                        const isMaxed = rank >= maxRank;
+                        const otherKeystone = Boolean(node.isKeystone && activeKeystone && activeKeystone !== node.id);
+                        let badge = `${rank}/${maxRank}`;
+                        if (node.isKeystone) {
+                          badge = isMaxed ? '🌟 核心' : otherKeystone ? '🔒 已選別系' : check.ok ? '✨ 選擇' : '🔒';
+                        } else if (isMaxed) {
+                          badge = `✅ ${rank}/${maxRank}`;
+                        } else if (check.ok) {
+                          badge = `＋ ${rank}/${maxRank}`;
+                        }
+                        const cls = [
+                          'talent-node',
+                          node.isKeystone ? 'keystone-node' : '',
+                          rank > 0 ? 'unlocked' : '',
+                          isMaxed ? 'maxed' : '',
+                          check.ok ? 'can-add' : 'locked',
+                        ].filter(Boolean).join(' ');
+                        return `
+                          <div class="${cls}" data-talent="${node.id}">
+                            <div class="talent-node-title">
+                              <span>${node.name}</span>
+                              <span class="talent-rank-badge">${badge}</span>
+                            </div>
+                            <div class="talent-node-desc">${node.desc}</div>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
                   </div>
-                  <div class="talent-node-desc">${node.desc}</div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        `).join('')}
+                `;
+              }).join('')}
+            </div>
+          `;
+        }).join('')}
       </div>
     </div>
 
@@ -295,10 +368,21 @@ function renderPilotTab(container) {
     ` : ''}
   `;
 
+  container.querySelectorAll('[data-preset]').forEach((b) => {
+    b.onclick = () => {
+      if (applyBuildPreset(save, b.dataset.preset)) {
+        sound.summon(true);
+        saveAndRender();
+      }
+    };
+  });
+
   container.querySelectorAll('[data-add-stat]').forEach((b) => {
     b.onclick = () => {
-      if (getAvailableStatPoints(save) <= 0) return;
-      save.statPointsSpent[b.dataset.addStat] = (save.statPointsSpent[b.dataset.addStat] || 0) + 1;
+      const avail = getAvailableStatPoints(save);
+      const amt = Math.min(avail, Number(b.dataset.amt) || 1);
+      if (amt <= 0) return;
+      save.statPointsSpent[b.dataset.addStat] = (save.statPointsSpent[b.dataset.addStat] || 0) + amt;
       sound.keyHit(5);
       saveAndRender();
     };
@@ -312,18 +396,14 @@ function renderPilotTab(container) {
   container.querySelectorAll('[data-talent]').forEach((el) => {
     el.onclick = () => {
       const id = el.dataset.talent;
-      if (save.talents.includes(id) || getAvailableTalentPoints(save) <= 0) return;
-      const branch = TALENT_TREES.find((t) => t.nodes.some((n) => n.id === id));
-      const idx = branch.nodes.findIndex((n) => n.id === id);
-      if (idx > 0 && !save.talents.includes(branch.nodes[idx - 1].id)) return;
-      save.talents.push(id);
+      if (!allocateTalent(save, id)) return;
       sound.summon(true);
       saveAndRender();
     };
   });
 
   document.getElementById('btn-reset-talents').onclick = () => {
-    save.talents = [];
+    resetTalents(save);
     saveAndRender();
   };
 }
@@ -361,7 +441,7 @@ function renderHangarTab(container) {
 
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">🤖 機甲編隊（5 / 10 級進化）</h3>
+        <h3 class="panel-title">🤖 機甲編隊</h3>
         <span style="font-size:13px;color:#bae6fd;font-weight:700;">出戰 ${save.deck.length}/5</span>
       </div>
       <div class="hangar-grid">
@@ -386,8 +466,13 @@ function renderHangarTab(container) {
                     }
                   </div>
                   <div style="font-size:12px;font-weight:800;color:#2563eb;margin-top:2px;">${u.role}</div>
-                  <div style="font-size:12px;color:#475569;margin-top:2px;">${u.desc}</div>
                 </div>
+              </div>
+              <div class="evo-perk-row">
+                ${u.evolutions.map((ev, idx) => {
+                  const active = evo >= idx;
+                  return `<span class="evo-perk-pill ${active ? 'active' : ''}">${ev.lv}級：${ev.perk}</span>`;
+                }).join('')}
               </div>
               <div style="font-size:12px;font-weight:800;color:#0f172a;">
                 ⚡${u.cost} ｜ ❤️${Math.round(u.baseHp * (1 + (lv - 1) * 0.14))} ｜ ⚔️${Math.round(u.baseAtk * (1 + (lv - 1) * 0.14))}

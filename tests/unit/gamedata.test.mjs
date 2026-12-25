@@ -7,16 +7,25 @@ import {
   STAGES,
   PILOT_STATS,
   TALENT_TREES,
+  TALENT_TIER_REQ,
+  BUILD_PRESETS,
 } from '../../src/data/gameData.js';
 
 import { MECHA_UNITS as PVZ_MECHA_UNITS } from '../../src/pvz/gameDataPvz.js';
 
-test('all mecha units have 3 evolution tiers, positive combat stats, and larger scale for stronger tiers', () => {
+test('all mecha units have 3 evolution tiers with perks, signature skills, positive stats, and larger scale for stronger tiers', () => {
   assert.equal(MECHA_UNITS.length, 6);
   for (const u of MECHA_UNITS) {
     assert.equal(u.evolutions.length, 3, `Unit ${u.id} must have 3 evolution stages`);
+    for (const ev of u.evolutions) {
+      assert.ok(ev.title && ev.perk, `Unit ${u.id} evolution lv ${ev.lv} must define title and perk`);
+    }
+    assert.ok(u.signatureName && u.signatureDesc, `Unit ${u.id} must define signature skill`);
     assert.ok(u.cost > 0 && u.baseHp > 0 && u.baseAtk > 0);
   }
+  const funnel = MECHA_UNITS.find((u) => u.id === 'funnel');
+  assert.equal(funnel.flying, true, 'Funnel mecha must be a true flying unit');
+
   for (const [label, roster] of [['classic', MECHA_UNITS], ['pvz', PVZ_MECHA_UNITS]]) {
     const sortedByCost = [...roster].sort((a, b) => a.cost - b.cost);
     for (let i = 1; i < sortedByCost.length; i++) {
@@ -46,11 +55,21 @@ test('all stages reference valid enemy types, boss types, and monotonic scaling'
   }
 });
 
-test('base turrets, pilot stats, and 3x3 talent trees are well-formed', () => {
+test('base turrets, Diablo milestone stats, 3x4-tier talent trees, and presets are well-formed', () => {
   assert.equal(BASE_TURRETS.length, 3);
   assert.equal(PILOT_STATS.length, 4);
-  assert.equal(TALENT_TREES.length, 3);
-  for (const branch of TALENT_TREES) {
-    assert.equal(branch.nodes.length, 3);
+  for (const st of PILOT_STATS) {
+    assert.equal(st.milestones.length, 2, `Stat ${st.id} must define 5-pt and 10-pt milestones`);
   }
+  assert.equal(TALENT_TREES.length, 3);
+  assert.deepEqual(TALENT_TIER_REQ, { 1: 0, 2: 3, 3: 6, 4: 9 });
+  for (const branch of TALENT_TREES) {
+    assert.equal(branch.nodes.length, 7, `Branch ${branch.branch} must have 7 Diablo nodes across 4 tiers`);
+    const keystones = branch.nodes.filter((n) => n.isKeystone);
+    assert.equal(keystones.length, 1, `Branch ${branch.branch} must have exactly 1 Tier 4 Keystone`);
+    assert.equal(keystones[0].tier, 4);
+    assert.equal(keystones[0].maxRank, 1);
+  }
+  assert.equal(BUILD_PRESETS.length, 3);
 });
+

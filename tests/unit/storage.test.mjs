@@ -10,19 +10,75 @@ import {
   addPilotExp,
   getAvailableStatPoints,
   getAvailableTalentPoints,
+  getTalentRank,
+  getBranchPoints,
+  getSelectedKeystone,
+  canAllocateTalent,
+  allocateTalent,
+  applyBuildPreset,
   getEvolutionStage,
 } from '../../src/engine/storage.js';
 
-test('pilot EXP level-up awards stat and talent points properly', () => {
+test('pilot EXP level-up awards Diablo stat (3/lv) and talent points properly', () => {
   const s = createDefaultSave();
   assert.equal(s.level, 1);
   assert.equal(getAvailableStatPoints(s), 0);
-  assert.equal(getAvailableTalentPoints(s), 1);
+  assert.equal(getAvailableTalentPoints(s), 2);
 
   const gained = addPilotExp(s, 30);
   assert.equal(gained, 1);
   assert.equal(s.level, 2);
-  assert.equal(getAvailableStatPoints(s), 2);
+  assert.equal(getAvailableStatPoints(s), 3);
+  assert.equal(getAvailableTalentPoints(s), 3);
+});
+
+test('Diablo 4-tier talent ladder unlocks at 0/3/6/9 points and enforces exclusive single keystone', () => {
+  const s = createDefaultSave();
+  s.level = 18; // plenty of points to test full ladder + cross-branch keystone block
+  s.stageStars = { 1: 3, 2: 3, 3: 3 };
+
+  // Tier 2 locked until 3 branch points
+  assert.equal(canAllocateTalent(s, 'a2').ok, false);
+  assert.equal(canAllocateTalent(s, 'a2').reason, 'tier_locked');
+
+  // Invest 3 points into Tier 1 Assault
+  assert.equal(allocateTalent(s, 'a1'), true);
+  assert.equal(allocateTalent(s, 'a1'), true);
+  assert.equal(allocateTalent(s, 'a1b'), true);
+  assert.equal(getBranchPoints(s, 'assault'), 3);
+  assert.equal(canAllocateTalent(s, 'a2').ok, true);
+
+  // Invest up to 9 points in Assault to unlock Tier 4 Keystone a4
+  assert.equal(allocateTalent(s, 'a2'), true);
+  assert.equal(allocateTalent(s, 'a2'), true);
+  assert.equal(allocateTalent(s, 'a2b'), true);
+  assert.equal(getBranchPoints(s, 'assault'), 6);
+  assert.equal(allocateTalent(s, 'a3'), true);
+  assert.equal(allocateTalent(s, 'a3'), true);
+  assert.equal(allocateTalent(s, 'a3b'), true);
+  assert.equal(getBranchPoints(s, 'assault'), 9);
+  assert.equal(allocateTalent(s, 'a4'), true);
+  assert.equal(getSelectedKeystone(s), 'a4');
+
+  // Invest 9 points in Ironwall, then verify Tier 4 Keystone b4 is blocked because a4 is active!
+  for (const id of ['b1', 'b1', 'b1b', 'b2', 'b2', 'b2b', 'b3', 'b3', 'b3b']) {
+    assert.equal(allocateTalent(s, id), true);
+  }
+  const b4Check = canAllocateTalent(s, 'b4');
+  assert.equal(b4Check.ok, false);
+  assert.equal(b4Check.reason, 'keystone_taken');
+  assert.equal(allocateTalent(s, 'b4'), false);
+});
+
+test('one-click build preset distributes all available stat and talent points cleanly', () => {
+  const s = createDefaultSave();
+  s.level = 10;
+  s.stageStars = { 1: 3, 2: 3 };
+  assert.equal(applyBuildPreset(s, 'navigator'), true);
+  assert.equal(getAvailableStatPoints(s), 0);
+  assert.equal(getAvailableTalentPoints(s), 0);
+  assert.equal(getSelectedKeystone(s), 'c4');
+  assert.ok(s.statPointsSpent.eco >= 5, 'Navigator preset should hit eco milestone');
 });
 
 test('evolution stages unlock at Lv.1, Lv.5, and Lv.10', () => {
@@ -33,28 +89,37 @@ test('evolution stages unlock at Lv.1, Lv.5, and Lv.10', () => {
   assert.equal(getEvolutionStage(10), 2);
 });
 
-test('save export/import roundtrip preserves pilot progression and rejects bad codes', () => {
+test('save export/import roundtrip preserves multi-rank talents and migrates legacy talent arrays', () => {
   const s = createDefaultSave();
-  s.level = 4;
+  s.level = 6;
   s.gold = 345;
-  s.talents = ['a1', 'c1'];
+  allocateTalent(s, 'a1');
+  allocateTalent(s, 'a1');
+  allocateTalent(s, 'c1');
   const code = exportSaveCode(s);
   assert.ok(code.startsWith('MTW1-'));
 
   const restored = importSaveCode(code);
-  assert.equal(restored.level, 4);
+  assert.equal(restored.level, 6);
   assert.equal(restored.gold, 345);
-  assert.deepEqual(restored.talents, ['a1', 'c1']);
+  assert.equal(getTalentRank(restored, 'a1'), 2);
+  assert.equal(getTalentRank(restored, 'c1'), 1);
+
+  // Legacy v2/v3 save with only talents: ['a1', 'c1'] array migrates cleanly to rank 1 each
+  const legacyCode = exportSaveCode({ level: 4, gold: 200, talents: ['a1', 'c1'] });
+  const migrated = importSaveCode(legacyCode);
+  assert.equal(getTalentRank(migrated, 'a1'), 1);
+  assert.equal(getTalentRank(migrated, 'c1'), 1);
 
   assert.throws(() => importSaveCode('INVALID-CODE'), /格式不正確/);
   assert.throws(() => importSaveCode('MTW1-!!!not-base64!!!'), /存檔代碼無效/);
 });
 
-test('save import sanitizes out-of-range numbers, unknown talents, and invalid settings', () => {
+test('save import sanitizes out-of-range numbers, unknown talents, excess ranks, and multiple keystones', () => {
   const dirty = {
     level: -5,
     gold: -999,
-    talents: ['a1', 'HACKED_TALENT', 'a1'],
+    talentRanks: { a1: 99, HACKED_TALENT: 3, a4: 1, b4: 1 },
     stageStars: { 1: 99, 2: -3 },
     settings: { lang: 'jp', difficulty: 'insane' },
   };
@@ -62,7 +127,9 @@ test('save import sanitizes out-of-range numbers, unknown talents, and invalid s
   const clean = importSaveCode(code);
   assert.equal(clean.level, 1);
   assert.equal(clean.gold, 0);
-  assert.deepEqual(clean.talents, ['a1']);
+  assert.equal(getTalentRank(clean, 'a1'), 3, 'Rank must clamp to maxRank 3');
+  assert.equal(getTalentRank(clean, 'HACKED_TALENT'), 0);
+  assert.equal(getTalentRank(clean, 'a4') + getTalentRank(clean, 'b4'), 1, 'At most 1 keystone allowed');
   assert.equal(clean.stageStars[1], 3);
   assert.equal(clean.stageStars[2], 0);
   assert.equal(clean.settings.lang, 'zh');
@@ -84,7 +151,8 @@ test('resetSave removes persisted localStorage entry and returns fresh default s
     progressed.exp = 77;
     progressed.gold = 9999;
     progressed.stageStars = { 1: 3, 2: 3, 3: 2 };
-    progressed.talents = ['a1', 'b1'];
+    allocateTalent(progressed, 'a1');
+    allocateTalent(progressed, 'b1');
     progressed.unlockedUnits = ['shield', 'beam', 'missile', 'saber'];
     progressed.unlockedTurrets = ['knockback', 'freeze'];
     progressed.selectedTurret = 'freeze';
@@ -106,3 +174,4 @@ test('resetSave removes persisted localStorage entry and returns fresh default s
     }
   }
 });
+
