@@ -134,24 +134,69 @@ test('Battle Cats KB threshold triggers parabolic knockback and missile fires re
   assert.ok(target.hp < startHp, 'Projectile arrival must resolve damage on target');
 });
 
-test('balance guard: zero correct keystrokes (AFK / wrong keys) must lose on every stage', () => {
-  for (let i = 0; i < STAGES.length; i++) {
-    const save = createDefaultSave();
-    save.settings.autoDeploy = true;
-    for (let s = 1; s <= i; s++) syncStageUnlocks(save, s);
-    const { events, callbacks } = createStubCallbacks();
-    const engine = new BattleEngine(STAGES[i], save, createStubRenderer(), callbacks);
-    engine.running = true;
+test('balance guard: zero correct keystrokes (even Lv10 + all talents + clicks) must lose on every stage', () => {
+  const allTalents = ['a1', 'a2', 'a3', 'b1', 'b2', 'b3', 'c1', 'c2', 'c3'];
 
-    for (let step = 0; step < 1200 && !events.end; step++) {
-      engine.update(0.05);
-      if (step % 10 === 0) engine.handleKeyCode('F12'); // wrong key only
+  for (const maxed of [false, true]) {
+    for (let i = 0; i < STAGES.length; i++) {
+      const save = createDefaultSave();
+      save.settings.autoDeploy = true;
+      for (let s = 1; s <= (maxed ? 5 : i); s++) syncStageUnlocks(save, s);
+      if (maxed) {
+        for (const id of Object.keys(save.unitLevels)) save.unitLevels[id] = 10;
+        save.statPointsSpent = { atk: 8, def: 8, spd: 8, eco: 8 };
+        save.talents = [...allTalents];
+      }
+      const { events, callbacks } = createStubCallbacks();
+      const engine = new BattleEngine(STAGES[i], save, createStubRenderer(), callbacks);
+      engine.running = true;
+
+      for (let step = 0; step < 1400 && !events.end; step++) {
+        engine.update(0.05);
+        if (step % 10 === 0) {
+          engine.handleKeyCode('F12'); // wrong key only
+          if (maxed) {
+            for (let c = 0; c < engine.cards.length; c++) engine.deployCard(c, true);
+          }
+        }
+      }
+
+      assert.ok(events.end, `Stage ${i + 1} (${maxed ? 'maxed' : 'Lv1'}) AFK battle must finish within 70s`);
+      assert.equal(
+        events.end.victory,
+        false,
+        `Stage ${i + 1} (${maxed ? 'maxed' : 'Lv1'}) must NOT be winnable without pressing any correct keys`
+      );
+      assert.equal(engine.hits, 0);
+      assert.equal(engine.kills, 0, 'Zero-typing AFK must not let mechas rush out and kill enemies');
     }
-
-    assert.ok(events.end, `Stage ${i + 1} AFK battle must finish within 60s`);
-    assert.equal(events.end.victory, false, `Stage ${i + 1} must NOT be winnable without pressing any correct keys`);
-    assert.equal(engine.hits, 0);
   }
+});
+
+test('balance guard: hit-and-AFK (3 keys then stop) at Lv10 + all talents still loses Stage 1', () => {
+  const save = createDefaultSave();
+  save.settings.autoDeploy = true;
+  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+  for (const id of Object.keys(save.unitLevels)) save.unitLevels[id] = 10;
+  save.statPointsSpent = { atk: 8, def: 8, spd: 8, eco: 8 };
+  save.talents = ['a1', 'a2', 'a3', 'b1', 'b2', 'b3', 'c1', 'c2', 'c3'];
+
+  const { events, callbacks } = createStubCallbacks();
+  const engine = new BattleEngine(STAGES[0], save, createStubRenderer(), callbacks);
+  engine.running = true;
+
+  for (let step = 0; step < 1600 && !events.end; step++) {
+    engine.update(0.05);
+    if (engine.hits < 3 && step % 12 === 0) {
+      engine.syncTargetPrompts();
+      const front = engine.enemies.filter((e) => e.hp > 0 && e.prompt).sort((a, b) => a.x - b.x)[0];
+      const code = front?.prompt?.keys[front.prompt.progress]?.code || engine.enemyBasePrompt?.keys[0]?.code;
+      if (code) engine.handleKeyCode(code);
+    }
+  }
+
+  assert.ok(events.end, 'Hit-and-AFK battle must finish within 80s');
+  assert.equal(events.end.victory, false, 'Typing only 3 keys then going AFK must not clear Stage 1');
 });
 
 test('balance guard: active starter typing beats Stage 1 and typing kills yield more energy than ally kills', () => {
@@ -161,6 +206,7 @@ test('balance guard: active starter typing beats Stage 1 and typing kills yield 
   const { callbacks } = createStubCallbacks();
   const engine = new BattleEngine(STAGES[0], save, createStubRenderer(), callbacks);
   engine.running = true;
+  engine.reactorTimer = 5; // simulate active typing link
 
   // Verify typing kill awards full enemy reward while non-typing ally kill awards reduced trickle bounty
   const e1 = engine.spawnEnemy('cube');

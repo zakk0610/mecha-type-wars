@@ -247,6 +247,19 @@ export class BattleRenderer {
       ctx.textAlign = 'center';
       ctx.fillText('🔥 連擊加速中！', W / 2, 26);
       ctx.restore();
+    } else if (state.reactorTimer <= 0 && (state.allies.length > 0 || state.time > 2.5)) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      this.roundRect(ctx, W / 2 - 74, 8, 148, 26, 13);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.font = '800 13px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚡ 打字充能！', W / 2, 26);
+      ctx.restore();
     }
 
     ctx.restore();

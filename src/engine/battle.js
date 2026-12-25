@@ -14,6 +14,7 @@ import { sound } from './audio.js';
 const MAX_TAGGED_ENEMIES = 4;
 const MAX_PARTICLES = 160;
 const MAX_FLOATING_TEXTS = 48;
+const REACTOR_ACTIVE_WINDOW = 6.5;
 
 export class BattleEngine {
   constructor(stage, save, renderer, callbacks) {
@@ -54,11 +55,12 @@ export class BattleEngine {
     // Turret
     this.turretDef = BASE_TURRETS.find((t) => t.id === save.selectedTurret) || BASE_TURRETS[0];
 
-    // Wallet & Energy (typing-driven economy: passive trickle alone cannot sustain an army)
+    // Wallet & Energy (typing-powered reactor: stays in standby until pilot types)
     this.walletLevel = this.hasTalent('c3') ? 3 : 1;
     this.maxWalletLevel = 5;
     this.energy = this.hasTalent('c3') ? 90 : 30;
     this.cannonCharge = this.turretDef.chargeTime * 0.25;
+    this.reactorTimer = 0;
 
     // Bases
     this.playerBaseMaxHp = Math.round(900 + st.def * 80);
@@ -481,6 +483,7 @@ export class BattleEngine {
     this.combo += 1;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.enlargeHint = false;
+    this.reactorTimer = REACTOR_ACTIVE_WINDOW;
 
     if (!this.save.keyStats[code]) this.save.keyStats[code] = { hits: 0, misses: 0 };
     this.save.keyStats[code].hits += 1;
@@ -704,7 +707,7 @@ export class BattleEngine {
   }
 
   stepAutoDeploy(dt) {
-    if (!this.autoDeploy || this.cards.length === 0) return;
+    if (!this.autoDeploy || this.cards.length === 0 || this.reactorTimer <= 0) return;
     this.autoDeployTimer -= dt;
     if (this.autoDeployTimer > 0) return;
     this.autoDeployTimer = 0.26;
@@ -946,11 +949,15 @@ export class BattleEngine {
     if (this.redOverdriveTimer > 0) this.redOverdriveTimer = Math.max(0, this.redOverdriveTimer - dt);
     if (this.enemyBaseHitFlash > 0) this.enemyBaseHitFlash = Math.max(0, this.enemyBaseHitFlash - dt);
     if (this.playerBaseHitFlash > 0) this.playerBaseHitFlash = Math.max(0, this.playerBaseHitFlash - dt);
+    if (this.reactorTimer > 0) this.reactorTimer = Math.max(0, this.reactorTimer - dt);
+    const reactorActive = this.reactorTimer > 0;
     this.syncBgmMode();
 
-    // Passive energy & cannon charge (slow trickle; typing drives real tempo!)
-    this.energy = Math.min(this.getMaxEnergy(), this.energy + this.getEnergyRate() * dt);
-    this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + dt * 0.35);
+    // Passive energy & cannon charge only run while pilot typing keeps the reactor online!
+    if (reactorActive) {
+      this.energy = Math.min(this.getMaxEnergy(), this.energy + this.getEnergyRate() * dt);
+      this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + dt * 0.35);
+    }
 
     // Card cooldowns
     for (const c of this.cards) {
@@ -959,7 +966,7 @@ export class BattleEngine {
       }
     }
 
-    // Auto-deploy mechas from deck
+    // Auto-deploy mechas from deck (only while reactor is active)
     this.stepAutoDeploy(dt);
 
     // Shootable Parachute Airdrop (slow drift across the sky; never pauses!)
@@ -990,8 +997,9 @@ export class BattleEngine {
       this.spawnEnemy(pool[Math.floor(Math.random() * pool.length)]);
     }
 
-    // Update Allies
+    // Update Allies (drop into low-power standby when pilot stops typing for > 6.5s)
     const aspdMult = this.redOverdriveTimer > 0 ? 1.3 : 1.0;
+    const allyPowerMult = reactorActive ? 1.0 : 0.2;
     const gy = this.renderer?.groundY || 320;
     const ay = this.renderer?.airY || 145;
 
@@ -1014,7 +1022,7 @@ export class BattleEngine {
         continue;
       }
 
-      if (a.attackCd > 0) a.attackCd -= dt * aspdMult;
+      if (a.attackCd > 0) a.attackCd -= dt * aspdMult * allyPowerMult;
 
       const target = this.findNearestEnemy(a.x, a.range, a.antiAir);
       const canHitEnemyBase = 955 - a.x <= a.range;
@@ -1030,7 +1038,7 @@ export class BattleEngine {
           }
         }
       } else {
-        a.x = Math.min(955, a.x + a.speed * dt);
+        a.x = Math.min(955, a.x + a.speed * allyPowerMult * dt);
       }
     }
 
@@ -1238,6 +1246,7 @@ export class BattleEngine {
     const ay = this.renderer?.airY || 145;
     const uy = gy - 44;
     const ty = (target.flying ? ay - 12 : gy - 36) - (target.kbZ || 0);
+    const effAtk = this.reactorTimer > 0 ? a.atk : Math.max(1, Math.round(a.atk * 0.25));
 
     if (a.typeId === 'missile') {
       // Real parabolic glowing missile!
@@ -1256,7 +1265,7 @@ export class BattleEngine {
         radius: 6,
         color: '#f97316',
         smoke: true,
-        dmg: a.atk,
+        dmg: effAtk,
         aoe: true,
         aoeRadius: a.aoeRadius || 82,
         antiAir: a.antiAir,
@@ -1285,7 +1294,7 @@ export class BattleEngine {
         radius: 5.5,
         color: '#c084fc',
         smoke: false,
-        dmg: a.atk,
+        dmg: effAtk,
         aoe: true,
         aoeRadius: a.aoeRadius || 60,
         antiAir: true,
@@ -1341,12 +1350,12 @@ export class BattleEngine {
     if (a.aoe) {
       this.enemies.forEach((e) => {
         if (Math.abs(e.x - target.x) <= a.aoeRadius && (a.antiAir || !e.flying)) {
-          this.damageEnemy(e, a.atk, a.color, false);
+          this.damageEnemy(e, effAtk, a.color, false);
           if (a.slowEffect > 0) e.slowTimer = Math.max(e.slowTimer, a.slowEffect);
         }
       });
     } else {
-      this.damageEnemy(target, a.atk, a.color, false);
+      this.damageEnemy(target, effAtk, a.color, false);
       if (a.slowEffect > 0) target.slowTimer = Math.max(target.slowTimer, a.slowEffect);
     }
   }
@@ -1354,6 +1363,7 @@ export class BattleEngine {
   performAllyBaseAttack(a) {
     const gy = this.renderer?.groundY || 320;
     const uy = gy - 44;
+    const effAtk = this.reactorTimer > 0 ? a.atk : Math.max(1, Math.round(a.atk * 0.25));
     if (a.typeId === 'missile' || a.typeId === 'funnel') {
       this.projectiles.push({
         side: 'ally',
@@ -1370,7 +1380,7 @@ export class BattleEngine {
         radius: 6,
         color: a.color,
         smoke: a.typeId === 'missile',
-        dmg: a.atk,
+        dmg: effAtk,
         aoe: false,
         aoeRadius: 0,
         antiAir: false,
@@ -1389,7 +1399,7 @@ export class BattleEngine {
     } else {
       sound.shieldHit();
     }
-    this.damageEnemyBase(a.atk, false);
+    this.damageEnemyBase(effAtk, false);
     this.spawnExplosion(955, gy - 54, a.color, 6);
   }
 
@@ -1534,17 +1544,23 @@ export class BattleEngine {
 
     if (e.hp <= 0) {
       this.kills += 1;
-      const energyGain = fromTyping ? e.reward : Math.max(4, Math.round(e.reward * 0.25));
-      this.energy = Math.min(this.getMaxEnergy(), this.energy + energyGain);
+      const energyGain = fromTyping
+        ? e.reward
+        : (this.reactorTimer > 0 ? Math.max(4, Math.round(e.reward * 0.25)) : 0);
+      if (energyGain > 0) {
+        this.energy = Math.min(this.getMaxEnergy(), this.energy + energyGain);
+      }
       this.spawnExplosion(e.x, (e.flying ? ay : gy) - 32, e.color, e.isBoss ? 24 : 11);
       this.spawnShockwave(e.x, (e.flying ? ay : gy) - 32, e.accent || '#fde047', e.isBoss ? 90 : 48);
-      this.spawnText(
-        e.x,
-        (e.flying ? ay : gy) - 56,
-        `+${energyGain}⚡`,
-        fromTyping ? '#fde047' : '#cbd5e1',
-        fromTyping ? 15 : 12
-      );
+      if (energyGain > 0) {
+        this.spawnText(
+          e.x,
+          (e.flying ? ay : gy) - 56,
+          `+${energyGain}⚡`,
+          fromTyping ? '#fde047' : '#cbd5e1',
+          fromTyping ? 15 : 12
+        );
+      }
     }
   }
 
