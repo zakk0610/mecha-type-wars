@@ -24,7 +24,7 @@ export const MECHA_UNITS = [
     unlockGold: 0,
     color: '#38bdf8',
     accent: '#facc15',
-    scale: 0.94,
+    scale: 0.78,
     evolutions: [
       { lv: 1, title: '鐵衛機' },
       { lv: 5, title: '重裝鐵衛' },
@@ -52,7 +52,7 @@ export const MECHA_UNITS = [
     unlockGold: 0,
     color: '#22c55e',
     accent: '#bef264',
-    scale: 0.98,
+    scale: 0.88,
     evolutions: [
       { lv: 1, title: '脈衝遊俠' },
       { lv: 5, title: '雙槍疾雷' },
@@ -81,7 +81,7 @@ export const MECHA_UNITS = [
     unlockGold: 120,
     color: '#f97316',
     accent: '#fde047',
-    scale: 1.16,
+    scale: 1.18,
     evolutions: [
       { lv: 1, title: '爆炎砲手' },
       { lv: 5, title: '爆裂轟雷' },
@@ -139,7 +139,7 @@ export const MECHA_UNITS = [
     unlockGold: 240,
     color: '#a855f7',
     accent: '#67e8f9',
-    scale: 1.08,
+    scale: 1.22,
     evolutions: [
       { lv: 1, title: '銀翼空騎' },
       { lv: 5, title: '天穹飛翼' },
@@ -168,7 +168,7 @@ export const MECHA_UNITS = [
     unlockGold: 360,
     color: '#3b82f6',
     accent: '#facc15',
-    scale: 1.32,
+    scale: 1.56,
     isAce: true,
     evolutions: [
       { lv: 1, title: '銀河戰皇' },

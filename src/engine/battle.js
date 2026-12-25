@@ -1439,13 +1439,29 @@ export class BattleEngine {
     this.projectiles = remaining;
   }
 
+  getAllyVisualScale(a) {
+    const evoScale = a.evoStage >= 2 ? 1.16 : a.evoStage >= 1 ? 1.08 : 1.0;
+    return (a.scale || 1) * evoScale;
+  }
+
   resolveProjectileImpact(p) {
     if (!this.running) return;
     if (p.side === 'ally') {
       if (p.aoe) {
-        sound.explosion();
-        this.spawnShockwave(p.x1, p.y1, p.color, p.aoeRadius * 0.85);
-        this.spawnExplosion(p.x1, p.y1, p.color, 11);
+        if (p.kind === 'star_nova') {
+          sound.explosion();
+          this.spawnShockwave(p.x1, p.y1, '#facc15', p.aoeRadius * 0.92);
+          this.spawnShockwave(p.x1, p.y1, '#38bdf8', p.aoeRadius * 0.56);
+          this.spawnExplosion(p.x1, p.y1, '#facc15', 14);
+          this.spawnExplosion(p.x1, p.y1, '#38bdf8', 7);
+        } else if (p.kind === 'plasma_orb') {
+          this.spawnShockwave(p.x1, p.y1, '#a855f7', p.aoeRadius * 0.85);
+          this.spawnExplosion(p.x1, p.y1, '#67e8f9', 9);
+        } else {
+          sound.explosion();
+          this.spawnShockwave(p.x1, p.y1, p.color, p.aoeRadius * 0.85);
+          this.spawnExplosion(p.x1, p.y1, p.color, 11);
+        }
         this.enemies.forEach((e) => {
           if (e.hp > 0 && Math.abs(e.x - p.x1) <= p.aoeRadius && (p.antiAir || !e.flying)) {
             this.damageEnemy(e, p.dmg, p.color, false);
@@ -1463,7 +1479,7 @@ export class BattleEngine {
         } else if (p.hitBase) {
           this.damageEnemyBase(p.dmg, false);
         }
-        this.spawnExplosion(p.x1, p.y1, p.color, 6);
+        this.spawnExplosion(p.x1, p.y1, p.accent || p.color, p.kind === 'pulse_bolt' ? 5 : 6);
       }
     } else {
       // Enemy projectile impact
@@ -1489,26 +1505,30 @@ export class BattleEngine {
   performAllyAttack(a, target) {
     const gy = this.renderer?.groundY || 320;
     const ay = this.renderer?.airY || 145;
-    const uy = gy - 44;
+    const vs = this.getAllyVisualScale(a);
+    const mx = a.x + Math.round(16 * vs);
+    const uy = gy - Math.round(42 * vs);
     const ty = (target.flying ? ay - 12 : gy - 36) - (target.kbZ || 0);
     const effAtk = this.reactorTimer > 0 ? a.atk : Math.max(1, Math.round(a.atk * 0.25));
 
     if (a.typeId === 'missile') {
-      // Real parabolic glowing missile!
+      // Heavy cel-shaded finned rocket with smoke trail!
       this.projectiles.push({
         side: 'ally',
-        x0: a.x + 14,
+        kind: 'rocket',
+        x0: mx,
         y0: uy - 6,
         x1: target.x,
         y1: ty,
-        x: a.x + 14,
+        x: mx,
         y: uy - 6,
         angle: -0.4,
-        arcHeight: 68,
+        arcHeight: 72,
         elapsed: 0,
         duration: 0.34,
-        radius: 6,
+        radius: 7,
         color: '#f97316',
+        accent: '#fde047',
         smoke: true,
         dmg: effAtk,
         aoe: true,
@@ -1522,22 +1542,24 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'funnel') {
-      // Twin homing plasma orbs
+      // Twin orbiting violet-cyan crystal orbs with crackling arc!
       sound.laser();
       this.projectiles.push({
         side: 'ally',
-        x0: a.x + 12,
-        y0: uy - 18,
+        kind: 'plasma_orb',
+        x0: mx - 4,
+        y0: uy - 14,
         x1: target.x,
         y1: ty,
-        x: a.x + 12,
-        y: uy - 18,
+        x: mx - 4,
+        y: uy - 14,
         angle: 0,
-        arcHeight: 38,
+        arcHeight: 42,
         elapsed: 0,
         duration: 0.24,
-        radius: 5.5,
-        color: '#c084fc',
+        radius: 6.5,
+        color: '#a855f7',
+        accent: '#67e8f9',
         smoke: false,
         dmg: effAtk,
         aoe: true,
@@ -1550,45 +1572,114 @@ export class BattleEngine {
       return;
     }
 
-    if (a.typeId === 'beam' || a.typeId === 'ace') {
+    if (a.typeId === 'beam') {
+      // Fast twin parallel neon-green pulse laser darts!
+      sound.laser();
+      this.projectiles.push({
+        side: 'ally',
+        kind: 'pulse_bolt',
+        x0: mx,
+        y0: uy,
+        x1: target.x,
+        y1: ty,
+        x: mx,
+        y: uy,
+        angle: Math.atan2(ty - uy, target.x - mx),
+        arcHeight: 0,
+        elapsed: 0,
+        duration: 0.14,
+        radius: 5.5,
+        color: '#22c55e',
+        accent: '#bef264',
+        smoke: false,
+        dmg: effAtk,
+        aoe: false,
+        aoeRadius: 0,
+        antiAir: true,
+        slowEffect: 0,
+        targetUid: target.uid,
+        hitBase: false,
+      });
+      return;
+    }
+
+    if (a.typeId === 'ace') {
+      // Royal Star-Nova Cannonball + twin wing-cannon flare streaks!
       sound.laser();
       this.beams.push({
-        x1: a.x + 16,
-        y1: uy,
-        x2: target.x,
-        y2: ty,
-        color: a.typeId === 'ace' ? '#f43f5e' : a.accent,
-        width: a.typeId === 'ace' ? 9 : 4.5,
-        life: 0.18,
-        maxLife: 0.18,
+        x1: mx - 6,
+        y1: uy - 18,
+        x2: mx + 44,
+        y2: uy - 4,
+        color: '#38bdf8',
+        width: 4.5,
+        life: 0.14,
+        maxLife: 0.14,
       });
-      if (a.typeId === 'ace') {
-        this.spawnShockwave(target.x, ty, '#facc15', 56);
-      }
-    } else if (a.typeId === 'saber') {
+      this.beams.push({
+        x1: mx - 6,
+        y1: uy + 14,
+        x2: mx + 44,
+        y2: uy + 2,
+        color: '#facc15',
+        width: 4.5,
+        life: 0.14,
+        maxLife: 0.14,
+      });
+      this.projectiles.push({
+        side: 'ally',
+        kind: 'star_nova',
+        x0: mx + 6,
+        y0: uy - 4,
+        x1: target.x,
+        y1: ty,
+        x: mx + 6,
+        y: uy - 4,
+        angle: Math.atan2(ty - uy, target.x - mx),
+        arcHeight: 22,
+        elapsed: 0,
+        duration: 0.22,
+        radius: 10.5,
+        color: '#facc15',
+        accent: '#38bdf8',
+        smoke: false,
+        dmg: effAtk,
+        aoe: true,
+        aoeRadius: a.aoeRadius || 110,
+        antiAir: true,
+        slowEffect: 0,
+        targetUid: target.uid,
+        hitBase: false,
+      });
+      return;
+    }
+
+    if (a.typeId === 'saber') {
       sound.slash();
       this.slashes.push({
+        kind: 'cross_slash',
         x: target.x - 6,
         y: ty,
         dir: 1,
-        radius: 38,
+        radius: Math.round(40 * vs),
         color: '#67e8f9',
         accent: '#ef4444',
-        life: 0.18,
-        maxLife: 0.18,
+        life: 0.2,
+        maxLife: 0.2,
       });
       this.spawnExplosion(target.x, ty, '#67e8f9', 6);
     } else if (a.typeId === 'shield') {
       sound.shieldHit();
       this.slashes.push({
-        x: a.x + 22,
+        kind: 'shield_bash',
+        x: mx + 8,
         y: uy + 4,
         dir: 1,
-        radius: 26,
+        radius: Math.round(28 * vs),
         color: '#38bdf8',
         accent: '#facc15',
-        life: 0.15,
-        maxLife: 0.15,
+        life: 0.18,
+        maxLife: 0.18,
       });
     }
 
@@ -1607,27 +1698,39 @@ export class BattleEngine {
 
   performAllyBaseAttack(a) {
     const gy = this.renderer?.groundY || 320;
-    const uy = gy - 44;
+    const vs = this.getAllyVisualScale(a);
+    const mx = a.x + Math.round(16 * vs);
+    const uy = gy - Math.round(42 * vs);
     const effAtk = this.reactorTimer > 0 ? a.atk : Math.max(1, Math.round(a.atk * 0.25));
-    if (a.typeId === 'missile' || a.typeId === 'funnel') {
+
+    if (a.typeId === 'missile' || a.typeId === 'funnel' || a.typeId === 'beam' || a.typeId === 'ace') {
+      const kindMap = {
+        missile: 'rocket',
+        funnel: 'plasma_orb',
+        beam: 'pulse_bolt',
+        ace: 'star_nova',
+      };
+      if (a.typeId !== 'missile') sound.laser();
       this.projectiles.push({
         side: 'ally',
-        x0: a.x + 14,
-        y0: uy - 6,
+        kind: kindMap[a.typeId],
+        x0: mx,
+        y0: uy - (a.typeId === 'funnel' ? 12 : 4),
         x1: 955,
         y1: gy - 64,
-        x: a.x + 14,
-        y: uy - 6,
-        angle: -0.3,
-        arcHeight: 54,
+        x: mx,
+        y: uy - 4,
+        angle: -0.25,
+        arcHeight: a.typeId === 'beam' ? 0 : a.typeId === 'ace' ? 24 : 56,
         elapsed: 0,
-        duration: 0.3,
-        radius: 6,
-        color: a.color,
+        duration: a.typeId === 'beam' ? 0.14 : a.typeId === 'ace' ? 0.22 : 0.3,
+        radius: a.typeId === 'ace' ? 10.5 : a.typeId === 'missile' ? 7 : 6,
+        color: a.typeId === 'ace' ? '#facc15' : a.color,
+        accent: a.typeId === 'ace' ? '#38bdf8' : a.accent,
         smoke: a.typeId === 'missile',
         dmg: effAtk,
-        aoe: false,
-        aoeRadius: 0,
+        aoe: a.typeId === 'ace',
+        aoeRadius: a.typeId === 'ace' ? 80 : 0,
         antiAir: false,
         slowEffect: 0,
         targetUid: null,
@@ -1635,14 +1738,32 @@ export class BattleEngine {
       });
       return;
     }
-    if (a.typeId === 'beam' || a.typeId === 'ace') {
-      sound.laser();
-      this.beams.push({ x1: a.x + 16, y1: uy, x2: 955, y2: gy - 64, color: a.accent, width: a.typeId === 'ace' ? 9 : 4.5, life: 0.18, maxLife: 0.18 });
-    } else if (a.typeId === 'saber') {
+    if (a.typeId === 'saber') {
       sound.slash();
-      this.slashes.push({ x: 945, y: gy - 54, dir: 1, radius: 36, color: '#67e8f9', accent: '#ef4444', life: 0.18, maxLife: 0.18 });
+      this.slashes.push({
+        kind: 'cross_slash',
+        x: 945,
+        y: gy - 54,
+        dir: 1,
+        radius: Math.round(38 * vs),
+        color: '#67e8f9',
+        accent: '#ef4444',
+        life: 0.2,
+        maxLife: 0.2,
+      });
     } else {
       sound.shieldHit();
+      this.slashes.push({
+        kind: 'shield_bash',
+        x: 945,
+        y: gy - 46,
+        dir: 1,
+        radius: Math.round(28 * vs),
+        color: '#38bdf8',
+        accent: '#facc15',
+        life: 0.18,
+        maxLife: 0.18,
+      });
     }
     this.damageEnemyBase(effAtk, false);
     this.spawnExplosion(955, gy - 54, a.color, 6);
@@ -1656,6 +1777,7 @@ export class BattleEngine {
     if (e.typeId === 'artillery') {
       this.projectiles.push({
         side: 'enemy',
+        kind: 'mortar_shell',
         x0: e.x - 14,
         y0: ey - 8,
         x1: tx,
@@ -1666,8 +1788,9 @@ export class BattleEngine {
         arcHeight: 72,
         elapsed: 0,
         duration: 0.42,
-        radius: 6,
+        radius: 6.5,
         color: '#f43f5e',
+        accent: '#fda4af',
         smoke: true,
         dmg: e.atk,
         aoe: true,
@@ -1681,6 +1804,7 @@ export class BattleEngine {
     if (e.typeId === 'ufo') {
       this.projectiles.push({
         side: 'enemy',
+        kind: 'ufo_ring',
         x0: e.x - 10,
         y0: ey + 6,
         x1: tx,
@@ -1691,8 +1815,9 @@ export class BattleEngine {
         arcHeight: 10,
         elapsed: 0,
         duration: 0.25,
-        radius: 5,
+        radius: 6,
         color: '#34d399',
+        accent: '#a7f3d0',
         smoke: false,
         dmg: e.atk,
         aoe: false,

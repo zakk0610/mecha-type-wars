@@ -444,5 +444,48 @@ test('mouse mecha selection saves energy for chosen unit, auto-upgrades furnace 
   assert.equal(engine.selectedCardIdx, null, 'Manual reservation should auto-clear after deploying 1 unit');
 });
 
+test('all 6 classic mechas fire distinct signature bullet/slash kinds and Ace star_nova resolves AoE impact', () => {
+  const save = createDefaultSave();
+  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+  const { callbacks } = createStubCallbacks();
+  const engine = new BattleEngine(STAGES[0], save, createStubRenderer(), callbacks);
+  engine.running = true;
+  engine.reactorTimer = 6.5;
+
+  const target = engine.spawnEnemy('tank');
+  target.x = 560;
+  const expected = {
+    shield: ['slash', 'shield_bash'],
+    saber: ['slash', 'cross_slash'],
+    beam: ['proj', 'pulse_bolt'],
+    missile: ['proj', 'rocket'],
+    funnel: ['proj', 'plasma_orb'],
+    ace: ['proj', 'star_nova'],
+  };
+
+  for (const unit of MECHA_UNITS) {
+    engine.projectiles = [];
+    engine.slashes = [];
+    engine.beams = [];
+    const card = { def: unit, lv: 1, evoStage: 0, cost: unit.cost, cooldown: 0, maxCooldown: unit.cooldown };
+    engine.spawnAlly(card);
+    const ally = engine.allies[engine.allies.length - 1];
+    ally.x = 460;
+    const hpBefore = target.hp;
+    engine.performAllyAttack(ally, target);
+
+    const [bucket, kind] = expected[unit.id];
+    if (bucket === 'proj') {
+      assert.equal(engine.projectiles.length, 1, `${unit.id} should fire a projectile`);
+      assert.equal(engine.projectiles[0].kind, kind, `${unit.id} should use projectile kind ${kind}`);
+      engine.update(0.4);
+      assert.ok(target.hp < hpBefore, `${unit.id} projectile ${kind} must deal damage on impact`);
+    } else {
+      assert.equal(engine.slashes.length, 1, `${unit.id} should emit a melee/wave slash`);
+      assert.equal(engine.slashes[0].kind, kind, `${unit.id} should use slash kind ${kind}`);
+    }
+  }
+});
+
 
 

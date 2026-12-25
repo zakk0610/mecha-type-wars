@@ -870,19 +870,21 @@ export class BattleEngine {
     // Passive attacks ALWAYS block/slow/mark & chip down enemies, but respect structural anti-AFK floor!
     const id = m.def.id;
     if (id === 'shield') {
-      this.slashes.push({ x: m.x + 0.45, lane: m.lane, color: '#38bdf8', accent: '#facc15', life: 0.2, maxLife: 0.2, scale: 0.9 });
+      this.slashes.push({ kind: 'shield_bash', x: m.x + 0.45, lane: m.lane, color: '#38bdf8', accent: '#facc15', life: 0.2, maxLife: 0.2, scale: 0.9 });
       this.applyPassiveChip(target, m.atk);
       if (m.lv >= 10) {
         target.slowTimer = Math.max(target.slowTimer, 1.0);
       }
     } else if (id === 'beam') {
       this.beams.push({
+        style: 'pulse_twin',
         x1: m.x + 0.25,
         lane1: m.lane,
         x2: target.x,
         lane2: target.lane,
         color: '#22c55e',
-        width: 3,
+        accent: '#bef264',
+        width: 3.2,
         life: 0.14,
         maxLife: 0.14,
       });
@@ -908,7 +910,7 @@ export class BattleEngine {
         applyBurn: true,
       });
     } else if (id === 'saber') {
-      this.slashes.push({ x: m.x + 0.55, lane: m.lane, color: '#ef4444', accent: '#67e8f9', life: 0.22, maxLife: 0.22, scale: 1.15 });
+      this.slashes.push({ kind: 'cross_slash', x: m.x + 0.55, lane: m.lane, color: '#67e8f9', accent: '#ef4444', life: 0.22, maxLife: 0.22, scale: 1.15 });
       for (const e of this.enemies) {
         if (e.hp > 0 && !e.flying && this.enemyCoversLane(e, m.lane, 0) && e.x >= m.x - 0.3 && e.x <= m.x + m.def.rangeCols) {
           this.applyPassiveChip(e, m.atk);
@@ -923,14 +925,16 @@ export class BattleEngine {
       }
       for (const t of targets) {
         this.beams.push({
+          style: 'lightning',
           x1: m.x + 0.2,
           lane1: m.lane,
           x2: t.x,
           lane2: t.lane,
           color: '#a855f7',
-          width: 2.5,
-          life: 0.18,
-          maxLife: 0.18,
+          accent: '#67e8f9',
+          width: 3,
+          life: 0.2,
+          maxLife: 0.2,
         });
         this.applyPassiveChip(t, m.atk);
         t.slowTimer = Math.max(t.slowTimer, m.def.slowEffect);
@@ -938,14 +942,16 @@ export class BattleEngine {
       }
     } else if (id === 'ace') {
       this.beams.push({
+        style: 'royal_star',
         x1: m.x + 0.3,
         lane1: m.lane,
         x2: target.x,
         lane2: target.lane,
-        color: '#3b82f6',
-        width: 4,
-        life: 0.18,
-        maxLife: 0.18,
+        color: '#facc15',
+        accent: '#38bdf8',
+        width: 5.5,
+        life: 0.2,
+        maxLife: 0.2,
       });
       this.applyPassiveChip(target, m.atk);
       target.burnMark = Math.max(target.burnMark, 6.0);

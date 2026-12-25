@@ -9,11 +9,22 @@ import {
   TALENT_TREES,
 } from '../../src/data/gameData.js';
 
-test('all mecha units have 3 evolution tiers and positive combat stats', () => {
+import { MECHA_UNITS as PVZ_MECHA_UNITS } from '../../src/pvz/gameDataPvz.js';
+
+test('all mecha units have 3 evolution tiers, positive combat stats, and larger scale for stronger tiers', () => {
   assert.equal(MECHA_UNITS.length, 6);
   for (const u of MECHA_UNITS) {
     assert.equal(u.evolutions.length, 3, `Unit ${u.id} must have 3 evolution stages`);
     assert.ok(u.cost > 0 && u.baseHp > 0 && u.baseAtk > 0);
+  }
+  for (const [label, roster] of [['classic', MECHA_UNITS], ['pvz', PVZ_MECHA_UNITS]]) {
+    const sortedByCost = [...roster].sort((a, b) => a.cost - b.cost);
+    for (let i = 1; i < sortedByCost.length; i++) {
+      assert.ok(
+        sortedByCost[i].scale > sortedByCost[i - 1].scale,
+        `${label}: ${sortedByCost[i].id} (cost ${sortedByCost[i].cost}, scale ${sortedByCost[i].scale}) must be larger than ${sortedByCost[i - 1].id} (scale ${sortedByCost[i - 1].scale})`
+      );
+    }
   }
 });
 

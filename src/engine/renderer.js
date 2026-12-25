@@ -192,7 +192,7 @@ export class BattleRenderer {
       this.drawShockwave(ctx, toX(sw.x), sw.y, sw);
     }
     for (const p of state.projectiles || []) {
-      this.drawProjectile(ctx, toX(p.x), p.y, p);
+      this.drawProjectile(ctx, toX(p.x), p.y, p, state.time);
     }
     for (const sl of state.slashes || []) {
       this.drawSlash(ctx, toX(sl.x), sl.y, sl);
@@ -466,7 +466,7 @@ export class BattleRenderer {
     const kbZ = u.kbZ || 0;
     const kbRot = u.kbRot || 0;
     const evo = u.evoStage || 0;
-    const evoScale = evo >= 2 ? 1.12 : evo >= 1 ? 1.05 : 1.0;
+    const evoScale = evo >= 2 ? 1.16 : evo >= 1 ? 1.08 : 1.0;
     const s = (u.scale || 1) * evoScale;
     const drawSize = 94 * s;
 
@@ -520,7 +520,8 @@ export class BattleRenderer {
     }
 
     if (u.hp < u.maxHp) {
-      this.drawHpBar(ctx, 0, -drawSize - 4, 42, 5, u.hp, u.maxHp, '#22c55e');
+      const hpW = Math.round(34 + s * 14);
+      this.drawHpBar(ctx, 0, -drawSize - 4, hpW, 5.5, u.hp, u.maxHp, '#22c55e');
     }
 
     ctx.restore();
@@ -759,34 +760,222 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawProjectile(ctx, x, y, p) {
+  drawProjectile(ctx, x, y, p, time = 0) {
     const r = p.radius || 6;
+    const kind = p.kind || 'rocket';
     ctx.save();
     ctx.translate(x, y);
+
+    if (kind === 'pulse_bolt') {
+      // Twin parallel high-speed neon-green/lime laser darts!
+      ctx.rotate(p.angle || 0);
+      for (const offsetY of [-4.2, 4.2]) {
+        ctx.fillStyle = 'rgba(34, 197, 94, 0.34)';
+        this.roundRect(ctx, -r * 3.1, offsetY - 3.6, r * 4.4, 7.2, 3.6);
+        ctx.fill();
+
+        ctx.fillStyle = p.color || '#22c55e';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.6;
+        this.roundRect(ctx, -r * 2.2, offsetY - 2.3, r * 3.5, 4.6, 2.3);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        this.roundRect(ctx, -r * 1.4, offsetY - 1.0, r * 2.1, 2.0, 1);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'plasma_orb') {
+      // Twin orbiting violet-cyan crystal orbs with crackling electric arc!
+      const spin = time * 16 + (p.elapsed || 0) * 14;
+      const ox = Math.cos(spin) * (r * 0.95);
+      const oy = Math.sin(spin) * (r * 0.95);
+
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-ox, -oy);
+      ctx.lineTo(-oy * 0.45, ox * 0.45);
+      ctx.lineTo(ox, oy);
+      ctx.stroke();
+
+      for (const [dx, dy, fill] of [
+        [ox, oy, '#a855f7'],
+        [-ox, -oy, '#38bdf8'],
+      ]) {
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(dx, dy - r * 0.85);
+        ctx.lineTo(dx + r * 0.72, dy);
+        ctx.lineTo(dx, dy + r * 0.85);
+        ctx.lineTo(dx - r * 0.72, dy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(dx, dy, r * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'star_nova') {
+      // Giant blazing 4-point Golden-Sapphire Star-Nova Cannonball!
+      const rot = time * 10;
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.34)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.85, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.rotate(rot);
+      ctx.fillStyle = '#facc15';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const rad = i % 2 === 0 ? r * 1.65 : r * 0.68;
+        const a = (i * Math.PI) / 4;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'ufo_ring') {
+      // Glowing emerald saucer energy ring!
+      ctx.rotate(p.angle || 0);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.45, r * 0.72, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+      ctx.fillStyle = '#d1fae5';
+      ctx.beginPath();
+      ctx.arc(r * 0.3, 0, r * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'mortar_shell') {
+      // Spiky crimson enemy artillery bomb!
+      const spin = time * 12;
+      ctx.rotate(spin);
+      ctx.fillStyle = '#be123c';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const rad = i % 2 === 0 ? r * 1.28 : r * 0.85;
+        const a = (i * Math.PI) / 6;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fda4af';
+      ctx.beginPath();
+      ctx.arc(-r * 0.2, -r * 0.2, r * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Default / 'rocket': Heavy cel-shaded cartoon rocket with fins, white stripe & jagged flame!
     ctx.rotate(p.angle || 0);
-    // Flame tail
-    ctx.globalAlpha = 0.45;
-    ctx.fillStyle = '#fde047';
+    const flicker = 0.85 + Math.sin(time * 42) * 0.22;
+    // Jagged orange/yellow thruster flame
+    ctx.fillStyle = '#f97316';
     ctx.beginPath();
-    ctx.moveTo(-r * 3.2, 0);
-    ctx.lineTo(-r * 0.6, -r * 0.9);
-    ctx.lineTo(-r * 0.6, r * 0.9);
+    ctx.moveTo(-r * 3.1 * flicker, 0);
+    ctx.lineTo(-r * 1.1, -r * 0.85);
+    ctx.lineTo(-r * 1.45, 0);
+    ctx.lineTo(-r * 1.1, r * 0.85);
     ctx.closePath();
     ctx.fill();
-    // Main warhead / orb
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = p.color;
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.moveTo(-r * 2.2 * flicker, 0);
+    ctx.lineTo(-r * 1.0, -r * 0.46);
+    ctx.lineTo(-r * 1.0, r * 0.46);
+    ctx.closePath();
+    ctx.fill();
+
+    // Twin red tail fins
+    ctx.fillStyle = '#dc2626';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.25, -r * 0.55);
+    ctx.lineTo(-r * 1.6, -r * 1.35);
+    ctx.lineTo(-r * 0.55, -r * 0.65);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.25, r * 0.55);
+    ctx.lineTo(-r * 1.6, r * 1.35);
+    ctx.lineTo(-r * 0.55, r * 0.65);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Rocket fuselage & pointed nosecone
+    ctx.fillStyle = '#f8fafc';
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * 1.4, r * 0.95, 0, 0, Math.PI * 2);
+    ctx.moveTo(r * 1.85, 0);
+    ctx.quadraticCurveTo(r * 1.0, -r * 0.85, -r * 1.15, -r * 0.72);
+    ctx.lineTo(-r * 1.15, r * 0.72);
+    ctx.quadraticCurveTo(r * 1.0, r * 0.85, r * 1.85, 0);
+    ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // White core glint
-    ctx.fillStyle = '#ffffff';
+
+    // Orange-red warhead tip stripe
+    ctx.fillStyle = p.color || '#f97316';
     ctx.beginPath();
-    ctx.arc(r * 0.35, -r * 0.2, r * 0.35, 0, Math.PI * 2);
+    ctx.moveTo(r * 1.85, 0);
+    ctx.quadraticCurveTo(r * 1.2, -r * 0.72, r * 0.45, -r * 0.72);
+    ctx.lineTo(r * 0.45, r * 0.72);
+    ctx.quadraticCurveTo(r * 1.2, r * 0.72, r * 1.85, 0);
+    ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+
     ctx.restore();
   }
 
@@ -797,6 +986,60 @@ export class BattleRenderer {
     if (sl.dir < 0) ctx.scale(-1, 1);
     ctx.globalAlpha = t;
     ctx.lineCap = 'round';
+
+    if (sl.kind === 'shield_bash') {
+      // Triple-layered thick energy shield shock-barrier!
+      const push = (1 - t) * 14;
+      ctx.strokeStyle = sl.accent || '#facc15';
+      ctx.lineWidth = 8 * t + 2;
+      ctx.beginPath();
+      ctx.arc(-10 + push, 0, sl.radius * 1.08, -0.82, 0.82);
+      ctx.stroke();
+
+      ctx.strokeStyle = sl.color || '#38bdf8';
+      ctx.lineWidth = 5 * t + 1.5;
+      ctx.beginPath();
+      ctx.arc(-4 + push, 0, sl.radius * 0.86, -0.78, 0.78);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2 * t + 1;
+      ctx.beginPath();
+      ctx.arc(0 + push, 0, sl.radius * 0.64, -0.68, 0.68);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (sl.kind === 'cross_slash') {
+      // Wide X-shaped crimson + electric-cyan twin blade cross-cut!
+      const r = sl.radius || 40;
+      for (const ang of [-0.62, 0.62]) {
+        ctx.save();
+        ctx.rotate(ang);
+        ctx.strokeStyle = sl.accent || '#ef4444';
+        ctx.lineWidth = 10 * t + 1;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.85, 0);
+        ctx.quadraticCurveTo(0, -r * 0.28, r * 0.95, 0);
+        ctx.stroke();
+
+        ctx.strokeStyle = sl.color || '#67e8f9';
+        ctx.lineWidth = 5 * t + 1;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.78, 0);
+        ctx.quadraticCurveTo(0, -r * 0.22, r * 0.88, 0);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2 * t;
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+      return;
+    }
+
     ctx.strokeStyle = sl.accent || '#ef4444';
     ctx.lineWidth = 10 * t;
     ctx.beginPath();
