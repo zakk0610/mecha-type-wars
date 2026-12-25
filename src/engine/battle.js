@@ -54,11 +54,11 @@ export class BattleEngine {
     // Turret
     this.turretDef = BASE_TURRETS.find((t) => t.id === save.selectedTurret) || BASE_TURRETS[0];
 
-    // Wallet & Energy
+    // Wallet & Energy (typing-driven economy: passive trickle alone cannot sustain an army)
     this.walletLevel = this.hasTalent('c3') ? 3 : 1;
     this.maxWalletLevel = 5;
-    this.energy = this.hasTalent('c3') ? 160 : 95;
-    this.cannonCharge = this.turretDef.chargeTime * 0.45;
+    this.energy = this.hasTalent('c3') ? 90 : 30;
+    this.cannonCharge = this.turretDef.chargeTime * 0.25;
 
     // Bases
     this.playerBaseMaxHp = Math.round(900 + st.def * 80);
@@ -102,7 +102,7 @@ export class BattleEngine {
       spawned: 0,
       nextSpawnAt: w.delay,
     }));
-    this.endlessTimer = 54;
+    this.endlessTimer = 38;
 
     // Active Mecha Deck (deployed via auto-deploy or click — NO typing prompts on cards!)
     const deckIds = Array.isArray(save.deck) && save.deck.length > 0 ? save.deck : ['shield', 'beam'];
@@ -132,7 +132,7 @@ export class BattleEngine {
   }
 
   getEnergyRate() {
-    return (16 + (this.walletLevel - 1) * 6.5) * this.ecoMult;
+    return (4.5 + (this.walletLevel - 1) * 3.5) * this.ecoMult;
   }
 
   getWalletUpgradeCost() {
@@ -490,9 +490,9 @@ export class BattleEngine {
     this.earnedExp += 1;
     this.callbacks.onExpGain(1);
 
-    const energyBonus = 12 + (this.hasTalent('c2') ? 6 : 0);
+    const energyBonus = 14 + (this.hasTalent('c2') ? 6 : 0);
     this.energy = Math.min(this.getMaxEnergy(), this.energy + energyBonus);
-    this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + 0.85);
+    this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + 1.15);
 
     if (this.hasTalent('a1') && this.combo > 0 && this.combo % 5 === 0) {
       this.redOverdriveTimer = 5.0;
@@ -507,7 +507,7 @@ export class BattleEngine {
 
     if (completed) {
       sound.speak(prompt.speakText, prompt.mode);
-      this.completeTargetPrompt(this.lockedTarget);
+      this.completeTargetPrompt(this.lockedTarget, prompt.keys.length);
       this.lockedTarget = null;
       this.syncTargetPrompts();
     }
@@ -558,16 +558,17 @@ export class BattleEngine {
     if (!isFinisher && target?.kind === 'enemy') {
       const e = this.enemies.find((x) => x.uid === target.uid && x.hp > 0);
       if (e) {
-        this.damageEnemy(e, baseChipDmg, '#38bdf8', true);
+        this.damageEnemy(e, baseChipDmg, '#38bdf8', true, false, true);
       }
     } else if (!isFinisher && target?.kind === 'base') {
-      this.damageEnemyBase(Math.round(baseChipDmg * 0.8), true);
+      this.damageEnemyBase(Math.round(baseChipDmg * 0.75), true);
     }
   }
 
-  completeTargetPrompt(target) {
+  completeTargetPrompt(target, wordLen = 1) {
     if (!target) return;
     const comboMult = this.getComboMult();
+    const lenMult = 1 + Math.max(0, wordLen - 1) * 0.14;
     const gy = this.renderer?.groundY || 320;
     const ay = this.renderer?.airY || 145;
 
@@ -582,13 +583,13 @@ export class BattleEngine {
 
     // 2. Enemy Base Siege Blast!
     if (target.kind === 'base') {
-      const siegeDmg = Math.round((68 + this.save.statPointsSpent.atk * 10) * this.atkMult * this.chipAtkMult * comboMult);
+      const siegeDmg = Math.round((42 + this.save.statPointsSpent.atk * 7) * this.atkMult * this.chipAtkMult * comboMult * lenMult);
       this.enemyBasePrompt = null;
       this.triggerShake(9, 0.22);
       sound.sniperKill(this.combo);
       this.spawnShockwave(955, gy - 70, '#facc15', 66);
       this.spawnExplosion(955, gy - 70, '#facc15', 14);
-      this.energy = Math.min(this.getMaxEnergy(), this.energy + 22);
+      this.energy = Math.min(this.getMaxEnergy(), this.energy + Math.round(18 * lenMult));
       this.spawnText(915, gy - 110, `💥 -${siegeDmg}`, '#fde047', 19);
       this.damageEnemyBase(siegeDmg, false);
       return;
@@ -612,7 +613,7 @@ export class BattleEngine {
         this.triggerShake(16, 0.4);
         const breakDmg = Math.round(e.maxHp * 0.18 * comboMult);
         this.applyKnockback(e, 'enemy', 1.3);
-        this.damageEnemy(e, breakDmg, '#facc15', true, true);
+        this.damageEnemy(e, breakDmg, '#facc15', true, true, true);
         this.energy = Math.min(this.getMaxEnergy(), this.energy + 55);
         this.spawnShockwave(e.x, ty, '#facc15', 92);
         this.spawnExplosion(e.x, ty, '#ef4444', 18);
@@ -625,17 +626,17 @@ export class BattleEngine {
       // Compute satisfying Finisher damage:
       // - Light mobs (cube/runner) & flying scouts (ufo): 1 completed word obliterates them!
       // - Heavy elites (tank/artillery): massive chunk + knockback + fresh prompt
-      // - Boss: ~13% max HP blast + knockback + fresh prompt
+      // - Boss: ~10% max HP blast + knockback + fresh prompt
       let finisherDmg;
       if (e.isBoss) {
-        finisherDmg = Math.round(Math.max(150, e.maxHp * 0.13) * this.atkMult * this.chipAtkMult * comboMult);
+        finisherDmg = Math.round(Math.max(130, e.maxHp * 0.1) * this.atkMult * this.chipAtkMult * comboMult * lenMult);
         this.triggerShake(11, 0.28);
         this.applyKnockback(e, 'enemy', 0.95);
       } else if (e.weight <= 1 || e.flying) {
         finisherDmg = Math.max(e.hp + 20, Math.round(135 * this.atkMult * comboMult));
         this.triggerShake(6, 0.16);
       } else {
-        finisherDmg = Math.round(Math.max(e.maxHp * 0.62, 175) * this.atkMult * this.chipAtkMult * comboMult);
+        finisherDmg = Math.round(Math.max(e.maxHp * 0.52, 165) * this.atkMult * this.chipAtkMult * comboMult * lenMult);
         this.triggerShake(9, 0.22);
         this.applyKnockback(e, 'enemy', 1.15);
       }
@@ -643,11 +644,11 @@ export class BattleEngine {
       e.prompt = null;
       this.spawnShockwave(e.x, ty, '#38bdf8', e.isBoss ? 78 : 56);
       this.spawnExplosion(e.x, ty, '#facc15', e.isBoss ? 16 : 12);
-      this.damageEnemy(e, finisherDmg, '#facc15', true, true);
+      this.damageEnemy(e, finisherDmg, '#facc15', true, true, true);
 
       // Extra energy shower for direct typing kills
       if (e.hp <= 0) {
-        const bonus = Math.round(e.reward * 0.35);
+        const bonus = Math.round(e.reward * (0.3 + Math.max(0, wordLen - 1) * 0.08));
         if (bonus > 0) {
           this.energy = Math.min(this.getMaxEnergy(), this.energy + bonus);
         }
@@ -884,7 +885,14 @@ export class BattleEngine {
 
   spawnEnemy(typeKey, scaleBoost = 1.0, isStageBoss = false) {
     const def = ENEMY_TYPES[typeKey] || ENEMY_TYPES.cube;
-    const maxHp = Math.round(def.hp * scaleBoost * (isStageBoss && !def.isBoss ? 2.6 : 1));
+    const stageScale = this.stage.enemyStatScale || 1.0;
+    const hpScale = isStageBoss
+      ? scaleBoost * (def.isBoss ? 1 : 2.6 * stageScale)
+      : scaleBoost * stageScale;
+    const atkScale = isStageBoss
+      ? (def.isBoss ? 1 : 1.35 * (1 + (stageScale - 1) * 0.65))
+      : (1 + (stageScale - 1) * 0.75);
+    const maxHp = Math.round(def.hp * hpScale);
     const kbCount = isStageBoss ? Math.max(def.kbCount || 2, 3) : (def.kbCount || 2);
     const e = {
       uid: this.uidCounter++,
@@ -893,7 +901,7 @@ export class BattleEngine {
       yJitter: (Math.random() - 0.5) * 14,
       hp: maxHp,
       maxHp,
-      atk: Math.round(def.atk * (isStageBoss && !def.isBoss ? 1.35 : 1)),
+      atk: Math.round(def.atk * atkScale),
       range: def.range,
       speed: def.speed,
       attackInterval: def.attackInterval,
@@ -940,9 +948,9 @@ export class BattleEngine {
     if (this.playerBaseHitFlash > 0) this.playerBaseHitFlash = Math.max(0, this.playerBaseHitFlash - dt);
     this.syncBgmMode();
 
-    // Passive energy & cannon charge
+    // Passive energy & cannon charge (slow trickle; typing drives real tempo!)
     this.energy = Math.min(this.getMaxEnergy(), this.energy + this.getEnergyRate() * dt);
-    this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + dt);
+    this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + dt * 0.35);
 
     // Card cooldowns
     for (const c of this.cards) {
@@ -977,7 +985,7 @@ export class BattleEngine {
       }
     });
     if (this.time >= this.endlessTimer) {
-      this.endlessTimer += 5.5;
+      this.endlessTimer += 4.2;
       const pool = this.stage.waves.map((w) => w.type);
       this.spawnEnemy(pool[Math.floor(Math.random() * pool.length)]);
     }
@@ -1497,7 +1505,7 @@ export class BattleEngine {
     return best;
   }
 
-  damageEnemy(e, rawDmg, color = '#ffffff', showNumber = false, isCrit = false) {
+  damageEnemy(e, rawDmg, color = '#ffffff', showNumber = false, isCrit = false, fromTyping = false) {
     if (e.hp <= 0) return;
     const dmg = e.armored ? Math.max(4, Math.round(rawDmg * 0.72)) : rawDmg;
     e.hp -= dmg;
@@ -1526,10 +1534,17 @@ export class BattleEngine {
 
     if (e.hp <= 0) {
       this.kills += 1;
-      this.energy = Math.min(this.getMaxEnergy(), this.energy + e.reward);
+      const energyGain = fromTyping ? e.reward : Math.max(4, Math.round(e.reward * 0.25));
+      this.energy = Math.min(this.getMaxEnergy(), this.energy + energyGain);
       this.spawnExplosion(e.x, (e.flying ? ay : gy) - 32, e.color, e.isBoss ? 24 : 11);
       this.spawnShockwave(e.x, (e.flying ? ay : gy) - 32, e.accent || '#fde047', e.isBoss ? 90 : 48);
-      this.spawnText(e.x, (e.flying ? ay : gy) - 56, `+${e.reward}⚡`, '#fde047', 15);
+      this.spawnText(
+        e.x,
+        (e.flying ? ay : gy) - 56,
+        `+${energyGain}⚡`,
+        fromTyping ? '#fde047' : '#cbd5e1',
+        fromTyping ? 15 : 12
+      );
     }
   }
 

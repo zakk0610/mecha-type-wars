@@ -133,3 +133,78 @@ test('Battle Cats KB threshold triggers parabolic knockback and missile fires re
   engine.update(0.4);
   assert.ok(target.hp < startHp, 'Projectile arrival must resolve damage on target');
 });
+
+test('balance guard: zero correct keystrokes (AFK / wrong keys) must lose on every stage', () => {
+  for (let i = 0; i < STAGES.length; i++) {
+    const save = createDefaultSave();
+    save.settings.autoDeploy = true;
+    for (let s = 1; s <= i; s++) syncStageUnlocks(save, s);
+    const { events, callbacks } = createStubCallbacks();
+    const engine = new BattleEngine(STAGES[i], save, createStubRenderer(), callbacks);
+    engine.running = true;
+
+    for (let step = 0; step < 1200 && !events.end; step++) {
+      engine.update(0.05);
+      if (step % 10 === 0) engine.handleKeyCode('F12'); // wrong key only
+    }
+
+    assert.ok(events.end, `Stage ${i + 1} AFK battle must finish within 60s`);
+    assert.equal(events.end.victory, false, `Stage ${i + 1} must NOT be winnable without pressing any correct keys`);
+    assert.equal(engine.hits, 0);
+  }
+});
+
+test('balance guard: active starter typing beats Stage 1 and typing kills yield more energy than ally kills', () => {
+  const save = createDefaultSave();
+  save.settings.autoDeploy = true;
+  save.settings.difficulty = 'starter';
+  const { callbacks } = createStubCallbacks();
+  const engine = new BattleEngine(STAGES[0], save, createStubRenderer(), callbacks);
+  engine.running = true;
+
+  // Verify typing kill awards full enemy reward while non-typing ally kill awards reduced trickle bounty
+  const e1 = engine.spawnEnemy('cube');
+  const e2 = engine.spawnEnemy('cube');
+  engine.energy = 0;
+  engine.damageEnemy(e1, e1.hp + 10, '#fff', false, false, false);
+  const allyKillEnergy = engine.energy;
+  engine.energy = 0;
+  engine.damageEnemy(e2, e2.hp + 10, '#facc15', false, true, true);
+  const typingKillEnergy = engine.energy;
+  assert.ok(
+    typingKillEnergy > allyKillEnergy * 2,
+    `Typing kill energy (${typingKillEnergy}) must greatly exceed ally-only kill energy (${allyKillEnergy})`
+  );
+
+  // Fresh Stage 1 run with steady beginner typing (~0.55 keys/sec) should clear Stage 1
+  const runSave = createDefaultSave();
+  runSave.settings.autoDeploy = true;
+  runSave.settings.difficulty = 'starter';
+  const run = createStubCallbacks();
+  const sim = new BattleEngine(STAGES[0], runSave, createStubRenderer(), run.callbacks);
+  sim.running = true;
+
+  let keyAccum = 0;
+  for (let step = 0; step < 2400 && !run.events.end; step++) {
+    sim.update(0.05);
+    keyAccum += 0.55 * 0.05;
+    if (keyAccum >= 1) {
+      keyAccum -= 1;
+      sim.syncTargetPrompts();
+      const locked = sim.getLockedPrompt();
+      let code = locked?.keys[locked.progress]?.code;
+      if (!code) {
+        const front = sim.enemies.filter((e) => e.hp > 0 && e.prompt).sort((a, b) => a.x - b.x)[0];
+        code = front?.prompt?.keys[front.prompt.progress]?.code;
+      }
+      if (!code && sim.enemyBasePrompt) {
+        code = sim.enemyBasePrompt.keys[sim.enemyBasePrompt.progress]?.code;
+      }
+      if (code) sim.handleKeyCode(code);
+    }
+  }
+
+  assert.ok(run.events.end, 'Stage 1 active typing run should finish within 120s');
+  assert.equal(run.events.end.victory, true, 'Steady beginner typing should beat Stage 1');
+});
+

@@ -17,10 +17,15 @@ test('all mecha units have 3 evolution tiers and positive combat stats', () => {
   }
 });
 
-test('all stages reference valid enemy types and boss types', () => {
+test('all stages reference valid enemy types, boss types, and monotonic scaling', () => {
   assert.ok(STAGES.length >= 5);
+  let prevHp = 0;
+  let prevScale = 0;
   for (const st of STAGES) {
-    assert.ok(st.enemyBaseHp > 0);
+    assert.ok(st.enemyBaseHp > prevHp, `Stage ${st.id} enemyBaseHp must increase monotonically`);
+    assert.ok((st.enemyStatScale || 0) >= prevScale, `Stage ${st.id} enemyStatScale must not decrease`);
+    prevHp = st.enemyBaseHp;
+    prevScale = st.enemyStatScale || 0;
     for (const w of st.waves) {
       assert.ok(ENEMY_TYPES[w.type], `Unknown enemy type ${w.type} in stage ${st.id}`);
     }
