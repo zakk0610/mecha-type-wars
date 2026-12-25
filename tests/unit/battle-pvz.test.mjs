@@ -206,16 +206,17 @@ test('lane resonance finisher triggers lane mechas and detonates burn marks', ()
   engine.startWaveNow(false);
 
   const tank = engine.spawnEnemy('tank', 1, false);
-  tank.x = 5.5;
+  tank.x = 5.0;
   tank.burnMark = 5.0;
   const sideEnemy = engine.spawnEnemy('cube', 0, false);
-  sideEnemy.x = 5.5;
+  sideEnemy.x = 5.6;
   const sideHpBefore = sideEnemy.hp;
 
   engine.syncTargetPrompts();
-  assert.ok(tank.prompt);
+  assert.ok(engine.currentPrompt);
   const hpBefore = tank.hp;
-  for (const k of tank.prompt.keys) {
+  const keysToType = [...engine.currentPrompt.keys];
+  for (const k of keysToType) {
     engine.handleKeyCode(k.code);
   }
 
@@ -379,7 +380,7 @@ test('Anti-mash weapon overheat (PvZ): slow typos forgiven, rapid mashing jams r
   const enemy = engine.spawnEnemy('cube', 1, false);
   enemy.x = 6.5;
   engine.syncTargetPrompts();
-  const validCode = enemy.prompt.keys[0].code;
+  const validCode = engine.currentPrompt.keys[0].code;
   const wrongCode = validCode === 'KeyZ' ? 'KeyQ' : 'KeyZ';
 
   // 1. Bounded c1 shield absorbs 1 slow typo without breaking combo, 2nd slow typo breaks combo, neither overheats
@@ -427,6 +428,97 @@ test('Anti-mash weapon overheat (PvZ): slow typos forgiven, rapid mashing jams r
   assert.ok(nextValid);
   engine.handleKeyCode(nextValid);
   assert.equal(engine.hits, hitsBefore + 1);
+});
+
+test('decoupled central prompt keeps mid-word progress when current enemy dies and seamlessly hits next threat', () => {
+  const save = createDefaultSave();
+  save.settings.difficulty = 'word'; // multi-key prompts
+  const engine = new BattleEngine(STAGES[0], save, null, {});
+  engine.running = true;
+  engine.startWaveNow(false);
+
+  const first = engine.spawnEnemy('cube', 0, false);
+  first.x = 3.5;
+  first.hp = 10; // dies on first keystroke chip damage
+  const second = engine.spawnEnemy('tank', 2, false);
+  second.x = 5.5;
+  const secondHpBefore = second.hp;
+
+  engine.syncTargetPrompts();
+  assert.ok(engine.currentPrompt.keys.length >= 2, 'Word mode should generate multi-key prompt');
+  assert.ok(engine.nextPrompt, 'Next prompt preview must be preloaded');
+  const expectedNext = engine.nextPrompt;
+  const keys = [...engine.currentPrompt.keys];
+
+  // Key 1 kills `first`, but prompt progress MUST stay at 1 (never reset!)
+  engine.handleKeyCode(keys[0].code);
+  assert.ok(first.hp <= 0, 'First enemy dies on chip shot');
+  assert.equal(engine.currentPrompt.progress, 1, 'Mid-word progress must NOT reset when monster dies');
+
+  // Remaining keys seamlessly finish onto `second` and advance to preloaded nextPrompt
+  for (let i = 1; i < keys.length; i++) {
+    engine.handleKeyCode(keys[i].code);
+  }
+  assert.ok(second.hp < secondHpBefore, 'Remaining keys + finisher must redirect cleanly to next threat');
+  assert.equal(engine.currentPrompt, expectedNext, 'Preloaded nextPrompt must advance immediately');
+  assert.ok(engine.nextPrompt, 'A fresh nextPrompt must be preloaded after completion');
+});
+
+test('auto-aim prioritizes charging boss shield, and manual lane focus clears automatically when lane empties', () => {
+  const save = createDefaultSave();
+  const engine = new BattleEngine(STAGES[0], save, null, {});
+  engine.running = true;
+  engine.startWaveNow(false);
+
+  const frontMob = engine.spawnEnemy('cube', 0, false);
+  frontMob.x = 2.0;
+  const boss = engine.spawnEnemy('boss', 2, true);
+  boss.x = 6.0;
+  boss.charging = true;
+  boss.chargeRemaining = 4.0;
+
+  assert.equal(engine.getAimTarget().uid, boss.uid, 'Charging boss must override closer normal enemy');
+
+  // Manual lane focus overrides auto-aim to lane 0
+  engine.setFocusLane(0, false);
+  assert.equal(engine.getAimTarget().uid, frontMob.uid, 'Manual lane focus must target focused lane');
+
+  // Clearing lane 0 resets focusLane to null and resumes targeting boss
+  frontMob.hp = 0;
+  assert.equal(engine.getAimTarget().uid, boss.uid);
+  assert.equal(engine.focusLane, null, 'Emptied manual focus lane must automatically return to auto-aim');
+
+  // Escape also clears manual focus
+  engine.setFocusLane(2, false);
+  assert.equal(engine.focusLane, 2);
+  engine.handleKeyCode('Escape');
+  assert.equal(engine.focusLane, null);
+});
+
+test('airdrop can be claimed both by direct click and automatically on pure-keyboard word completion', () => {
+  const save = createDefaultSave();
+  const engine = new BattleEngine(STAGES[0], save, null, {});
+  engine.running = true;
+  engine.startWaveNow(false);
+
+  // 1. Direct click claim (PvZ sun-style)
+  engine.airdrop = { uid: 99, x: 4.0, lane: 1, yOffset: 0, targetOffset: 0, sway: 0, life: 10, chip: AIRDROP_CHIPS[0] };
+  const energyBefore = engine.energy;
+  assert.equal(engine.tryClickAirdrop(4.1, 1.5), true);
+  assert.equal(engine.airdrop, null);
+  assert.ok(engine.energy > energyBefore, 'Clicking energy airdrop must immediately grant energy');
+
+  // 2. Pure-keyboard auto-claim on finishing current prompt
+  const mob = engine.spawnEnemy('tank', 1, false);
+  mob.x = 5.0;
+  engine.airdrop = { uid: 100, x: 3.5, lane: 0, yOffset: 0, targetOffset: 0, sway: 0, life: 10, chip: AIRDROP_CHIPS[1] };
+  engine.syncTargetPrompts();
+  const keys = [...engine.currentPrompt.keys];
+  for (const k of keys) {
+    engine.handleKeyCode(k.code);
+  }
+  assert.equal(engine.airdrop, null, 'Finishing a word must automatically claim active airdrop');
+  assert.equal(engine.cannonCharge, engine.turretDef.chargeTime, 'Cannon airdrop must fill base cannon');
 });
 
 

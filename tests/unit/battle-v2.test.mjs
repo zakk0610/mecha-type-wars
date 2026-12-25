@@ -852,16 +852,22 @@ test('Anti-mash weapon overheat: slow beginner typos never jam, rapid mashing lo
   const enemy = engine.spawnEnemy('cube', 1, false);
   engine.syncTargetPrompts();
   const validCode = enemy.prompt.keys[0].code;
-  const wrongCode = validCode === 'KeyZ' ? 'KeyQ' : 'KeyZ';
+  const pickWrongCode = () => {
+    const used = engine.getUsedFirstCodes();
+    for (const c of ['KeyZ', 'KeyQ', 'KeyX', 'KeyJ', 'KeyK', 'KeyV', 'KeyB']) {
+      if (!used.has(c)) return c;
+    }
+    return 'Digit1';
+  };
 
   // 1. Slow beginner typos (1.2s apart) must NOT overheat
-  engine.handleKeyCode(wrongCode);
+  engine.handleKeyCode(pickWrongCode());
   assert.equal(engine.overheatTimer, 0, 'Single typo must not overheat');
   engine.update(1.2);
-  engine.handleKeyCode(wrongCode);
+  engine.handleKeyCode(pickWrongCode());
   assert.equal(engine.overheatTimer, 0, 'Second slow typo (1.2s later) must not overheat');
   engine.update(1.2);
-  engine.handleKeyCode(wrongCode);
+  engine.handleKeyCode(pickWrongCode());
   assert.equal(engine.overheatTimer, 0, 'Slow beginner mistakes must never trigger overheat jam');
 
   // Let cool down completely
@@ -870,12 +876,12 @@ test('Anti-mash weapon overheat: slow beginner typos never jam, rapid mashing lo
 
   // 2. Rapid blind mashing (3 wrong keys within 0.3s) triggers overheat jam even with c1 rank 3
   engine.combo = 5;
-  engine.handleKeyCode(wrongCode);
+  engine.handleKeyCode(pickWrongCode());
   engine.update(0.1);
-  engine.handleKeyCode(wrongCode);
+  engine.handleKeyCode(pickWrongCode());
   assert.equal(engine.overheatTimer, 0, 'Accidental double-tap should stay below jam threshold');
   engine.update(0.1);
-  engine.handleKeyCode(wrongCode);
+  engine.handleKeyCode(pickWrongCode());
   assert.ok(engine.overheatTimer >= 1.9, '3rd rapid miss must trigger 2.0s overheat jam');
   assert.equal(engine.combo, 0, 'Overheat jam must reset combo even with c1 Miss Shield');
   assert.equal(engine.enlargeHint, true, 'Overheat jam must enlarge target hint');
@@ -892,7 +898,7 @@ test('Anti-mash weapon overheat: slow beginner typos never jam, rapid mashing lo
   assert.ok(engine.overheatTimer > lockBefore, 'Mashing during overheat must extend cooldown timer');
 
   // Spamming more keys caps lockout at 3.5s
-  for (let i = 0; i < 10; i++) engine.handleKeyCode(wrongCode);
+  for (let i = 0; i < 10; i++) engine.handleKeyCode(pickWrongCode());
   assert.ok(engine.overheatTimer <= 3.51, 'Overheat extension must respect 3.5s cap');
 
   // 4. Stopping hands lets barrel cool completely and restores normal typing immediately

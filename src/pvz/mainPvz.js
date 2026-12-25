@@ -227,7 +227,7 @@ function renderStagesTab(container) {
       const brief = st.subtitle.split('｜')[0];
       const unlocks = getStageUnlocks(st.id);
       const items = [
-        { label: '🛣️ 戰場規模', text: `${st.lanes} 路戰線・共 ${st.waves.length} 波敵軍`, state: 'accent' },
+        { label: '🌊 敵軍波次', text: `共 ${st.waves.length} 波敵軍`, state: 'accent' },
         { label: '💰 過關獎勵', text: `${st.rewardGold} 金幣`, state: 'accent' },
         ...unlocks.map((r) => ({
           label: r.unlocked ? '✅ 已解鎖' : '🎁 過關解鎖',
@@ -913,33 +913,65 @@ function startBattle(stage) {
       return;
     }
 
-    // Combat phase: display active/locked typing target readout + optional quick-build button
+    // Combat phase: fixed high-contrast central typing dock with next-word preview + quick-build button
     const p = hud.activePrompt;
+    const np = hud.nextPrompt;
     const isOverheated = (hud.overheatTimer || 0) > 0;
     const keySig = p ? `${p.wordLabel || ''}:${p.progress}:${p.keys.map((k) => k.label).join('')}` : 'idle';
+    const nextSig = np ? `${np.wordLabel || ''}:${np.keys.map((k) => k.label).join('')}` : 'none';
     const buildSig = hud.canQuickBuild ? `b:${hud.quickBuildName}` : 'b:0';
-    const sig = `combat:${hud.isLocked ? 1 : 0}:${isOverheated ? 1 : 0}:${keySig}:${buildSig}`;
+    const focusSig = hud.isManualFocus ? `f:${hud.focusLane}` : 'f:auto';
+    const sig = `combat:${keySig}:${nextSig}:${isOverheated ? 1 : 0}:${hud.enlargeHint ? 1 : 0}:${hud.isBossCharging ? 1 : 0}:${focusSig}:${buildSig}`;
     if (sig === lastCenterSig) return;
     lastCenterSig = sig;
 
     const heatCls = isOverheated ? ' is-overheated' : '';
-    let targetHtml = `<div class="target-readout${heatCls}">⌨️ 打字攻擊！</div>`;
+    let dockHtml = `<div class="typing-dock${heatCls}"><span class="typing-idle">⌨️ 打字攻擊！</span></div>`;
     if (p) {
       const keysHtml = p.keys
         .map((k, idx) => {
-          const cls = idx < p.progress ? 'done' : idx === p.progress ? 'next' : '';
+          const isDone = idx < p.progress;
+          const isNext = idx === p.progress;
+          const cls = isDone ? 'done' : isNext ? (hud.enlargeHint ? 'next wrong-hint' : 'next') : '';
           return `<span class="target-key-pill ${cls}">${k.label}</span>`;
         })
         .join('');
       const wordHtml = p.wordLabel ? `<span class="target-word">${p.wordLabel}</span>` : '';
-      const lockIcon = isOverheated ? '👀' : hud.isLocked ? '🎯' : '⌨️';
-      targetHtml = `<div class="target-readout${heatCls}">${lockIcon} ${wordHtml} ${keysHtml}</div>`;
+      const focusHtml = hud.isManualFocus
+        ? `<button type="button" class="focus-lane-pill" id="btn-clear-focus" title="回到自動追擊">🎯 第${hud.focusLane + 1}路 ✕</button>`
+        : '';
+      const nextPreviewText = np ? (np.wordLabel || np.keys.map((k) => k.label).join('')) : '';
+      const nextHtml = nextPreviewText
+        ? `<span class="typing-next" title="下一題">➜ ${nextPreviewText}</span>`
+        : '';
+      const leadIconHtml = isOverheated
+        ? '<span class="typing-lead-icon">👀</span>'
+        : hud.isBossCharging
+          ? '<span class="typing-lead-icon">💥</span>'
+          : '';
+      const alertCls = hud.isBossCharging ? ' boss-alert' : '';
+      dockHtml = `
+        <div class="typing-dock${alertCls}${heatCls}">
+          ${focusHtml}
+          ${leadIconHtml}
+          <div class="typing-current">${wordHtml}<span class="typing-keys">${keysHtml}</span></div>
+          ${nextHtml}
+        </div>
+      `;
     }
 
     const buildHtml = hud.canQuickBuild
       ? `<button class="quick-build-btn" id="btn-quick-build" title="按 Enter 或點此快速蓋機甲">✨ 蓋${hud.quickBuildName}</button>`
       : '';
-    centerSlotEl.innerHTML = `${targetHtml}${buildHtml}`;
+    centerSlotEl.innerHTML = `${dockHtml}${buildHtml}`;
+
+    const clearFocusBtn = centerSlotEl.querySelector('#btn-clear-focus');
+    if (clearFocusBtn) {
+      clearFocusBtn.onclick = () => {
+        if (activeBattle) activeBattle.setFocusLane(null);
+        clearFocusBtn.blur();
+      };
+    }
 
     const qbBtn = centerSlotEl.querySelector('#btn-quick-build');
     if (qbBtn) {
@@ -1052,8 +1084,16 @@ function startBattle(stage) {
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     sound.unlockAudio();
-    const cell = eventToGridCell(e);
-    if (cell && activeBattle) {
+    if (!activeBattle || !activeRenderer) return;
+    const rect = canvas.getBoundingClientRect();
+    const cx = e.clientX - rect.left;
+    const cy = e.clientY - rect.top;
+    const coord = activeRenderer.pointToGridCoord(cx, cy, activeBattle.lanes, activeBattle.cols);
+    if (activeBattle.tryClickAirdrop(coord.gx, coord.gy)) {
+      return;
+    }
+    const cell = activeRenderer.pointToCell(cx, cy, activeBattle.lanes, activeBattle.cols);
+    if (cell) {
       activeBattle.handleGridClick(cell.lane, cell.col);
     }
   });
@@ -1116,7 +1156,15 @@ function startBattle(stage) {
 
   battleKeyListener = (e) => {
     if (!activeBattle) return;
-    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape' || e.code === 'Tab' || CODE_TO_KEY[e.code]) {
+    if (
+      e.code === 'Space' ||
+      e.code === 'Enter' ||
+      e.code === 'Escape' ||
+      e.code === 'Tab' ||
+      e.code === 'ArrowUp' ||
+      e.code === 'ArrowDown' ||
+      CODE_TO_KEY[e.code]
+    ) {
       e.preventDefault();
       if (e.repeat) return;
       activeBattle.handleKeyCode(e.code);

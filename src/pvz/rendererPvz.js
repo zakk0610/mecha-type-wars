@@ -139,6 +139,14 @@ export class BattleRenderer {
     return { lane, col };
   }
 
+  pointToGridCoord(canvasX, canvasY, lanes, cols) {
+    const m = this.getBoardMetrics(lanes, cols);
+    return {
+      gx: (canvasX - m.boardX) / m.cellW,
+      gy: (canvasY - m.boardY) / m.cellH,
+    };
+  }
+
   render(state) {
     this._lastState = state;
     const ctx = this.ctx;
@@ -172,6 +180,15 @@ export class BattleRenderer {
     // 3. Multi-Lane PvZ Checkerboard Grid
     this.drawGrid(ctx, m, theme, state);
 
+    // 3.5 Optional Manual Focus Lane Band
+    if (state.phase === 'combat' && state.focusLane !== null && state.focusLane >= 0 && state.focusLane < m.lanes) {
+      const fy = m.boardY + state.focusLane * m.cellH;
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.14)';
+      ctx.fillRect(m.boardX, fy, m.boardW, m.cellH);
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(m.boardX, fy, 6, m.cellH);
+    }
+
     // 4. Lane Resonance Flash Overlays
     for (const lf of state.laneFlashes || []) {
       const alpha = Math.max(0, (lf.life / lf.maxLife) * 0.34);
@@ -193,23 +210,23 @@ export class BattleRenderer {
       this.drawPrepLanePreviews(ctx, m, state, toLaneCenterY);
     }
 
-    // 8. Lock Sightline from Rail Command Cannon to Locked Target
-    if (state.lockedTarget) {
-      const locked = state.getLockedTargetObj();
-      if (locked) {
-        this.drawLockSightline(
-          ctx,
-          m.boardX - 18,
-          toLaneCenterY(state.railLane),
-          toX(locked.x),
-          toLaneCenterY(locked.lane),
-          state.time
-        );
-      }
+    // 8. Auto / Optional-Lane Aim Sightline from Rail Command Cannon to Active Target
+    const aimTarget = state.phase === 'combat' ? state.getAimTarget() : null;
+    const isManualFocus = state.focusLane !== null;
+    if (aimTarget) {
+      this.drawLockSightline(
+        ctx,
+        m.boardX - 18,
+        toLaneCenterY(state.railLane),
+        toX(aimTarget.x),
+        toLaneCenterY(aimTarget.lane),
+        state.time,
+        isManualFocus ? 'rgba(34, 211, 238, 0.85)' : 'rgba(250, 204, 21, 0.78)'
+      );
     }
 
     // 9. Draw Mechas & Enemies Lane-by-Lane (Y-sorted cleanly!)
-    const promptDraws = [];
+    const bossChargeBadges = [];
     for (let l = 0; l < state.lanes; l++) {
       // Allies on lane l
       for (let c = 0; c < state.cols; c++) {
@@ -224,42 +241,24 @@ export class BattleRenderer {
         .filter((e) => e.hp > 0 && e.lane === l)
         .sort((a, b) => a.x - b.x);
       for (const e of laneEnemies) {
-        const isLocked = state.lockedTarget?.kind === 'enemy' && state.lockedTarget.uid === e.uid;
-        const badgePos = this.drawEnemy(ctx, m, e, toX, toLaneFootY, toLaneCenterY, state.time, isLocked);
-        if (e.prompt) {
-          promptDraws.push({
+        const isAimed = Boolean(aimTarget && aimTarget.uid === e.uid);
+        const badgePos = this.drawEnemy(ctx, m, e, toX, toLaneFootY, toLaneCenterY, state.time, isAimed, isManualFocus);
+        if (e.isBoss && e.charging) {
+          bossChargeBadges.push({
             x: badgePos.x,
             y: badgePos.y,
-            prompt: e.prompt,
-            isLocked,
-            isBossCharging: Boolean(e.isBoss && e.charging),
-            chargeSec: e.isBoss && e.charging ? Math.ceil(Math.max(0, e.chargeRemaining)) : 0,
-            tagColor: e.isBoss ? '#ef4444' : e.flying ? '#a855f7' : '#38bdf8',
-            priority: isLocked ? 3 : e.isBoss ? 2 : 1,
+            sec: Math.ceil(Math.max(0, e.chargeRemaining)),
           });
         }
       }
     }
 
-    // 10. Shootable Parachute Airdrop
+    // 10. Clickable / Auto-Claimable Parachute Airdrop (No word clutter!)
     if (state.airdrop) {
       const ad = state.airdrop;
       const ax = toX(ad.x) + Math.sin(ad.sway) * 8;
       const ay = toLaneCenterY(ad.lane) + ad.yOffset * m.cellH;
-      const isLocked = state.lockedTarget?.kind === 'airdrop' && state.lockedTarget.uid === ad.uid;
-      this.drawAirdrop(ctx, ax, ay, ad.chip, isLocked, state.time);
-      if (ad.prompt) {
-        promptDraws.push({
-          x: ax,
-          y: ay - 36,
-          prompt: ad.prompt,
-          isLocked,
-          isAirdrop: true,
-          chipBadge: `${ad.chip.icon} ${ad.chip.badge}`,
-          tagColor: '#facc15',
-          priority: isLocked ? 3 : 2,
-        });
-      }
+      this.drawAirdrop(ctx, ax, ay, ad.chip, state.time);
     }
 
     // 11. Combat VFX (Shockwaves, Muzzle Flashes, Projectiles, Slashes, Beams, Flying Energy Orbs)
@@ -295,10 +294,9 @@ export class BattleRenderer {
       ctx.restore();
     }
 
-    // 13. Target Word Badges (drawn on top so typing prompts are NEVER obscured)
-    promptDraws.sort((a, b) => a.priority - b.priority);
-    for (const pd of promptDraws) {
-      this.drawTargetPromptBadge(ctx, m.W, m.H, pd);
+    // 13. Boss Charging Shield Alert Badges (clean & unobstructed)
+    for (const bc of bossChargeBadges) {
+      this.drawBossChargeBadge(ctx, m.W, m.H, bc.x, bc.y, bc.sec);
     }
 
     // 14. Floating Combat Texts (single save/restore outside hot loop)
@@ -697,7 +695,7 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawEnemy(ctx, m, e, toX, toLaneFootY, toLaneCenterY, time, isLocked) {
+  drawEnemy(ctx, m, e, toX, toLaneFootY, toLaneCenterY, time, isAimed, isManualFocus = false) {
     const cx = toX(e.x);
     const span = e.spanLanes || 1;
     const baseLane = span > 1 ? e.lane + 0.5 : e.lane;
@@ -744,22 +742,44 @@ export class BattleRenderer {
       ctx.stroke();
     }
 
-    // Sniper Lock Reticle
-    if (isLocked) {
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 3;
-      const r = drawSize * 0.42;
-      const ry = spriteTopY + drawSize * 0.5;
-      ctx.beginPath();
-      ctx.arc(0, ry, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
     if (sprite) {
       ctx.drawImage(sprite, -drawSize / 2, spriteTopY, drawSize, drawSize);
     } else {
       ctx.fillStyle = e.def.color;
       ctx.fillRect(-drawSize * 0.35, spriteTopY + drawSize * 0.15, drawSize * 0.7, drawSize * 0.7);
+    }
+
+    // Crisp Cel-Shaded Aim Reticle on current active target (gold = auto threat, cyan = manual lane)
+    if (isAimed) {
+      const pulse = 1 + Math.sin(time * 9) * 0.07;
+      const r = drawSize * 0.42 * pulse;
+      const ry = spriteTopY + drawSize * 0.5;
+      const aimColor = isManualFocus ? '#22d3ee' : '#facc15';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, ry, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = aimColor;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, ry, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 4 crosshair ticks
+      const tickIn = r * 0.72;
+      const tickOut = r * 1.18;
+      ctx.beginPath();
+      ctx.moveTo(0, ry - tickOut);
+      ctx.lineTo(0, ry - tickIn);
+      ctx.moveTo(0, ry + tickIn);
+      ctx.lineTo(0, ry + tickOut);
+      ctx.moveTo(-tickOut, ry);
+      ctx.lineTo(-tickIn, ry);
+      ctx.moveTo(tickIn, ry);
+      ctx.lineTo(tickOut, ry);
+      ctx.stroke();
     }
 
     // Status Tint (Hit Flash / Stun Freeze / Armored Shield Glow)
@@ -808,9 +828,18 @@ export class BattleRenderer {
     };
   }
 
-  drawAirdrop(ctx, x, y, chip, isLocked, time) {
+  drawAirdrop(ctx, x, y, chip, time) {
     ctx.save();
     ctx.translate(x, y);
+
+    // Pulsing clickable golden halo (signals player can click it directly or finish a word!)
+    const ringR = 26 + Math.sin(time * 7) * 3;
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 6, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+
     // Parachute canopy
     ctx.fillStyle = '#fef08a';
     ctx.strokeStyle = '#0f172a';
@@ -833,8 +862,8 @@ export class BattleRenderer {
 
     // Crate
     ctx.fillStyle = chip.color;
-    ctx.strokeStyle = isLocked ? '#ffffff' : '#0f172a';
-    ctx.lineWidth = isLocked ? 3.5 : 2.5;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.5;
     this.roundRect(ctx, -16, -2, 32, 26, 6);
     ctx.fill();
     ctx.stroke();
@@ -842,12 +871,25 @@ export class BattleRenderer {
     ctx.font = '700 16px "Noto Sans TC", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(chip.icon, 0, 17 + Math.sin(time * 6) * 1.5);
+
+    // Compact chip label pill below crate
+    const label = chip.badge;
+    ctx.font = '900 12px "Noto Sans TC", sans-serif';
+    const lw = Math.max(54, ctx.measureText(label).width + 14);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2;
+    this.roundRect(ctx, -lw / 2, 28, lw, 20, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fde047';
+    ctx.fillText(label, 0, 42);
     ctx.restore();
   }
 
-  drawLockSightline(ctx, x1, y1, x2, y2, time) {
+  drawLockSightline(ctx, x1, y1, x2, y2, time, strokeColor = 'rgba(250, 204, 21, 0.78)') {
     ctx.save();
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+    ctx.strokeStyle = strokeColor;
     ctx.lineWidth = 2.5;
     ctx.setLineDash([8, 6]);
     ctx.lineDashOffset = -time * 48;
@@ -1313,77 +1355,23 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawTargetPromptBadge(ctx, W, H, pd) {
-    const { prompt, isLocked, isBossCharging, chargeSec, isAirdrop, chipBadge, tagColor } = pd;
-    if (!prompt || !prompt.keys || prompt.keys.length === 0) return;
-
-    const keys = prompt.keys;
-    const progress = prompt.progress || 0;
-    const hasWord = Boolean(prompt.wordLabel);
-    const keyChipW = keys.length <= 2 ? 26 : 22;
-    const keyGap = 4;
-    const keysRowW = keys.length * keyChipW + (keys.length - 1) * keyGap;
-
-    let topText = '';
-    if (isBossCharging) {
-      topText = hasWord ? `💥 ${chargeSec}秒・${prompt.wordLabel}` : `💥 破盾 ${chargeSec}秒`;
-    } else if (isAirdrop) {
-      topText = hasWord ? `${chipBadge}・${prompt.wordLabel}` : chipBadge;
-    } else if (hasWord) {
-      topText = prompt.wordLabel;
-    }
-
+  drawBossChargeBadge(ctx, W, H, x, y, sec) {
+    const label = `⚠️ 快破盾 ${sec}秒`;
     ctx.save();
     ctx.font = '900 13px "Noto Sans TC", sans-serif';
-    const topW = topText ? ctx.measureText(topText).width + 16 : 0;
-    const badgeW = Math.max(keysRowW + 16, topW, 46);
-    const badgeH = topText ? 50 : 32;
-
-    const bx = Math.max(badgeW / 2 + 8, Math.min(W - badgeW / 2 - 8, pd.x));
-    const by = Math.max(badgeH + 26, Math.min(H - 8, pd.y));
-
-    const left = bx - badgeW / 2;
-    const top = by - badgeH;
-
-    // Pill background
-    ctx.fillStyle = isBossCharging
-      ? 'rgba(153, 27, 27, 0.96)'
-      : isLocked
-      ? 'rgba(15, 23, 42, 0.96)'
-      : 'rgba(15, 23, 42, 0.9)';
-    ctx.strokeStyle = isLocked ? '#fde047' : tagColor;
-    ctx.lineWidth = isLocked ? 3.5 : 2.5;
-    this.roundRect(ctx, left, top, badgeW, badgeH, 10);
+    const w = Math.max(88, ctx.measureText(label).width + 18);
+    const h = 24;
+    const bx = Math.max(w / 2 + 8, Math.min(W - w / 2 - 8, x));
+    const by = Math.max(h + 26, Math.min(H - 8, y));
+    ctx.fillStyle = 'rgba(153, 27, 27, 0.96)';
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2.5;
+    this.roundRect(ctx, bx - w / 2, by - h, w, h, 9);
     ctx.fill();
     ctx.stroke();
-
-    // Top Word Label (Chinese character / airdrop / boss countdown)
-    let keysY = top + 6;
-    if (topText) {
-      ctx.fillStyle = isBossCharging ? '#fef08a' : isAirdrop ? '#fde047' : '#ffffff';
-      ctx.textAlign = 'center';
-      ctx.font = '900 13px "Noto Sans TC", sans-serif';
-      ctx.fillText(topText, bx, top + 16);
-      keysY = top + 22;
-    }
-
-    // Key Chips Row
-    const startX = bx - keysRowW / 2;
-    for (let i = 0; i < keys.length; i++) {
-      const kx = startX + i * (keyChipW + keyGap);
-      const isDone = i < progress;
-      const isNext = i === progress;
-
-      ctx.fillStyle = isDone ? '#22c55e' : isNext ? '#facc15' : '#334155';
-      this.roundRect(ctx, kx, keysY, keyChipW, 21, 5);
-      ctx.fill();
-
-      ctx.fillStyle = isDone ? '#052e16' : isNext ? '#0f172a' : '#f8fafc';
-      ctx.font = '900 13px "Noto Sans TC", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(keys[i].label, kx + keyChipW / 2, keysY + 15);
-    }
-
+    ctx.fillStyle = '#fef08a';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, bx, by - 7);
     ctx.restore();
   }
 

@@ -208,12 +208,12 @@ body.in-battle #app {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  background: rgba(15, 23, 42, 0.94);
+  gap: 10px;
+  background: rgba(15, 23, 42, 0.96);
   border: 2px solid #334155;
   border-radius: 14px;
-  padding: 5px 10px;
-  min-height: 48px;
+  padding: 6px 12px;
+  min-height: 60px;
   flex-shrink: 0;
 }
 
@@ -229,7 +229,7 @@ body.in-battle #app {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   flex: 1;
   min-width: 0;
 }
@@ -237,10 +237,10 @@ body.in-battle #app {
 .prep-action-btn {
   border: none;
   border-radius: 10px;
-  padding: 7px 14px;
-  min-height: 36px;
+  padding: 8px 16px;
+  min-height: 40px;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 900;
   cursor: pointer;
   touch-action: manipulation;
@@ -259,13 +259,13 @@ body.in-battle #app {
 
 .quick-build-btn {
   border: 2px solid #facc15;
-  border-radius: 10px;
-  padding: 5px 11px;
-  min-height: 34px;
+  border-radius: 11px;
+  padding: 6px 12px;
+  min-height: 40px;
   background: linear-gradient(135deg, #22c55e, #16a34a);
   color: #ffffff;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 900;
   cursor: pointer;
   touch-action: manipulation;
@@ -273,51 +273,129 @@ body.in-battle #app {
   animation: pulseBtn 0.95s infinite alternate;
 }
 
-.target-readout {
+/* Fixed High-Contrast Central Typing Dock (Zero Monster-Lock!) */
+.typing-dock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: linear-gradient(180deg, #1e293b, #0f172a);
+  border: 3px solid #38bdf8;
+  border-radius: 14px;
+  padding: 5px 16px;
+  min-height: 48px;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.typing-dock.boss-alert {
+  border-color: #ef4444;
+  background: linear-gradient(180deg, #450a0a, #1e1b4b);
+}
+
+.typing-idle {
+  font-size: 16px;
+  font-weight: 900;
+  color: #e2e8f0;
+}
+
+.typing-lead-icon {
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.focus-lane-pill {
+  border: 2px solid #22d3ee;
+  background: rgba(8, 145, 178, 0.28);
+  color: #cffafe;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.typing-current {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
-  font-weight: 900;
-  color: #e2e8f0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
 }
 
-.target-readout.is-overheated {
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: rgba(154, 52, 18, 0.55);
-  border: 1.5px solid #fb923c;
+.typing-keys {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.typing-dock.is-overheated {
+  background: linear-gradient(180deg, rgba(154, 52, 18, 0.88), rgba(67, 20, 7, 0.94));
+  border-color: #fb923c;
 }
 
 .target-word {
   color: #fde047;
-  font-size: 17px;
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 1px;
+  white-space: nowrap;
 }
 
 .target-key-pill {
-  display: inline-block;
-  padding: 2px 7px;
-  border-radius: 6px;
-  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 20px;
   font-weight: 900;
+  line-height: 1;
   background: #334155;
   color: #f8fafc;
+  border: 2px solid #475569;
+  transition: transform 0.1s;
 }
+
 .target-key-pill.done {
   background: #22c55e;
+  border-color: #86efac;
   color: #052e16;
 }
+
 .target-key-pill.next {
   background: #facc15;
+  border-color: #fef08a;
   color: #0f172a;
+  transform: scale(1.1);
+}
+
+.target-key-pill.next.wrong-hint {
+  background: #ef4444;
+  border-color: #fde047;
+  color: #ffffff;
+  transform: scale(1.2);
+}
+
+.typing-next {
+  font-size: 15px;
+  font-weight: 800;
+  color: #94a3b8;
+  padding-left: 8px;
+  border-left: 2px solid #334155;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pvz-bottombar .cannon-btn {
-  padding: 7px 14px;
-  min-height: 36px;
+  padding: 8px 15px;
+  min-height: 40px;
   font-size: 14px;
   white-space: nowrap;
 }
@@ -334,10 +412,15 @@ body.in-battle #app {
   .pvz-topbar .b-card-thumb { width: 34px; height: 34px; }
   .shovel-btn { padding: 5px 8px; font-size: 12px; }
   .wave-pill { padding: 4px 7px; font-size: 12px; }
+  .typing-dock { padding: 4px 12px; gap: 8px; }
+  .target-word { font-size: 21px; }
+  .target-key-pill { min-width: 28px; height: 30px; font-size: 18px; padding: 0 7px; }
+  .typing-next { font-size: 13px; }
 }
 
 @media (max-width: 780px) {
   .pvz-topbar .b-card { min-width: 82px; padding: 4px 5px; gap: 4px; }
   .pvz-topbar .b-card-thumb { width: 30px; height: 30px; }
   .pvz-topbar .b-card-name { font-size: 11px; }
+  .typing-next { display: none; }
 }

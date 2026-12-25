@@ -1,17 +1,17 @@
-// v4.0 Multi-Lane PvZ Mecha Typing Battle Engine
+// v4.1 Multi-Lane PvZ Mecha Typing Battle Engine
 // - Progressive PvZ lanes: Stage 1 (3x8) -> Stage 2-3 (4x8) -> Stage 4-5 (5x8)
-// - Two-Phase Rhythm: 8s Tactical Prep Phase (calm lobby filter, lane threat previews, easy placement)
-//   + Pure-Typing Combat Phase (rail command cannon, instant <0.1s keystroke beam, Lane Resonance Ults!)
-// - Structural Anti-AFK (Zero punitive power outage!): Mechas loyally block, slow, soften & apply
-//   Burn/Chain/Aim marks, while typing shatters Obsidian Armor & detonates full-lane resonance combos.
-// - Per-lane Orbital Sweepers (PvZ lawnmowers), 3+ combo Base Cannons, and 3 high-impact shootable airdrops.
+// - Two-Phase Rhythm: 8s Tactical Prep Phase + Pure-Typing Combat Phase
+// - Decoupled Central Typing Deck (Zero Target-Lock Frustration!):
+//   Players type from one fixed large prompt dock with next-word preview; rail cannon auto-aims
+//   at the highest-threat enemy (or optional manually focused lane) without ever resetting
+//   mid-word progress when enemies die, and finishing a word detonates full-lane mecha resonance!
+// - Structural Anti-AFK (Zero punitive power outage!) + Per-lane Orbital Sweepers + Shootable/Clickable Airdrops.
 
 import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, AIRDROP_CHIPS, GRID_COLS } from './gameDataPvz.js';
 import { generateUniquePrompt, CODE_TO_KEY } from '../data/keyboardMap.js';
 import { getEvolutionStage, getBaseEvolutionStage } from './storagePvz.js';
 import { sound } from '../engine/audio.js';
 
-const MAX_TAGGED_ENEMIES = 3; // At most 1 lead enemy per lane (plus up to 1 airdrop = 4 prompts max)
 const MAX_PARTICLES = 180;
 const MAX_FLOATING_TEXTS = 52;
 const EARLY_START_BONUS = 15;
@@ -150,8 +150,10 @@ export class BattleEngine {
     this.lastJamSfxAt = -99;
     this.overheatSmokeAccum = 0;
 
-    // Single Battlefield Typing Target Lock
-    this.lockedTarget = null; // { kind: 'enemy'|'airdrop', uid } | null
+    // Decoupled Central Typing Deck + Auto/Optional-Lane Aiming (Never locks player to one monster!)
+    this.currentPrompt = null;
+    this.nextPrompt = null;
+    this.focusLane = null; // null = auto-aim highest threat; 0..lanes-1 = manual lane priority
 
     this.updateRecommendedCell();
   }
@@ -353,6 +355,46 @@ export class BattleEngine {
     return true;
   }
 
+  setFocusLane(lane, showFeedback = true) {
+    if (lane === null || lane === undefined) {
+      if (this.focusLane !== null) {
+        this.focusLane = null;
+        this.emitHud();
+      }
+      return;
+    }
+    const clamped = Math.max(0, Math.min(this.lanes - 1, lane));
+    this.focusLane = clamped;
+    this.railLaneTarget = clamped;
+    if (showFeedback) {
+      this.addFloatingText(1.1, clamped - 0.25, `🎯 瞄準第${clamped + 1}路`, '#67e8f9', 14);
+    }
+    this.emitHud();
+  }
+
+  cycleFocusLane(dir = 1) {
+    if (this.lanes <= 1) return;
+    if (this.focusLane === null) {
+      const cur = this.getAimTarget();
+      const base = cur ? cur.lane : Math.floor(this.lanes / 2);
+      this.setFocusLane((base + dir + this.lanes) % this.lanes);
+    } else {
+      this.setFocusLane((this.focusLane + dir + this.lanes) % this.lanes);
+    }
+  }
+
+  tryClickAirdrop(gx, gy) {
+    if (!this.running || !this.airdrop) return false;
+    const ad = this.airdrop;
+    const ay = ad.lane + 0.5 + ad.yOffset;
+    if (Math.abs(gx - ad.x) <= 0.85 && Math.abs(gy - ay) <= 0.85) {
+      this.claimAirdrop(ad);
+      this.emitHud();
+      return true;
+    }
+    return false;
+  }
+
   handleGridClick(lane, col) {
     if (!this.running) return false;
     if (lane < 0 || lane >= this.lanes || col < 0 || col >= this.cols) return false;
@@ -360,7 +402,24 @@ export class BattleEngine {
       return this.recycleMechaAt(lane, col);
     }
     if (this.grid[lane][col]) {
+      // Clicking an occupied tile during combat toggles optional lane focus for rail cannon
+      if (this.phase === 'combat') {
+        if (this.focusLane === lane) {
+          this.setFocusLane(null);
+        } else {
+          this.setFocusLane(lane);
+        }
+        return true;
+      }
       return false;
+    }
+    const check = this.canPlaceAt(lane, col, this.selectedCardIdx);
+    if (!check.ok && this.phase === 'combat') {
+      const hasEnemyInLane = this.enemies.some((e) => e.hp > 0 && this.enemyCoversLane(e, lane, 0));
+      if (hasEnemyInLane) {
+        this.setFocusLane(this.focusLane === lane ? null : lane);
+        return true;
+      }
     }
     return this.placeMechaAt(lane, col, this.selectedCardIdx);
   }
@@ -466,6 +525,7 @@ export class BattleEngine {
 
     sound.startStageBgm(this.stage, this.isPinchActive() ? 'pinch' : 'battle');
     this.addFloatingText(this.cols * 0.5, this.lanes * 0.45, `⚔️ 第${this.waveIndex + 1}波！`, '#fde047', 20);
+    this.syncTargetPrompts();
     this.emitHud();
     return true;
   }
@@ -474,7 +534,9 @@ export class BattleEngine {
     this.waveIndex = nextWaveIdx;
     this.phase = 'prep';
     this.prepTimer = this.waves[nextWaveIdx]?.prepSec || 8;
-    this.lockedTarget = null;
+    this.currentPrompt = null;
+    this.nextPrompt = null;
+    this.focusLane = null;
     this.airdrop = null;
     this.overheatHeat = 0;
     this.overheatTimer = 0;
@@ -489,102 +551,63 @@ export class BattleEngine {
   }
 
   // ============================================================
-  // Battlefield Target Prompt Allocation (Zero Prefix Collision!)
+  // Decoupled Central Typing Deck & Smart Threat Auto-Aiming
   // ============================================================
-  getUsedFirstCodes(excludeTarget = null) {
+  getEnemyThreatScore(e) {
+    // Lower score = higher priority target
+    let score = e.x;
+    if (e.isBoss && e.charging) score -= 20;
+    else if (e.isBoss) score -= 1.2;
+    if (this.sweepers[e.lane]?.state === 'used' && e.x < 5.0) {
+      score -= 1.5; // Rescue exposed lane first!
+    }
+    return score;
+  }
+
+  getAimTarget() {
+    const alive = this.enemies.filter((e) => e.hp > 0);
+    if (alive.length === 0) return null;
+
+    if (this.focusLane !== null) {
+      const inLane = alive
+        .filter((e) => this.enemyCoversLane(e, this.focusLane, 0))
+        .sort((a, b) => this.getEnemyThreatScore(a) - this.getEnemyThreatScore(b));
+      if (inLane.length > 0) {
+        return inLane[0];
+      }
+      // Focused lane cleared -> automatically resume global highest-threat auto-aim!
+      this.focusLane = null;
+    }
+
+    alive.sort((a, b) => this.getEnemyThreatScore(a) - this.getEnemyThreatScore(b));
+    return alive[0];
+  }
+
+  drawNextPrompt(excludeFirstCode = null) {
+    const { lang, difficulty } = this.save.settings;
     const used = new Set();
-    for (const e of this.enemies) {
-      if (e.hp <= 0 || !e.prompt || !e.prompt.keys[0]) continue;
-      if (excludeTarget?.kind === 'enemy' && excludeTarget.uid === e.uid) continue;
-      used.add(e.prompt.keys[0].code);
-    }
-    if (
-      this.airdrop &&
-      this.airdrop.prompt &&
-      this.airdrop.prompt.keys[0] &&
-      !(excludeTarget?.kind === 'airdrop' && excludeTarget.uid === this.airdrop.uid)
-    ) {
-      used.add(this.airdrop.prompt.keys[0].code);
-    }
-    return used;
+    if (excludeFirstCode) used.add(excludeFirstCode);
+
+    const aim = this.getAimTarget();
+    const isBossFocus = Boolean(aim?.isBoss && aim.charging);
+    const weight = aim ? (aim.isBoss ? 3 : aim.def.weight || 1) : 1;
+    return generateUniquePrompt(lang, difficulty, weight, used, isBossFocus);
   }
 
   syncTargetPrompts() {
     if (this.phase !== 'combat') return;
-    const { lang, difficulty } = this.save.settings;
-    const alive = this.enemies.filter((e) => e.hp > 0);
-
-    // Clear stale lock
-    if (this.lockedTarget) {
-      const target = this.getLockedTargetObj();
-      if (!target || !target.prompt) {
-        this.lockedTarget = null;
-      }
+    if (!this.currentPrompt) {
+      this.currentPrompt = this.drawNextPrompt(null);
     }
-
-    // Pick up to MAX_TAGGED_ENEMIES (3), at most 1 lead enemy per lane (Boss & locked first!)
-    const selected = [];
-    const usedLanes = new Set();
-
-    const tryAdd = (e) => {
-      if (selected.length >= MAX_TAGGED_ENEMIES) return;
-      if (selected.includes(e)) return;
-      if (usedLanes.has(e.lane)) return;
-      selected.push(e);
-      usedLanes.add(e.lane);
-    };
-
-    // 1. Locked enemy always kept
-    if (this.lockedTarget?.kind === 'enemy') {
-      const locked = alive.find((e) => e.uid === this.lockedTarget.uid);
-      if (locked) tryAdd(locked);
+    if (!this.nextPrompt) {
+      const firstCode = this.currentPrompt?.keys?.[0]?.code || null;
+      this.nextPrompt = this.drawNextPrompt(firstCode);
     }
-    // 2. Boss always tagged
-    const boss = alive.find((e) => e.isBoss);
-    if (boss) tryAdd(boss);
-    // 3. Leftmost lead enemies across distinct lanes
-    const sorted = [...alive].sort((a, b) => a.x - b.x);
-    for (const e of sorted) {
-      tryAdd(e);
+    // Keep rail cannon tracking the current aim target smoothly
+    const aim = this.getAimTarget();
+    if (aim) {
+      this.railLaneTarget = this.focusLane !== null ? this.focusLane : aim.lane;
     }
-    // 4. If fewer than MAX_TAGGED_ENEMIES and multiple enemies share a lane, allow second enemy in that lane
-    if (selected.length < MAX_TAGGED_ENEMIES) {
-      for (const e of sorted) {
-        if (selected.length >= MAX_TAGGED_ENEMIES) break;
-        if (!selected.includes(e)) selected.push(e);
-      }
-    }
-
-    const selectedIds = new Set(selected.map((e) => e.uid));
-    for (const e of alive) {
-      if (!selectedIds.has(e.uid)) {
-        e.prompt = null;
-      }
-    }
-
-    for (const e of selected) {
-      if (!e.prompt) {
-        const used = this.getUsedFirstCodes({ kind: 'enemy', uid: e.uid });
-        const weight = e.isBoss ? 3 : e.def.weight || 1;
-        e.prompt = generateUniquePrompt(lang, difficulty, weight, used);
-      }
-    }
-
-    if (this.airdrop && !this.airdrop.prompt) {
-      const used = this.getUsedFirstCodes({ kind: 'airdrop', uid: this.airdrop.uid });
-      this.airdrop.prompt = generateUniquePrompt(lang, difficulty, 1, used);
-    }
-  }
-
-  getLockedTargetObj() {
-    if (!this.lockedTarget) return null;
-    if (this.lockedTarget.kind === 'enemy') {
-      return this.enemies.find((e) => e.uid === this.lockedTarget.uid && e.hp > 0) || null;
-    }
-    if (this.lockedTarget.kind === 'airdrop') {
-      return this.airdrop && this.airdrop.uid === this.lockedTarget.uid ? this.airdrop : null;
-    }
-    return null;
   }
 
   // ============================================================
@@ -713,7 +736,7 @@ export class BattleEngine {
         this.addFloatingText(
           this.cols * 0.5,
           this.lanes * 0.45,
-          `✨ 過關 +${reward}⚡`,
+          `✨ 守住 +${reward}⚡`,
           '#4ade80',
           19
         );
@@ -1074,10 +1097,6 @@ export class BattleEngine {
           if (e.chargeTimer <= 0) {
             e.charging = true;
             e.chargeRemaining = 6.2;
-            const { lang, difficulty } = this.save.settings;
-            const used = this.getUsedFirstCodes({ kind: 'enemy', uid: e.uid });
-            e.prompt = generateUniquePrompt(lang, difficulty, 3, used);
-            this.addFloatingText(e.x, e.lane - 0.3, '⚠️ 快破盾！', '#ef4444', 17);
           }
         } else {
           e.chargeRemaining -= dt;
@@ -1391,8 +1410,6 @@ export class BattleEngine {
     if (!this.airdrop && this.time >= this.nextAirdropAt && this.enemies.length > 0) {
       const chip = AIRDROP_CHIPS[Math.floor(Math.random() * AIRDROP_CHIPS.length)];
       const lane = Math.floor(Math.random() * this.lanes);
-      const { lang, difficulty } = this.save.settings;
-      const used = this.getUsedFirstCodes();
       this.airdrop = {
         uid: this.uidCounter++,
         x: 2.8 + Math.random() * 2.8,
@@ -1402,11 +1419,9 @@ export class BattleEngine {
         sway: 0,
         life: 16,
         chip,
-        prompt: generateUniquePrompt(lang, difficulty, 1, used),
       };
       this.nextAirdropAt = this.time + 20;
       sound.airdrop();
-      this.addFloatingText(this.airdrop.x, lane - 0.35, `🪂 ${chip.badge}`, '#fde047', 16);
     }
 
     if (this.airdrop) {
@@ -1416,7 +1431,6 @@ export class BattleEngine {
       }
       this.airdrop.life -= dt;
       if (this.airdrop.life <= 0) {
-        if (this.lockedTarget?.kind === 'airdrop') this.lockedTarget = null;
         this.airdrop = null;
       }
     }
@@ -1461,15 +1475,25 @@ export class BattleEngine {
   }
 
   // ============================================================
-  // Core Input Handler: Pure-Keyboard Combat + Lane Resonance!
+  // Core Input Handler: Decoupled Central Typing Deck + Auto-Aim Resonance!
   // ============================================================
   handleKeyCode(code) {
     if (!this.running || this.paused) return;
 
     if (code === 'Escape') {
-      this.lockedTarget = null;
+      this.focusLane = null;
       this.shovelMode = false;
       this.emitHud();
+      return;
+    }
+
+    if (code === 'ArrowUp') {
+      if (this.phase === 'combat') this.cycleFocusLane(-1);
+      return;
+    }
+
+    if (code === 'ArrowDown') {
+      if (this.phase === 'combat') this.cycleFocusLane(1);
       return;
     }
 
@@ -1513,39 +1537,19 @@ export class BattleEngine {
       return;
     }
 
-    // 1. Check locked target
-    let targetObj = this.getLockedTargetObj();
-    if (targetObj && targetObj.prompt) {
-      const expected = targetObj.prompt.keys[targetObj.prompt.progress];
-      if (expected && expected.code === code) {
-        this.onCorrectKeystroke(code, this.lockedTarget, targetObj);
-      } else {
-        this.onWrongKeystroke(code, expected?.code);
-      }
-      return;
-    }
+    this.syncTargetPrompts();
+    const prompt = this.currentPrompt;
+    if (!prompt || !prompt.keys || prompt.keys.length === 0) return;
 
-    // 2. Try matching first key of any tagged enemy or airdrop
-    if (this.airdrop?.prompt?.keys[0]?.code === code) {
-      this.lockedTarget = { kind: 'airdrop', uid: this.airdrop.uid };
-      this.onCorrectKeystroke(code, this.lockedTarget, this.airdrop);
-      return;
+    const expected = prompt.keys[prompt.progress];
+    if (expected && expected.code === code) {
+      this.onCorrectKeystroke(code);
+    } else {
+      this.onWrongKeystroke(code, expected?.code || null);
     }
-
-    const enemyCandidates = this.enemies
-      .filter((e) => e.hp > 0 && e.prompt?.keys[0]?.code === code)
-      .sort((a, b) => a.x - b.x);
-    if (enemyCandidates.length > 0) {
-      const picked = enemyCandidates[0];
-      this.lockedTarget = { kind: 'enemy', uid: picked.uid };
-      this.onCorrectKeystroke(code, this.lockedTarget, picked);
-      return;
-    }
-
-    this.onWrongKeystroke(code, null);
   }
 
-  onCorrectKeystroke(code, targetRef, targetObj) {
+  onCorrectKeystroke(code) {
     this.hits++;
     this.combo++;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
@@ -1571,29 +1575,38 @@ export class BattleEngine {
       sound.overdrive();
     }
 
+    // Dynamically resolve best target on every keystroke (never locked to a dead/stale monster!)
+    const target = this.getAimTarget();
+    const shotLane = target
+      ? target.lane
+      : this.focusLane !== null
+        ? this.focusLane
+        : Math.max(0, Math.min(this.lanes - 1, Math.round(this.railLane)));
+    const shotX = target ? target.x : this.cols * 0.65;
+
     // Per-key energy gain (typing directly fuels building more mechas!)
     const keyEnergy = Math.round((14 + (this.hasTalent('c2') ? 6 : 0)) * this.ecoMult);
     this.energy = Math.min(this.maxEnergy, this.energy + keyEnergy);
     this.energyOrbs.push({
-      fromX: targetObj.x,
-      fromLane: targetObj.lane,
+      fromX: shotX,
+      fromLane: shotLane,
       t: 0,
       duration: 0.55,
     });
 
-    // Slide Rail Command Cannon to target lane & charge every ally mecha in that lane!
-    this.railLaneTarget = targetObj.lane;
+    // Slide Rail Command Cannon to active lane & charge every ally mecha in that lane!
+    this.railLaneTarget = shotLane;
     this.railFireFlash = 0.26;
     this.muzzleFlashes.push({
       x: -0.22,
-      lane: targetObj.lane,
+      lane: shotLane,
       color: '#38bdf8',
       accent: '#fde047',
       radius: 24,
       life: 0.2,
       maxLife: 0.2,
     });
-    const laneAllies = this.getLaneMechas(targetObj.lane);
+    const laneAllies = this.getLaneMechas(shotLane);
     for (const m of laneAllies) {
       m.chargeGlow = 0.48;
     }
@@ -1601,26 +1614,26 @@ export class BattleEngine {
     // Bold instant <0.1s beam through lane into target
     this.beams.push({
       x1: -0.25,
-      lane1: targetObj.lane,
-      x2: targetObj.x,
-      lane2: targetObj.lane,
+      lane1: shotLane,
+      x2: shotX,
+      lane2: shotLane,
       color: '#38bdf8',
       width: 8,
       life: 0.22,
       maxLife: 0.22,
     });
 
-    if (targetRef.kind === 'enemy') {
-      const aimBonus = targetObj.aimMark > 0 ? 1.25 : 1.0;
+    if (target) {
+      const aimBonus = target.aimMark > 0 ? 1.25 : 1.0;
       const odMult = this.redOverdriveTimer > 0 ? 1.25 : 1.0;
       const chipDmg = Math.round(28 * this.atkMult * aimBonus * odMult);
-      this.damageEnemyDirect(targetObj, chipDmg, '#38bdf8', { breakArmor: true, showDmg: true });
+      this.damageEnemyDirect(target, chipDmg, '#38bdf8', { breakArmor: true, showDmg: true });
     } else {
-      this.spawnParticles(targetObj.x, targetObj.lane, '#facc15', 10);
+      this.spawnParticles(shotX, shotLane, '#38bdf8', 8);
     }
 
-    // Advance prompt progress
-    const prompt = targetObj.prompt;
+    // Advance central prompt progress (NEVER resets if target dies mid-word!)
+    const prompt = this.currentPrompt;
     prompt.progress++;
 
     if (prompt.progress >= prompt.keys.length) {
@@ -1629,33 +1642,47 @@ export class BattleEngine {
       if (completedPrompt.speakText) {
         sound.speak(completedPrompt.speakText, this.save.settings.lang);
       }
-      this.lockedTarget = null;
-      this.executeTargetFinisher(targetRef, targetObj, completedPrompt);
+      this.executeWordFinisher(completedPrompt, target, shotLane);
+
+      // Immediately cycle next prompt with zero pause
+      this.currentPrompt = this.nextPrompt || this.drawNextPrompt(null);
+      const curFirst = this.currentPrompt?.keys?.[0]?.code || null;
+      this.nextPrompt = this.drawNextPrompt(curFirst);
     }
 
     this.emitHud();
   }
 
-  executeTargetFinisher(targetRef, targetObj, prompt) {
+  executeWordFinisher(prompt, lastTarget, fallbackLane) {
     const wordLen = Math.max(1, prompt.keys.length);
     const lenMult = 1 + (wordLen - 1) * 0.16;
     const odMult = this.redOverdriveTimer > 0 ? 1.25 : 1.0;
 
-    if (targetRef.kind === 'airdrop') {
-      this.claimAirdrop(targetObj);
-      return;
+    // Bonus: Pure-keyboard players automatically snag any active airdrop on word completion!
+    if (this.airdrop) {
+      const ad = this.airdrop;
+      this.beams.push({
+        x1: -0.25,
+        lane1: fallbackLane,
+        x2: ad.x,
+        lane2: ad.lane,
+        color: '#facc15',
+        width: 7,
+        life: 0.26,
+        maxLife: 0.26,
+      });
+      this.claimAirdrop(ad);
     }
 
-    // Enemy Finisher + FULL-LANE MECHA RESONANCE ULT!
-    const enemy = targetObj;
-    const lane = enemy.lane;
+    // Pick live enemy target (if lastTarget just died on chip hit, seamlessly redirect finisher to next threat!)
+    const enemy = lastTarget && lastTarget.hp > 0 ? lastTarget : this.getAimTarget();
+    const lane = enemy ? enemy.lane : fallbackLane;
+
     sound.sniperKill(this.combo);
     this.shakeTimer = 0.22;
     this.shakeIntensity = 5;
 
     // 1. Base Rail Command Cannon Finisher Shot
-    const aimBonus = enemy.aimMark > 0 ? 1.25 : 1.0;
-    const baseFinisherDmg = Math.round(74 * this.atkMult * lenMult * aimBonus * odMult);
     this.muzzleFlashes.push({
       x: -0.2,
       lane,
@@ -1668,7 +1695,7 @@ export class BattleEngine {
     this.beams.push({
       x1: -0.25,
       lane1: lane,
-      x2: enemy.x,
+      x2: enemy ? enemy.x : this.cols - 0.3,
       lane2: lane,
       color: '#facc15',
       width: 14,
@@ -1677,33 +1704,40 @@ export class BattleEngine {
     });
     this.laneFlashes.push({ lane, color: '#38bdf8', life: 0.3, maxLife: 0.3 });
 
-    // Boss red shield shatter!
-    if (enemy.isBoss && enemy.charging) {
-      enemy.charging = false;
-      enemy.chargeTimer = 10.0;
-      enemy.stunTimer = Math.max(enemy.stunTimer, 3.6 + this.stunBonus);
-      sound.bossBreak();
-      this.addFloatingText(enemy.x, lane - 0.35, '💥 破盾暈眩！', '#fde047', 19);
-    }
+    if (enemy) {
+      const aimBonus = enemy.aimMark > 0 ? 1.25 : 1.0;
+      const baseFinisherDmg = Math.round(74 * this.atkMult * lenMult * aimBonus * odMult);
 
-    const wasAlive = enemy.hp > 0;
-    this.damageEnemyDirect(enemy, baseFinisherDmg, '#fde047', { breakArmor: true, kbCols: 0.45, showDmg: true });
+      // Boss red shield shatter!
+      if (enemy.isBoss && enemy.charging) {
+        enemy.charging = false;
+        enemy.chargeTimer = 10.0;
+        enemy.stunTimer = Math.max(enemy.stunTimer, 3.6 + this.stunBonus);
+        sound.bossBreak();
+        this.addFloatingText(enemy.x, lane - 0.35, '💥 破盾暈眩！', '#fde047', 19);
+      }
 
-    // 2. Detonate Marks on Target (🔥 Burn & ⛓️ Chain!)
-    this.detonateMarksOnEnemy(enemy, lenMult * odMult);
+      const wasAlive = enemy.hp > 0;
+      this.damageEnemyDirect(enemy, baseFinisherDmg, '#fde047', { breakArmor: true, kbCols: 0.45, showDmg: true });
 
-    // 3. Trigger SIGNATURE RESONANCE ULT on every ally mecha in that lane!
-    const laneAllies = this.getLaneMechas(lane);
-    if (laneAllies.length > 0) {
-      this.triggerLaneResonance(lane, laneAllies, enemy, lenMult * odMult);
-    }
+      // 2. Detonate Marks on Target (🔥 Burn & ⛓️ Chain!)
+      this.detonateMarksOnEnemy(enemy, lenMult * odMult);
 
-    // Refresh prompt if enemy survived (e.g. Tank / Boss)
-    if (enemy.hp > 0) {
-      enemy.prompt = null;
-      this.syncTargetPrompts();
-    } else if (wasAlive) {
-      this.awardKillBounty(enemy, lenMult);
+      // 3. Trigger SIGNATURE RESONANCE ULT on every ally mecha in that lane!
+      const laneAllies = this.getLaneMechas(lane);
+      if (laneAllies.length > 0) {
+        this.triggerLaneResonance(lane, laneAllies, enemy, lenMult * odMult);
+      }
+
+      if (enemy.hp <= 0 && wasAlive) {
+        this.awardKillBounty(enemy, lenMult);
+      }
+    } else {
+      // No living enemy in the split second -> still trigger resonance on fallback lane if allies exist
+      const laneAllies = this.getLaneMechas(lane);
+      if (laneAllies.length > 0) {
+        this.triggerLaneResonance(lane, laneAllies, { x: this.cols * 0.7, lane }, lenMult * odMult);
+      }
     }
   }
 
@@ -1881,9 +1915,6 @@ export class BattleEngine {
     this.spawnParticles(enemy.x, enemy.lane, enemy.def.accent, 18);
     this.shockwaves.push({ x: enemy.x, lane: enemy.lane, radius: 10, maxRadius: 68, color: '#fde047', life: 0.3, maxLife: 0.3 });
     this.addFloatingText(enemy.x, enemy.lane - 0.25, `+${reward}⚡`, '#fde047', 16);
-    if (this.lockedTarget?.kind === 'enemy' && this.lockedTarget.uid === enemy.uid) {
-      this.lockedTarget = null;
-    }
   }
 
   claimAirdrop(airdrop) {
@@ -1892,14 +1923,16 @@ export class BattleEngine {
     sound.airdrop();
     this.spawnParticles(airdrop.x, airdrop.lane, chip.color, 20);
     this.shockwaves.push({ x: airdrop.x, lane: airdrop.lane, radius: 12, maxRadius: 86, color: chip.color, life: 0.35, maxLife: 0.35 });
-    this.addFloatingText(airdrop.x, airdrop.lane, `${chip.icon} ${chip.badge}`, chip.color, 18);
 
     if (chip.id === 'energy') {
       const gain = Math.round(120 * this.ecoMult);
       this.energy = Math.min(this.maxEnergy, this.energy + gain);
+      this.addFloatingText(airdrop.x, airdrop.lane, `+${gain}⚡`, chip.color, 18);
     } else if (chip.id === 'cannon') {
       this.cannonCharge = this.turretDef.chargeTime;
+      this.addFloatingText(airdrop.x, airdrop.lane, `${chip.icon} ${chip.badge}`, chip.color, 18);
     } else if (chip.id === 'detonate') {
+      this.addFloatingText(airdrop.x, airdrop.lane, `${chip.icon} ${chip.badge}`, chip.color, 18);
       // Full-board resonance explosion!
       sound.explosion();
       this.shakeTimer = 0.35;
@@ -2076,31 +2109,20 @@ export class BattleEngine {
   }
 
   getHudSnapshot() {
-    const lockedObj = this.getLockedTargetObj();
+    const aimTarget = this.phase === 'combat' ? this.getAimTarget() : null;
     let primaryCode = null;
     const candidateCodes = [];
 
-    if (this.phase === 'combat') {
-      if (lockedObj?.prompt) {
-        primaryCode = lockedObj.prompt.keys[lockedObj.prompt.progress]?.code || null;
-      } else {
-        for (const e of this.enemies) {
-          if (e.hp > 0 && e.prompt?.keys[0]) {
-            candidateCodes.push(e.prompt.keys[0].code);
-          }
-        }
-        if (this.airdrop?.prompt?.keys[0]) {
-          candidateCodes.push(this.airdrop.prompt.keys[0].code);
-        }
-      }
+    if (this.phase === 'combat' && this.currentPrompt) {
+      primaryCode = this.currentPrompt.keys[this.currentPrompt.progress]?.code || null;
+      if (primaryCode) candidateCodes.push(primaryCode);
     }
 
     const cannonRatio = Math.min(1, this.cannonCharge / this.turretDef.chargeTime);
-    const activePrompt = lockedObj?.prompt || this.enemies.find((e) => e.hp > 0 && e.prompt)?.prompt || this.airdrop?.prompt || null;
-    const activeTargetLabel =
-      this.lockedTarget?.kind === 'airdrop'
-        ? this.airdrop?.chip?.badge || '空投'
-        : lockedObj?.def?.name || null;
+    const activePrompt = this.phase === 'combat' ? this.currentPrompt : null;
+    const nextPrompt = this.phase === 'combat' ? this.nextPrompt : null;
+    const isBossCharging = Boolean(aimTarget?.isBoss && aimTarget.charging);
+    const bossChargeSec = isBossCharging ? Math.ceil(Math.max(0, aimTarget.chargeRemaining)) : 0;
 
     const selCard = this.cards[this.selectedCardIdx];
     const readyCard =
@@ -2130,8 +2152,12 @@ export class BattleEngine {
       overheatRatio: this.overheatTimer > 0 ? Math.min(1, this.overheatTimer / Math.max(0.1, this.overheatMaxTimer)) : 0,
       overheatHeat: this.overheatHeat,
       activePrompt,
-      activeTargetLabel,
-      isLocked: Boolean(lockedObj),
+      nextPrompt,
+      aimLane: aimTarget ? aimTarget.lane : null,
+      focusLane: this.focusLane,
+      isManualFocus: this.focusLane !== null,
+      isBossCharging,
+      bossChargeSec,
       canQuickBuild,
       quickBuildName,
       intactSweepers: this.sweepers.filter((sw) => sw.state === 'ready').length,
