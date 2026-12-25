@@ -314,3 +314,33 @@ test('6-year-old starter player (0.45 keys/s, 80% accuracy) clears Stage 1 smoot
   });
   assert.ok(sim.result && sim.result.victory === true, 'Starter typing player must be able to clear Stage 1');
 });
+
+test('mecha passive attacks fire visible projectiles with muzzle flash & attackAnim, and typing spawns energy orbs for quick build', () => {
+  const save = createDefaultSave();
+  const engine = new BattleEngine(STAGES[0], save, null, {});
+  engine.running = true;
+  assert.equal(engine.placeMechaAt(1, 1, 1), true); // Pulse Ranger (beam) costs 65
+  engine.startWaveNow(false);
+
+  const enemy = engine.spawnEnemy('cube', 1, false);
+  enemy.x = 6.0;
+  for (let i = 0; i < 6; i++) engine.update(0.05);
+
+  const ranger = engine.grid[1][1];
+  assert.ok(ranger.attackAnim > 0, 'Mecha must play attackAnim when firing');
+  assert.ok(
+    engine.projectiles.some((p) => p.kind === 'plasma_bolt'),
+    'Pulse Ranger must fire a visible traveling plasma_bolt projectile'
+  );
+  assert.ok(engine.muzzleFlashes.length > 0, 'Firing must emit a muzzle flash');
+
+  // Typing grants energy, spawns flying golden energy orb, and enables quick-build button
+  engine.syncTargetPrompts();
+  const code = engine.getHudSnapshot().candidateCodes[0];
+  assert.ok(code);
+  engine.handleKeyCode(code);
+  assert.ok(engine.energyOrbs.length > 0, 'Correct keystroke must spawn flying golden energy orb');
+  const hud = engine.getHudSnapshot();
+  assert.equal(hud.canQuickBuild, true);
+  assert.ok(hud.quickBuildName.length > 0);
+});

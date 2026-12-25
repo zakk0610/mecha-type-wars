@@ -708,28 +708,43 @@ function startBattle(stage) {
       return;
     }
 
-    // Combat phase: display active/locked typing target readout cleanly
+    // Combat phase: display active/locked typing target readout + optional quick-build button
     const p = hud.activePrompt;
     const keySig = p ? `${p.wordLabel || ''}:${p.progress}:${p.keys.map((k) => k.label).join('')}` : 'idle';
-    const sig = `combat:${hud.isLocked ? 1 : 0}:${keySig}`;
+    const buildSig = hud.canQuickBuild ? `b:${hud.quickBuildName}` : 'b:0';
+    const sig = `combat:${hud.isLocked ? 1 : 0}:${keySig}:${buildSig}`;
     if (sig === lastCenterSig) return;
     lastCenterSig = sig;
 
-    if (!p) {
-      centerSlotEl.innerHTML = `<div class="target-readout">🎯 鎖定目標中</div>`;
-      return;
+    let targetHtml = `<div class="target-readout">🎯 鎖定目標中</div>`;
+    if (p) {
+      const keysHtml = p.keys
+        .map((k, idx) => {
+          const cls = idx < p.progress ? 'done' : idx === p.progress ? 'next' : '';
+          return `<span class="target-key-pill ${cls}">${k.label}</span>`;
+        })
+        .join('');
+      const wordHtml = p.wordLabel ? `<span class="target-word">${p.wordLabel}</span>` : '';
+      const lockIcon = hud.isLocked ? '🎯' : '⌨️';
+      targetHtml = `<div class="target-readout">${lockIcon} ${wordHtml} ${keysHtml}</div>`;
     }
 
-    const keysHtml = p.keys
-      .map((k, idx) => {
-        const cls = idx < p.progress ? 'done' : idx === p.progress ? 'next' : '';
-        return `<span class="target-key-pill ${cls}">${k.label}</span>`;
-      })
-      .join('');
-    const wordHtml = p.wordLabel ? `<span class="target-word">${p.wordLabel}</span>` : '';
-    const lockIcon = hud.isLocked ? '🎯' : '⌨️';
-    centerSlotEl.innerHTML = `<div class="target-readout">${lockIcon} ${wordHtml} ${keysHtml}</div>`;
+    const buildHtml = hud.canQuickBuild
+      ? `<button class="quick-build-btn" id="btn-quick-build" title="按 Enter 或點此快速蓋機甲">✨ 蓋${hud.quickBuildName}</button>`
+      : '';
+    centerSlotEl.innerHTML = `${targetHtml}${buildHtml}`;
+
+    const qbBtn = centerSlotEl.querySelector('#btn-quick-build');
+    if (qbBtn) {
+      qbBtn.onclick = () => {
+        if (activeBattle) activeBattle.autoPlaceRecommended();
+        qbBtn.blur();
+      };
+    }
   };
+
+  let lastEnergyVal = stage.startEnergy || 120;
+  let energyPopTimer = null;
 
   activeBattle = new BattleEngine(stage, save, renderer, {
     onExpGain: (amt) => {
@@ -742,6 +757,12 @@ function startBattle(stage) {
       const energyStr = `⚡ ${hud.energy}`;
       if (energyStr !== lastEnergyStr) {
         energyEl.textContent = energyStr;
+        if (hud.energy > lastEnergyVal) {
+          energyEl.classList.add('energy-pop');
+          if (energyPopTimer) clearTimeout(energyPopTimer);
+          energyPopTimer = setTimeout(() => energyEl.classList.remove('energy-pop'), 180);
+        }
+        lastEnergyVal = hud.energy;
         lastEnergyStr = energyStr;
       }
       const comboStr = `🔥 ${hud.combo}`;

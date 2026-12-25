@@ -50,6 +50,12 @@ body.in-battle #app {
   font-size: 16px;
   min-width: 78px;
   text-align: center;
+  transition: transform 0.14s, background-color 0.14s;
+}
+
+.pvz-topbar .energy-box.energy-pop {
+  transform: scale(1.12);
+  background: #422006;
 }
 
 .pvz-topbar .battle-cards {
@@ -249,6 +255,22 @@ body.in-battle #app {
   background: #1e293b;
   border: 2px solid #facc15;
   color: #fde047;
+}
+
+.quick-build-btn {
+  border: 2px solid #facc15;
+  border-radius: 10px;
+  padding: 5px 11px;
+  min-height: 34px;
+  background: linear-gradient(135deg, #22c55e, #16a34a);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+  animation: pulseBtn 0.95s infinite alternate;
 }
 
 .target-readout {

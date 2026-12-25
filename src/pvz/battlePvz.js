@@ -102,6 +102,8 @@ export class BattleEngine {
     this.slashes = []; // melee & lane-dash slash arcs
     this.shockwaves = []; // impact rings
     this.laneFlashes = []; // full-lane resonance glow bands
+    this.muzzleFlashes = []; // weapon fire bursts
+    this.energyOrbs = []; // golden energy orbs flying from typed hits/kills toward energy bar
     this.particles = [];
     this.floatingTexts = [];
 
@@ -867,42 +869,47 @@ export class BattleEngine {
   }
 
   performMechaPassiveAction(m, target) {
-    // Passive attacks ALWAYS block/slow/mark & chip down enemies, but respect structural anti-AFK floor!
+    // Passive attacks ALWAYS block/slow/mark & fire big visible projectiles while respecting anti-AFK floor!
     const id = m.def.id;
+    m.attackAnim = 0.34;
     if (id === 'shield') {
-      this.slashes.push({ kind: 'shield_bash', x: m.x + 0.45, lane: m.lane, color: '#38bdf8', accent: '#facc15', life: 0.2, maxLife: 0.2, scale: 0.9 });
+      this.muzzleFlashes.push({ x: m.x + 0.42, lane: m.lane, color: '#38bdf8', accent: '#facc15', radius: 22, life: 0.2, maxLife: 0.2 });
+      this.slashes.push({ kind: 'shield_bash', x: m.x + 0.48, lane: m.lane, color: '#38bdf8', accent: '#facc15', life: 0.28, maxLife: 0.28, scale: 1.25 });
       this.applyPassiveChip(target, m.atk);
       if (m.lv >= 10) {
         target.slowTimer = Math.max(target.slowTimer, 1.0);
       }
     } else if (id === 'beam') {
-      this.beams.push({
-        style: 'pulse_twin',
-        x1: m.x + 0.25,
-        lane1: m.lane,
-        x2: target.x,
-        lane2: target.lane,
-        color: '#22c55e',
-        accent: '#bef264',
-        width: 3.2,
-        life: 0.14,
-        maxLife: 0.14,
-      });
-      this.applyPassiveChip(target, m.atk);
-      target.aimMark = Math.max(target.aimMark, 5.5);
-      if (m.lv >= 5) {
-        this.applyPassiveChip(target, Math.round(m.atk * 0.5));
-      }
-    } else if (id === 'missile') {
+      this.muzzleFlashes.push({ x: m.x + 0.38, lane: m.lane, color: '#4ade80', accent: '#fef08a', radius: 18, life: 0.18, maxLife: 0.18 });
+      const dist = Math.max(0.5, target.x - m.x);
       this.projectiles.push({
-        kind: 'missile',
-        fromX: m.x + 0.2,
+        kind: 'plasma_bolt',
+        fromX: m.x + 0.35,
         fromLane: m.lane,
         toX: target.x,
         toLane: target.lane,
         t: 0,
-        duration: 0.42,
-        arc: 0.65,
+        duration: Math.max(0.22, Math.min(0.48, dist * 0.085)),
+        arc: 0,
+        color: '#22c55e',
+        accent: '#bef264',
+        dmg: m.lv >= 5 ? Math.round(m.atk * 1.5) : m.atk,
+        twin: m.lv >= 5,
+        passive: true,
+        targetUid: target.uid,
+        applyAim: true,
+      });
+    } else if (id === 'missile') {
+      this.muzzleFlashes.push({ x: m.x + 0.28, lane: m.lane, color: '#f97316', accent: '#fde047', radius: 22, life: 0.22, maxLife: 0.22 });
+      this.projectiles.push({
+        kind: 'missile',
+        fromX: m.x + 0.25,
+        fromLane: m.lane,
+        toX: target.x,
+        toLane: target.lane,
+        t: 0,
+        duration: 0.46,
+        arc: 0.72,
         color: '#f97316',
         accent: '#fde047',
         dmg: m.atk,
@@ -910,7 +917,8 @@ export class BattleEngine {
         applyBurn: true,
       });
     } else if (id === 'saber') {
-      this.slashes.push({ kind: 'cross_slash', x: m.x + 0.55, lane: m.lane, color: '#67e8f9', accent: '#ef4444', life: 0.22, maxLife: 0.22, scale: 1.15 });
+      this.muzzleFlashes.push({ x: m.x + 0.48, lane: m.lane, color: '#ef4444', accent: '#67e8f9', radius: 22, life: 0.22, maxLife: 0.22 });
+      this.slashes.push({ kind: 'cross_slash', x: m.x + 0.62, lane: m.lane, color: '#67e8f9', accent: '#ef4444', life: 0.28, maxLife: 0.28, scale: 1.55 });
       for (const e of this.enemies) {
         if (e.hp > 0 && !e.flying && this.enemyCoversLane(e, m.lane, 0) && e.x >= m.x - 0.3 && e.x <= m.x + m.def.rangeCols) {
           this.applyPassiveChip(e, m.atk);
@@ -918,44 +926,52 @@ export class BattleEngine {
         }
       }
     } else if (id === 'funnel') {
+      this.muzzleFlashes.push({ x: m.x + 0.3, lane: m.lane, color: '#a855f7', accent: '#67e8f9', radius: 20, life: 0.22, maxLife: 0.22 });
       const targets = [target];
       if (m.lv >= 5) {
         const second = this.enemies.find((e) => e.hp > 0 && e.uid !== target.uid && e.x < this.cols);
         if (second) targets.push(second);
       }
       for (const t of targets) {
-        this.beams.push({
-          style: 'lightning',
-          x1: m.x + 0.2,
-          lane1: m.lane,
-          x2: t.x,
-          lane2: t.lane,
+        const dist = Math.hypot(t.x - m.x, t.lane - m.lane);
+        this.projectiles.push({
+          kind: 'funnel_orb',
+          fromX: m.x + 0.25,
+          fromLane: m.lane,
+          toX: t.x,
+          toLane: t.lane,
+          t: 0,
+          duration: Math.max(0.2, Math.min(0.42, dist * 0.08)),
+          arc: 0.24,
           color: '#a855f7',
           accent: '#67e8f9',
-          width: 3,
-          life: 0.2,
-          maxLife: 0.2,
+          dmg: m.atk,
+          slowEffect: m.def.slowEffect,
+          passive: true,
+          targetUid: t.uid,
+          applyChain: true,
         });
-        this.applyPassiveChip(t, m.atk);
-        t.slowTimer = Math.max(t.slowTimer, m.def.slowEffect);
-        t.chainMark = Math.max(t.chainMark, 6.0);
       }
     } else if (id === 'ace') {
-      this.beams.push({
-        style: 'royal_star',
-        x1: m.x + 0.3,
-        lane1: m.lane,
-        x2: target.x,
-        lane2: target.lane,
-        color: '#facc15',
-        accent: '#38bdf8',
-        width: 5.5,
-        life: 0.2,
-        maxLife: 0.2,
+      this.muzzleFlashes.push({ x: m.x + 0.38, lane: m.lane, color: '#3b82f6', accent: '#facc15', radius: 26, life: 0.24, maxLife: 0.24 });
+      const dist = Math.hypot(target.x - m.x, target.lane - m.lane);
+      this.projectiles.push({
+        kind: 'star_blast',
+        fromX: m.x + 0.35,
+        fromLane: m.lane,
+        toX: target.x,
+        toLane: target.lane,
+        t: 0,
+        duration: Math.max(0.2, Math.min(0.38, dist * 0.07)),
+        arc: 0.12,
+        color: '#3b82f6',
+        accent: '#facc15',
+        dmg: m.atk,
+        passive: true,
+        targetUid: target.uid,
+        applyBurn: true,
+        applyAim: true,
       });
-      this.applyPassiveChip(target, m.atk);
-      target.burnMark = Math.max(target.burnMark, 6.0);
-      target.aimMark = Math.max(target.aimMark, 6.0);
     }
   }
 
@@ -1259,18 +1275,25 @@ export class BattleEngine {
   updateProjectiles(dt) {
     for (const p of this.projectiles) {
       p.t += dt / p.duration;
+      // Leave visible smoke/spark trails for flying rockets & blasts
+      if ((p.kind === 'missile' || p.kind === 'star_blast') && p.t < 1 && Math.random() < 0.65) {
+        const cx = p.fromX + (p.toX - p.fromX) * p.t;
+        const cl = p.fromLane + (p.toLane - p.fromLane) * p.t;
+        this.spawnParticles(cx, cl, p.accent || '#fde047', 1);
+      }
+
       if (p.t >= 1) {
         if (p.kind === 'missile') {
           this.shockwaves.push({
             x: p.toX,
             lane: p.toLane,
-            radius: 10,
-            maxRadius: p.passive ? 58 : 88,
+            radius: 12,
+            maxRadius: p.passive ? 64 : 96,
             color: '#f97316',
-            life: 0.3,
-            maxLife: 0.3,
+            life: 0.32,
+            maxLife: 0.32,
           });
-          this.spawnParticles(p.toX, p.toLane, '#f97316', p.passive ? 10 : 18);
+          this.spawnParticles(p.toX, p.toLane, '#f97316', p.passive ? 12 : 20);
           for (const e of this.enemies) {
             if (e.hp <= 0) continue;
             if (this.enemyCoversLane(e, p.toLane, 1) && Math.abs(e.x - p.toX) <= 1.55) {
@@ -1282,12 +1305,28 @@ export class BattleEngine {
               }
             }
           }
+        } else if (p.kind === 'plasma_bolt' || p.kind === 'funnel_orb' || p.kind === 'star_blast') {
+          const hit =
+            this.enemies.find((e) => e.hp > 0 && e.uid === p.targetUid) ||
+            this.enemies.find((e) => e.hp > 0 && this.enemyCoversLane(e, p.toLane, 0) && Math.abs(e.x - p.toX) <= 1.2);
+          if (hit) {
+            this.applyPassiveChip(hit, p.dmg);
+            if (p.applyAim) hit.aimMark = Math.max(hit.aimMark, 5.5);
+            if (p.applyBurn) hit.burnMark = Math.max(hit.burnMark, 6.0);
+            if (p.applyChain) hit.chainMark = Math.max(hit.chainMark, 6.0);
+            if (p.slowEffect) hit.slowTimer = Math.max(hit.slowTimer, p.slowEffect);
+          }
+          this.spawnParticles(p.toX, p.toLane, p.accent || p.color, p.kind === 'star_blast' ? 12 : 7);
+          if (p.kind === 'star_blast') {
+            this.shockwaves.push({ x: p.toX, lane: p.toLane, radius: 10, maxRadius: 56, color: '#facc15', life: 0.25, maxLife: 0.25 });
+          }
         } else if (p.kind === 'enemy_shell') {
           const victim = this.getPlacedMechas().find((m) => m.uid === p.targetUid);
           if (victim) {
             this.damageMecha(victim, p.dmg);
           }
-          this.spawnParticles(p.toX, p.toLane, '#f43f5e', 10);
+          this.shockwaves.push({ x: p.toX, lane: p.toLane, radius: 8, maxRadius: 46, color: '#f43f5e', life: 0.24, maxLife: 0.24 });
+          this.spawnParticles(p.toX, p.toLane, '#f43f5e', 12);
         }
       }
     }
@@ -1344,6 +1383,14 @@ export class BattleEngine {
 
     for (const lf of this.laneFlashes) lf.life -= dt;
     this.laneFlashes = this.laneFlashes.filter((lf) => lf.life > 0);
+
+    for (const mf of this.muzzleFlashes) mf.life -= dt;
+    this.muzzleFlashes = this.muzzleFlashes.filter((mf) => mf.life > 0);
+
+    for (const orb of this.energyOrbs) {
+      orb.t += dt / orb.duration;
+    }
+    this.energyOrbs = this.energyOrbs.filter((orb) => orb.t < 1);
 
     for (const pt of this.particles) {
       pt.x += pt.vx * dt;
@@ -1453,28 +1500,43 @@ export class BattleEngine {
       sound.overdrive();
     }
 
-    // Per-key energy gain
-    const keyEnergy = Math.round((10 + (this.hasTalent('c2') ? 6 : 0)) * this.ecoMult);
+    // Per-key energy gain (typing directly fuels building more mechas!)
+    const keyEnergy = Math.round((14 + (this.hasTalent('c2') ? 6 : 0)) * this.ecoMult);
     this.energy = Math.min(this.maxEnergy, this.energy + keyEnergy);
+    this.energyOrbs.push({
+      fromX: targetObj.x,
+      fromLane: targetObj.lane,
+      t: 0,
+      duration: 0.55,
+    });
 
     // Slide Rail Command Cannon to target lane & charge every ally mecha in that lane!
     this.railLaneTarget = targetObj.lane;
-    this.railFireFlash = 0.2;
+    this.railFireFlash = 0.26;
+    this.muzzleFlashes.push({
+      x: -0.22,
+      lane: targetObj.lane,
+      color: '#38bdf8',
+      accent: '#fde047',
+      radius: 24,
+      life: 0.2,
+      maxLife: 0.2,
+    });
     const laneAllies = this.getLaneMechas(targetObj.lane);
     for (const m of laneAllies) {
-      m.chargeGlow = 0.42;
+      m.chargeGlow = 0.48;
     }
 
-    // Instant <0.1s beam through lane into target
+    // Bold instant <0.1s beam through lane into target
     this.beams.push({
       x1: -0.25,
       lane1: targetObj.lane,
       x2: targetObj.x,
       lane2: targetObj.lane,
       color: '#38bdf8',
-      width: 4.5,
-      life: 0.16,
-      maxLife: 0.16,
+      width: 8,
+      life: 0.22,
+      maxLife: 0.22,
     });
 
     if (targetRef.kind === 'enemy') {
@@ -1483,7 +1545,7 @@ export class BattleEngine {
       const chipDmg = Math.round(28 * this.atkMult * aimBonus * odMult);
       this.damageEnemyDirect(targetObj, chipDmg, '#38bdf8', { breakArmor: true, showDmg: true });
     } else {
-      this.spawnParticles(targetObj.x, targetObj.lane, '#facc15', 8);
+      this.spawnParticles(targetObj.x, targetObj.lane, '#facc15', 10);
     }
 
     // Advance prompt progress
@@ -1522,15 +1584,24 @@ export class BattleEngine {
     // 1. Base Rail Command Cannon Finisher Shot
     const aimBonus = enemy.aimMark > 0 ? 1.25 : 1.0;
     const baseFinisherDmg = Math.round(74 * this.atkMult * lenMult * aimBonus * odMult);
+    this.muzzleFlashes.push({
+      x: -0.2,
+      lane,
+      color: '#facc15',
+      accent: '#ffffff',
+      radius: 32,
+      life: 0.26,
+      maxLife: 0.26,
+    });
     this.beams.push({
       x1: -0.25,
       lane1: lane,
       x2: enemy.x,
       lane2: lane,
       color: '#facc15',
-      width: 9,
-      life: 0.24,
-      maxLife: 0.24,
+      width: 14,
+      life: 0.3,
+      maxLife: 0.3,
     });
     this.laneFlashes.push({ lane, color: '#38bdf8', life: 0.3, maxLife: 0.3 });
 
@@ -1727,6 +1798,14 @@ export class BattleEngine {
     this.kills++;
     const reward = Math.round(enemy.def.reward * lenMult * this.ecoMult);
     this.energy = Math.min(this.maxEnergy, this.energy + reward);
+    for (let i = 0; i < 3; i++) {
+      this.energyOrbs.push({
+        fromX: enemy.x + (i - 1) * 0.22,
+        fromLane: enemy.lane + (i - 1) * 0.08,
+        t: -i * 0.08,
+        duration: 0.62,
+      });
+    }
     this.spawnParticles(enemy.x, enemy.lane, enemy.def.accent, 18);
     this.shockwaves.push({ x: enemy.x, lane: enemy.lane, radius: 10, maxRadius: 68, color: '#fde047', life: 0.3, maxLife: 0.3 });
     this.addFloatingText(enemy.x, enemy.lane - 0.25, `+${reward}⚡`, '#fde047', 16);
@@ -1931,6 +2010,14 @@ export class BattleEngine {
         ? this.airdrop?.chip?.badge || '空投'
         : lockedObj?.def?.name || null;
 
+    const selCard = this.cards[this.selectedCardIdx];
+    const readyCard =
+      selCard && selCard.cooldown <= 0 && this.energy >= selCard.cost
+        ? selCard
+        : this.cards.find((c) => c.cooldown <= 0 && this.energy >= c.cost) || null;
+    const canQuickBuild = Boolean(readyCard && this.recommendedCell);
+    const quickBuildName = readyCard ? readyCard.def.evolutions[readyCard.evoStage]?.title || readyCard.def.name : '';
+
     return {
       phase: this.phase,
       prepSec: Math.ceil(Math.max(0, this.prepTimer)),
@@ -1950,6 +2037,8 @@ export class BattleEngine {
       activePrompt,
       activeTargetLabel,
       isLocked: Boolean(lockedObj),
+      canQuickBuild,
+      quickBuildName,
       intactSweepers: this.sweepers.filter((sw) => sw.state === 'ready').length,
       cards: this.cards.map((c, idx) => ({
         def: c.def,
