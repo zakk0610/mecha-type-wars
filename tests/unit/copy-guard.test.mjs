@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { getStarHelpContent, openStarHelpModal, closeStarHelpModal } from '../../src/ui/starHelpModal.js';
+
 const USER_FACING_FILES = [
   'index.html',
   'pvz.html',
@@ -10,6 +12,7 @@ const USER_FACING_FILES = [
   'src/data/gameData.js',
   'src/ui/keyboard.js',
   'src/ui/infoModal.js',
+  'src/ui/starHelpModal.js',
   'src/engine/renderer.js',
   'src/engine/battle.js',
   'src/engine/storage.js',
@@ -72,5 +75,31 @@ test('both Classic and PvZ lobbies use 機甲 tab and collapse dense card detail
     for (const removedCls of ['class="stat-desc"', 'class="talent-node-desc"', 'class="milestone-pill', 'class="evo-perk-pill']) {
       assert.equal(content.includes(removedCls), false, `${rel} must not inline dense small text block ${removedCls}`);
     }
+  }
+});
+
+test('star help modal copy clearly distinguishes difficulty stars and stage stars in classic and pvz modes', () => {
+  const classic = getStarHelpContent('classic');
+  const pvz = getStarHelpContent('pvz');
+
+  assert.equal(classic.difficulty.items.length, 3);
+  assert.equal(classic.stage.items.length, 3);
+  assert.ok(classic.stage.items.some((it) => it.desc.includes('60%')));
+  assert.ok(classic.stage.items.some((it) => it.desc.includes('75%')));
+
+  assert.equal(pvz.difficulty.items.length, 3);
+  assert.equal(pvz.stage.items.length, 3);
+  assert.ok(pvz.stage.note.includes('清道輪'));
+  assert.ok(pvz.stage.items.every((it) => it.desc.includes('清道輪') || it.desc.includes('出動')));
+
+  // Headless safety in Node environment (no DOM)
+  assert.doesNotThrow(() => openStarHelpModal({ mode: 'classic', focus: 'difficulty' }));
+  assert.doesNotThrow(() => closeStarHelpModal());
+
+  for (const rel of ['src/main.js', 'src/pvz/mainPvz.js']) {
+    const src = fs.readFileSync(path.resolve(rel), 'utf8');
+    assert.ok(src.includes('id="btn-star-help"'), `${rel} should render topbar star help button`);
+    assert.ok(src.includes('id="btn-typing-help"'), `${rel} should render difficulty help button`);
+    assert.ok(src.includes('data-star-help'), `${rel} should allow clicking stage stars for help`);
   }
 });

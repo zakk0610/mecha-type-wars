@@ -49,6 +49,7 @@ import { BattleRenderer } from './engine/renderer.js';
 import { BattleEngine } from './engine/battle.js';
 import { VirtualKeyboardUI } from './ui/keyboard.js';
 import { showInfoModal, closeInfoModal } from './ui/infoModal.js';
+import { openStarHelpModal, closeStarHelpModal } from './ui/starHelpModal.js';
 
 const appEl = document.getElementById('app');
 
@@ -167,7 +168,7 @@ function renderHome() {
         <a class="mode-switch-link" href="./pvz.html">🔄 多線試玩</a>
         <span class="pill pill-lv">${badgePrefix} ${save.level} 級</span>
         <span class="pill pill-gold">💰 ${save.gold}</span>
-        <span class="pill pill-star">⭐ ${totalStars}/${STAGES.length * 3}</span>
+        <button class="pill pill-star pill-help" id="btn-star-help" type="button" title="關卡星數說明" aria-label="關卡星數說明">⭐ ${totalStars}/${STAGES.length * 3}<span class="help-dot" aria-hidden="true">?</span></button>
         ${demonUnlocked || demonStars > 0 ? `<span class="pill pill-demon">👑 ${demonStars}/${DEMON_STAGES.length * 3}</span>` : ''}
         <button class="icon-btn ${save.settings.bgm ? '' : 'is-off'}" id="btn-bgm" title="背景音樂">🎵</button>
         <button class="icon-btn" id="btn-mute" title="全部聲音">${save.settings.muted ? '🔇' : '🔊'}</button>
@@ -192,6 +193,9 @@ function renderHome() {
     <main id="tab-content"></main>
   `;
 
+  document.getElementById('btn-star-help').onclick = () => {
+    openStarHelpModal({ mode: 'classic', focus: 'stage' });
+  };
   document.getElementById('btn-bgm').onclick = () => {
     save.settings.bgm = !save.settings.bgm;
     sound.unlockAudio();
@@ -264,8 +268,8 @@ function renderStagesTab(container) {
         <span class="seg-label">🎯</span>
         <button class="seg-btn ${difficulty === 'starter' ? 'active' : ''}" data-diff="starter" title="單鍵入門">⭐</button>
         <button class="seg-btn ${difficulty === 'combo' ? 'active' : ''}" data-diff="combo" title="短詞練習">⭐⭐</button>
-        <button class="seg-btn ${difficulty === 'word' ? 'active' : ''}" data-diff="word" title="詞彙挑戰">⭐⭐⭐</button>
-        <button type="button" class="help-btn help-btn-sm" id="btn-typing-help" aria-label="輸入與難度說明">?</button>
+        <button class="seg-btn ${difficulty === 'word' ? 'active' : ''}" data-diff="word" title="詞語挑戰">⭐⭐⭐</button>
+        <button type="button" class="help-btn help-btn-sm" id="btn-typing-help" title="打字難度說明" aria-label="打字難度說明">?</button>
       </div>
       <div class="seg-group">
         <button class="seg-btn ${!isDemonTab ? 'active' : ''}" data-stage-mode="normal">⚔️ 普通</button>
@@ -295,7 +299,7 @@ function renderStagesTab(container) {
               <div class="stage-head">
                 <span class="stage-title">${st.name}</span>
                 <span class="talent-node-actions">
-                  <span class="stage-stars">${starStr}</span>
+                  <button class="stage-stars" type="button" data-star-help title="關卡星數說明" aria-label="關卡星數說明">${starStr}</button>
                   <button type="button" class="help-btn ${isDemonTab ? '' : 'help-btn-light'} help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
                 </span>
               </div>
@@ -315,17 +319,15 @@ function renderStagesTab(container) {
   `;
 
   document.getElementById('btn-typing-help').onclick = () => {
-    showInfoModal({
-      title: '⌨️ 打字與難度',
-      accent: '#38bdf8',
-      summary: '免切換電腦輸入法，直接照畫面亮燈的按鍵敲就能發射攻擊！',
-      items: [
-        { label: '⭐ 單鍵入門', text: '一次打 1 個注音或字母，輕鬆熟悉鍵盤位置。', state: 'accent' },
-        { label: '⭐⭐ 短詞練習', text: '練習雙鍵短音與短字，節奏更明快。', state: 'accent' },
-        { label: '⭐⭐⭐ 詞彙挑戰', text: '挑戰完整國字詞彙與英文單字，傷害更高！', state: 'accent' },
-      ],
-    });
+    openStarHelpModal({ mode: 'classic', focus: 'difficulty' });
   };
+
+  container.querySelectorAll('[data-star-help]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      openStarHelpModal({ mode: 'classic', focus: 'stage' });
+    };
+  });
 
   container.querySelectorAll('[data-stage-info]').forEach((b) => {
     b.onclick = (e) => {
@@ -1101,6 +1103,7 @@ function showResetConfirmModal() {
 // ============================================================
 function startBattle(stage) {
   closeInfoModal();
+  closeStarHelpModal();
   if (activeRenderer) {
     activeRenderer.destroy();
     activeRenderer = null;
