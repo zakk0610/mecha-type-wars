@@ -236,8 +236,25 @@ export class BattleRenderer {
       ctx.restore();
     }
 
-    // 11. Red Overdrive Banner indicator
-    if (state.redOverdriveTimer > 0) {
+    // 11. Top Combat Status / Enemy Fortress Telegraph Banner
+    if (state.enemyUltWindup > 0) {
+      const isSuper = state.enemyUltKind === 'super';
+      const sec = Math.max(1, Math.ceil(state.enemyUltWindup));
+      const pulse = 0.86 + Math.sin(state.time * 16) * 0.14;
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = isSuper ? 'rgba(162, 28, 175, 0.94)' : 'rgba(220, 38, 38, 0.94)';
+      ctx.strokeStyle = isSuper ? '#fde047' : '#fca5a5';
+      ctx.lineWidth = 2.5;
+      this.roundRect(ctx, W / 2 - 96, 8, 192, 28, 14);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = '900 13px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(isSuper ? `💥 超級大招 ${sec}秒` : `⚠️ 敵堡大招 ${sec}秒`, W / 2, 27);
+      ctx.restore();
+    } else if (state.redOverdriveTimer > 0) {
       ctx.save();
       ctx.fillStyle = 'rgba(239, 68, 68, 0.92)';
       this.roundRect(ctx, W / 2 - 86, 8, 172, 26, 13);
@@ -417,7 +434,30 @@ export class BattleRenderer {
       ctx.fill();
     }
 
+    // Enemy Fortress anti-swarm ultimate telegraph aura & fury bar
+    if (state.enemyUltWindup > 0) {
+      const isSuper = state.enemyUltKind === 'super';
+      const pulse = 0.55 + Math.sin(state.time * 18) * 0.35;
+      ctx.strokeStyle = isSuper ? '#e879f9' : '#f43f5e';
+      ctx.lineWidth = isSuper ? 4.5 : 3;
+      ctx.globalAlpha = pulse;
+      ctx.beginPath();
+      ctx.arc(4, -size * 0.45, size * (isSuper ? 0.5 : 0.43) + Math.sin(state.time * 14) * 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
     this.drawHpBar(ctx, 8, -size - 6, 86, 11, state.enemyBaseHp, state.enemyBaseMaxHp, '#ef4444');
+    if (state.enemyUltWindup > 0 || (state.enemyUltCharge > 0 && state.enemyUltCooldown > 0)) {
+      const ratio = state.enemyUltWindup > 0
+        ? 1
+        : Math.min(1, state.enemyUltCharge / state.enemyUltCooldown);
+      const barColor = state.enemyUltKind === 'super' ||
+        (state.superUltThreshold != null && state.allies.length >= state.superUltThreshold)
+        ? '#e879f9'
+        : '#fb923c';
+      this.drawHpBar(ctx, 8, -size + 8, 86, 5, ratio, 1, barColor);
+    }
     ctx.restore();
   }
 

@@ -326,4 +326,50 @@ test('cannon guard: charges strictly on 3+ combo streaks, knockback does not one
   assert.equal(targets[5].hp, targets[5].maxHp, '6th enemy behind frontline must stay undamaged by pierce cap');
 });
 
+test('anti-swarm enemy fortress ultimates accelerate on later stages and super-ult leaves exactly 1 survivor', () => {
+  const save = createDefaultSave();
+  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+  save.deck = ['shield', 'beam', 'missile', 'ace'];
+  save.talents = ['b1']; // even with Iron Shield survival talent, super-ult must leave exactly 1 survivor
+
+  const s1 = new BattleEngine(STAGES[0], save, createStubRenderer(), createStubCallbacks().callbacks);
+  const s5 = new BattleEngine(STAGES[4], save, createStubRenderer(), createStubCallbacks().callbacks);
+  s1.running = true;
+  s5.running = true;
+
+  // Later stage has tighter swarm threshold, shorter ult cooldown, and faster excess charge rate
+  assert.ok(s5.swarmThreshold < s1.swarmThreshold, 'Stage 5 must have lower swarm threshold than Stage 1');
+  assert.ok(s5.enemyUltCooldown < s1.enemyUltCooldown, 'Stage 5 must have shorter enemy ult cooldown than Stage 1');
+  assert.ok(
+    s5.getSwarmChargeRate(7) > s1.getSwarmChargeRate(7),
+    'Stage 5 must charge enemy ultimate faster than Stage 1 when player has 7 mechas'
+  );
+  assert.equal(s5.getSwarmChargeRate(2), 0, 'Below swarm threshold, enemy fortress ultimate must not charge');
+
+  // Flood Stage 5 with 7 allies (mix of shield + ace) and verify natural telegraph + super-ult wipe to 1 survivor
+  const shieldCard = s5.cards.find((c) => c.def.id === 'shield');
+  const aceCard = s5.cards.find((c) => c.def.id === 'ace');
+  for (let i = 0; i < 6; i++) s5.spawnAlly(shieldCard);
+  s5.spawnAlly(aceCard);
+  assert.equal(s5.allies.length, 7);
+
+  // Advance until telegraph triggers
+  for (let step = 0; step < 300 && s5.enemyUltWindup <= 0; step++) {
+    s5.stepEnemyFortressUltimate(0.05);
+  }
+  assert.ok(s5.enemyUltWindup > 0, 'Swarming Stage 5 with 7 mechas must trigger fortress ult telegraph');
+  assert.equal(s5.enemyUltKind, 'super', 'Exceeding superUltThreshold must escalate to super-ultimate');
+
+  // Finish windup -> super-ultimate fires and wipes allies down to exactly 1 survivor (highest maxHp = ace)
+  for (let step = 0; step < 80 && s5.superUltCount === 0; step++) {
+    s5.stepEnemyFortressUltimate(0.05);
+  }
+  assert.equal(s5.superUltCount, 1, 'Super-ultimate must execute after telegraph finishes');
+  assert.equal(s5.allies.length, 1, 'Super-ultimate must wipe player mechas down to exactly 1 survivor');
+  assert.equal(s5.allies[0].typeId, 'ace', 'Strongest mecha should be the lone battered survivor');
+  assert.ok(s5.allies[0].hp > 0 && s5.allies[0].hp < s5.allies[0].maxHp, 'Lone survivor should survive battered');
+  assert.ok(s5.superUltLockout > 0, 'Super-ultimate must trigger lockout cooldown so wipes are paced dramatically');
+});
+
+
 

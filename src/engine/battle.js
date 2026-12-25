@@ -98,6 +98,17 @@ export class BattleEngine {
     this.bossSpawned = false;
     this.pinchActive = false;
 
+    // Anti-swarm Enemy Fortress Ultimate & Super-Ultimate (escalates on later stages)
+    this.swarmThreshold = stage.swarmThreshold ?? 5;
+    this.enemyUltCooldown = stage.enemyUltCooldown ?? 16;
+    this.superUltThreshold = stage.superUltThreshold ?? null;
+    this.enemyUltCharge = 0;
+    this.enemyUltWindup = 0;
+    this.enemyUltKind = null; // 'normal' | 'super' | null
+    this.enemyUltCount = 0;
+    this.superUltCount = 0;
+    this.superUltLockout = 0;
+
     // Waves schedule
     this.waveStates = stage.waves.map((w) => ({
       ...w,
@@ -851,6 +862,140 @@ export class BattleEngine {
   }
 
   // ============================================================
+  // Anti-Swarm Enemy Fortress Ultimates & Super-Ultimate
+  // ============================================================
+  getSwarmChargeRate(allyCount) {
+    if (allyCount < this.swarmThreshold) return 0;
+    const excess = allyCount - this.swarmThreshold;
+    return 1 + excess * (0.22 + (this.stage.id - 1) * 0.06);
+  }
+
+  stepEnemyFortressUltimate(dt) {
+    if (!this.running || this.enemyBaseHp <= 0) return;
+    if (this.superUltLockout > 0) {
+      this.superUltLockout = Math.max(0, this.superUltLockout - dt);
+    }
+    const gy = this.renderer?.groundY || 320;
+    const allyCount = this.allies.filter((a) => a.hp > 0).length;
+
+    if (this.enemyUltWindup > 0) {
+      this.enemyUltWindup = Math.max(0, this.enemyUltWindup - dt);
+      if (this.enemyUltWindup === 0) {
+        this.executeEnemyFortressUltimate(this.enemyUltKind || 'normal');
+      }
+      return;
+    }
+
+    if (allyCount >= this.swarmThreshold) {
+      this.enemyUltCharge += dt * this.getSwarmChargeRate(allyCount);
+      if (this.enemyUltCharge >= this.enemyUltCooldown) {
+        const escalateByCount =
+          this.stage.id >= 3 &&
+          this.enemyUltCount > 0 &&
+          (this.enemyUltCount + 1) % (this.stage.id >= 4 ? 2 : 3) === 0;
+        const isSuper =
+          this.superUltThreshold != null &&
+          this.superUltLockout <= 0 &&
+          allyCount > 1 &&
+          (allyCount >= this.superUltThreshold || escalateByCount);
+
+        this.enemyUltKind = isSuper ? 'super' : 'normal';
+        this.enemyUltWindup = isSuper ? 2.4 : 2.0;
+        this.enemyUltCharge = 0;
+        sound.bossSpawn();
+        this.spawnText(
+          860,
+          gy - 148,
+          isSuper ? '💥 超級大招集氣！' : '⚠️ 敵堡集氣！',
+          isSuper ? '#e879f9' : '#f87171',
+          isSuper ? 21 : 18
+        );
+      }
+    } else if (this.enemyUltCharge > 0) {
+      this.enemyUltCharge = Math.max(0, this.enemyUltCharge - dt * 0.45);
+    }
+  }
+
+  executeEnemyFortressUltimate(kind = 'normal') {
+    this.enemyUltKind = null;
+    this.enemyUltWindup = 0;
+    if (!this.running || this.enemyBaseHp <= 0) return;
+
+    const gy = this.renderer?.groundY || 320;
+    const aliveAllies = this.allies.filter((a) => a.hp > 0);
+    this.enemyUltCount += 1;
+
+    if (kind === 'super' && aliveAllies.length > 1) {
+      this.superUltCount += 1;
+      this.superUltLockout = Math.max(15, 22 - (this.stage.id - 2) * 2.2);
+      sound.explosion();
+      sound.bossSpawn();
+      this.triggerShake(20, 0.5);
+      this.beams.push({
+        x1: 955,
+        y1: gy - 64,
+        x2: 40,
+        y2: gy - 50,
+        color: '#d946ef',
+        width: 44,
+        life: 0.58,
+        maxLife: 0.58,
+      });
+      this.spawnShockwave(700, gy - 56, '#d946ef', 175);
+      this.spawnShockwave(460, gy - 56, '#f43f5e', 165);
+      this.spawnShockwave(220, gy - 56, '#facc15', 140);
+
+      // Keep exactly 1 lone survivor (strongest maxHp, tie-break closest to player base)
+      const survivor = [...aliveAllies].sort((a, b) => {
+        if (b.maxHp !== a.maxHp) return b.maxHp - a.maxHp;
+        return a.x - b.x;
+      })[0];
+
+      for (const a of aliveAllies) {
+        if (a.uid === survivor.uid) {
+          a.hp = Math.max(1, Math.min(a.hp, Math.round(a.maxHp * 0.35)));
+          a.hitFlash = 0.2;
+          this.applyKnockback(a, 'ally', 1.45);
+          this.spawnText(a.x, gy - 92, '🛡️ 唯一生還！', '#fde047', 17);
+        } else {
+          a.invulnTimer = 0;
+          a.hp = 0;
+          this.spawnExplosion(a.x, gy - 36, '#f43f5e', 12);
+          this.spawnShockwave(a.x, gy - 36, '#d946ef', 58);
+        }
+      }
+
+      this.allies = this.allies.filter((a) => a.hp > 0);
+      this.spawnText(480, 118, '💥 滅軍超必殺！', '#f0abfc', 26);
+      this.emitHud();
+      return;
+    }
+
+    // Normal Enemy Fortress Ultimate: heavy sweeping blast + knockback
+    sound.explosion();
+    this.triggerShake(14, 0.34);
+    this.beams.push({
+      x1: 955,
+      y1: gy - 62,
+      x2: 40,
+      y2: gy - 50,
+      color: '#f43f5e',
+      width: 26,
+      life: 0.4,
+      maxLife: 0.4,
+    });
+    this.spawnShockwave(520, gy - 56, '#f43f5e', 140);
+
+    const dmg = Math.round(52 + this.stage.id * 22);
+    for (const a of aliveAllies) {
+      this.applyKnockback(a, 'ally', 1.2);
+      this.damageAlly(a, dmg);
+    }
+    this.spawnText(480, 122, '💢 敵堡重擊！', '#f87171', 23);
+    this.emitHud();
+  }
+
+  // ============================================================
   // Spawning & Main Simulation Loop
   // ============================================================
   spawnAlly(card) {
@@ -1080,8 +1225,13 @@ export class BattleEngine {
 
       // Boss Red-Ring Shield QTE fused directly onto Boss head prompt!
       if (e.isBoss) {
+        const aliveAllyCount = this.allies.filter((a) => a.hp > 0).length;
+        const bossSwarmRate =
+          aliveAllyCount >= this.swarmThreshold
+            ? 1 + (aliveAllyCount - this.swarmThreshold + 1) * (0.15 + (this.stage.id - 1) * 0.05)
+            : 1;
         if (!e.charging) {
-          e.chargeTimer -= dt;
+          e.chargeTimer -= dt * bossSwarmRate;
           if (e.chargeTimer <= 0) {
             e.charging = true;
             e.chargeRemaining = e.chargeDuration;
@@ -1099,7 +1249,7 @@ export class BattleEngine {
           e.chargeRemaining -= dt;
           if (e.chargeRemaining <= 0) {
             e.charging = false;
-            e.chargeTimer = 10.5;
+            e.chargeTimer = Math.max(6.2, 10.5 - (this.stage.id - 1) * 0.9);
             sound.explosion();
             this.triggerShake(13, 0.32);
             this.spawnShockwave(e.x, gy - 50, '#ef4444', 150);
@@ -1127,6 +1277,9 @@ export class BattleEngine {
         e.x = Math.max(42, e.x - e.speed * speedMult * dt);
       }
     }
+
+    // Enemy Fortress anti-swarm ultimates & super-ultimate
+    this.stepEnemyFortressUltimate(dt);
 
     // Update Parabolic Projectiles & trigger impact on arrival!
     this.updateProjectiles(dt);
