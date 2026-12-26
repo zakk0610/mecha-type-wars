@@ -1,4 +1,4 @@
-// LocalStorage Persistence + Save Transfer Code + Diablo-Style Pilot RPG & Progressive Unlock Helpers
+// LocalStorage Persistence + Save Transfer Code + Pilot RPG, Touch-Typing Mastery, Turret Upgrades & Daily Missions
 
 import {
   MECHA_UNITS,
@@ -9,7 +9,15 @@ import {
   TALENT_TIER_REQ,
   BUILD_PRESETS,
   ACHIEVEMENTS,
+  KB_MODES,
+  DIFFICULTY_REWARD_MULT,
 } from '../data/gameData.js';
+import {
+  CODE_TO_KEY,
+  TYPING_ZONES,
+  getKeyMasteryTier,
+  getKeyboardMasterySummary,
+} from '../data/keyboardMap.js';
 
 const STORAGE_KEY = 'mecha_type_wars_save_v1';
 
@@ -25,11 +33,63 @@ for (const tree of TALENT_TREES) {
 
 const ACHIEVEMENT_MAP = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
 const VALID_KEYSTONES = new Set(['a4', 'b4', 'c4']);
+const VALID_KB_MODES = new Set(Object.keys(KB_MODES));
+const VALID_ZONES = new Set(TYPING_ZONES.map((z) => z.id));
 
 function clampInt(val, min, max, fallback) {
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, Math.floor(n)));
+}
+
+export function getLocalDateString(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function daysBetween(dateA, dateB) {
+  if (!dateA || !dateB) return 999;
+  const a = Date.parse(`${dateA}T00:00:00Z`);
+  const b = Date.parse(`${dateB}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return 999;
+  return Math.round((b - a) / 86400000);
+}
+
+function buildDailyMissions(dateStr) {
+  return [
+    {
+      id: 'daily_keys',
+      icon: '⌨️',
+      title: '熱身打字 80 鍵',
+      target: 80,
+      progress: 0,
+      rewardGold: 120,
+      claimed: false,
+      date: dateStr,
+    },
+    {
+      id: 'daily_combo',
+      icon: '🔥',
+      title: '單場達 15 連擊',
+      target: 15,
+      progress: 0,
+      rewardGold: 140,
+      claimed: false,
+      date: dateStr,
+    },
+    {
+      id: 'daily_blind',
+      icon: '🕶️',
+      title: '半盲或盲打完賽 1 場',
+      target: 1,
+      progress: 0,
+      rewardGold: 180,
+      claimed: false,
+      date: dateStr,
+    },
+  ];
 }
 
 export function createDefaultSave() {
@@ -50,19 +110,38 @@ export function createDefaultSave() {
       funnel: 1,
       ace: 1,
     },
+    turretLevels: {
+      knockback: 1,
+      freeze: 1,
+      pierce: 1,
+    },
     unlockedUnits: [...INITIAL_UNITS],
     unlockedTurrets: [...INITIAL_TURRETS],
     deck: [...INITIAL_UNITS], // 2..5 active battle slots
     selectedTurret: 'knockback',
     stageStars: {}, // { 1: 3, 2: 2 }
     demonStageStars: {}, // { 1: 3, 2: 2, ... }
+    blindClearedStages: {}, // { 1: true, ... }
+    totalBossBreaks: 0,
+    bestSprintHits: { zh: 0, en: 0 },
+    bestEndlessWave: 0,
     achievements: [], // unlocked achievement IDs
     claimedAchievements: [], // claimed reward IDs
     clearedKeystones: [], // ['a4', 'b4', 'c4']
     equippedBadge: '', // title badge icon from unlocked achievements
+    daily: {
+      date: '',
+      streak: 0,
+      lastActiveDate: '',
+      shieldAvailable: true,
+      missions: [],
+      bonusClaimed: false,
+    },
     settings: {
       lang: 'zh', // 'zh' | 'en'
       difficulty: 'starter', // 'starter' | 'combo' | 'word'
+      typingZone: 'all', // 'all' | 'home' | 'top' | 'bottom' | 'tones' | 'weak'
+      kbMode: 'guide', // 'guide' | 'fade' | 'blind'
       muted: false,
       bgm: true,
       tts: true,
@@ -105,6 +184,49 @@ function normalizeTalentRanks(rawRanks, rawLegacyList) {
   return ranks;
 }
 
+function normalizeKeyStats(rawKeyStats) {
+  const out = {};
+  if (!rawKeyStats || typeof rawKeyStats !== 'object') return out;
+  for (const [code, val] of Object.entries(rawKeyStats)) {
+    if (!CODE_TO_KEY[code] || !val || typeof val !== 'object') continue;
+    const hits = clampInt(val.hits, 0, 999999, 0);
+    const misses = clampInt(val.misses, 0, 999999, 0);
+    const blindHits = clampInt(val.blindHits, 0, hits, 0);
+    const recent = Array.isArray(val.recent)
+      ? val.recent.slice(-12).map((x) => (x ? 1 : 0))
+      : [];
+    out[code] = { hits, misses, blindHits, recent };
+  }
+  return out;
+}
+
+function normalizeDaily(rawDaily) {
+  const def = createDefaultSave().daily;
+  if (!rawDaily || typeof rawDaily !== 'object') return def;
+  const date = typeof rawDaily.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawDaily.date) ? rawDaily.date : '';
+  const lastActiveDate = typeof rawDaily.lastActiveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawDaily.lastActiveDate)
+    ? rawDaily.lastActiveDate
+    : '';
+  const streak = clampInt(rawDaily.streak, 0, 9999, 0);
+  const shieldAvailable = rawDaily.shieldAvailable === undefined ? true : Boolean(rawDaily.shieldAvailable);
+  const bonusClaimed = Boolean(rawDaily.bonusClaimed);
+  let missions = [];
+  if (date && Array.isArray(rawDaily.missions) && rawDaily.missions.length > 0) {
+    const templateMap = new Map(buildDailyMissions(date).map((m) => [m.id, m]));
+    missions = buildDailyMissions(date).map((tpl) => {
+      const found = rawDaily.missions.find((m) => m && m.id === tpl.id);
+      if (!found) return tpl;
+      return {
+        ...tpl,
+        progress: clampInt(found.progress, 0, tpl.target, 0),
+        claimed: Boolean(found.claimed),
+      };
+    });
+    if (missions.length !== templateMap.size) missions = buildDailyMissions(date);
+  }
+  return { date, streak, lastActiveDate, shieldAvailable, missions, bonusClaimed };
+}
+
 function normalizeSave(parsed) {
   const def = createDefaultSave();
   const safeParsed = parsed && typeof parsed === 'object' ? parsed : {};
@@ -121,6 +243,13 @@ function normalizeSave(parsed) {
     for (const [k, v] of Object.entries(safeParsed.demonStageStars)) {
       const id = clampInt(k, 1, 99, 0);
       if (id > 0) demonStageStars[id] = clampInt(v, 0, 3, 0);
+    }
+  }
+  const blindClearedStages = {};
+  if (safeParsed.blindClearedStages && typeof safeParsed.blindClearedStages === 'object') {
+    for (const [k, v] of Object.entries(safeParsed.blindClearedStages)) {
+      const id = clampInt(k, 1, 999, 0);
+      if (id > 0 && v) blindClearedStages[id] = true;
     }
   }
   const maxClearedStage = Object.entries(stageStars).reduce(
@@ -173,18 +302,29 @@ function normalizeSave(parsed) {
   const rawUnitLvs = safeParsed.unitLevels && typeof safeParsed.unitLevels === 'object' ? safeParsed.unitLevels : {};
   const unitLevels = {};
   MECHA_UNITS.forEach((u) => {
-    unitLevels[u.id] = clampInt(rawUnitLvs[u.id], 1, 99, 1);
+    unitLevels[u.id] = clampInt(rawUnitLvs[u.id], 1, 20, 1);
+  });
+
+  const rawTurretLvs = safeParsed.turretLevels && typeof safeParsed.turretLevels === 'object' ? safeParsed.turretLevels : {};
+  const turretLevels = {};
+  BASE_TURRETS.forEach((t) => {
+    turretLevels[t.id] = clampInt(rawTurretLvs[t.id], 1, 10, 1);
   });
 
   const rawSettings = safeParsed.settings && typeof safeParsed.settings === 'object' ? safeParsed.settings : {};
+  const kbMode = VALID_KB_MODES.has(rawSettings.kbMode)
+    ? rawSettings.kbMode
+    : (rawSettings.kbCollapsed ? 'blind' : 'guide');
   const settings = {
     lang: rawSettings.lang === 'en' ? 'en' : 'zh',
     difficulty: ['starter', 'combo', 'word'].includes(rawSettings.difficulty) ? rawSettings.difficulty : 'starter',
+    typingZone: VALID_ZONES.has(rawSettings.typingZone) ? rawSettings.typingZone : 'all',
+    kbMode,
     muted: Boolean(rawSettings.muted),
     bgm: rawSettings.bgm === undefined ? true : Boolean(rawSettings.bgm),
     tts: rawSettings.tts === undefined ? true : Boolean(rawSettings.tts),
     autoDeploy: rawSettings.autoDeploy === undefined ? true : Boolean(rawSettings.autoDeploy),
-    kbCollapsed: Boolean(rawSettings.kbCollapsed),
+    kbCollapsed: kbMode === 'blind',
   };
 
   const talentRanks = normalizeTalentRanks(safeParsed.talentRanks, safeParsed.talents);
@@ -209,6 +349,12 @@ function normalizeSave(parsed) {
       ? safeParsed.equippedBadge
       : '';
 
+  const rawSprint = safeParsed.bestSprintHits && typeof safeParsed.bestSprintHits === 'object' ? safeParsed.bestSprintHits : {};
+  const bestSprintHits = {
+    zh: clampInt(rawSprint.zh, 0, 9999, 0),
+    en: clampInt(rawSprint.en, 0, 9999, 0),
+  };
+
   return {
     pilotName: typeof safeParsed.pilotName === 'string' && safeParsed.pilotName.trim()
       ? safeParsed.pilotName.trim().slice(0, 16)
@@ -218,14 +364,20 @@ function normalizeSave(parsed) {
     gold: clampInt(safeParsed.gold, 0, 9999999, def.gold),
     statPointsSpent,
     unitLevels,
+    turretLevels,
     settings,
     stageStars,
     demonStageStars,
+    blindClearedStages,
+    totalBossBreaks: clampInt(safeParsed.totalBossBreaks, 0, 99999, 0),
+    bestSprintHits,
+    bestEndlessWave: clampInt(safeParsed.bestEndlessWave, 0, 999, 0),
     achievements,
     claimedAchievements,
     clearedKeystones,
     equippedBadge,
-    keyStats: safeParsed.keyStats && typeof safeParsed.keyStats === 'object' ? { ...safeParsed.keyStats } : {},
+    daily: normalizeDaily(safeParsed.daily),
+    keyStats: normalizeKeyStats(safeParsed.keyStats),
     unlockedUnits,
     unlockedTurrets,
     deck,
@@ -288,6 +440,140 @@ export function importSaveCode(code) {
   const merged = normalizeSave(parsed);
   persistSave(merged);
   return merged;
+}
+
+// ============================================================
+// Touch-Typing Mastery, Reward Multiplier & Daily Mission Helpers
+// ============================================================
+
+export function getEffectiveKbMode(save) {
+  const mode = save?.settings?.kbMode;
+  if (VALID_KB_MODES.has(mode)) return mode;
+  return save?.settings?.kbCollapsed ? 'blind' : 'guide';
+}
+
+export function getRewardMultiplier(save) {
+  const diff = save?.settings?.difficulty || 'starter';
+  const diffMult = DIFFICULTY_REWARD_MULT[diff] || 1.0;
+  const kbDef = KB_MODES[getEffectiveKbMode(save)] || KB_MODES.guide;
+  return {
+    diffMult,
+    kbMult: kbDef.rewardMult,
+    totalMult: Number((diffMult * kbDef.rewardMult).toFixed(2)),
+  };
+}
+
+/**
+ * Records a physical or virtual keystroke into save.keyStats.
+ * Only physical keyboard presses in fade/blind mode advance blindHits (towards Gold Key!).
+ */
+export function recordKeyStat(save, code, isHit, { isBlindMode = false, fromVirtual = false } = {}) {
+  if (!save || !code || !CODE_TO_KEY[code]) return { newlyGold: false };
+  if (!save.keyStats || typeof save.keyStats !== 'object') save.keyStats = {};
+  if (!save.keyStats[code]) {
+    save.keyStats[code] = { hits: 0, misses: 0, blindHits: 0, recent: [] };
+  }
+  const st = save.keyStats[code];
+  if (!Array.isArray(st.recent)) st.recent = [];
+  if (typeof st.blindHits !== 'number') st.blindHits = 0;
+
+  const prevTier = getKeyMasteryTier(st);
+  if (isHit) {
+    st.hits = (st.hits || 0) + 1;
+    if (isBlindMode && !fromVirtual) {
+      st.blindHits += 1;
+    }
+    st.recent.push(1);
+  } else {
+    st.misses = (st.misses || 0) + 1;
+    st.recent.push(0);
+  }
+  if (st.recent.length > 12) st.recent.shift();
+
+  const nextTier = getKeyMasteryTier(st);
+  return {
+    prevTier,
+    nextTier,
+    newlyGold: prevTier !== 'gold' && nextTier === 'gold',
+  };
+}
+
+export function ensureDailyState(save, todayStr = getLocalDateString()) {
+  if (!save) return null;
+  if (!save.daily || typeof save.daily !== 'object') {
+    save.daily = createDefaultSave().daily;
+  }
+  if (save.daily.date !== todayStr || !Array.isArray(save.daily.missions) || save.daily.missions.length === 0) {
+    // Check streak continuity with 1-day grace shield
+    if (save.daily.lastActiveDate && save.daily.lastActiveDate !== todayStr) {
+      const gap = daysBetween(save.daily.lastActiveDate, todayStr);
+      if (gap === 2 && save.daily.shieldAvailable) {
+        save.daily.shieldAvailable = false; // Shield absorbs 1 missed day!
+      } else if (gap > 2 || (gap === 2 && !save.daily.shieldAvailable)) {
+        save.daily.streak = 0;
+        save.daily.shieldAvailable = true;
+      }
+    }
+    save.daily.date = todayStr;
+    save.daily.missions = buildDailyMissions(todayStr);
+    save.daily.bonusClaimed = false;
+  }
+  return save.daily;
+}
+
+export function recordBattleDailyProgress(save, res, todayStr = getLocalDateString()) {
+  const daily = ensureDailyState(save, todayStr);
+  if (!daily || !res) return;
+
+  // Update daily active streak on first finished battle with hits >= 5
+  if ((res.hits || 0) >= 5 && daily.lastActiveDate !== todayStr) {
+    const gap = daysBetween(daily.lastActiveDate, todayStr);
+    if (!daily.lastActiveDate || gap === 1 || (gap === 2 && !daily.shieldAvailable)) {
+      daily.streak = Math.max(1, (daily.streak || 0) + 1);
+    } else if (gap === 2 && daily.shieldAvailable) {
+      daily.shieldAvailable = false;
+      daily.streak = Math.max(1, (daily.streak || 0) + 1);
+    } else {
+      daily.streak = 1;
+    }
+    daily.lastActiveDate = todayStr;
+    // Replenish grace shield every 7 consecutive days
+    if (daily.streak > 0 && daily.streak % 7 === 0) {
+      daily.shieldAvailable = true;
+    }
+  }
+
+  for (const m of daily.missions) {
+    if (m.id === 'daily_keys') {
+      m.progress = Math.min(m.target, m.progress + (res.hits || 0));
+    } else if (m.id === 'daily_combo') {
+      m.progress = Math.min(m.target, Math.max(m.progress, res.maxCombo || 0));
+    } else if (m.id === 'daily_blind') {
+      const kbMode = res.kbMode || getEffectiveKbMode(save);
+      if ((kbMode === 'fade' || kbMode === 'blind') && (res.hits || 0) >= 10) {
+        m.progress = Math.min(m.target, m.progress + 1);
+      }
+    }
+  }
+}
+
+export function claimDailyMission(save, missionId, todayStr = getLocalDateString()) {
+  const daily = ensureDailyState(save, todayStr);
+  const m = daily?.missions?.find((x) => x.id === missionId);
+  if (!m || m.claimed || m.progress < m.target) return false;
+  m.claimed = true;
+  save.gold += m.rewardGold;
+  return true;
+}
+
+export function claimDailyBonusChest(save, todayStr = getLocalDateString()) {
+  const daily = ensureDailyState(save, todayStr);
+  if (!daily || daily.bonusClaimed) return null;
+  if (!daily.missions.every((m) => m.progress >= m.target)) return null;
+  daily.bonusClaimed = true;
+  const bonusGold = 240 + Math.min(200, (daily.streak || 1) * 20);
+  save.gold += bonusGold;
+  return { bonusGold, streak: daily.streak };
 }
 
 export function isUnitUnlocked(save, unitId) {
@@ -370,7 +656,7 @@ export function getTotalStars(save) {
 }
 
 export function getTotalTalentPoints(save) {
-  return 2 + (save.level - 1) + Math.floor(getTotalStars(save) / 2);
+  return 2 + (save.level - 1) + Math.floor((getTotalStars(save) + getTotalDemonStars(save)) / 2);
 }
 
 export function getTalentNode(id) {
@@ -486,6 +772,24 @@ export function getUnitUpgradeCost(currentLevel) {
   return 60 + (currentLevel - 1) * 55;
 }
 
+export function getTurretUpgradeCost(currentLevel) {
+  return 100 + (currentLevel - 1) * 90;
+}
+
+export function upgradeTurretLevel(save, turretId) {
+  if (!save || !isTurretUnlocked(save, turretId)) return false;
+  if (!save.turretLevels || typeof save.turretLevels !== 'object') {
+    save.turretLevels = { knockback: 1, freeze: 1, pierce: 1 };
+  }
+  const lv = save.turretLevels[turretId] || 1;
+  if (lv >= 10) return false;
+  const cost = getTurretUpgradeCost(lv);
+  if (save.gold < cost) return false;
+  save.gold -= cost;
+  save.turretLevels[turretId] = lv + 1;
+  return true;
+}
+
 export function getEvolutionStage(level) {
   if (level >= 10) return 2;
   if (level >= 5) return 1;
@@ -546,7 +850,19 @@ export function evaluateAchievements(save, ctx = null) {
   // Typing skill achievements (can trigger live mid-battle or at battle end!)
   if ((ctx?.maxCombo || 0) >= 30) grant('combo_30');
   if (ctx?.victory && (ctx?.accuracy || 0) >= 95) grant('sharpshooter');
-  if ((ctx?.bossBreaks || 0) >= 3) grant('shield_breaker');
+  if ((save.totalBossBreaks || 0) >= 6 || (ctx?.bossBreaks || 0) >= 3) grant('shield_breaker');
+
+  // Touch-typing mastery achievements
+  const kbMode = ctx?.kbMode || getEffectiveKbMode(save);
+  const hasBlindClear = Object.keys(save.blindClearedStages || {}).length > 0;
+  if (hasBlindClear || (ctx?.victory && (kbMode === 'fade' || kbMode === 'blind'))) {
+    grant('blind_first');
+  }
+  const zhMastery = getKeyboardMasterySummary(save.keyStats, 'zh');
+  const enMastery = getKeyboardMasterySummary(save.keyStats, 'en');
+  if (zhMastery.homeAllGold || enMastery.homeAllGold) grant('home_row_gold');
+  if (Math.max(zhMastery.gold, enMastery.gold) >= 15) grant('gold_keys_15');
+  if (zhMastery.allGold || enMastery.allGold) grant('blind_master');
 
   // Diablo build achievements
   if (getSelectedKeystone(save)) grant('keystone_awake');
@@ -597,5 +913,3 @@ export function equipTitleBadge(save, badge) {
   save.equippedBadge = badge;
   return true;
 }
-
-

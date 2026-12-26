@@ -13,11 +13,11 @@ export function getStarHelpContent(mode = 'classic') {
     title: '⭐ 兩種星星有什麼不同？',
     difficulty: {
       heading: '🎯 打字難度',
-      note: '免切輸入法，出擊前切換題目，不影響關卡星數',
+      note: '免切輸入法，不影響關卡星數；難度越高、金幣與經驗越多！',
       items: [
-        { badge: '⭐', label: '單鍵入門', desc: '一個注音或英文字母' },
-        { badge: '⭐⭐', label: '短詞練習', desc: '兩鍵注音或 2～3 字母短字' },
-        { badge: '⭐⭐⭐', label: '詞語挑戰', desc: '完整詞語或英文單字' },
+        { badge: '⭐', label: '單鍵入門', desc: '一個注音或英文字母（獎勵 ×1.0）' },
+        { badge: '⭐⭐', label: '短詞練習', desc: '兩鍵注音或 2～3 字母短字（獎勵 ×1.35）' },
+        { badge: '⭐⭐⭐', label: '詞語挑戰', desc: '完整詞語或英文單字（獎勵 ×1.75）' },
       ],
     },
     stage: {

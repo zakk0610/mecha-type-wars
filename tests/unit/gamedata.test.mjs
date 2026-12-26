@@ -128,7 +128,7 @@ test('Demon-King endgame stages and 12 achievements are well-formed with monoton
     assert.ok(ENEMY_TYPES[st.bossType], `Unknown boss type ${st.bossType} in demon stage ${st.demonStageNum}`);
   }
 
-  assert.equal(ACHIEVEMENTS.length, 12);
+  assert.equal(ACHIEVEMENTS.length, 16);
   const ids = new Set();
   for (const a of ACHIEVEMENTS) {
     assert.ok(a.id && !ids.has(a.id), `Duplicate or missing achievement id ${a.id}`);

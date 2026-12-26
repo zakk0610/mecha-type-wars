@@ -70,3 +70,72 @@ test('English mode only speaks lowercase multi-letter words and skips single-let
   assert.ok(zhWord.wordLabel.length >= 1, 'Chinese word prompt must expose visible wordLabel');
 });
 
+
+import {
+  ALL_ZH_CODES,
+  ALL_EN_CODES,
+  WORD_BANKS_FOR_TEST,
+  getZoneCodes,
+  getKeyMasteryTier,
+  getKeyboardMasterySummary,
+} from '../../src/data/keyboardMap.js';
+
+test('word-mode banks achieve 100% coverage of all 41 Zhuyin keys (including ˙ ㄦ ㄜ ㄩ ㄝ) and all 26 English letters (including Q)', () => {
+  const zhSeen = new Set();
+  for (const entry of [...WORD_BANKS_FOR_TEST.ZH_COMBO, ...WORD_BANKS_FOR_TEST.ZH_WORDS_3, ...WORD_BANKS_FOR_TEST.ZH_BOSS_WORDS]) {
+    for (const ch of entry.k) {
+      const code = ZH_TO_CODE[ch];
+      assert.ok(code, `Invalid Bopomofo symbol "${ch}" in word "${entry.d}"`);
+      zhSeen.add(code);
+    }
+  }
+  for (const code of ALL_ZH_CODES) {
+    assert.ok(zhSeen.has(code), `Missing Zhuyin key ${CODE_TO_KEY[code]?.zh} (${code}) in word banks!`);
+  }
+
+  const enSeen = new Set();
+  for (const w of [...WORD_BANKS_FOR_TEST.EN_SHORT, ...WORD_BANKS_FOR_TEST.EN_MEDIUM, ...WORD_BANKS_FOR_TEST.EN_BOSS]) {
+    for (const ch of w) {
+      const code = EN_TO_CODE[ch.toUpperCase()];
+      assert.ok(code, `Invalid English char "${ch}" in word "${w}"`);
+      enSeen.add(code);
+    }
+  }
+  for (const code of ALL_EN_CODES) {
+    assert.ok(enSeen.has(code), `Missing English letter ${CODE_TO_KEY[code]?.en} (${code}) in word banks!`);
+  }
+});
+
+test('finger-zone filtering constrains starter prompts to home row and adaptive keyStats boosts unseen/weak keys', () => {
+  const homeZh = new Set(getZoneCodes('home', 'zh'));
+  for (let i = 0; i < 30; i++) {
+    const p = generateUniquePrompt('zh', 'starter', 1, new Set(), false, { zone: 'home' });
+    assert.ok(homeZh.has(p.keys[0].code), `Home-row prompt picked out-of-zone key ${p.keys[0].code}`);
+  }
+
+  // Adaptive weak-key weighting: mark every English letter except KeyQ as heavily mastered
+  const stats = {};
+  for (const code of ALL_EN_CODES) {
+    if (code === 'KeyQ') {
+      stats[code] = { hits: 0, misses: 12, blindHits: 0, recent: [0, 0, 0, 0, 0, 0] };
+    } else {
+      stats[code] = { hits: 200, misses: 0, blindHits: 100, recent: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] };
+    }
+  }
+  let qHits = 0;
+  for (let i = 0; i < 300; i++) {
+    const p = generateUniquePrompt('en', 'starter', 1, new Set(), false, { keyStats: stats });
+    if (p.keys[0].code === 'KeyQ') qHits += 1;
+  }
+  // Uniform random would be ~11.5 hits in 300 trials; weak-key boost should yield > 30!
+  assert.ok(qHits >= 30, `Expected weak KeyQ to be heavily boosted (>=30/300), got ${qHits}`);
+
+  // Key mastery tier transitions
+  assert.equal(getKeyMasteryTier({ hits: 2, misses: 0, blindHits: 0, recent: [1, 1] }), 'none');
+  assert.equal(getKeyMasteryTier({ hits: 8, misses: 0, blindHits: 0, recent: [1, 1, 1] }), 'bronze');
+  assert.equal(getKeyMasteryTier({ hits: 18, misses: 1, blindHits: 0, recent: [1, 1, 1, 1, 1] }), 'silver');
+  assert.equal(getKeyMasteryTier({ hits: 28, misses: 1, blindHits: 12, recent: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] }), 'gold');
+  const summary = getKeyboardMasterySummary(stats, 'en');
+  assert.equal(summary.gold, 25);
+  assert.equal(summary.total, 26);
+});

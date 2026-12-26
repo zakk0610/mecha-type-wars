@@ -35,7 +35,7 @@ export class VirtualKeyboardUI {
         `;
         btn.addEventListener('pointerdown', (e) => {
           e.preventDefault();
-          this.onKeyVirtualPress(k.code);
+          this.onKeyVirtualPress(k.code, { fromVirtual: true });
         });
         this.keyEls.set(k.code, btn);
         rowEl.appendChild(btn);
@@ -54,7 +54,7 @@ export class VirtualKeyboardUI {
     spaceBtn.innerHTML = `<span class="kb-space-label">空白鍵・大砲</span>`;
     spaceBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      this.onKeyVirtualPress('Space');
+      this.onKeyVirtualPress('Space', { fromVirtual: true });
     });
     this.keyEls.set('Space', spaceBtn);
     bottomRow.appendChild(spaceBtn);
@@ -71,10 +71,12 @@ export class VirtualKeyboardUI {
    * - `lang`: 'zh' | 'en'
    * - `enlargeHint`: true if error-shield talent or typo triggered extra big hint
    * - `overheated`: true while sniper cannon is overheated/jammed from rapid mashing
+   * - `kbMode`: 'guide' | 'fade' | 'blind'
    */
-  updateHighlights({ primaryCode, candidateCodes, cannonReady, lang, enlargeHint, overheated = false }) {
+  updateHighlights({ primaryCode, candidateCodes, cannonReady, lang, enlargeHint, overheated = false, kbMode = 'guide' }) {
     this.containerEl.dataset.lang = lang;
     this.containerEl.classList.toggle('kb-overheated', Boolean(overheated));
+    this.containerEl.classList.toggle('kb-mode-fade', kbMode === 'fade');
     const candSet = candidateCodes instanceof Set ? candidateCodes : new Set(candidateCodes || []);
 
     for (const [code, el] of this.keyEls.entries()) {
@@ -97,17 +99,23 @@ export class VirtualKeyboardUI {
         const info = CODE_TO_KEY[primaryCode];
         const symbol = lang === 'zh' ? info.zh : info.en;
         const fingerName = FINGER_LABELS[info.finger] || '';
-        this.hintBannerEl.innerHTML = `👀 先看鍵盤 → <strong class="kb-banner-key">${symbol}</strong>（${fingerName}）`;
+        this.hintBannerEl.innerHTML = `🖐️ 放慢找位 → <strong class="kb-banner-key">${symbol}</strong>（${fingerName}）`;
       } else {
-        this.hintBannerEl.textContent = '👀 先停一下，看發光按鍵！';
+        this.hintBannerEl.textContent = '🖐️ 放慢節奏，找準發光按鍵！';
       }
     } else if (primaryCode && CODE_TO_KEY[primaryCode]) {
       const info = CODE_TO_KEY[primaryCode];
       const symbol = lang === 'zh' ? info.zh : info.en;
       const fingerName = FINGER_LABELS[info.finger] || '';
-      this.hintBannerEl.innerHTML = `🎯 <strong class="kb-banner-key">${symbol}</strong>（${fingerName}）`;
+      if (kbMode === 'fade' && !enlargeHint) {
+        this.hintBannerEl.innerHTML = `🫥 半盲挑戰・用 <b>${fingerName}</b> 憑手感按！`;
+      } else {
+        this.hintBannerEl.innerHTML = `🎯 <strong class="kb-banner-key">${symbol}</strong>（${fingerName}）`;
+      }
     } else if (cannonReady) {
       this.hintBannerEl.innerHTML = '💥 按 <b>空白鍵</b> 發射大砲！';
+    } else if (kbMode === 'fade') {
+      this.hintBannerEl.textContent = '🫥 半盲模式・食指放基準鍵，憑手感出擊！';
     } else {
       this.hintBannerEl.textContent = '🎯 按敵人頭上的發光按鍵！';
     }
@@ -118,8 +126,9 @@ export class VirtualKeyboardUI {
     if (!el) return;
     const cls = isHit ? 'kb-flash-hit' : 'kb-flash-miss';
     el.classList.remove('kb-flash-hit', 'kb-flash-miss');
-    void el.offsetWidth;
-    el.classList.add(cls);
-    setTimeout(() => el.classList.remove(cls), 260);
+    requestAnimationFrame(() => {
+      el.classList.add(cls);
+      setTimeout(() => el.classList.remove(cls), 260);
+    });
   }
 }

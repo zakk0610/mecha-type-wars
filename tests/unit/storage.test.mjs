@@ -261,3 +261,68 @@ test('resetSave removes persisted localStorage entry and returns fresh default s
   }
 });
 
+
+import {
+  recordKeyStat,
+  ensureDailyState,
+  recordBattleDailyProgress,
+  claimDailyMission,
+  claimDailyBonusChest,
+  upgradeTurretLevel,
+  getRewardMultiplier,
+} from '../../src/engine/storage.js';
+import { getZoneCodes } from '../../src/data/keyboardMap.js';
+
+test('physical blind hits unlock Gold keys & blind achievements while virtual clicks do not forge blind mastery', () => {
+  const s = createDefaultSave();
+  // Clicking virtual keyboard in blind mode must NOT increment blindHits
+  for (let i = 0; i < 30; i++) {
+    recordKeyStat(s, 'KeyF', true, { isBlindMode: true, fromVirtual: true });
+  }
+  assert.equal(s.keyStats.KeyF.hits, 30);
+  assert.equal(s.keyStats.KeyF.blindHits, 0);
+
+  // Physical blind hits across entire home row unlock home_row_gold achievement!
+  const homeCodes = getZoneCodes('home', 'zh');
+  for (const code of homeCodes) {
+    for (let i = 0; i < 26; i++) {
+      recordKeyStat(s, code, true, { isBlindMode: true, fromVirtual: false });
+    }
+  }
+  const newly = evaluateAchievements(s, { victory: true, kbMode: 'blind' });
+  const ids = new Set(newly.map((a) => a.id));
+  assert.ok(ids.has('blind_first'), 'Winning in blind mode must unlock blind_first');
+  assert.ok(ids.has('home_row_gold'), 'All home-row Gold keys must unlock home_row_gold');
+
+  // Cumulative 6 boss shield breaks unlocks shield_breaker even without 3 in 1 battle
+  s.totalBossBreaks = 6;
+  const breakAch = evaluateAchievements(s, { victory: true, bossBreaks: 1 });
+  assert.ok(breakAch.some((a) => a.id === 'shield_breaker'), 'Cumulative 6 boss breaks must unlock shield_breaker');
+});
+
+test('daily missions, streak grace shield, turret upgrades, and difficulty x blind reward multipliers work properly', () => {
+  const s = createDefaultSave();
+  s.gold = 500;
+  assert.equal(upgradeTurretLevel(s, 'knockback'), true);
+  assert.equal(s.turretLevels.knockback, 2);
+  assert.equal(s.gold, 400);
+
+  s.settings.difficulty = 'word';
+  s.settings.kbMode = 'blind';
+  const mult = getRewardMultiplier(s);
+  assert.ok(mult.totalMult > 2.5, `Expected word+blind multiplier > 2.5x, got ${mult.totalMult}`);
+
+  ensureDailyState(s, '2026-12-26');
+  recordBattleDailyProgress(s, { hits: 85, maxCombo: 20, kbMode: 'blind' }, '2026-12-26');
+  assert.equal(s.daily.streak, 1);
+  assert.equal(claimDailyMission(s, 'daily_keys', '2026-12-26'), true);
+  assert.equal(claimDailyMission(s, 'daily_combo', '2026-12-26'), true);
+  assert.equal(claimDailyMission(s, 'daily_blind', '2026-12-26'), true);
+  const chest = claimDailyBonusChest(s, '2026-12-26');
+  assert.ok(chest && chest.bonusGold >= 240, 'Completing all 3 daily missions must unlock daily chest');
+
+  // Missing 1 day uses grace shield and preserves streak!
+  ensureDailyState(s, '2026-12-28');
+  assert.equal(s.daily.streak, 1, '1-day grace shield must preserve streak');
+  assert.equal(s.daily.shieldAvailable, false);
+});

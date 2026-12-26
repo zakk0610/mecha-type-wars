@@ -949,3 +949,72 @@ test('Sonic Falcon aerial striker fires sky_feather dive-bombs and Crimson Bat d
   );
 });
 
+
+import { TRAINING_MODES } from '../../src/data/gameData.js';
+
+test('v4.4 touch-typing upgrades: blind+word boosts rewards, Fever triggers at 10 blind combo, pierce cannon deals %HP to Demon Boss, and Sprint/Endless modes work cleanly', () => {
+  // 1. Reward multiplier: word + blind beats starter + guide significantly
+  const guideSave = createDefaultSave();
+  guideSave.settings.difficulty = 'starter';
+  guideSave.settings.kbMode = 'guide';
+  const gCb = createStubCallbacks();
+  const gEng = new BattleEngine(STAGES[0], guideSave, createStubRenderer(), gCb.callbacks);
+  gEng.running = true;
+  gEng.finishBattle(true);
+
+  const blindSave = createDefaultSave();
+  blindSave.settings.difficulty = 'word';
+  blindSave.settings.kbMode = 'blind';
+  const bCb = createStubCallbacks();
+  const bEng = new BattleEngine(STAGES[0], blindSave, createStubRenderer(), bCb.callbacks);
+  bEng.running = true;
+  bEng.finishBattle(true);
+
+  assert.ok(
+    bCb.events.end.goldReward > gCb.events.end.goldReward * 2.5,
+    `Word+Blind gold (${bCb.events.end.goldReward}) must vastly exceed Starter+Guide (${gCb.events.end.goldReward})`
+  );
+
+  // 2. Fever Mode triggers at 10 combo in blind mode and grants bonus gold
+  const fEng = new BattleEngine(STAGES[0], blindSave, createStubRenderer(), createStubCallbacks().callbacks);
+  fEng.running = true;
+  fEng.enemies = [];
+  for (let i = 0; i < 12; i++) {
+    fEng.syncTargetPrompts();
+    const p = fEng.getLockedPrompt() || fEng.enemyBasePrompt;
+    const code = p.keys[p.progress].code;
+    fEng.handleKeyCode(code, { fromVirtual: false });
+  }
+  assert.ok(fEng.feverTimer > 0, 'Blind mode must activate Fever Mode at 10 combo');
+  assert.ok(fEng.feverBonusGold > 0, 'Fever Mode must accumulate bonus gold on hits');
+
+  // 3. Pierce cannon deals meaningful % maxHP damage to Demon 5 Boss
+  const pSave = createDefaultSave();
+  pSave.selectedTurret = 'pierce';
+  pSave.turretLevels.pierce = 5;
+  const pEng = new BattleEngine(DEMON_STAGES[4], pSave, createStubRenderer(), createStubCallbacks().callbacks);
+  pEng.running = true;
+  const boss = pEng.spawnEnemy('boss', DEMON_STAGES[4].bossScaleBoost, true);
+  boss.demonShieldHp = 0;
+  boss.x = 600;
+  const hpBefore = boss.hp;
+  pEng.cannonCharge = pEng.turretDef.chargeTime;
+  assert.equal(pEng.fireBaseCannon(), true);
+  assert.ok(hpBefore - boss.hp >= 400, `Upgraded pierce cannon must deal substantial damage to Demon boss, dealt ${hpBefore - boss.hp}`);
+
+  // 4. 60s Sprint finishes cleanly at 0s without failing on base hits
+  const sCb = createStubCallbacks();
+  const sEng = new BattleEngine(TRAINING_MODES[0], createDefaultSave(), createStubRenderer(), sCb.callbacks);
+  sEng.running = true;
+  sEng.damagePlayerBase(99999);
+  assert.equal(sCb.events.end, null, '60s Sprint must never end in defeat before timer expires');
+  sEng.update(61);
+  assert.ok(sCb.events.end && sCb.events.end.victory === true, '60s Sprint must finish cleanly when 60s elapse');
+
+  // 5. Endless Survival escalates waves every 10 kills
+  const eEng = new BattleEngine(TRAINING_MODES[1], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
+  eEng.running = true;
+  eEng.kills = 10;
+  eEng.update(0.1);
+  assert.equal(eEng.endlessWave, 2, 'Endless mode must advance to Wave 2 at 10 kills');
+});

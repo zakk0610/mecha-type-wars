@@ -2358,3 +2358,319 @@ body {
 }
 
 
+
+/* ============================================================
+   v4.4 Touch-Typing Mastery, Blind Fade Mode, Daily Strip & Victory Chest
+   ============================================================ */
+.zone-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 2px solid rgba(56, 189, 248, 0.25);
+  border-radius: 14px;
+}
+
+.zone-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.zone-pill {
+  border: 1.5px solid #334155;
+  background: #1e293b;
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.zone-pill.active {
+  background: linear-gradient(180deg, #0284c7, #0369a1);
+  border-color: #7dd3fc;
+  color: #fff;
+}
+
+.zone-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.reward-mult-pill,
+.gold-key-pill {
+  font-size: 13px;
+  font-weight: 900;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #475569;
+  background: #0f172a;
+  color: #cbd5e1;
+}
+
+.reward-mult-pill.is-boosted {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.16);
+  color: #fde047;
+}
+
+.gold-key-pill {
+  border-color: #f59e0b;
+  color: #fde047;
+  cursor: pointer;
+}
+
+.daily-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 7px 10px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1.5px solid rgba(250, 204, 21, 0.28);
+  border-radius: 14px;
+}
+
+.daily-streak-pill {
+  font-size: 13px;
+  font-weight: 900;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ea580c, #c2410c);
+  color: #fff;
+  white-space: nowrap;
+}
+
+.daily-missions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+
+.daily-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: #1e293b;
+  border: 1.5px solid #334155;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #e2e8f0;
+}
+
+.daily-chip.is-ready {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.14);
+}
+
+.daily-chip.is-claimed {
+  opacity: 0.72;
+  border-color: #22c55e;
+}
+
+.daily-prog {
+  color: #94a3b8;
+  font-weight: 900;
+}
+
+.btn-xs {
+  padding: 2px 8px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+
+/* Keyboard Mastery Atlas */
+.atlas-legend {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fde047;
+}
+
+.atlas-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
+}
+
+.atlas-row {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+  flex-wrap: nowrap;
+}
+
+.atlas-key {
+  width: 48px;
+  height: 44px;
+  border-radius: 10px;
+  border: 2px solid #334155;
+  background: #0f172a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-weight: 900;
+  color: #64748b;
+}
+
+.atlas-key.is-home {
+  border-bottom-width: 4px;
+  border-bottom-color: #38bdf8;
+}
+
+.atlas-key.tier-bronze {
+  border-color: #b45309;
+  background: rgba(180, 83, 9, 0.22);
+  color: #fed7aa;
+}
+
+.atlas-key.tier-silver {
+  border-color: #94a3b8;
+  background: rgba(148, 163, 184, 0.24);
+  color: #f8fafc;
+}
+
+.atlas-key.tier-gold {
+  border-color: #facc15;
+  background: linear-gradient(180deg, rgba(250, 204, 21, 0.32), rgba(217, 119, 6, 0.36));
+  color: #fef08a;
+}
+
+.atlas-sym {
+  font-size: 15px;
+  line-height: 1.1;
+}
+
+.atlas-dot {
+  font-size: 11px;
+  line-height: 1;
+}
+
+/* Semi-Blind Fade Keyboard Mode: hide key letters unless mistake triggers enlarge hint! */
+.kb-mode-fade .kb-key:not(.kb-space):not(.kb-enlarge) .kb-en,
+.kb-mode-fade .kb-key:not(.kb-space):not(.kb-enlarge) .kb-zh {
+  opacity: 0.08;
+}
+
+.kb-mode-fade .kb-key.kb-home:not(.kb-enlarge) {
+  border-bottom: 3px solid #38bdf8;
+}
+
+.kb-mode-fade .kb-key.kb-primary:not(.kb-enlarge),
+.kb-mode-fade .kb-key.kb-candidate:not(.kb-enlarge) {
+  opacity: 0.92;
+}
+
+/* Fever Mode HUD Glow */
+.pill-fever {
+  background: linear-gradient(180deg, #f59e0b, #ea580c) !important;
+  border-color: #fef08a !important;
+  color: #fff !important;
+}
+
+.battle-shell.is-fever .canvas-wrap {
+  border-color: #facc15;
+}
+
+/* Victory 1-Click Mystery Supply Chest */
+.bonus-mult-line {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fde047;
+  margin-bottom: 6px;
+}
+
+.mystery-chest-panel {
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1.5px solid rgba(250, 204, 21, 0.45);
+}
+
+.mystery-chest-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: #fde047;
+  margin-bottom: 8px;
+}
+
+.mystery-chest-row {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.chest-crate-btn {
+  width: 64px;
+  height: 54px;
+  border-radius: 12px;
+  border: 2px solid #f59e0b;
+  background: linear-gradient(180deg, #92400e, #78350f);
+  font-size: 26px;
+  cursor: pointer;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.chest-crate-btn:hover:not(:disabled) {
+  transform: translateY(-3px) scale(1.06);
+}
+
+.chest-crate-btn.is-picked {
+  border-color: #fef08a;
+  background: linear-gradient(180deg, #eab308, #ca8a04);
+  transform: scale(1.08);
+}
+
+.chest-crate-btn.is-unpicked {
+  opacity: 0.45;
+}
+
+.mystery-chest-result {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #4ade80;
+  min-height: 20px;
+}
+
+@media (max-width: 720px) {
+  .atlas-key {
+    width: 30px;
+    height: 36px;
+  }
+  .atlas-sym {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 1080px) {
+  .battle-hud {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+  .battle-hud .hud-group {
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  .battle-hud .icon-btn,
+  .battle-hud .wallet-btn,
+  .battle-hud .cannon-btn {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+}

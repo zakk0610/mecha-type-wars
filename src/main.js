@@ -4,13 +4,23 @@ import {
   BASE_TURRETS,
   STAGES,
   DEMON_STAGES,
+  TRAINING_MODES,
+  KB_MODES,
+  SPRINT_RANKS,
   PILOT_STATS,
   TALENT_TREES,
   TALENT_TIER_REQ,
   BUILD_PRESETS,
   ACHIEVEMENTS,
 } from './data/gameData.js';
-import { CODE_TO_KEY } from './data/keyboardMap.js';
+import {
+  KEYBOARD_ROWS,
+  CODE_TO_KEY,
+  TYPING_ZONES,
+  getKeyMasteryTier,
+  getKeyboardMasterySummary,
+  getWeakestKeyCodes,
+} from './data/keyboardMap.js';
 import {
   loadSave,
   persistSave,
@@ -36,12 +46,20 @@ import {
   claimAchievementReward,
   equipTitleBadge,
   getUnitUpgradeCost,
+  getTurretUpgradeCost,
+  upgradeTurretLevel,
   getEvolutionStage,
   isUnitUnlocked,
   isTurretUnlocked,
   syncStageUnlocks,
   unlockUnitWithGold,
   unlockTurretWithGold,
+  getEffectiveKbMode,
+  getRewardMultiplier,
+  ensureDailyState,
+  recordBattleDailyProgress,
+  claimDailyMission,
+  claimDailyBonusChest,
 } from './engine/storage.js';
 import { sound } from './engine/audio.js';
 import { MECHA_SPRITE_URLS, getStageBgUrl, preloadAllSprites } from './engine/sprites.js';
@@ -54,6 +72,7 @@ import { openStarHelpModal, closeStarHelpModal } from './ui/starHelpModal.js';
 const appEl = document.getElementById('app');
 
 let save = loadSave();
+ensureDailyState(save);
 sound.setMuted(save.settings.muted);
 sound.setBgmEnabled(save.settings.bgm);
 sound.ttsEnabled = save.settings.tts;
@@ -65,7 +84,7 @@ if (evaluateAchievements(save).length > 0) {
 }
 
 let activeTab = 'stages'; // 'stages' | 'pilot' | 'hangar' | 'achievements' | 'save'
-let stageMode = 'normal'; // 'normal' | 'demon'
+let stageMode = 'normal'; // 'normal' | 'demon' | 'training'
 let activeBattle = null;
 let activeRenderer = null;
 let virtualKb = null;
@@ -255,11 +274,22 @@ function getStageUnlocks(stageId) {
   return rewards;
 }
 
+function getSprintRank(hits) {
+  return SPRINT_RANKS.find((r) => hits >= r.minHits) || SPRINT_RANKS[SPRINT_RANKS.length - 1];
+}
+
 function renderStagesTab(container) {
   const { lang, difficulty } = save.settings;
+  const kbMode = getEffectiveKbMode(save);
+  const typingZone = save.settings.typingZone || 'all';
+  const multInfo = getRewardMultiplier(save);
   const demonUnlocked = isDemonModeUnlocked(save);
   const isDemonTab = stageMode === 'demon';
-  const stageList = isDemonTab ? DEMON_STAGES : STAGES;
+  const isTrainingTab = stageMode === 'training';
+  const stageList = isDemonTab ? DEMON_STAGES : isTrainingTab ? TRAINING_MODES : STAGES;
+  const daily = ensureDailyState(save);
+  const allDailyDone = daily.missions.every((m) => m.progress >= m.target);
+  const mastery = getKeyboardMasterySummary(save.keyStats, lang);
 
   container.innerHTML = `
     <div class="typing-bar ${isDemonTab ? 'demon-bar' : ''}">
@@ -276,10 +306,51 @@ function renderStagesTab(container) {
         <button type="button" class="help-btn help-btn-sm" id="btn-typing-help" title="打字難度說明" aria-label="打字難度說明">?</button>
       </div>
       <div class="seg-group">
-        <button class="seg-btn ${!isDemonTab ? 'active' : ''}" data-stage-mode="normal">⚔️ 普通</button>
+        <button class="seg-btn ${kbMode === 'guide' ? 'active' : ''}" data-kb-mode="guide" title="提示鍵盤">👀 提示</button>
+        <button class="seg-btn ${kbMode === 'fade' ? 'active' : ''}" data-kb-mode="fade" title="半盲挑戰">🫥 半盲</button>
+        <button class="seg-btn ${kbMode === 'blind' ? 'active' : ''}" data-kb-mode="blind" title="完全盲打">🕶️ 盲打</button>
+        <button type="button" class="help-btn help-btn-sm" id="btn-blind-help" title="盲打獎勵說明" aria-label="盲打獎勵說明">?</button>
+      </div>
+      <div class="seg-group">
+        <button class="seg-btn ${!isDemonTab && !isTrainingTab ? 'active' : ''}" data-stage-mode="normal">⚔️ 普通</button>
+        <button class="seg-btn ${isTrainingTab ? 'active' : ''}" data-stage-mode="training">🔥 特訓</button>
         <button class="seg-btn seg-demon ${isDemonTab ? 'active' : ''}" data-stage-mode="demon">
           ${demonUnlocked ? '👑 魔王級' : '🔒 魔王級'}
         </button>
+      </div>
+    </div>
+
+    <div class="zone-bar">
+      <div class="zone-pills">
+        ${TYPING_ZONES.filter((z) => !(lang === 'en' && z.id === 'tones')).map((z) => `
+          <button class="zone-pill ${typingZone === z.id ? 'active' : ''}" data-zone="${z.id}" title="${z.desc}">${z.icon} ${z.label}</button>
+        `).join('')}
+      </div>
+      <div class="zone-meta">
+        <span class="reward-mult-pill ${multInfo.totalMult > 1 ? 'is-boosted' : ''}">💰 ×${multInfo.totalMult.toFixed(2).replace(/\.00$/, '')}</span>
+        <button type="button" class="gold-key-pill" id="btn-open-atlas" title="查看鍵盤金鍵圖鑑">🥇 ${mastery.gold}/${mastery.total}</button>
+      </div>
+    </div>
+
+    <div class="daily-strip">
+      <span class="daily-streak-pill" title="連續出擊天數（每週贈 1 張請假盾）">🔥 ${daily.streak} 天</span>
+      <div class="daily-missions-row">
+        ${daily.missions.map((m) => {
+          const done = m.progress >= m.target;
+          return `
+            <div class="daily-chip ${done ? (m.claimed ? 'is-claimed' : 'is-ready') : ''}">
+              <span>${m.icon} ${m.title}</span>
+              ${done && !m.claimed
+                ? `<button type="button" class="btn-gold btn-xs" data-claim-daily="${m.id}">💰+${m.rewardGold}</button>`
+                : `<span class="daily-prog">${m.claimed ? '✅' : `${m.progress}/${m.target}`}</span>`
+              }
+            </div>
+          `;
+        }).join('')}
+        ${allDailyDone && !daily.bonusClaimed
+          ? `<button type="button" class="btn-gold btn-xs daily-chest-btn" id="btn-claim-daily-chest">🎁 開每日寶箱</button>`
+          : ''
+        }
       </div>
     </div>
 
@@ -295,28 +366,43 @@ function renderStagesTab(container) {
           ? (save.demonStageStars?.[st.demonStageNum] || 0)
           : (save.stageStars[st.id] || 0);
         const starStr = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
-        const pendingRewards = isDemonTab ? [] : getStageUnlocks(st.id).filter((r) => !r.unlocked);
+        const pendingRewards = isDemonTab || isTrainingTab ? [] : getStageUnlocks(st.id).filter((r) => !r.unlocked);
         const locked = isDemonTab && !demonUnlocked;
+        const blindCleared = Boolean(save.blindClearedStages?.[st.id]);
         const bgUrl = getStageBgUrl(st.theme);
+
+        let trainingBadge = '';
+        if (isTrainingTab && st.trainingKind === 'sprint') {
+          const best = save.bestSprintHits?.[lang] || 0;
+          const rank = getSprintRank(best);
+          trainingBadge = best > 0 ? `${rank.icon} 最高 ${best} 鍵` : '🆕 挑戰首個紀錄';
+        } else if (isTrainingTab && st.trainingKind === 'endless') {
+          const bestW = save.bestEndlessWave || 0;
+          trainingBadge = bestW > 0 ? `🌊 最高第 ${bestW} 波` : '🆕 看能守幾波';
+        }
+
         return `
           <div class="stage-card stage-card-has-bg ${isDemonTab ? 'stage-card-demon' : ''} ${locked ? 'locked-card' : ''}">
             <div class="stage-card-bg" style="background-image:url('${bgUrl}')"></div>
             <div class="stage-card-body">
               <div>
                 <div class="stage-head">
-                  <span class="stage-title">${st.name}</span>
+                  <span class="stage-title">${st.name}${blindCleared ? ' 🕶️' : ''}</span>
                   <span class="talent-node-actions">
-                    <button class="stage-stars" type="button" data-star-help title="關卡星數說明" aria-label="關卡星數說明">${starStr}</button>
+                    ${isTrainingTab
+                      ? `<span class="stage-gift-pill" style="margin:0;">${trainingBadge}</span>`
+                      : `<button class="stage-stars" type="button" data-star-help title="關卡星數說明" aria-label="關卡星數說明">${starStr}</button>`
+                    }
                     <button type="button" class="help-btn help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
                   </span>
                 </div>
                 ${pendingRewards.length > 0 ? `<div class="stage-gift-pill">🎁 解鎖：${pendingRewards.map((r) => r.name).join('・')}</div>` : ''}
               </div>
               <div class="stage-card-foot">
-                <span class="stage-reward-gold">💰 ${st.rewardGold}</span>
+                <span class="stage-reward-gold">💰 ${Math.round(st.rewardGold * multInfo.totalMult)}${multInfo.totalMult > 1 ? '+' : ''}</span>
                 ${locked
                   ? `<button class="btn-ghost" disabled style="opacity:0.55;cursor:not-allowed;">🔒 未解鎖</button>`
-                  : `<button class="${isDemonTab ? 'btn-demon' : 'btn-primary'}" data-start-stage="${st.id}">${isDemonTab ? '🔥 挑戰' : '🚀 出擊'}</button>`
+                  : `<button class="${isDemonTab ? 'btn-demon' : 'btn-primary'}" data-start-stage="${st.id}">${isDemonTab ? '🔥 挑戰' : isTrainingTab ? '⚡ 開打' : '🚀 出擊'}</button>`
                 }
               </div>
             </div>
@@ -329,6 +415,70 @@ function renderStagesTab(container) {
   document.getElementById('btn-typing-help').onclick = () => {
     openStarHelpModal({ mode: 'classic', focus: 'difficulty' });
   };
+
+  document.getElementById('btn-blind-help').onclick = () => {
+    showInfoModal({
+      title: '🕶️ 盲打超頻與金鍵圖鑑',
+      accent: '#facc15',
+      summary: '慢慢關掉鍵盤提示，獎勵越拿越多，還能把整張鍵盤點亮成閃亮金鍵！',
+      items: [
+        { label: '👀 提示（×1.0）', text: KB_MODES.guide.desc, state: 'accent' },
+        { label: '🫥 半盲（×1.35）', text: KB_MODES.fade.desc, state: 'active' },
+        { label: '🕶️ 盲打（×1.70）', text: KB_MODES.blind.desc, state: 'active' },
+      ],
+      note: '難度（⭐/⭐⭐/⭐⭐⭐）與盲打倍率會相乘疊加，最高可達近 3 倍金幣與經驗！',
+    });
+  };
+
+  document.getElementById('btn-open-atlas').onclick = () => {
+    activeTab = 'achievements';
+    renderHome();
+  };
+
+  container.querySelectorAll('[data-kb-mode]').forEach((b) => {
+    b.onclick = () => {
+      const next = b.dataset.kbMode;
+      save.settings.kbMode = next;
+      save.settings.kbCollapsed = next === 'blind';
+      sound.keyHit(next === 'blind' ? 6 : next === 'fade' ? 4 : 2);
+      saveAndRender();
+    };
+  });
+
+  container.querySelectorAll('[data-zone]').forEach((b) => {
+    b.onclick = () => {
+      save.settings.typingZone = b.dataset.zone;
+      sound.keyHit(3);
+      saveAndRender();
+    };
+  });
+
+  container.querySelectorAll('[data-claim-daily]').forEach((b) => {
+    b.onclick = () => {
+      if (claimDailyMission(save, b.dataset.claimDaily)) {
+        sound.summon(true);
+        saveAndRender();
+      }
+    };
+  });
+
+  const dailyChestBtn = document.getElementById('btn-claim-daily-chest');
+  if (dailyChestBtn) {
+    dailyChestBtn.onclick = () => {
+      const reward = claimDailyBonusChest(save);
+      if (reward) {
+        sound.summon(true);
+        showInfoModal({
+          title: '🎁 每日特訓寶箱！',
+          badge: `🔥 連續 ${reward.streak} 天`,
+          accent: '#facc15',
+          summary: `今天 3 項特訓全達成，獲得 💰 +${reward.bonusGold} 金幣！`,
+        });
+        persistSave(save);
+        renderHome();
+      }
+    };
+  }
 
   container.querySelectorAll('[data-star-help]').forEach((b) => {
     b.onclick = (e) => {
@@ -346,12 +496,12 @@ function renderStagesTab(container) {
       const stars = isDemonTab
         ? (save.demonStageStars?.[st.demonStageNum] || 0)
         : (save.stageStars[st.id] || 0);
-      const starStr = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
+      const starStr = isTrainingTab ? '🔥 特訓' : '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
       const brief = st.subtitle.split('｜')[0];
-      const unlocks = isDemonTab ? [] : getStageUnlocks(st.id);
+      const unlocks = isDemonTab || isTrainingTab ? [] : getStageUnlocks(st.id);
       const affixLabelMap = { flame: '🔥 狂焰（加速＋陣亡爆焰）', shield: '🛡️ 魔盾（六角護盾）', shock: '⚡ 反衝（受擊 5 次紫電擊退）' };
       const items = [
-        { label: '💰 過關獎勵', text: `${st.rewardGold} 金幣`, state: 'accent' },
+        { label: '💰 基礎獎勵', text: `${st.rewardGold} 金幣（依難度與盲打倍率加乘）`, state: 'accent' },
         ...(isDemonTab && st.affixPool
           ? [{ label: '👑 魔王詞綴', text: st.affixPool.map((k) => affixLabelMap[k] || k).join('、'), state: 'accent' }]
           : []),
@@ -377,6 +527,9 @@ function renderStagesTab(container) {
   container.querySelectorAll('[data-lang]').forEach((b) => {
     b.onclick = () => {
       save.settings.lang = b.dataset.lang;
+      if (save.settings.lang === 'en' && save.settings.typingZone === 'tones') {
+        save.settings.typingZone = 'all';
+      }
       saveAndRender();
     };
   });
@@ -405,21 +558,65 @@ function getAchievementProgressHint(ach) {
   if (ach.id === 'normal_all_stars') return `⭐ ${getTotalStars(save)}/${STAGES.length * 3}`;
   if (ach.id === 'demon_all_stars') return `👑 ${getTotalDemonStars(save)}/${DEMON_STAGES.length * 3}`;
   if (ach.id === 'keystone_master') return `⚡ ${(save.clearedKeystones || []).length}/3`;
+  if (ach.id === 'shield_breaker') return `💥 ${save.totalBossBreaks || 0}/6`;
   if (ach.id === 'unit_max_evo') {
     const maxLv = Math.max(1, ...Object.values(save.unitLevels || {}));
     return `🤖 ${maxLv}/10 級`;
   }
+  const lang = save.settings?.lang || 'zh';
+  const mastery = getKeyboardMasterySummary(save.keyStats, lang);
+  if (ach.id === 'home_row_gold') return `🖐️ ${mastery.homeGold}/${mastery.homeTotal}`;
+  if (ach.id === 'gold_keys_15') return `🥇 ${mastery.gold}/15`;
+  if (ach.id === 'blind_master') return `🥇 ${mastery.gold}/${mastery.total}`;
   return '';
 }
 
 function renderAchievementsTab(container) {
   const unlockedSet = new Set(save.achievements || []);
   const claimedSet = new Set(save.claimedAchievements || []);
-  const categories = ['成長', '技巧', '天賦', '魔王'];
+  const categories = ['盲打', '成長', '技巧', '天賦', '魔王'];
   const unlockedCount = unlockedSet.size;
   const availableBadges = ACHIEVEMENTS.filter((a) => a.titleBadge && unlockedSet.has(a.id));
+  const lang = save.settings?.lang || 'zh';
+  const mastery = getKeyboardMasterySummary(save.keyStats, lang);
 
   container.innerHTML = `
+    <div class="panel">
+      <div class="panel-header" style="margin-bottom:8px;">
+        <span class="panel-title-wrap">
+          <h3 class="panel-title">⌨️ 金鍵圖鑑・🥇 ${mastery.gold}/${mastery.total}</h3>
+          <button type="button" class="help-btn help-btn-sm" id="btn-atlas-help" aria-label="金鍵圖鑑說明">?</button>
+        </span>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <span class="atlas-legend">🥉${mastery.bronze} 🥈${mastery.silver} 🥇${mastery.gold}</span>
+          <button type="button" class="btn-primary btn-sm" id="btn-atlas-weak">🎯 特訓弱鍵</button>
+        </div>
+      </div>
+      <div class="atlas-grid">
+        ${KEYBOARD_ROWS.map((row, rowIdx) => {
+          const keys = lang === 'en' ? row.filter((k) => /^[A-Z]$/.test(k.en)) : row;
+          if (keys.length === 0) return '';
+          return `
+            <div class="atlas-row atlas-row-${rowIdx}">
+              ${keys.map((k) => {
+                const st = save.keyStats?.[k.code];
+                const tier = getKeyMasteryTier(st);
+                const sym = lang === 'en' ? k.en : k.zh;
+                const hits = st?.hits || 0;
+                const blindHits = st?.blindHits || 0;
+                return `
+                  <div class="atlas-key tier-${tier}${k.home ? ' is-home' : ''}" title="${sym}｜命中 ${hits} 次｜盲打 ${blindHits} 次">
+                    <span class="atlas-sym">${sym}</span>
+                    <span class="atlas-dot">${tier === 'gold' ? '🥇' : tier === 'silver' ? '🥈' : tier === 'bronze' ? '🥉' : '·'}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
     <div class="panel">
       <div class="panel-header" style="margin-bottom:${availableBadges.length > 0 ? '6px' : '0'};">
         <h3 class="panel-title">🏆 成就勳章・${unlockedCount}/${ACHIEVEMENTS.length}</h3>
@@ -438,10 +635,11 @@ function renderAchievementsTab(container) {
 
     ${categories.map((cat) => {
       const items = ACHIEVEMENTS.filter((a) => a.category === cat);
+      const catIcon = cat === '盲打' ? '🕶️' : cat === '魔王' ? '👑' : cat === '天賦' ? '⚡' : cat === '技巧' ? '🎯' : '🌟';
       return `
         <div class="panel">
           <div class="panel-header">
-            <h3 class="panel-title">${cat === '魔王' ? '👑' : cat === '天賦' ? '⚡' : cat === '技巧' ? '🎯' : '🌟'} ${cat}</h3>
+            <h3 class="panel-title">${catIcon} ${cat}</h3>
           </div>
           <div class="ach-grid">
             ${items.map((a) => {
@@ -478,6 +676,26 @@ function renderAchievementsTab(container) {
     }).join('')}
   `;
 
+  document.getElementById('btn-atlas-help').onclick = () => {
+    showInfoModal({
+      title: '⌨️ 金鍵圖鑑怎麼點亮？',
+      accent: '#facc15',
+      summary: '每顆按鍵會記錄你的練習進度，越打越熟就會升級變色！',
+      items: [
+        { label: '🥉 銅鍵', text: '按對 5 次就能點亮', state: 'accent' },
+        { label: '🥈 銀鍵', text: '按對 15 次且近期準確率達 80%', state: 'accent' },
+        { label: '🥇 金鍵', text: '按對 25 次、用「半盲或盲打」按對 10 次且準確率達 88%！', state: 'active' },
+      ],
+      note: '點亮全部基準排或整張鍵盤都能解鎖隱藏徽章與大量金幣！',
+    });
+  };
+
+  document.getElementById('btn-atlas-weak').onclick = () => {
+    save.settings.typingZone = 'weak';
+    activeTab = 'stages';
+    saveAndRender();
+  };
+
   container.querySelectorAll('[data-claim-ach]').forEach((b) => {
     b.onclick = () => {
       if (claimAchievementReward(save, b.dataset.claimAch)) {
@@ -502,11 +720,6 @@ function renderPilotTab(container) {
   const pct = Math.min(100, Math.round((save.exp / nextExp) * 100));
   const availStat = getAvailableStatPoints(save);
   const availTalent = getAvailableTalentPoints(save);
-
-  const weakKeys = Object.entries(save.keyStats)
-    .filter(([, v]) => v.misses > 0)
-    .sort((a, b) => b[1].misses - a[1].misses)
-    .slice(0, 6);
 
   const activeKeystone = getSelectedKeystone(save);
 
@@ -634,23 +847,23 @@ function renderPilotTab(container) {
       </div>
     </div>
 
-    ${weakKeys.length > 0 ? `
-      <div class="panel">
-        <div class="panel-header" style="margin-bottom:8px;">
-          <span class="panel-title-wrap">
-            <h3 class="panel-title">🎯 常按錯的鍵</h3>
-            <button type="button" class="help-btn help-btn-sm" id="btn-weak-help" aria-label="錯鍵說明">?</button>
-          </span>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          ${weakKeys.map(([code, st]) => {
-            const k = CODE_TO_KEY[code];
-            const label = k ? `${k.zh} / ${k.en}` : code;
-            return `<span class="pill" style="border-color:#f87171;">${label} 錯 ${st.misses} 次</span>`;
-          }).join('')}
-        </div>
+    <div class="panel">
+      <div class="panel-header" style="margin-bottom:8px;">
+        <span class="panel-title-wrap">
+          <h3 class="panel-title">🎯 推薦特訓鍵</h3>
+          <button type="button" class="help-btn help-btn-sm" id="btn-weak-help" aria-label="特訓鍵說明">?</button>
+        </span>
+        <button type="button" class="btn-primary btn-sm" id="btn-go-weak-drill">⚡ 去特訓</button>
       </div>
-    ` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        ${getWeakestKeyCodes(save.keyStats, save.settings?.lang || 'zh', 6).map(({ code, tier }) => {
+          const k = CODE_TO_KEY[code];
+          const sym = k ? (save.settings?.lang === 'en' ? k.en : `${k.zh} / ${k.en}`) : code;
+          const badge = tier === 'gold' ? '🥇' : tier === 'silver' ? '🥈' : tier === 'bronze' ? '🥉' : '🆕';
+          return `<span class="pill" style="border-color:#38bdf8;">${badge} ${sym}</span>`;
+        }).join('')}
+      </div>
+    </div>
   `;
 
   document.getElementById('btn-preset-help').onclick = () => {
@@ -737,10 +950,18 @@ function renderPilotTab(container) {
   if (weakHelpBtn) {
     weakHelpBtn.onclick = () => {
       showInfoModal({
-        title: '🎯 常按錯的鍵',
-        accent: '#f87171',
-        summary: '戰鬥中按錯次數最多的按鍵會記在這裡，多練幾次就會越來越準！',
+        title: '🎯 推薦特訓鍵',
+        accent: '#38bdf8',
+        summary: '系統會自動挑出你還不熟或常按錯的鍵，按「去特訓」就能在戰鬥裡優先加強，越練越快變金鍵！',
       });
+    };
+  }
+  const goWeakBtn = document.getElementById('btn-go-weak-drill');
+  if (goWeakBtn) {
+    goWeakBtn.onclick = () => {
+      save.settings.typingZone = 'weak';
+      activeTab = 'stages';
+      saveAndRender();
     };
   }
 
@@ -796,23 +1017,35 @@ function renderHangarTab(container) {
         ${BASE_TURRETS.map((t) => {
           const unlocked = isTurretUnlocked(save, t.id);
           const selected = save.selectedTurret === t.id;
+          const tLv = save.turretLevels?.[t.id] || 1;
+          const tCost = getTurretUpgradeCost(tLv);
+          const tMaxed = tLv >= 10;
           return `
             <div class="turret-card ${selected ? 'selected' : ''} ${unlocked ? '' : 'locked-card'}" data-turret="${unlocked ? t.id : ''}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                 <span style="font-size:17px;font-weight:900;color:${t.color};">${t.icon} ${t.name}</span>
                 <span class="talent-node-actions">
+                  ${unlocked ? `<span class="hangar-lv-pill" style="background:${t.color};">${tLv} 級</span>` : ''}
                   <span>${selected ? '✅' : unlocked ? '' : '🔒'}</span>
                   <button type="button" class="help-btn help-btn-sm" data-turret-info="${t.id}" aria-label="${t.name}說明">?</button>
                 </span>
               </div>
-              ${!unlocked ? `
+              ${unlocked ? `
+                <div class="unlock-row" style="margin-top:8px;">
+                  <span class="unlock-cond">威力 +${(tLv - 1) * 12}%</span>
+                  ${tMaxed
+                    ? `<span class="ach-status-done">👑 滿級</span>`
+                    : `<button class="btn-gold btn-sm" data-upgrade-turret="${t.id}" ${save.gold < tCost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>⬆️ 💰${tCost}</button>`
+                  }
+                </div>
+              ` : `
                 <div class="unlock-row">
                   <span class="unlock-cond">第 ${t.unlockStage} 關解鎖</span>
                   <button class="btn-gold btn-sm" data-unlock-turret="${t.id}" ${save.gold < t.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
                     💰${t.unlockGold} 搶先買
                   </button>
                 </div>
-              ` : ''}
+              `}
             </div>
           `;
         }).join('')}
@@ -831,6 +1064,7 @@ function renderHangarTab(container) {
           const evo = getEvolutionStage(lv);
           const evoTitle = u.evolutions[evo].title;
           const upCost = getUnitUpgradeCost(lv);
+          const isMaxLv = lv >= 20;
           const inDeck = save.deck.includes(u.id);
           const spriteUrl = MECHA_SPRITE_URLS[u.id];
           return `
@@ -859,9 +1093,10 @@ function renderHangarTab(container) {
               </div>
               ${unlocked ? `
                 <div style="display:flex;gap:8px;margin-top:2px;">
-                  <button class="btn-gold" style="flex:1;" data-upgrade="${u.id}" ${save.gold < upCost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                    ⬆️ 💰${upCost}
-                  </button>
+                  ${isMaxLv
+                    ? `<button class="btn-ghost" style="flex:1;opacity:0.8;cursor:default;" disabled>👑 滿級</button>`
+                    : `<button class="btn-gold" style="flex:1;" data-upgrade="${u.id}" ${save.gold < upCost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>⬆️ 💰${upCost}</button>`
+                  }
                   <button class="btn-ghost" data-toggle-deck="${u.id}" style="background:${inDeck ? '#2563eb' : '#334155'};border-color:${inDeck ? '#93c5fd' : '#475569'};color:#fff;">
                     ${inDeck ? '✅ 已上場' : '上場'}
                   </button>
@@ -888,14 +1123,15 @@ function renderHangarTab(container) {
       if (!t) return;
       const unlocked = isTurretUnlocked(save, t.id);
       const selected = save.selectedTurret === t.id;
+      const tLv = save.turretLevels?.[t.id] || 1;
       showInfoModal({
         title: `${t.icon} ${t.name}`,
-        badge: selected ? '✅ 使用中' : unlocked ? '已解鎖' : '🔒 未解鎖',
+        badge: selected ? `✅ 使用中・${tLv} 級` : unlocked ? `${tLv} 級` : '🔒 未解鎖',
         accent: t.color,
         summary: t.desc,
         items: [
           { label: '⚡ 充能方式', text: `3 連擊起打字集能（約 ${t.chargeTime} 鍵集滿，8 連擊更快）`, state: 'accent' },
-          { label: '💥 基礎威力', text: `${t.baseDmg}`, state: 'accent' },
+          { label: '💥 目前威力', text: `${Math.round(t.baseDmg * (1 + (tLv - 1) * 0.12))}（每升 1 級威力 +12%、充能 +3%）`, state: 'accent' },
         ],
         note: unlocked ? '' : `過第 ${t.unlockStage} 關免費解鎖，或花 💰${t.unlockGold} 搶先買。`,
       });
@@ -938,6 +1174,16 @@ function renderHangarTab(container) {
     };
   });
 
+  container.querySelectorAll('[data-upgrade-turret]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      if (upgradeTurretLevel(save, b.dataset.upgradeTurret)) {
+        sound.summon(true);
+        saveAndRender();
+      }
+    };
+  });
+
   container.querySelectorAll('[data-unlock-turret]').forEach((b) => {
     b.onclick = (e) => {
       e.stopPropagation();
@@ -964,6 +1210,7 @@ function renderHangarTab(container) {
     b.onclick = () => {
       const id = b.dataset.upgrade;
       const lv = save.unitLevels[id] || 1;
+      if (lv >= 20) return;
       const cost = getUnitUpgradeCost(lv);
       if (save.gold < cost) return;
       save.gold -= cost;
@@ -1120,7 +1367,11 @@ function startBattle(stage) {
     activeRenderer = null;
   }
 
-  const kbCollapsed = Boolean(save.settings.kbCollapsed);
+  const kbMode = getEffectiveKbMode(save);
+  const kbDef = KB_MODES[kbMode] || KB_MODES.guide;
+  const kbCollapsed = kbMode === 'blind';
+  save.settings.kbMode = kbMode;
+  save.settings.kbCollapsed = kbCollapsed;
   const autoDeploy = save.settings.autoDeploy !== false;
 
   appEl.innerHTML = `
@@ -1130,9 +1381,10 @@ function startBattle(stage) {
           <button class="icon-btn" id="btn-exit-battle">⬅️ 離開</button>
           <button class="icon-btn ${save.settings.bgm ? '' : 'is-off'}" id="btn-battle-bgm" title="背景音樂">🎵</button>
           <button class="icon-btn ${autoDeploy ? 'is-on' : ''}" id="btn-auto-deploy" title="自動出兵">${autoDeploy ? '🤖 自動' : '🖐️ 手動'}</button>
-          <button class="icon-btn ${kbCollapsed ? 'is-off' : ''}" id="btn-toggle-kb" title="鍵盤提示">⌨️</button>
+          <button class="icon-btn ${kbMode !== 'guide' ? 'is-on' : ''}" id="btn-toggle-kb" title="切換提示 / 半盲 / 盲打">${kbDef.icon} ${kbDef.label}</button>
           <strong style="font-size:15px;color:${stage.isDemon ? '#e879f9' : '#fde047'};">${stage.name}</strong>
           <span class="pill pill-lv" id="hud-combo">🔥 0</span>
+          ${stage.isTraining ? `<span class="pill pill-star" id="hud-training">${stage.trainingKind === 'sprint' ? '⏱️ 60秒' : '🌊 第 1 波'}</span>` : ''}
         </div>
         <div class="hud-group">
           <div class="energy-box" id="hud-energy">⚡ 95/240</div>
@@ -1156,6 +1408,7 @@ function startBattle(stage) {
   const kbEl = document.getElementById('virtual-keyboard');
   const energyEl = document.getElementById('hud-energy');
   const comboEl = document.getElementById('hud-combo');
+  const trainingEl = document.getElementById('hud-training');
   const walletBtn = document.getElementById('btn-wallet');
   const cannonBtn = document.getElementById('btn-cannon');
   const autoBtn = document.getElementById('btn-auto-deploy');
@@ -1164,8 +1417,8 @@ function startBattle(stage) {
   const renderer = new BattleRenderer(canvas);
   activeRenderer = renderer;
 
-  virtualKb = new VirtualKeyboardUI(kbEl, (code) => {
-    if (activeBattle) activeBattle.handleKeyCode(code);
+  virtualKb = new VirtualKeyboardUI(kbEl, (code, opts) => {
+    if (activeBattle) activeBattle.handleKeyCode(code, opts);
   });
 
   let cardRefs = null;
@@ -1173,6 +1426,7 @@ function startBattle(stage) {
   let lastEnergyVal = 0;
   let energyPopTimer = null;
   let lastComboStr = '';
+  let lastTrainingStr = '';
 
   const clearEnergyPopTimer = () => {
     if (energyPopTimer) {
@@ -1245,10 +1499,22 @@ function startBattle(stage) {
         lastEnergyVal = hud.energy;
         lastEnergyStr = energyStr;
       }
-      const comboStr = `🔥 ${hud.combo}`;
+      const feverActive = (hud.feverTimer || 0) > 0;
+      const comboStr = feverActive ? `⚡ 狂熱 ${hud.combo}` : `🔥 ${hud.combo}`;
       if (comboStr !== lastComboStr) {
         comboEl.textContent = comboStr;
+        comboEl.classList.toggle('pill-fever', feverActive);
+        shellEl.classList.toggle('is-fever', feverActive);
         lastComboStr = comboStr;
+      }
+      if (trainingEl) {
+        const tStr = hud.trainingKind === 'sprint'
+          ? `⏱️ ${Math.ceil(hud.sprintRemaining || 0)}秒・⚡${hud.hits || 0}`
+          : `🌊 第 ${hud.endlessWave || 1} 波`;
+        if (tStr !== lastTrainingStr) {
+          trainingEl.textContent = tStr;
+          lastTrainingStr = tStr;
+        }
       }
 
       if (hud.walletLevel >= hud.maxWalletLevel) {
@@ -1311,6 +1577,7 @@ function startBattle(stage) {
           lang: save.settings.lang,
           enlargeHint: hud.enlargeHint,
           overheated: hud.overheatTimer > 0,
+          kbMode: getEffectiveKbMode(save),
         });
       }
     },
@@ -1325,7 +1592,27 @@ function startBattle(stage) {
       const leveledUp = addPilotExp(save, res.bonusExp);
       save.gold += res.goldReward;
       let unlocks = { newUnits: [], newTurrets: [] };
-      if (res.victory) {
+      let isNewRecord = false;
+      const curLang = save.settings?.lang || 'zh';
+
+      if (stage.isTraining) {
+        if (stage.trainingKind === 'sprint') {
+          if (!save.bestSprintHits) save.bestSprintHits = { zh: 0, en: 0 };
+          if (res.hits > (save.bestSprintHits[curLang] || 0)) {
+            save.bestSprintHits[curLang] = res.hits;
+            isNewRecord = true;
+          }
+        } else if (stage.trainingKind === 'endless') {
+          if ((res.endlessWave || 1) > (save.bestEndlessWave || 0)) {
+            save.bestEndlessWave = res.endlessWave || 1;
+            isNewRecord = true;
+          }
+        }
+      } else if (res.victory) {
+        if (res.kbMode === 'fade' || res.kbMode === 'blind') {
+          if (!save.blindClearedStages) save.blindClearedStages = {};
+          save.blindClearedStages[stage.id] = true;
+        }
         if (stage.isDemon) {
           if (!save.demonStageStars) save.demonStageStars = {};
           const num = stage.demonStageNum || 1;
@@ -1335,10 +1622,12 @@ function startBattle(stage) {
           unlocks = syncStageUnlocks(save, stage.id);
         }
       }
+
+      recordBattleDailyProgress(save, res);
       const demonJustUnlocked = !wasDemonUnlocked && isDemonModeUnlocked(save);
       const newAchievements = checkAndNotifyAchievements(res);
       persistSave(save);
-      showResultModal(stage, res, leveledUp, unlocks, newAchievements, demonJustUnlocked);
+      showResultModal(stage, res, leveledUp, unlocks, newAchievements, demonJustUnlocked, isNewRecord);
     },
   });
 
@@ -1359,13 +1648,23 @@ function startBattle(stage) {
     persistSave(save);
   };
   kbToggleBtn.onclick = () => {
-    save.settings.kbCollapsed = !save.settings.kbCollapsed;
+    const order = ['guide', 'fade', 'blind'];
+    const cur = getEffectiveKbMode(save);
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    const nextDef = KB_MODES[next];
+    save.settings.kbMode = next;
+    save.settings.kbCollapsed = next === 'blind';
     shellEl.classList.toggle('kb-collapsed', save.settings.kbCollapsed);
-    kbToggleBtn.classList.toggle('is-off', save.settings.kbCollapsed);
+    kbToggleBtn.textContent = `${nextDef.icon} ${nextDef.label}`;
+    kbToggleBtn.classList.toggle('is-on', next !== 'guide');
     kbToggleBtn.blur();
+    if (activeBattle) {
+      activeBattle.kbMode = next;
+      activeBattle.typingDmgBonus = 1 + (nextDef.dmgBonus || 0);
+    }
     persistSave(save);
     if (activeRenderer) activeRenderer.resize();
-    if (!save.settings.kbCollapsed && activeBattle) {
+    if (activeBattle) {
       activeBattle.emitHud();
     }
   };
@@ -1403,7 +1702,7 @@ function startBattle(stage) {
     if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape' || CODE_TO_KEY[e.code]) {
       e.preventDefault();
       if (e.repeat) return;
-      activeBattle.handleKeyCode(e.code);
+      activeBattle.handleKeyCode(e.code, { fromVirtual: false });
     }
   };
   window.addEventListener('keydown', battleKeyListener);
@@ -1418,21 +1717,51 @@ function cleanupBattleListeners() {
   }
 }
 
-function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], demonJustUnlocked = false) {
+function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], demonJustUnlocked = false, isNewRecord = false) {
   const modal = document.createElement('div');
   modal.className = 'modal-backdrop';
-  const starStr = res.victory ? '⭐'.repeat(res.stars) + '☆'.repeat(3 - res.stars) : '💪';
+  const isSprint = stage.trainingKind === 'sprint';
+  const isEndless = stage.trainingKind === 'endless';
+  const sprintRank = isSprint ? getSprintRank(res.hits || 0) : null;
+  const starStr = isSprint
+    ? `${sprintRank.icon} ${sprintRank.name}`
+    : isEndless
+      ? `🌊 守住第 ${res.endlessWave || 1} 波`
+      : res.victory
+        ? '⭐'.repeat(res.stars) + '☆'.repeat(3 - res.stars)
+        : '💪';
   const unlockedNames = [
     ...(unlocks?.newUnits || []).map((u) => u.name),
     ...(unlocks?.newTurrets || []).map((t) => t.name),
   ];
 
+  // Variable Reward (RPE): 1-click mystery crate on victory or training completion!
+  const showChest = res.victory || isSprint || (isEndless && (res.endlessWave || 1) >= 2);
+  const chestPool = [
+    { icon: '💰', label: `額外金幣 +${Math.round(50 + res.goldReward * 0.45)}`, gold: Math.round(50 + res.goldReward * 0.45), exp: 0 },
+    { icon: '✨', label: `特訓經驗 +${Math.max(30, Math.round(res.earnedExp * 0.8))}`, gold: 0, exp: Math.max(30, Math.round(res.earnedExp * 0.8)) },
+    { icon: '💎', label: `幸運大獎 +${Math.round(90 + res.goldReward * 0.7)} 金幣`, gold: Math.round(90 + res.goldReward * 0.7), exp: 20 },
+  ];
+  // Shuffle crates
+  for (let i = chestPool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [chestPool[i], chestPool[j]] = [chestPool[j], chestPool[i]];
+  }
+
+  const titleText = isSprint
+    ? '⏱️ 極速挑戰完成！'
+    : isEndless
+      ? '♾️ 防線結算！'
+      : res.victory
+        ? (stage.isDemon ? '👑 魔王討伐！' : '🎉 任務勝利！')
+        : '🛡️ 再試一次！';
+
   modal.innerHTML = `
     <div class="modal-card ${stage.isDemon ? 'modal-demon' : ''}">
-      <h2 style="color:${res.victory ? '#fde047' : '#f87171'}">
-        ${res.victory ? (stage.isDemon ? '👑 魔王討伐！' : '🎉 任務勝利！') : '🛡️ 再試一次！'}
-      </h2>
-      <div style="font-size:26px;margin-bottom:8px;">${starStr}</div>
+      <h2 style="color:${res.victory || isSprint ? '#fde047' : '#f87171'}">${titleText}</h2>
+      <div style="font-size:24px;font-weight:900;margin-bottom:8px;color:${sprintRank ? sprintRank.color : '#fde047'};">${starStr}</div>
+      ${isNewRecord ? `<div class="unlock-banner">🎉 打破個人最高紀錄！</div>` : ''}
+      ${res.rewardMult > 1 ? `<div class="bonus-mult-line">✨ 難度＋盲打獎勵 ×${res.rewardMult.toFixed(2).replace(/\.00$/, '')}${res.feverBonusGold > 0 ? `｜🔥 狂熱 +${res.feverBonusGold} 金幣` : ''}</div>` : (res.feverBonusGold > 0 ? `<div class="bonus-mult-line">🔥 狂熱額外 +${res.feverBonusGold} 金幣</div>` : '')}
       ${demonJustUnlocked ? `<div class="unlock-banner demon-unlock-banner">👑 解鎖「魔王級」挑戰！</div>` : ''}
       ${unlockedNames.length > 0 ? `<div class="unlock-banner">🔓 解鎖：${unlockedNames.join('、')}</div>` : ''}
       ${newAchievements.length > 0 ? `<div class="unlock-banner">🏆 成就：${newAchievements.map((a) => `${a.icon}${a.name}`).join('、')}</div>` : ''}
@@ -1441,8 +1770,17 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
         <div>💰 +${res.goldReward}</div>
         <div>✨ 經驗 +${res.earnedExp}</div>
         <div>🎯 ${res.accuracy}%</div>
-        <div>🔥 連擊 ${res.maxCombo}</div>
+        <div>${isSprint ? `⌨️ ${res.hits} 鍵` : `🔥 連擊 ${res.maxCombo}`}</div>
       </div>
+      ${showChest ? `
+        <div class="mystery-chest-panel" id="mystery-chest-panel">
+          <div class="mystery-chest-title">🎁 戰利品三選一</div>
+          <div class="mystery-chest-row">
+            ${chestPool.map((_, idx) => `<button type="button" class="chest-crate-btn" data-chest-idx="${idx}">🎁</button>`).join('')}
+          </div>
+          <div class="mystery-chest-result" id="mystery-chest-result"></div>
+        </div>
+      ` : ''}
       <div class="modal-actions">
         <button class="btn-primary" id="btn-retry">🔄 再玩</button>
         ${newAchievements.length > 0 ? `<button class="btn-gold" id="btn-to-ach">🏆 領獎</button>` : `<button class="btn-gold" id="btn-to-pilot">⚡ 強化</button>`}
@@ -1452,6 +1790,31 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
   `;
 
   document.body.appendChild(modal);
+
+  if (showChest) {
+    let chestOpened = false;
+    const resultEl = modal.querySelector('#mystery-chest-result');
+    const crateBtns = [...modal.querySelectorAll('[data-chest-idx]')];
+    crateBtns.forEach((btn) => {
+      btn.onclick = () => {
+        if (chestOpened) return;
+        chestOpened = true;
+        const pickedIdx = Number(btn.dataset.chestIdx);
+        const prize = chestPool[pickedIdx];
+        if (prize.gold > 0) save.gold += prize.gold;
+        if (prize.exp > 0) addPilotExp(save, prize.exp);
+        persistSave(save);
+        sound.summon(true);
+        crateBtns.forEach((b, i) => {
+          const item = chestPool[i];
+          b.disabled = true;
+          b.textContent = item.icon;
+          b.classList.add(i === pickedIdx ? 'is-picked' : 'is-unpicked');
+        });
+        if (resultEl) resultEl.textContent = `🎉 開出：${prize.label}！`;
+      };
+    });
+  }
 
   modal.querySelector('#btn-retry').onclick = () => {
     modal.remove();
@@ -1481,7 +1844,7 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
     modal.remove();
     activeBattle = null;
     activeTab = 'stages';
-    stageMode = stage.isDemon ? 'demon' : 'normal';
+    stageMode = stage.isDemon ? 'demon' : stage.isTraining ? 'training' : 'normal';
     sound.startBgm('lobby', 'lobby');
     renderHome();
   };

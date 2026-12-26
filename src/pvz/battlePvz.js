@@ -584,14 +584,17 @@ export class BattleEngine {
   }
 
   drawNextPrompt(excludeFirstCode = null) {
-    const { lang, difficulty } = this.save.settings;
+    const { lang, difficulty, typingZone } = this.save.settings;
     const used = new Set();
     if (excludeFirstCode) used.add(excludeFirstCode);
 
     const aim = this.getAimTarget();
     const isBossFocus = Boolean(aim?.isBoss && aim.charging);
     const weight = aim ? (aim.isBoss ? 3 : aim.def.weight || 1) : 1;
-    return generateUniquePrompt(lang, difficulty, weight, used, isBossFocus);
+    return generateUniquePrompt(lang, difficulty, weight, used, isBossFocus, {
+      keyStats: this.save.keyStats,
+      zone: typingZone || 'all',
+    });
   }
 
   syncTargetPrompts() {
@@ -1569,10 +1572,18 @@ export class BattleEngine {
       this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + chargeStep);
     }
 
-    // Talent a1: 5-combo overdrive
-    if (this.hasTalent('a1') && this.combo > 0 && this.combo % 5 === 0) {
-      this.redOverdriveTimer = 5.0;
+    // Talent a1: 5-combo overdrive + Fever Mode every 15 combo (10 when blind)
+    const feverStep = this.save.settings?.kbCollapsed ? 10 : 15;
+    if (this.combo > 0 && this.combo % feverStep === 0) {
+      this.redOverdriveTimer = Math.max(this.redOverdriveTimer, 8.0);
       sound.overdrive();
+      this.spawnText(this.cols * 0.45, Math.floor(this.lanes / 2), '🔥 狂熱光能！', '#fde047', 22);
+    } else if (this.hasTalent('a1') && this.combo > 0 && this.combo % 5 === 0) {
+      this.redOverdriveTimer = Math.max(this.redOverdriveTimer, 5.0);
+      sound.overdrive();
+    }
+    if (this.redOverdriveTimer > 0) {
+      this.feverBonusGold = Math.min(100, (this.feverBonusGold || 0) + 2);
     }
 
     // Dynamically resolve best target on every keystroke (never locked to a dead/stale monster!)
@@ -1617,16 +1628,17 @@ export class BattleEngine {
       lane1: shotLane,
       x2: shotX,
       lane2: shotLane,
-      color: '#38bdf8',
+      color: this.redOverdriveTimer > 0 ? '#fde047' : '#38bdf8',
       width: 8,
       life: 0.22,
       maxLife: 0.22,
     });
 
+    const comboMult = 1 + Math.min(this.combo, 25) * 0.02;
     if (target) {
       const aimBonus = target.aimMark > 0 ? 1.25 : 1.0;
       const odMult = this.redOverdriveTimer > 0 ? 1.25 : 1.0;
-      const chipDmg = Math.round(28 * this.atkMult * aimBonus * odMult);
+      const chipDmg = Math.round(22 * this.atkMult * comboMult * aimBonus * odMult);
       this.damageEnemyDirect(target, chipDmg, '#38bdf8', { breakArmor: true, showDmg: true });
     } else {
       this.spawnParticles(shotX, shotLane, '#38bdf8', 8);
@@ -1655,7 +1667,7 @@ export class BattleEngine {
 
   executeWordFinisher(prompt, lastTarget, fallbackLane) {
     const wordLen = Math.max(1, prompt.keys.length);
-    const lenMult = 1 + (wordLen - 1) * 0.16;
+    const lenMult = 1 + (wordLen - 1) * 0.36;
     const odMult = this.redOverdriveTimer > 0 ? 1.25 : 1.0;
 
     // Bonus: Pure-keyboard players automatically snag any active airdrop on word completion!
@@ -2092,14 +2104,21 @@ export class BattleEngine {
 
     const totalKeys = this.hits + this.misses;
     const accuracy = totalKeys > 0 ? Math.round((this.hits / totalKeys) * 100) : 100;
-    const goldReward = victory ? this.stage.rewardGold + stars * 25 : Math.round(this.stage.rewardGold * 0.25);
-    const bonusExp = victory ? 35 + this.stage.id * 15 : 10;
+    const diffMult = this.save.settings?.difficulty === 'word' ? 1.75 : this.save.settings?.difficulty === 'combo' ? 1.35 : 1.0;
+    const blindMult = this.save.settings?.kbCollapsed ? 1.35 : 1.0;
+    const rewardMult = Number((diffMult * blindMult).toFixed(2));
+    const baseGold = victory ? this.stage.rewardGold + stars * 25 : Math.round(this.stage.rewardGold * 0.25);
+    const baseBonusExp = victory ? 35 + this.stage.id * 15 : 10;
+    const goldReward = Math.round(baseGold * rewardMult) + (this.feverBonusGold || 0);
+    const bonusExp = Math.round(baseBonusExp * rewardMult);
 
     this.callbacks.onBattleEnd?.({
       victory,
       stars,
       intactSweepers,
       goldReward,
+      feverBonusGold: this.feverBonusGold || 0,
+      rewardMult,
       earnedExp: this.earnedExp + bonusExp,
       bonusExp,
       accuracy,
