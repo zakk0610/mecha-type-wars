@@ -137,13 +137,15 @@ body.in-battle #app {
 .pvz-topbar .b-card-name {
   font-size: 12px;
   font-weight: 900;
+  color: #0f172a;
+  text-shadow: none;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
 }
 
-.b-card-cost {
+.pvz-topbar .b-card-cost {
   font-size: 12px;
   font-weight: 900;
 }

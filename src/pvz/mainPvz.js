@@ -28,6 +28,7 @@ import { BattleEngine } from './battlePvz.js';
 import { VirtualKeyboardUI } from '../ui/keyboard.js';
 import { showInfoModal, closeInfoModal } from '../ui/infoModal.js';
 import { openStarHelpModal, closeStarHelpModal } from '../ui/starHelpModal.js';
+import { uiIcon, uiStars, splitLeadingIcon } from '../ui/icons.js';
 
 const appEl = document.getElementById('app');
 
@@ -75,29 +76,29 @@ function renderHome() {
   appEl.innerHTML = `
     <header class="topbar">
       <div class="brand">
-        <span class="brand-logo">🤖</span>
+        <span class="brand-logo">${uiIcon('brand', { size: 30 })}</span>
         <h1>機甲打字大戰爭</h1>
         <span class="mode-tag">守城模式</span>
       </div>
       <div class="pilot-pill-row">
-        <a class="mode-switch-link" href="./index.html">🔄 經典模式</a>
-        <span class="pill pill-lv">🧑‍🚀 ${save.level} 級</span>
-        <span class="pill pill-gold">💰 ${save.gold}</span>
-        <button class="pill pill-star pill-help" id="btn-star-help" type="button" title="關卡星數說明" aria-label="關卡星數說明">⭐ ${totalStars}/${STAGES.length * 3}<span class="help-dot" aria-hidden="true">?</span></button>
-        <button class="icon-btn ${save.settings.bgm ? '' : 'is-off'}" id="btn-bgm" title="背景音樂">🎵</button>
-        <button class="icon-btn" id="btn-mute" title="全部聲音">${save.settings.muted ? '🔇' : '🔊'}</button>
-        <button class="icon-btn" id="btn-tts" title="唸字">${save.settings.tts ? '🗣️' : '🤫'}</button>
+        <a class="mode-switch-link ui-inline" href="./index.html">${uiIcon('switch', { size: 15 })}<span>經典模式</span></a>
+        <span class="pill pill-lv">${uiIcon('pilot', { size: 16 })}<span>${save.level} 級</span></span>
+        <span class="pill pill-gold">${uiIcon('gold', { size: 16 })}<span>${save.gold}</span></span>
+        <button class="pill pill-star pill-help" id="btn-star-help" type="button" title="關卡星數說明" aria-label="關卡星數說明">${uiIcon('star', { size: 16 })}<span>${totalStars}/${STAGES.length * 3}</span><span class="help-dot" aria-hidden="true">?</span></button>
+        <button class="icon-btn icon-btn-sq ${save.settings.bgm ? '' : 'is-off'}" id="btn-bgm" title="背景音樂" aria-label="背景音樂">${uiIcon('bgm', { size: 18 })}</button>
+        <button class="icon-btn icon-btn-sq" id="btn-mute" title="全部聲音" aria-label="全部聲音">${uiIcon(save.settings.muted ? 'sound_off' : 'sound_on', { size: 18 })}</button>
+        <button class="icon-btn icon-btn-sq" id="btn-tts" title="唸字" aria-label="唸字">${uiIcon(save.settings.tts ? 'tts_on' : 'tts_off', { size: 18 })}</button>
       </div>
     </header>
 
     <nav class="tabs">
-      <button class="tab-btn ${activeTab === 'stages' ? 'active' : ''}" data-tab="stages">🗺️ 出擊</button>
-      <button class="tab-btn ${activeTab === 'pilot' ? 'active' : ''}" data-tab="pilot">
-        ⚡ 強化
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'stages' ? 'active' : ''}" data-tab="stages">${uiIcon('map', { size: 19 })}<span>出擊</span></button>
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'pilot' ? 'active' : ''}" data-tab="pilot">
+        ${uiIcon('bolt', { size: 19 })}<span>強化</span>
         ${availStat + availTalent > 0 ? `<span class="badge-dot">+${availStat + availTalent}</span>` : ''}
       </button>
-      <button class="tab-btn ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar">🤖 機甲</button>
-      <button class="tab-btn ${activeTab === 'save' ? 'active' : ''}" data-tab="save">💾 存檔</button>
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar">${uiIcon('mecha', { size: 19 })}<span>機甲</span></button>
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'save' ? 'active' : ''}" data-tab="save">${uiIcon('save', { size: 19 })}<span>存檔</span></button>
     </nav>
 
     <main id="tab-content"></main>
@@ -169,15 +170,15 @@ function renderStagesTab(container) {
   container.innerHTML = `
     <div class="typing-bar">
       <div class="seg-group">
-        <span class="seg-label">⌨️</span>
+        <span class="seg-label ui-inline" title="輸入語言">${uiIcon('keyboard', { size: 18 })}</span>
         <button class="seg-btn ${lang === 'zh' ? 'active' : ''}" data-lang="zh">ㄅㄆㄇ</button>
         <button class="seg-btn ${lang === 'en' ? 'active' : ''}" data-lang="en">ABC</button>
       </div>
       <div class="seg-group">
-        <span class="seg-label">🎯</span>
-        <button class="seg-btn ${difficulty === 'starter' ? 'active' : ''}" data-diff="starter" title="單鍵入門">⭐</button>
-        <button class="seg-btn ${difficulty === 'combo' ? 'active' : ''}" data-diff="combo" title="短詞練習">⭐⭐</button>
-        <button class="seg-btn ${difficulty === 'word' ? 'active' : ''}" data-diff="word" title="詞語挑戰">⭐⭐⭐</button>
+        <span class="seg-label ui-inline" title="打字難度">${uiIcon('target', { size: 18 })}</span>
+        <button class="seg-btn seg-btn-stars ${difficulty === 'starter' ? 'active' : ''}" data-diff="starter" title="單鍵入門" aria-label="單鍵入門">${uiStars(1, 1, 15)}</button>
+        <button class="seg-btn seg-btn-stars ${difficulty === 'combo' ? 'active' : ''}" data-diff="combo" title="短詞練習" aria-label="短詞練習">${uiStars(2, 2, 15)}</button>
+        <button class="seg-btn seg-btn-stars ${difficulty === 'word' ? 'active' : ''}" data-diff="word" title="詞語挑戰" aria-label="詞語挑戰">${uiStars(3, 3, 15)}</button>
         <button type="button" class="help-btn help-btn-sm" id="btn-typing-help" title="打字難度說明" aria-label="打字難度說明">?</button>
       </div>
     </div>
@@ -185,7 +186,6 @@ function renderStagesTab(container) {
     <div class="stage-grid">
       ${STAGES.map((st) => {
         const stars = save.stageStars[st.id] || 0;
-        const starStr = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
         const pendingRewards = getStageUnlocks(st.id).filter((r) => !r.unlocked);
         return `
           <div class="stage-card">
@@ -193,15 +193,15 @@ function renderStagesTab(container) {
               <div class="stage-head">
                 <span class="stage-title">${st.name}<span class="stage-lane-pill">${st.lanes} 路</span></span>
                 <span class="talent-node-actions">
-                  <button class="stage-stars" type="button" data-star-help title="關卡星數說明" aria-label="關卡星數說明">${starStr}</button>
+                  <button class="stage-stars ui-inline" type="button" data-star-help title="關卡星數說明" aria-label="關卡星數說明">${uiStars(stars, 3, 15)}</button>
                   <button type="button" class="help-btn help-btn-light help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
                 </span>
               </div>
-              ${pendingRewards.length > 0 ? `<div class="stage-gift-pill">🎁 解鎖：${pendingRewards.map((r) => r.name).join('・')}</div>` : ''}
+              ${pendingRewards.length > 0 ? `<div class="stage-gift-pill ui-inline">${uiIcon('gift', { size: 14 })}<span>解鎖：${pendingRewards.map((r) => r.name).join('・')}</span></div>` : ''}
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:14px;font-weight:900;color:#b45309;">💰 ${st.rewardGold}</span>
-              <button class="btn-primary" data-start-stage="${st.id}">🚀 出擊</button>
+              <span class="ui-inline" style="font-size:14px;font-weight:900;color:#b45309;">${uiIcon('gold', { size: 15 })}<span>${st.rewardGold}</span></span>
+              <button class="btn-primary ui-inline" data-start-stage="${st.id}">${uiIcon('rocket', { size: 16 })}<span>出擊</span></button>
             </div>
           </div>
         `;
@@ -284,7 +284,7 @@ function renderPilotTab(container) {
   container.innerHTML = `
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">🧑‍🚀 機師經驗</h3>
+        <h3 class="panel-title ui-inline">${uiIcon('pilot', { size: 20 })}<span>機師經驗</span></h3>
         <span style="font-size:13px;color:#cbd5e1;font-weight:800;">${save.exp} / ${nextExp}</span>
       </div>
       <div class="exp-bar-wrap"><div class="exp-bar-fill" style="width:${pct}%"></div></div>
@@ -292,8 +292,8 @@ function renderPilotTab(container) {
 
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">📊 能力・剩餘 <span style="color:#4ade80">${availStat}</span> 點</h3>
-        <button class="btn-ghost" id="btn-reset-stats">🔄 重配</button>
+        <h3 class="panel-title ui-inline">${uiIcon('stats', { size: 20 })}<span>能力・剩餘 <span style="color:#4ade80">${availStat}</span> 點</span></h3>
+        <button class="btn-ghost ui-inline" id="btn-reset-stats">${uiIcon('retry', { size: 15 })}<span>重配</span></button>
       </div>
       <div class="stat-grid">
         ${PILOT_STATS.map((st) => {
@@ -302,7 +302,7 @@ function renderPilotTab(container) {
             <div class="stat-card">
               <div class="stat-top">
                 <span class="stat-name-wrap">
-                  <span>${st.icon} ${st.name}</span>
+                  <span class="ui-inline">${uiIcon(st.icon, { size: 19 })}<span>${st.name}</span></span>
                   <button type="button" class="help-btn help-btn-sm" data-stat-info="${st.id}" aria-label="${st.name}說明">?</button>
                 </span>
                 <span class="stat-val">+${val}</span>
@@ -320,14 +320,16 @@ function renderPilotTab(container) {
 
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">🌟 天賦・剩餘 <span style="color:#facc15">${availTalent}</span> 點</h3>
-        <button class="btn-ghost" id="btn-reset-talents">🔄 重配</button>
+        <h3 class="panel-title ui-inline">${uiIcon('star_burst', { size: 20 })}<span>天賦・剩餘 <span style="color:#facc15">${availTalent}</span> 點</span></h3>
+        <button class="btn-ghost ui-inline" id="btn-reset-talents">${uiIcon('retry', { size: 15 })}<span>重配</span></button>
       </div>
       <div class="talent-grid">
-        ${TALENT_TREES.map((tree) => `
+        ${TALENT_TREES.map((tree) => {
+          const treeHead = splitLeadingIcon(tree.name);
+          return `
           <div class="talent-branch">
             <div class="talent-branch-head">
-              <h4 style="color:${tree.color};margin:0;">${tree.name}</h4>
+              <h4 class="ui-inline" style="color:${tree.color};margin:0;">${treeHead.iconKey ? uiIcon(treeHead.iconKey, { size: 18 }) : ''}<span>${treeHead.text}</span></h4>
             </div>
             ${tree.nodes.map((node, idx) => {
               const unlocked = save.talents.includes(node.id);
@@ -337,14 +339,15 @@ function renderPilotTab(container) {
                 <div class="talent-node talent-node-row ${unlocked ? 'unlocked' : canUnlock ? 'can-add' : 'locked'}" data-talent="${node.id}">
                   <span class="talent-node-name" style="font-size:15px;font-weight:900;">${node.name}</span>
                   <span class="talent-node-actions">
-                    <span class="talent-rank-badge">${unlocked ? '✅' : canUnlock ? '✨ 學習' : '🔒'}</span>
+                    <span class="talent-rank-badge ui-inline">${unlocked ? uiIcon('check', { size: 15 }) : canUnlock ? `${uiIcon('sparkle', { size: 14 })}<span>學習</span>` : uiIcon('lock', { size: 14 })}</span>
                     <button type="button" class="help-btn help-btn-sm" data-talent-info="${node.id}" aria-label="${node.name}說明">?</button>
                   </span>
                 </div>
               `;
             }).join('')}
           </div>
-        `).join('')}
+          `;
+        }).join('')}
       </div>
     </div>
 
@@ -352,7 +355,7 @@ function renderPilotTab(container) {
       <div class="panel">
         <div class="panel-header" style="margin-bottom:8px;">
           <span class="panel-title-wrap">
-            <h3 class="panel-title">🎯 常按錯的鍵</h3>
+            <h3 class="panel-title ui-inline">${uiIcon('target', { size: 19 })}<span>常按錯的鍵</span></h3>
             <button type="button" class="help-btn help-btn-sm" id="btn-weak-help" aria-label="錯鍵說明">?</button>
           </span>
         </div>
@@ -468,7 +471,7 @@ function renderHangarTab(container) {
   container.innerHTML = `
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">🏰 基地大砲</h3>
+        <h3 class="panel-title ui-inline">${uiIcon('fortress', { size: 20 })}<span>基地大砲</span></h3>
       </div>
       <div class="turret-grid">
         ${BASE_TURRETS.map((t) => {
@@ -477,17 +480,17 @@ function renderHangarTab(container) {
           return `
             <div class="turret-card ${selected ? 'selected' : ''} ${unlocked ? '' : 'locked-card'}" data-turret="${unlocked ? t.id : ''}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <span style="font-size:17px;font-weight:900;color:${t.color};">${t.icon} ${t.name}</span>
+                <span class="ui-inline" style="font-size:17px;font-weight:900;color:${t.color};">${uiIcon(t.icon, { size: 20 })}<span>${t.name}</span></span>
                 <span class="talent-node-actions">
-                  <span>${selected ? '✅' : unlocked ? '' : '🔒'}</span>
+                  <span class="ui-inline">${selected ? uiIcon('check', { size: 17 }) : unlocked ? '' : uiIcon('lock', { size: 16 })}</span>
                   <button type="button" class="help-btn help-btn-sm" data-turret-info="${t.id}" aria-label="${t.name}說明">?</button>
                 </span>
               </div>
               ${!unlocked ? `
                 <div class="unlock-row">
                   <span class="unlock-cond">第 ${t.unlockStage} 關解鎖</span>
-                  <button class="btn-gold btn-sm" data-unlock-turret="${t.id}" ${save.gold < t.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                    💰${t.unlockGold} 搶先買
+                  <button class="btn-gold btn-sm ui-inline" data-unlock-turret="${t.id}" ${save.gold < t.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
+                    ${uiIcon('gold', { size: 14 })}<span>${t.unlockGold} 搶先買</span>
                   </button>
                 </div>
               ` : ''}
@@ -499,7 +502,7 @@ function renderHangarTab(container) {
 
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title">⚔️ 出戰陣容</h3>
+        <h3 class="panel-title ui-inline">${uiIcon('swords', { size: 20 })}<span>出戰陣容</span></h3>
         <span style="font-size:14px;color:#bae6fd;font-weight:800;">${save.deck.length}/5</span>
       </div>
       <div class="hangar-grid">
@@ -512,40 +515,46 @@ function renderHangarTab(container) {
           const inDeck = save.deck.includes(u.id);
           const spriteUrl = MECHA_SPRITE_URLS[u.id];
           return `
-            <div class="unit-card-hangar ${inDeck ? 'in-deck' : ''} ${unlocked ? '' : 'locked-unit'}">
+            <div class="unit-card-hangar ${inDeck ? 'in-deck' : ''} ${unlocked ? '' : 'locked-unit'}" style="--unit-accent:${u.color};">
               <div class="hangar-card-head">
-                <img class="hangar-sprite ${evo >= 2 ? 'evo-max' : evo >= 1 ? 'evo-mid' : ''}" src="${spriteUrl}" alt="${evoTitle}" />
+                <div class="hangar-bay ${evo >= 2 ? 'evo-max' : evo >= 1 ? 'evo-mid' : ''}">
+                  <img class="hangar-sprite" src="${spriteUrl}" alt="${evoTitle}" />
+                </div>
                 <div style="flex:1;min-width:0;">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                    <span style="font-weight:900;font-size:17px;">${evoTitle}</span>
+                    <span class="hangar-unit-title">${evoTitle}</span>
                     <span class="talent-node-actions">
                       ${unlocked
-                        ? `<span style="background:${u.color};color:#fff;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:900;">${lv} 級</span>`
-                        : `<span style="font-size:15px;">🔒</span>`
+                        ? `<span class="hangar-lv-pill" style="background:${u.color};">${lv} 級</span>`
+                        : `<span class="ui-inline">${uiIcon('lock', { size: 16 })}</span>`
                       }
-                      <button type="button" class="help-btn help-btn-light help-btn-sm" data-unit-info="${u.id}" aria-label="${evoTitle}說明">?</button>
+                      <button type="button" class="help-btn help-btn-sm" data-unit-info="${u.id}" aria-label="${evoTitle}說明">?</button>
                     </span>
                   </div>
-                  <div style="font-size:13px;font-weight:800;color:#2563eb;margin-top:4px;">${u.role}</div>
-                  <div style="font-size:13px;font-weight:800;color:#0f172a;margin-top:6px;">
-                    ⚡${u.cost} ｜ ❤️${Math.round(u.baseHp * (1 + (lv - 1) * 0.16))} ｜ ⚔️${Math.round(u.baseAtk * (1 + (lv - 1) * 0.16))}
+                  <div class="hangar-unit-role">${u.role}</div>
+                  <div class="hangar-unit-stats ui-inline">
+                    <span class="ui-stat-chip">${uiIcon('bolt', { size: 14 })}<span>${u.cost}</span></span>
+                    <span class="ui-stat-sep">｜</span>
+                    <span class="ui-stat-chip">${uiIcon('heart', { size: 14 })}<span>${Math.round(u.baseHp * (1 + (lv - 1) * 0.16))}</span></span>
+                    <span class="ui-stat-sep">｜</span>
+                    <span class="ui-stat-chip">${uiIcon('sword', { size: 14 })}<span>${Math.round(u.baseAtk * (1 + (lv - 1) * 0.16))}</span></span>
                   </div>
                 </div>
               </div>
               ${unlocked ? `
                 <div style="display:flex;gap:8px;margin-top:2px;">
-                  <button class="btn-gold" style="flex:1;" data-upgrade="${u.id}" ${save.gold < upCost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                    ⬆️ 💰${upCost}
+                  <button class="btn-gold ui-inline ui-inline-center" style="flex:1;" data-upgrade="${u.id}" ${save.gold < upCost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
+                    ${uiIcon('upgrade', { size: 15 })}${uiIcon('gold', { size: 15 })}<span>${upCost}</span>
                   </button>
-                  <button class="btn-ghost" data-toggle-deck="${u.id}" style="background:${inDeck ? '#2563eb' : '#475569'};color:#fff;">
-                    ${inDeck ? '✅ 已上場' : '上場'}
+                  <button class="btn-ghost ui-inline ui-inline-center" data-toggle-deck="${u.id}" style="background:${inDeck ? '#2563eb' : '#334155'};border-color:${inDeck ? '#93c5fd' : '#475569'};color:#fff;">
+                    ${inDeck ? `${uiIcon('check', { size: 15 })}<span>已上場</span>` : '<span>上場</span>'}
                   </button>
                 </div>
               ` : `
                 <div class="unlock-row-light">
-                  <span style="font-size:13px;font-weight:800;color:#64748b;">第 ${u.unlockStage} 關解鎖</span>
-                  <button class="btn-gold btn-sm" data-unlock-unit="${u.id}" ${save.gold < u.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                    💰${u.unlockGold} 搶先買
+                  <span style="font-size:13px;font-weight:800;color:#94a3b8;">第 ${u.unlockStage} 關解鎖</span>
+                  <button class="btn-gold btn-sm ui-inline" data-unlock-unit="${u.id}" ${save.gold < u.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
+                    ${uiIcon('gold', { size: 14 })}<span>${u.unlockGold} 搶先買</span>
                   </button>
                 </div>
               `}
@@ -572,7 +581,7 @@ function renderHangarTab(container) {
           { label: '⚡ 充能方式', text: `3 連擊起打字集能（約 ${t.chargeTime} 鍵集滿，8 連擊更快）`, state: 'accent' },
           { label: '💥 基礎威力', text: `${t.baseDmg}`, state: 'accent' },
         ],
-        note: unlocked ? '' : `過第 ${t.unlockStage} 關免費解鎖，或花 💰${t.unlockGold} 搶先買。`,
+        note: unlocked ? '' : `過第 ${t.unlockStage} 關免費解鎖，或花 ${t.unlockGold} 金幣搶先買。`,
       });
     };
   });
@@ -588,7 +597,7 @@ function renderHangarTab(container) {
       const evoTitle = u.evolutions[evo].title;
       showInfoModal({
         title: evoTitle,
-        badge: `${u.role}・${unlocked ? `${lv} 級` : '🔒 未解鎖'}`,
+        badge: `${u.role}・${unlocked ? `${lv} 級` : '未解鎖'}`,
         accent: u.color,
         summary: u.desc,
         items: u.evolutions.map((ev, idx) => ({
@@ -598,7 +607,7 @@ function renderHangarTab(container) {
         })),
         note: unlocked
           ? '每升 1 級血量與攻擊 +16%，達 5 級與 10 級外觀進化！'
-          : `過第 ${u.unlockStage} 關免費解鎖，或花 💰${u.unlockGold} 搶先買。`,
+          : `過第 ${u.unlockStage} 關免費解鎖，或花 ${u.unlockGold} 金幣搶先買。`,
       });
     };
   });
@@ -666,32 +675,33 @@ function renderHangarTab(container) {
 
 function renderSaveTab(container) {
   const code = exportSaveCode(save);
+  const parsedNotice = saveNotice ? splitLeadingIcon(saveNotice) : null;
   container.innerHTML = `
     <div class="panel">
       <div class="panel-header" style="margin-bottom:10px;">
         <span class="panel-title-wrap">
-          <h3 class="panel-title">💾 存檔代碼</h3>
+          <h3 class="panel-title ui-inline">${uiIcon('save', { size: 20 })}<span>存檔代碼</span></h3>
           <button type="button" class="help-btn help-btn-sm" id="btn-save-help" aria-label="存檔說明">?</button>
         </span>
       </div>
       <div style="margin-bottom:10px;">
-        <div style="font-size:13px;font-weight:800;margin-bottom:4px;">📤 匯出</div>
+        <div class="ui-inline" style="font-size:13px;font-weight:800;margin-bottom:4px;">${uiIcon('export_up', { size: 15 })}<span>匯出</span></div>
         <textarea class="save-box" id="export-box" readonly>${code}</textarea>
-        <button class="btn-primary" id="btn-copy-save" style="margin-top:6px;">📋 複製</button>
+        <button class="btn-primary ui-inline" id="btn-copy-save" style="margin-top:6px;">${uiIcon('copy', { size: 16 })}<span>複製</span></button>
       </div>
       <hr style="border-color:#334155;margin:14px 0;" />
       <div>
-        <div style="font-size:13px;font-weight:800;margin-bottom:4px;">📥 匯入</div>
+        <div class="ui-inline" style="font-size:13px;font-weight:800;margin-bottom:4px;">${uiIcon('import_down', { size: 15 })}<span>匯入</span></div>
         <textarea class="save-box" id="import-box" placeholder="貼上存檔代碼"></textarea>
-        <button class="btn-gold" id="btn-import-save" style="margin-top:6px;">✅ 匯入</button>
+        <button class="btn-gold ui-inline" id="btn-import-save" style="margin-top:6px;">${uiIcon('check', { size: 16 })}<span>匯入</span></button>
       </div>
-      ${saveNotice ? `<div class="save-notice">${saveNotice}</div>` : ''}
+      ${parsedNotice ? `<div class="save-notice ui-inline">${parsedNotice.iconKey ? uiIcon(parsedNotice.iconKey, { size: 15 }) : ''}<span>${parsedNotice.text}</span></div>` : ''}
     </div>
 
     <div class="panel panel-danger">
       <div class="panel-header" style="margin-bottom:0;">
-        <h3 class="panel-title danger-title">⚠️ 清空進度</h3>
-        <button class="btn-danger" id="btn-reset-save">🗑️ 重新開始</button>
+        <h3 class="panel-title danger-title ui-inline">${uiIcon('warn', { size: 20 })}<span>清空進度</span></h3>
+        <button class="btn-danger ui-inline" id="btn-reset-save">${uiIcon('trash', { size: 16 })}<span>重新開始</span></button>
       </div>
     </div>
   `;
@@ -744,11 +754,11 @@ function showResetConfirmModal() {
   modal.className = 'modal-backdrop';
   modal.innerHTML = `
     <div class="modal-card modal-danger" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title">
-      <h2 id="reset-modal-title" style="color:#f87171;">⚠️ 要重新開始嗎？</h2>
+      <h2 id="reset-modal-title" class="ui-inline ui-inline-center" style="color:#f87171;">${uiIcon('warn', { size: 22 })}<span>要重新開始嗎？</span></h2>
       <p class="modal-desc">等級、金幣、機甲與關卡都會清空，建議先複製存檔代碼備份。</p>
       <div class="modal-actions">
         <button class="btn-ghost" id="btn-cancel-reset">取消</button>
-        <button class="btn-danger" id="btn-confirm-reset">🗑️ 確定重新開始</button>
+        <button class="btn-danger ui-inline" id="btn-confirm-reset">${uiIcon('trash', { size: 16 })}<span>確定重新開始</span></button>
       </div>
     </div>
   `;
@@ -800,17 +810,17 @@ function startBattle(stage) {
     <div class="battle-shell ${kbCollapsed ? 'kb-collapsed' : ''}" id="battle-shell">
       <div class="pvz-topbar">
         <div class="pvz-top-left">
-          <button class="icon-btn" id="btn-exit-battle" title="離開">⬅️</button>
-          <div class="energy-box" id="hud-energy">⚡ ${stage.startEnergy || 120}</div>
+          <button class="icon-btn icon-btn-sq" id="btn-exit-battle" title="離開" aria-label="離開">${uiIcon('back', { size: 17 })}</button>
+          <div class="energy-box ui-inline ui-inline-center" id="hud-energy">${uiIcon('bolt', { size: 16 })}<span id="hud-energy-val">${stage.startEnergy || 120}</span></div>
         </div>
 
         <div class="battle-cards" id="battle-cards"></div>
 
         <div class="pvz-top-right">
-          <button class="shovel-btn" id="btn-shovel" title="回收退還能量">🔧 回收</button>
-          <span class="wave-pill" id="hud-wave">🌊 1/${stage.waves.length}</span>
-          <button class="icon-btn ${save.settings.bgm ? '' : 'is-off'}" id="btn-battle-bgm" title="背景音樂">🎵</button>
-          <button class="icon-btn ${kbCollapsed ? 'is-off' : ''}" id="btn-toggle-kb" title="觸控鍵盤">⌨️</button>
+          <button class="shovel-btn ui-inline" id="btn-shovel" title="回收退還能量">${uiIcon('wrench', { size: 15 })}<span>回收</span></button>
+          <span class="wave-pill ui-inline" id="hud-wave">${uiIcon('wave', { size: 15 })}<span id="hud-wave-val">1/${stage.waves.length}</span></span>
+          <button class="icon-btn icon-btn-sq ${save.settings.bgm ? '' : 'is-off'}" id="btn-battle-bgm" title="背景音樂" aria-label="背景音樂">${uiIcon('bgm', { size: 17 })}</button>
+          <button class="icon-btn icon-btn-sq ${kbCollapsed ? 'is-off' : ''}" id="btn-toggle-kb" title="觸控鍵盤" aria-label="觸控鍵盤">${uiIcon('keyboard', { size: 17 })}</button>
         </div>
       </div>
 
@@ -820,17 +830,17 @@ function startBattle(stage) {
 
       <div class="pvz-bottombar">
         <div class="pvz-bot-left">
-          <span class="pill pill-lv" id="hud-combo">🔥 0</span>
-          <span class="pill pill-star" id="hud-sweepers" title="每路清道輪">🛞 ${stage.lanes}</span>
+          <span class="pill pill-lv ui-inline" id="hud-combo">${uiIcon('flame', { size: 15 })}<span id="hud-combo-val">0</span></span>
+          <span class="pill pill-star ui-inline" id="hud-sweepers" title="每路清道輪">${uiIcon('wheel', { size: 15 })}<span id="hud-sweepers-val">${stage.lanes}</span></span>
         </div>
 
         <div class="pvz-bot-center" id="pvz-center-slot">
-          <button class="prep-action-btn auto-place" id="btn-auto-place">✨ 推薦排陣</button>
-          <button class="prep-action-btn start-wave" id="btn-start-wave">🚀 馬上開戰</button>
+          <button class="prep-action-btn auto-place ui-inline" id="btn-auto-place">${uiIcon('sparkle', { size: 16 })}<span>推薦排陣</span></button>
+          <button class="prep-action-btn start-wave ui-inline" id="btn-start-wave">${uiIcon('rocket', { size: 16 })}<span>馬上開戰</span></button>
         </div>
 
         <div class="pvz-bot-right">
-          <button class="cannon-btn" id="btn-cannon">💥 0%</button>
+          <button class="cannon-btn ui-inline" id="btn-cannon"><span id="btn-cannon-icon" class="ui-inline">${uiIcon('boom', { size: 16 })}</span><span id="btn-cannon-val">0%</span></button>
         </div>
       </div>
 
@@ -843,12 +853,15 @@ function startBattle(stage) {
   const cardsEl = document.getElementById('battle-cards');
   const kbEl = document.getElementById('virtual-keyboard');
   const energyEl = document.getElementById('hud-energy');
-  const waveEl = document.getElementById('hud-wave');
-  const comboEl = document.getElementById('hud-combo');
-  const sweepersEl = document.getElementById('hud-sweepers');
+  const energyValEl = document.getElementById('hud-energy-val');
+  const waveValEl = document.getElementById('hud-wave-val');
+  const comboValEl = document.getElementById('hud-combo-val');
+  const sweepersValEl = document.getElementById('hud-sweepers-val');
   const centerSlotEl = document.getElementById('pvz-center-slot');
   const shovelBtn = document.getElementById('btn-shovel');
   const cannonBtn = document.getElementById('btn-cannon');
+  const cannonIconEl = document.getElementById('btn-cannon-icon');
+  const cannonValEl = document.getElementById('btn-cannon-val');
   const kbToggleBtn = document.getElementById('btn-toggle-kb');
 
   const renderer = new BattleRenderer(canvas);
@@ -863,6 +876,8 @@ function startBattle(stage) {
   let lastComboStr = '';
   let lastWaveStr = '';
   let lastSweeperStr = '';
+  let lastCannonTurretId = '';
+  let lastCannonLabel = '';
   let lastCenterSig = '';
 
   const initCardRefs = (cards) => {
@@ -880,7 +895,7 @@ function startBattle(stage) {
         <img class="b-card-thumb" src="${spriteUrl}" alt="${evoTitle}" />
         <div class="b-card-info">
           <span class="b-card-name">${evoTitle}</span>
-          <span class="b-card-cost" style="color:${c.def.color}">⚡${c.cost}</span>
+          <span class="b-card-cost ui-inline" style="color:${c.def.color};gap:2px;">${uiIcon('bolt', { size: 12 })}<span>${c.cost}</span></span>
         </div>
       `;
       btn.onclick = () => {
@@ -901,8 +916,8 @@ function startBattle(stage) {
       if (sig === lastCenterSig) return;
       lastCenterSig = sig;
       centerSlotEl.innerHTML = `
-        <button class="prep-action-btn auto-place" id="btn-auto-place">✨ 推薦排陣</button>
-        <button class="prep-action-btn start-wave" id="btn-start-wave">🚀 馬上開戰</button>
+        <button class="prep-action-btn auto-place ui-inline" id="btn-auto-place">${uiIcon('sparkle', { size: 16 })}<span>推薦排陣</span></button>
+        <button class="prep-action-btn start-wave ui-inline" id="btn-start-wave">${uiIcon('rocket', { size: 16 })}<span>馬上開戰</span></button>
       `;
       const autoBtn = centerSlotEl.querySelector('#btn-auto-place');
       const startBtn = centerSlotEl.querySelector('#btn-start-wave');
@@ -930,7 +945,7 @@ function startBattle(stage) {
     lastCenterSig = sig;
 
     const heatCls = isOverheated ? ' is-overheated' : '';
-    let dockHtml = `<div class="typing-dock${heatCls}"><span class="typing-idle">⌨️ 打字攻擊！</span></div>`;
+    let dockHtml = `<div class="typing-dock${heatCls}"><span class="typing-idle ui-inline">${uiIcon('keyboard', { size: 17 })}<span>打字攻擊！</span></span></div>`;
     if (p) {
       const keysHtml = p.keys
         .map((k, idx) => {
@@ -942,16 +957,16 @@ function startBattle(stage) {
         .join('');
       const wordHtml = p.wordLabel ? `<span class="target-word">${p.wordLabel}</span>` : '';
       const focusHtml = hud.isManualFocus
-        ? `<button type="button" class="focus-lane-pill" id="btn-clear-focus" title="回到自動追擊">🎯 第${hud.focusLane + 1}路 ✕</button>`
+        ? `<button type="button" class="focus-lane-pill ui-inline" id="btn-clear-focus" title="回到自動追擊">${uiIcon('target', { size: 14 })}<span>第${hud.focusLane + 1}路 ✕</span></button>`
         : '';
       const nextPreviewText = np ? (np.wordLabel || np.keys.map((k) => k.label).join('')) : '';
       const nextHtml = nextPreviewText
         ? `<span class="typing-next" title="下一題">➜ ${nextPreviewText}</span>`
         : '';
       const leadIconHtml = isOverheated
-        ? '<span class="typing-lead-icon">👀</span>'
+        ? `<span class="typing-lead-icon ui-inline">${uiIcon('eye', { size: 18 })}</span>`
         : hud.isBossCharging
-          ? '<span class="typing-lead-icon">💥</span>'
+          ? `<span class="typing-lead-icon ui-inline">${uiIcon('boom', { size: 18 })}</span>`
           : '';
       const alertCls = hud.isBossCharging ? ' boss-alert' : '';
       dockHtml = `
@@ -965,7 +980,7 @@ function startBattle(stage) {
     }
 
     const buildHtml = hud.canQuickBuild
-      ? `<button class="quick-build-btn" id="btn-quick-build" title="按 Enter 或點此快速蓋機甲">✨ 蓋${hud.quickBuildName}</button>`
+      ? `<button class="quick-build-btn ui-inline" id="btn-quick-build" title="按 Enter 或點此快速蓋機甲">${uiIcon('sparkle', { size: 15 })}<span>蓋${hud.quickBuildName}</span></button>`
       : '';
     centerSlotEl.innerHTML = `${dockHtml}${buildHtml}`;
 
@@ -997,9 +1012,9 @@ function startBattle(stage) {
       if (virtualKb && !save.settings.kbCollapsed) virtualKb.flashKey(code, isHit);
     },
     onHudUpdate: (hud) => {
-      const energyStr = `⚡ ${hud.energy}`;
+      const energyStr = String(hud.energy);
       if (energyStr !== lastEnergyStr) {
-        energyEl.textContent = energyStr;
+        energyValEl.textContent = energyStr;
         if (hud.energy > lastEnergyVal) {
           energyEl.classList.add('energy-pop');
           if (energyPopTimer) clearTimeout(energyPopTimer);
@@ -1008,28 +1023,34 @@ function startBattle(stage) {
         lastEnergyVal = hud.energy;
         lastEnergyStr = energyStr;
       }
-      const comboStr = `🔥 ${hud.combo}`;
+      const comboStr = String(hud.combo);
       if (comboStr !== lastComboStr) {
-        comboEl.textContent = comboStr;
+        comboValEl.textContent = comboStr;
         lastComboStr = comboStr;
       }
-      const waveStr = `🌊 ${hud.waveIndex + 1}/${hud.totalWaves}`;
+      const waveStr = `${hud.waveIndex + 1}/${hud.totalWaves}`;
       if (waveStr !== lastWaveStr) {
-        waveEl.textContent = waveStr;
+        waveValEl.textContent = waveStr;
         lastWaveStr = waveStr;
       }
-      const sweeperStr = `🛞 ${hud.intactSweepers}`;
+      const sweeperStr = String(hud.intactSweepers);
       if (sweeperStr !== lastSweeperStr) {
-        sweepersEl.textContent = sweeperStr;
+        sweepersValEl.textContent = sweeperStr;
         lastSweeperStr = sweeperStr;
       }
 
       shovelBtn.classList.toggle('active', hud.shovelMode);
 
+      if (hud.turretDef.id !== lastCannonTurretId) {
+        cannonIconEl.innerHTML = uiIcon(hud.turretDef.icon, { size: 16 });
+        lastCannonTurretId = hud.turretDef.id;
+      }
       const pct = Math.floor(hud.cannonRatio * 100);
-      cannonBtn.textContent = hud.cannonReady
-        ? `${hud.turretDef.icon} ${hud.turretDef.name}！`
-        : `${hud.turretDef.icon} ${pct}%`;
+      const cannonLabel = hud.cannonReady ? `${hud.turretDef.name}！` : `${pct}%`;
+      if (cannonLabel !== lastCannonLabel) {
+        cannonValEl.textContent = cannonLabel;
+        lastCannonLabel = cannonLabel;
+      }
       cannonBtn.classList.toggle('ready', hud.cannonReady);
 
       if (!cardRefs || cardRefs.length !== hud.cards.length) {
@@ -1189,7 +1210,7 @@ function cleanupBattleListeners() {
 function showResultModal(stage, res, leveledUp, unlocks) {
   const modal = document.createElement('div');
   modal.className = 'modal-backdrop';
-  const starStr = res.victory ? '⭐'.repeat(res.stars) + '☆'.repeat(3 - res.stars) : '💪';
+  const starHtml = res.victory ? uiStars(res.stars, 3, 28) : uiIcon('shield', { size: 30 });
   const unlockedNames = [
     ...(unlocks?.newUnits || []).map((u) => u.name),
     ...(unlocks?.newTurrets || []).map((t) => t.name),
@@ -1197,22 +1218,25 @@ function showResultModal(stage, res, leveledUp, unlocks) {
 
   modal.innerHTML = `
     <div class="modal-card">
-      <h2 style="color:${res.victory ? '#fde047' : '#f87171'}">
-        ${res.victory ? '🎉 任務勝利！' : '🛡️ 再試一次！'}
+      <h2 class="ui-inline ui-inline-center" style="color:${res.victory ? '#fde047' : '#f87171'}">
+        ${res.victory
+          ? `${uiIcon('celebrate', { size: 24 })}<span>任務勝利！</span>`
+          : `${uiIcon('shield', { size: 24 })}<span>再試一次！</span>`
+        }
       </h2>
-      <div style="font-size:26px;margin-bottom:8px;">${starStr}</div>
-      ${unlockedNames.length > 0 ? `<div class="unlock-banner">🔓 解鎖：${unlockedNames.join('、')}</div>` : ''}
-      ${leveledUp > 0 ? `<div style="font-size:15px;color:#4ade80;font-weight:900;margin-bottom:6px;">🆙 機師升到 ${save.level} 級！</div>` : ''}
+      <div class="result-stars-row">${starHtml}</div>
+      ${unlockedNames.length > 0 ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('unlock', { size: 16 })}<span>解鎖：${unlockedNames.join('、')}</span></div>` : ''}
+      ${leveledUp > 0 ? `<div class="ui-inline ui-inline-center" style="font-size:15px;color:#4ade80;font-weight:900;margin-bottom:6px;">${uiIcon('levelup', { size: 18 })}<span>機師升到 ${save.level} 級！</span></div>` : ''}
       <div class="modal-stats">
-        <div>💰 +${res.goldReward}</div>
-        <div>✨ 經驗 +${res.earnedExp}</div>
-        <div>🎯 ${res.accuracy}%</div>
-        <div>🔥 連擊 ${res.maxCombo}</div>
+        <div class="ui-inline ui-inline-center">${uiIcon('gold', { size: 16 })}<span>+${res.goldReward}</span></div>
+        <div class="ui-inline ui-inline-center">${uiIcon('sparkle', { size: 16 })}<span>經驗 +${res.earnedExp}</span></div>
+        <div class="ui-inline ui-inline-center">${uiIcon('target', { size: 16 })}<span>${res.accuracy}%</span></div>
+        <div class="ui-inline ui-inline-center">${uiIcon('flame', { size: 16 })}<span>連擊 ${res.maxCombo}</span></div>
       </div>
       <div class="modal-actions">
-        <button class="btn-primary" id="btn-retry">🔄 再玩</button>
-        <button class="btn-gold" id="btn-to-pilot">⚡ 強化</button>
-        <button class="btn-ghost" id="btn-to-home">🗺️ 出擊</button>
+        <button class="btn-primary ui-inline" id="btn-retry">${uiIcon('retry', { size: 16 })}<span>再玩</span></button>
+        <button class="btn-gold ui-inline" id="btn-to-pilot">${uiIcon('bolt', { size: 16 })}<span>強化</span></button>
+        <button class="btn-ghost ui-inline" id="btn-to-home">${uiIcon('map', { size: 16 })}<span>出擊</span></button>
       </div>
     </div>
   `;

@@ -17,8 +17,14 @@ import {
   DEMON_AFFIXES,
 } from '../../src/data/gameData.js';
 
+import {
+  BASE_TURRETS as PVZ_TURRETS,
+  PILOT_STATS as PVZ_STATS,
+  TALENT_TREES as PVZ_TALENTS,
+} from '../../src/pvz/gameDataPvz.js';
+
 test('every custom UI SVG icon renders valid static cel-shaded markup without GPU-blocking filters or <g> animations', () => {
-  assert.ok(ICON_NAMES.length >= 40, 'Expected rich custom icon set covering all Classic UI roles');
+  assert.ok(ICON_NAMES.length >= 42, 'Expected rich custom icon set covering both Classic and Guard Mode UI roles');
   for (const name of ICON_NAMES) {
     const svg = uiIcon(name, { size: 20 });
     assert.ok(svg.startsWith('<svg '), `Icon ${name} must return an <svg> element`);
@@ -29,11 +35,11 @@ test('every custom UI SVG icon renders valid static cel-shaded markup without GP
   }
 });
 
-test('all Classic gameData icons, title badges, talent trees, presets, and affixes map to dedicated SVG icons', () => {
-  for (const t of BASE_TURRETS) {
+test('all Classic and Guard Mode gameData icons, title badges, talent trees, presets, and affixes map to dedicated SVG icons', () => {
+  for (const t of [...BASE_TURRETS, ...PVZ_TURRETS]) {
     assert.ok(EMOJI_TO_ICON_NAME[t.icon], `Turret ${t.id} icon ${t.icon} must map to an SVG icon`);
   }
-  for (const st of PILOT_STATS) {
+  for (const st of [...PILOT_STATS, ...PVZ_STATS]) {
     assert.ok(EMOJI_TO_ICON_NAME[st.icon], `Pilot stat ${st.id} icon ${st.icon} must map to an SVG icon`);
   }
   for (const a of ACHIEVEMENTS) {
@@ -50,12 +56,17 @@ test('all Classic gameData icons, title badges, talent trees, presets, and affix
     assert.ok(parsed.iconKey, `Build preset ${p.id} (${p.name}) must have a mapped leading icon`);
     assert.ok(parsed.text.length > 0);
   }
-  for (const tree of TALENT_TREES) {
+  for (const tree of [...TALENT_TREES, ...PVZ_TALENTS]) {
     const parsed = splitLeadingIcon(tree.name);
     assert.ok(parsed.iconKey, `Talent tree ${tree.branch} (${tree.name}) must have a mapped leading icon`);
     const keystone = tree.nodes.find((n) => n.isKeystone);
-    const parsedKeystone = splitLeadingIcon(keystone.name);
-    assert.ok(parsedKeystone.iconKey, `Keystone ${keystone.id} (${keystone.name}) must have a mapped leading icon`);
+    if (keystone) {
+      const parsedKeystone = splitLeadingIcon(keystone.name);
+      assert.ok(parsedKeystone.iconKey, `Keystone ${keystone.id} (${keystone.name}) must have a mapped leading icon`);
+    }
+  }
+  for (const pvzEmoji of ['🌊', '🔧', '🛞']) {
+    assert.ok(EMOJI_TO_ICON_NAME[pvzEmoji], `Guard Mode icon ${pvzEmoji} must map to an SVG icon`);
   }
 });
 
