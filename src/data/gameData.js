@@ -26,7 +26,7 @@ export const MECHA_UNITS = [
     kbCount: 2,
     unlockStage: 0,
     unlockGold: 0,
-    color: '#38bdf8',
+    color: '#0ea5e9',
     accent: '#facc15',
     scale: 0.78,
     evolutions: [
@@ -57,7 +57,7 @@ export const MECHA_UNITS = [
     kbCount: 3,
     unlockStage: 0,
     unlockGold: 0,
-    color: '#22c55e',
+    color: '#16a34a',
     accent: '#bef264',
     scale: 0.88,
     evolutions: [
@@ -88,8 +88,8 @@ export const MECHA_UNITS = [
     kbCount: 3,
     unlockStage: 1,
     unlockGold: 100,
-    color: '#0ea5e9',
-    accent: '#fde047',
+    color: '#eab308',
+    accent: '#fb923c',
     scale: 0.96,
     evolutions: [
       { lv: 1, title: '音速戰鷹', perk: '飛空避近戰＋每 4 秒俯衝轟炸' },
@@ -184,8 +184,8 @@ export const MECHA_UNITS = [
     kbCount: 3,
     unlockStage: 3,
     unlockGold: 240,
-    color: '#a855f7',
-    accent: '#67e8f9',
+    color: '#c026d3',
+    accent: '#f472b6',
     scale: 1.22,
     evolutions: [
       { lv: 1, title: '銀翼空騎', perk: '飛空避近戰＋電鏈緩速 2 隻敵人' },
@@ -216,8 +216,8 @@ export const MECHA_UNITS = [
     kbCount: 3,
     unlockStage: 4,
     unlockGold: 360,
-    color: '#3b82f6',
-    accent: '#facc15',
+    color: '#f59e0b',
+    accent: '#fef08a',
     scale: 1.56,
     isAce: true,
     evolutions: [

@@ -42,6 +42,9 @@ test('all mecha units have 3 evolution tiers with perks, signature skills, posit
       );
     }
   }
+  const classicColors = new Set(MECHA_UNITS.map((u) => u.color.toLowerCase()));
+  assert.equal(classicColors.size, MECHA_UNITS.length, 'Every mecha unit must have a unique primary color hex');
+
   for (const pvzUnit of PVZ_MECHA_UNITS) {
     const classicUnit = MECHA_UNITS.find((u) => u.id === pvzUnit.id);
     assert.ok(classicUnit, `Classic roster must contain shared mecha ${pvzUnit.id}`);
@@ -50,6 +53,8 @@ test('all mecha units have 3 evolution tiers with perks, signature skills, posit
       classicUnit.evolutions.map(({ lv, title }) => ({ lv, title })),
       `Evolution titles for ${classicUnit.id} must stay synced between classic and multi-lane`
     );
+    assert.equal(pvzUnit.color, classicUnit.color, `Primary color for ${classicUnit.id} must stay synced between classic and multi-lane`);
+    assert.equal(pvzUnit.accent, classicUnit.accent, `Accent color for ${classicUnit.id} must stay synced between classic and multi-lane`);
   }
 });
 

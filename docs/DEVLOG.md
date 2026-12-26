@@ -459,3 +459,20 @@
 
 
 
+---
+
+## 2026-12-26｜v4.2.2 機甲配色總體檢與 7 機專屬色相環全面翻修 × 建立造型研發紀錄
+
+- **像素級配色審查與痛點定案**：
+  - 針對 7 隻我方機甲進行精靈圖 HSV 像素統計與實戰背景（`雲端空橋`、`晴空草原`、`黑曜要塞`）合成檢核，確認 4 大視覺撞色病因：`shield`/`falcon`/`funnel`/`ace` 共 4 隻擠在藍白區間、`falcon` 與 `funnel` 連輪廓皆高度相似且在藍天白雲前嚴重吃色（`funnel` 實測真紫僅 2.3%）、7 機中有 5 機共用冰青光效、`beam` 純白佔比過高（白灰 56.5%）。
+- **7 機專屬色相環重繪與零殘留去背（`src/assets/sprites/mecha_*.webp`）**：
+  - 保留 `missile`（烈焰橘＋重槍灰）與 `saber`（緋紅＋全隊獨家冰青光）作為標竿，以原圖為單一錨點重繪 5 隻機甲，並統一規格為 `256×256` WebP、`maxY = 248`、內外洞去背＋2px despill（實測 `chroma_leak_pixels = 0`）：
+    - `falcon`（音速戰鷹）：改為**閃電亮黃（62.9%）＋消光炭黑＋烈焰橘焰**，徹底跳脫藍天白雲吃色。
+    - `funnel`（銀翼空騎）：改為**霓虹洋紅紫（57.7%）＋冷銀灰＋電漿桃粉電弧**，消除冰青光並與戰鷹徹底區隔。
+    - `beam`（脈衝遊俠）：翡翠青綠由 31.9% 拉升至 **64.0%**（純白由 23.2% 降至 0.9%）＋深槍灰內構＋萊姆螢光綠光。
+    - `ace`（銀河戰皇）：改為**帝王璀璨金＋珍珠白＋暖金星辰虹光翼**（同步移除鋼彈風格下巴散熱紋，呼應金色增傷光環）。
+    - `shield`（鐵衛機）：確立為全隊唯一**飽和鈷藍（64.8%）**守護者，護盾光幕由冰青改為**暖琥珀金**呼應護目鏡。
+- **雙模式色票與戰鬥特效全同步（`src/data/gameData.js`、`src/pvz/gameDataPvz.js`、`src/engine/renderer.js`、`src/engine/battle.js`、`src/pvz/battlePvz.js`）**：
+  - 同步更新經典與守城模式機甲 `color`/`accent` 色票、飛行尾焰、護盾前弧、子機環繞球、光羽彈體與電鏈／光束色彩；並於 `tests/unit/gamedata.test.mjs` 新增主色碼唯一性與雙模式色票同步回歸測試。
+- **建立長期造型研發紀錄（`docs/MECHA_DESIGN_LOG.md`、`docs/skills/mecha-art-audio-pipeline.md`、`AGENTS.md`）**：
+  - 新增專屬文件 [`docs/MECHA_DESIGN_LOG.md`](MECHA_DESIGN_LOG.md) 紀錄 7 機 60-30-10 色票基準、發光色歸屬權、實測佔比與歷次翻修脈絡，並連動同步至 `docs/skills/mecha-art-audio-pipeline.md` 與 `AGENTS.md` 路由表，供未來 5/10 級進化立繪與新機甲研發直接依循。

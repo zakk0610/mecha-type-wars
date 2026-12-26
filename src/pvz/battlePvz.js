@@ -999,7 +999,7 @@ export class BattleEngine {
       }
     } else if (id === 'funnel') {
       this.playCombatSfx('laser');
-      this.muzzleFlashes.push({ x: m.x + 0.3, lane: m.lane, color: '#a855f7', accent: '#67e8f9', radius: 20, life: 0.22, maxLife: 0.22 });
+      this.muzzleFlashes.push({ x: m.x + 0.3, lane: m.lane, color: '#c026d3', accent: '#f472b6', radius: 20, life: 0.22, maxLife: 0.22 });
       const targets = [target];
       if (m.lv >= 5) {
         const second = this.enemies.find((e) => e.hp > 0 && e.uid !== target.uid && e.x < this.cols);
@@ -1016,8 +1016,8 @@ export class BattleEngine {
           t: 0,
           duration: Math.max(0.2, Math.min(0.42, dist * 0.08)),
           arc: 0.24,
-          color: '#a855f7',
-          accent: '#67e8f9',
+          color: '#c026d3',
+          accent: '#f472b6',
           dmg: m.atk,
           slowEffect: m.def.slowEffect,
           passive: true,
@@ -1027,7 +1027,7 @@ export class BattleEngine {
       }
     } else if (id === 'ace') {
       this.playCombatSfx('laser');
-      this.muzzleFlashes.push({ x: m.x + 0.38, lane: m.lane, color: '#3b82f6', accent: '#facc15', radius: 26, life: 0.24, maxLife: 0.24 });
+      this.muzzleFlashes.push({ x: m.x + 0.38, lane: m.lane, color: '#f59e0b', accent: '#fef08a', radius: 26, life: 0.24, maxLife: 0.24 });
       const dist = Math.hypot(target.x - m.x, target.lane - m.lane);
       this.projectiles.push({
         kind: 'star_blast',
@@ -1038,8 +1038,8 @@ export class BattleEngine {
         t: 0,
         duration: Math.max(0.2, Math.min(0.38, dist * 0.07)),
         arc: 0.12,
-        color: '#3b82f6',
-        accent: '#facc15',
+        color: '#f59e0b',
+        accent: '#fef08a',
         dmg: m.atk,
         passive: true,
         targetUid: target.uid,
@@ -1850,7 +1850,7 @@ export class BattleEngine {
           .filter((e) => e.hp > 0 && this.enemyCoversLane(e, lane, 1))
           .slice(0, 4);
         for (const e of crossTargets) {
-          this.beams.push({ x1: m.x, lane1: lane, x2: e.x, lane2: e.lane, color: '#c084fc', width: 4, life: 0.24, maxLife: 0.24 });
+          this.beams.push({ x1: m.x, lane1: lane, x2: e.x, lane2: e.lane, color: '#d946ef', width: 4, life: 0.24, maxLife: 0.24 });
           e.slowTimer = Math.max(e.slowTimer, 3.0);
           this.damageEnemyDirect(e, pwr, '#c084fc', { breakArmor: true });
         }

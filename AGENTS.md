@@ -36,4 +36,5 @@ npm run lint && npm run test:unit:dot && npm run build && npm run build:single
 - **大千式注音／英文鍵碼與出題衝突**：[docs/skills/tw-typing-input-system.md](docs/skills/tw-typing-input-system.md)
 - **橫向對推戰鬥機制、KB 擊退、防滾雪球與進化數值**：[docs/skills/tug-of-war-td-design.md](docs/skills/tug-of-war-td-design.md)
 - **2D 賽璐珞去背精靈圖、WebP 單檔打包與純 Web Audio／TTS**：[docs/skills/mecha-art-audio-pipeline.md](docs/skills/mecha-art-audio-pipeline.md)
+- **機甲造型配色定案與研發歷程（生圖／改色前必讀並追加紀錄）**：[docs/MECHA_DESIGN_LOG.md](docs/MECHA_DESIGN_LOG.md)
 - **Canvas 2D 效能、HUD 零重排、存檔清理與文案自動化守門**：[docs/skills/frontend-game-perf-hygiene.md](docs/skills/frontend-game-perf-hygiene.md)

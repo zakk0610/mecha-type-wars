@@ -1335,8 +1335,8 @@ export class BattleEngine {
               elapsed: 0,
               duration: 0.16 + idx * 0.03,
               radius: 6.5,
-              color: '#0ea5e9',
-              accent: '#fde047',
+              color: '#eab308',
+              accent: '#fb923c',
               smoke: false,
               dmg,
               isCrit: !mini,
@@ -1348,12 +1348,12 @@ export class BattleEngine {
               hitBase: false,
             });
           });
-          this.spawnShockwave(u.x + 18, ay - 12, '#38bdf8', mini ? 42 : 68);
+          this.spawnShockwave(u.x + 18, ay - 12, '#eab308', mini ? 42 : 68);
         } else {
           this.damageEnemyBase(Math.round(baseDmg * 0.75), false);
         }
       });
-      if (!mini) this.spawnText(lead.x, ay - 62, '🦅 極光俯衝！', '#38bdf8', 19);
+      if (!mini) this.spawnText(lead.x, ay - 62, '🦅 極光俯衝！', '#facc15', 19);
       return;
     }
 
@@ -1366,7 +1366,7 @@ export class BattleEngine {
         const target = this.findNearestEnemy(u.x, u.range + 280, true);
         const dmg = Math.round(u.atk * bonusMult * 1.1);
         if (target) {
-          this.triggerChainLightning(u.x + 12, ay - 16, target, dmg, mini ? 2 : 3, 3.2, '#c084fc', false, false);
+          this.triggerChainLightning(u.x + 12, ay - 16, target, dmg, mini ? 2 : 3, 3.2, '#d946ef', false, false);
           if (!refunded) {
             this.addEnergy(mini ? 8 : 18);
             refunded = true;
@@ -1375,7 +1375,7 @@ export class BattleEngine {
           this.damageEnemyBase(Math.round(dmg * 0.7), false);
         }
       });
-      if (!mini) this.spawnText(lead.x, ay - 62, '✨ 星辰電網！', '#c084fc', 19);
+      if (!mini) this.spawnText(lead.x, ay - 62, '✨ 星辰電網！', '#e879f9', 19);
       return;
     }
 
@@ -2389,7 +2389,7 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'falcon') {
-      // High-speed aerial striker: twin cyan-gold sky_feather + periodic 4s Dive-Bomb AoE burst!
+      // High-speed aerial striker: twin lightning-gold sky_feather + periodic 4s Dive-Bomb AoE burst!
       sound.laser();
       const isDive = a.diveCd <= 0;
       const antiAirBonus = target.flying ? (a.evoStage >= 2 ? 1.45 : 1.25) : 1.0;
@@ -2397,10 +2397,10 @@ export class BattleEngine {
       if (isDive) {
         a.diveCd = 4.0;
         a.diveAnim = 1;
-        this.spawnMuzzleFlash(mx + 4, uy - 6, '#38bdf8', 22, 0.22);
-        this.spawnShockwave(mx + 6, uy - 4, '#38bdf8', a.evoStage >= 2 ? 64 : 44);
+        this.spawnMuzzleFlash(mx + 4, uy - 6, '#facc15', 22, 0.22);
+        this.spawnShockwave(mx + 6, uy - 4, '#fb923c', a.evoStage >= 2 ? 64 : 44);
       } else {
-        this.spawnMuzzleFlash(mx, uy - 6, '#38bdf8', 16, 0.16);
+        this.spawnMuzzleFlash(mx, uy - 6, '#facc15', 16, 0.16);
       }
       const shots = isDive ? 2 : a.evoStage >= 1 ? 2 : 1;
       for (let i = 0; i < shots; i++) {
@@ -2424,8 +2424,8 @@ export class BattleEngine {
           elapsed: 0,
           duration: 0.15 + i * 0.03,
           radius: isDive ? 7 : 5.5,
-          color: '#0ea5e9',
-          accent: '#fde047',
+          color: '#eab308',
+          accent: '#fb923c',
           smoke: false,
           dmg: shotDmg,
           isCrit: isCrit || isDive,
@@ -2442,12 +2442,12 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'funnel') {
-      // Hovering air unit firing crystal plasma_orb that arcs chain lightning across 2/3 targets!
+      // Hovering air unit firing magenta-violet plasma_orb that arcs chain lightning across 2/3 targets!
       sound.laser();
       const jumps = a.evoStage >= 1 ? 2 : 1;
       const slowDur = a.slowEffect + (a.evoStage >= 1 ? 0.8 : 0);
       const dmg = a.evoStage >= 2 ? Math.round(effAtk * 1.25) : effAtk;
-      this.spawnMuzzleFlash(mx - 4, uy - 8, '#a855f7', 19, 0.2);
+      this.spawnMuzzleFlash(mx - 4, uy - 8, '#c026d3', 19, 0.2);
       this.projectiles.push({
         side: 'ally',
         kind: 'plasma_orb',
@@ -2462,8 +2462,8 @@ export class BattleEngine {
         elapsed: 0,
         duration: 0.24,
         radius: 6.5,
-        color: '#a855f7',
-        accent: '#67e8f9',
+        color: '#c026d3',
+        accent: '#f472b6',
         smoke: false,
         dmg,
         isCrit,
@@ -2499,7 +2499,7 @@ export class BattleEngine {
         elapsed: 0,
         duration: 0.14,
         radius: 5.5,
-        color: '#22c55e',
+        color: '#16a34a',
         accent: '#bef264',
         smoke: false,
         dmg: beamDmg,
@@ -2527,7 +2527,7 @@ export class BattleEngine {
         y1: uy - 18,
         x2: mx + 44,
         y2: uy - 4,
-        color: '#38bdf8',
+        color: '#fef08a',
         width: a.evoStage >= 2 ? 6 : 4.5,
         life: 0.14,
         maxLife: 0.14,
@@ -2537,7 +2537,7 @@ export class BattleEngine {
         y1: uy + 14,
         x2: mx + 44,
         y2: uy + 2,
-        color: '#facc15',
+        color: '#f59e0b',
         width: a.evoStage >= 2 ? 6 : 4.5,
         life: 0.14,
         maxLife: 0.14,
@@ -2556,8 +2556,8 @@ export class BattleEngine {
         elapsed: 0,
         duration: 0.22,
         radius: a.evoStage >= 2 ? 12.5 : 10.5,
-        color: '#facc15',
-        accent: '#38bdf8',
+        color: '#f59e0b',
+        accent: '#fef08a',
         smoke: false,
         dmg: aceDmg,
         isCrit,
@@ -2601,14 +2601,14 @@ export class BattleEngine {
 
     // Shield Mecha bash
     sound.shieldHit();
-    this.spawnMuzzleFlash(mx + 4, uy + 2, '#38bdf8', 18, 0.16);
+    this.spawnMuzzleFlash(mx + 4, uy + 2, '#0ea5e9', 18, 0.16);
     this.slashes.push({
       kind: 'shield_bash',
       x: mx + 8,
       y: uy + 4,
       dir: 1,
       radius: Math.round(28 * vs),
-      color: '#38bdf8',
+      color: '#0ea5e9',
       accent: '#facc15',
       life: 0.18,
       maxLife: 0.18,
@@ -2641,7 +2641,7 @@ export class BattleEngine {
       this.spawnMuzzleFlash(
         mx,
         uy - (a.typeId === 'funnel' || a.typeId === 'falcon' ? 10 : 4),
-        a.typeId === 'ace' ? '#facc15' : a.color,
+        a.typeId === 'ace' ? '#f59e0b' : a.color,
         a.typeId === 'ace' ? 24 : 18,
         0.18
       );
@@ -2659,8 +2659,8 @@ export class BattleEngine {
         elapsed: 0,
         duration: a.typeId === 'beam' || a.typeId === 'falcon' ? 0.16 : a.typeId === 'ace' ? 0.22 : 0.3,
         radius: a.typeId === 'ace' ? 10.5 : a.typeId === 'missile' ? 7 : 6,
-        color: a.typeId === 'ace' ? '#facc15' : a.color,
-        accent: a.typeId === 'ace' ? '#38bdf8' : a.accent,
+        color: a.typeId === 'ace' ? '#f59e0b' : a.color,
+        accent: a.typeId === 'ace' ? '#fef08a' : a.accent,
         smoke: a.typeId === 'missile',
         dmg: effAtk,
         aoe: false,

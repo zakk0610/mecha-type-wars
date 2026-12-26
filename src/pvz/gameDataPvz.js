@@ -25,7 +25,7 @@ export const MECHA_UNITS = [
     slowEffect: 0,
     unlockStage: 0,
     unlockGold: 0,
-    color: '#38bdf8',
+    color: '#0ea5e9',
     accent: '#facc15',
     scale: 0.78,
     evolutions: [
@@ -53,7 +53,7 @@ export const MECHA_UNITS = [
     slowEffect: 0,
     unlockStage: 0,
     unlockGold: 0,
-    color: '#22c55e',
+    color: '#16a34a',
     accent: '#bef264',
     scale: 0.88,
     evolutions: [
@@ -137,8 +137,8 @@ export const MECHA_UNITS = [
     slowEffect: 2.8,
     unlockStage: 3,
     unlockGold: 240,
-    color: '#a855f7',
-    accent: '#67e8f9',
+    color: '#c026d3',
+    accent: '#f472b6',
     scale: 1.12,
     evolutions: [
       { lv: 1, title: '銀翼空騎' },
@@ -165,8 +165,8 @@ export const MECHA_UNITS = [
     slowEffect: 0,
     unlockStage: 4,
     unlockGold: 360,
-    color: '#3b82f6',
-    accent: '#facc15',
+    color: '#f59e0b',
+    accent: '#fef08a',
     scale: 1.42,
     isAce: true,
     evolutions: [

@@ -952,8 +952,8 @@ export class BattleRenderer {
     if (u.flying && kbZ <= 0) {
       const flicker = 0.78 + Math.sin(time * 28 + u.uid * 3) * 0.22;
       const flameLen = (id === 'falcon' ? 22 + diveP * 16 : 16) * flicker;
-      const outerCol = id === 'falcon' ? '#38bdf8' : '#c084fc';
-      const innerCol = id === 'falcon' ? '#fef08a' : '#e0f2fe';
+      const outerCol = id === 'falcon' ? '#fb923c' : '#d946ef';
+      const innerCol = id === 'falcon' ? '#fef08a' : '#fbcfe8';
       const jetX = -drawSize * 0.26;
       const jetY = centerY + offsetY + drawSize * 0.08;
 
@@ -978,7 +978,7 @@ export class BattleRenderer {
 
       if (id === 'falcon') {
         // Crisp aerial wind streaks behind Sonic Falcon
-        ctx.strokeStyle = diveP > 0 ? 'rgba(253, 224, 71, 0.82)' : 'rgba(125, 211, 252, 0.55)';
+        ctx.strokeStyle = diveP > 0 ? 'rgba(251, 146, 60, 0.85)' : 'rgba(250, 204, 21, 0.62)';
         ctx.lineWidth = diveP > 0 ? 2.5 : 1.8;
         for (let i = 0; i < 3; i++) {
           const ly = centerY + offsetY - 18 + i * 14;
@@ -993,7 +993,7 @@ export class BattleRenderer {
 
     // Special back aura during Ace / Funnel / Falcon attack
     if ((atkP > 0 || diveP > 0) && (id === 'ace' || id === 'funnel' || id === 'falcon')) {
-      ctx.strokeStyle = id === 'ace' ? '#facc15' : id === 'falcon' ? '#38bdf8' : '#c084fc';
+      ctx.strokeStyle = id === 'ace' ? '#facc15' : id === 'falcon' ? '#eab308' : '#d946ef';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.arc(0, centerY + offsetY, drawSize * (0.4 + Math.max(atkP, diveP) * 0.15), 0, Math.PI * 2);
@@ -1038,13 +1038,13 @@ export class BattleRenderer {
     // Shield Mecha Form: Front Energy Barrier Arc (double barrier at Lv.10!)
     if (u.typeId === 'shield') {
       const shieldRadius = drawSize * 0.44;
-      ctx.strokeStyle = '#38bdf8';
+      ctx.strokeStyle = '#facc15';
       ctx.lineWidth = evo >= 2 ? 4.5 : 3;
       ctx.beginPath();
       ctx.arc(8, centerY + 2, shieldRadius, -0.82, 0.82);
       ctx.stroke();
       if (evo >= 2) {
-        ctx.strokeStyle = '#facc15';
+        ctx.strokeStyle = '#fef08a';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.arc(12, centerY + 2, shieldRadius + 5, -0.7, 0.7);
@@ -1059,11 +1059,11 @@ export class BattleRenderer {
         const ang = time * 3.4 + (i * Math.PI * 2) / droneCount + u.uid;
         const dx = Math.cos(ang) * (drawSize * 0.5);
         const dy = centerY + Math.sin(ang) * (drawSize * 0.26);
-        ctx.fillStyle = '#c084fc';
+        ctx.fillStyle = '#c026d3';
         ctx.beginPath();
         ctx.arc(dx, dy, 5.2, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#67e8f9';
+        ctx.fillStyle = '#f472b6';
         ctx.beginPath();
         ctx.arc(dx, dy, 2.4, 0, Math.PI * 2);
         ctx.fill();
@@ -1479,9 +1479,9 @@ export class BattleRenderer {
     ctx.translate(x, y);
 
     if (kind === 'sky_feather') {
-      // Aerodynamic cyan-gold energy feather blade from Sonic Falcon!
+      // Aerodynamic lightning-gold energy feather blade from Sonic Falcon!
       ctx.rotate(p.angle || 0);
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.36)';
       ctx.beginPath();
       ctx.moveTo(r * 2.5, 0);
       ctx.lineTo(-r * 2.4, -r * 1.15);
@@ -1490,7 +1490,7 @@ export class BattleRenderer {
       ctx.closePath();
       ctx.fill();
 
-      ctx.fillStyle = p.color || '#0ea5e9';
+      ctx.fillStyle = p.color || '#eab308';
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 1.8;
       ctx.beginPath();
@@ -1502,7 +1502,7 @@ export class BattleRenderer {
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = p.accent || '#fde047';
+      ctx.fillStyle = p.accent || '#fb923c';
       ctx.beginPath();
       ctx.moveTo(r * 1.25, 0);
       ctx.lineTo(-r * 0.85, -r * 0.34);
