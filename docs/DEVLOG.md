@@ -453,6 +453,9 @@
   - 將 `專克`、`遠程`、`刷新`、`通關`、`進化形態`、`單個` 納入 `FORBIDDEN_PATTERNS` 自動化回歸守門，避免未來新增功能時再滲入非台灣慣用語。
 - **雙模式大廳頁尾意見回饋信箱（`src/main.js`、`src/pvz/mainPvz.js`、`src/style.css`）**：
   - 於經典模式與守城模式大廳底部新增共用 `.lobby-footer`（`意見回饋：zakk0610@gmail.com` 可點擊 `mailto:` 連結），維持戰鬥畫面 `100dvh` 零干擾，並補齊 `copy-guard.test.mjs` 回歸測試。
+- **透過 `/learn` 持久化雙軌文案閘門與大廳頁尾規範**：
+  - 同步更新全域 Skill（`tw-kids-game-ux-guardrails`、`professional-copy-reader` v2.2、`solo-webgame-dev-workflow`）及本專案 `AGENTS.md`、`docs/skills/frontend-game-perf-hygiene.md`，將 `professional-copy-reader` ＋ `speak-human-tw` 雙軌文案守門、台灣在地化 `copy-guard` 防回歸與公開大廳頁尾意見回饋慣例永久制度化。
+
 
 
 

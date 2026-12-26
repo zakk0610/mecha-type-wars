@@ -29,7 +29,7 @@ npm run lint && npm run test:unit:dot && npm run build && npm run build:single
 - **符號／圖形優先**：難度用 `⭐ / ⭐⭐ / ⭐⭐⭐`（不標歲數）、狀態改圖示／圓點／水波遮罩、主分頁極簡 2 字（`出擊`、`強化`、`機甲`、`存檔`）、卡片詳細說明改採「？」按需彈窗（主卡維持大字精簡）、戰鬥浮字 ≤ 6–8 字、同卡標題與說明及同螢幕皆零重複。
 - **禁用術語**：介面禁用 `Lv.`、`EXP`、`HP`、`BOSS`、`OVERDRIVE`、`ATK/DEF`、`T1/T2`、`引繼碼`、`洗點`，並避免大陸用語（如「同屏」改「同螢幕」）。
 - **漸進解鎖與王道命名**：開局不一次開放所有機甲／大砲；機甲、招式與敵方命名採 4–7 字純中文、帥氣響亮、避免跨單位撞詞，且規劃 1/5/10 級視覺進化。
-- **文案減法閘門**：完成新介面後，主動召喚 `professional-copy-reader` 審閱並清乾淨贅字。
+- **雙軌文案閘門**：完成新介面後，先以 `professional-copy-reader` 減法審閱清乾淨贅字；大改版或大幅更新 `README.md`／說明文案後，加跑 `speak-human-tw`（先列清單確認再套用）清除中國用語、簡轉繁殘留與生硬書面腔，並將常犯字詞加入 `tests/unit/copy-guard.test.mjs` 防回歸。
 
 ## 5. 專案 Skill 路由表（`docs/skills/`，同步供其他專案學習複用）
 動工前依領域必讀對應文件（總索引見 [docs/skills/README.md](docs/skills/README.md)）：
