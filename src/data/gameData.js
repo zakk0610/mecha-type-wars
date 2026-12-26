@@ -26,8 +26,8 @@ export const MECHA_UNITS = [
     kbCount: 2,
     unlockStage: 0,
     unlockGold: 0,
-    color: '#0ea5e9',
-    accent: '#facc15',
+    color: '#0284c7',
+    accent: '#ff9f1c',
     scale: 0.78,
     evolutions: [
       { lv: 1, title: '鐵衛機', perk: '幫身後隊友減傷 20%' },
@@ -89,7 +89,7 @@ export const MECHA_UNITS = [
     unlockStage: 1,
     unlockGold: 100,
     color: '#eab308',
-    accent: '#fb923c',
+    accent: '#6366f1',
     scale: 0.96,
     evolutions: [
       { lv: 1, title: '音速戰鷹', perk: '飛空避近戰＋每 4 秒俯衝轟炸' },
@@ -121,7 +121,7 @@ export const MECHA_UNITS = [
     unlockStage: 1,
     unlockGold: 120,
     color: '#f97316',
-    accent: '#fde047',
+    accent: '#ff4d1a',
     scale: 1.18,
     evolutions: [
       { lv: 1, title: '爆炎砲手', perk: '砲彈落地留下 3 秒火海' },

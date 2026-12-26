@@ -44,6 +44,14 @@ test('all mecha units have 3 evolution tiers with perks, signature skills, posit
   }
   const classicColors = new Set(MECHA_UNITS.map((u) => u.color.toLowerCase()));
   assert.equal(classicColors.size, MECHA_UNITS.length, 'Every mecha unit must have a unique primary color hex');
+  const allPaletteHexes = new Set(
+    MECHA_UNITS.flatMap((u) => [u.color.toLowerCase(), u.accent.toLowerCase()])
+  );
+  assert.equal(
+    allPaletteHexes.size,
+    MECHA_UNITS.length * 2,
+    'All 14 mecha color + accent hex codes across the 7 classic units must be 100% unique'
+  );
 
   for (const pvzUnit of PVZ_MECHA_UNITS) {
     const classicUnit = MECHA_UNITS.find((u) => u.id === pvzUnit.id);

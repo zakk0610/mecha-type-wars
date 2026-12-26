@@ -25,8 +25,8 @@ export const MECHA_UNITS = [
     slowEffect: 0,
     unlockStage: 0,
     unlockGold: 0,
-    color: '#0ea5e9',
-    accent: '#facc15',
+    color: '#0284c7',
+    accent: '#ff9f1c',
     scale: 0.78,
     evolutions: [
       { lv: 1, title: '鐵衛機' },
@@ -82,7 +82,7 @@ export const MECHA_UNITS = [
     unlockStage: 1,
     unlockGold: 120,
     color: '#f97316',
-    accent: '#fde047',
+    accent: '#ff4d1a',
     scale: 1.18,
     evolutions: [
       { lv: 1, title: '爆炎砲手' },

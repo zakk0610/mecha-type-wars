@@ -1196,16 +1196,16 @@ export class BattleEngine {
         u.attackAnim = 1;
         const shieldAdd = Math.round(u.maxHp * (mini ? 0.22 : 0.45));
         u.shieldHp = Math.min(u.maxHp * 0.9, (u.shieldHp || 0) + shieldAdd);
-        this.spawnShockwave(u.x + 18, gy - 42, '#38bdf8', mini ? 72 : 112);
+        this.spawnShockwave(u.x + 18, gy - 42, '#ff9f1c', mini ? 72 : 112);
         const dmg = Math.round(u.atk * bonusMult * 1.4);
         for (const e of this.enemies) {
           if (e.hp > 0 && !e.flying && Math.abs(e.x - u.x) <= 130) {
             this.applyKnockback(e, 'enemy', mini ? 0.75 : 1.2);
-            this.damageEnemy(e, dmg, '#38bdf8', !mini);
+            this.damageEnemy(e, dmg, '#0284c7', !mini);
           }
         }
       });
-      if (!mini) this.spawnText(lead.x, gy - 96, '🛡️ 泰坦震盾！', '#38bdf8', 19);
+      if (!mini) this.spawnText(lead.x, gy - 96, '🛡️ 泰坦震盾！', '#ff9f1c', 19);
       return;
     }
 
@@ -1263,6 +1263,7 @@ export class BattleEngine {
             duration: 0.34 + s * 0.08,
             radius: 7.5,
             color: '#f97316',
+            accent: '#ff4d1a',
             smoke: true,
             dmg,
             aoe: true,
@@ -1276,7 +1277,7 @@ export class BattleEngine {
           });
         }
       });
-      if (!mini) this.spawnText(lead.x, gy - 96, '🔥 烈焰齊轟！', '#fb923c', 19);
+      if (!mini) this.spawnText(lead.x, gy - 96, '🔥 烈焰齊轟！', '#ff4d1a', 19);
       return;
     }
 
@@ -1336,7 +1337,7 @@ export class BattleEngine {
               duration: 0.16 + idx * 0.03,
               radius: 6.5,
               color: '#eab308',
-              accent: '#fb923c',
+              accent: '#6366f1',
               smoke: false,
               dmg,
               isCrit: !mini,
@@ -1348,12 +1349,12 @@ export class BattleEngine {
               hitBase: false,
             });
           });
-          this.spawnShockwave(u.x + 18, ay - 12, '#eab308', mini ? 42 : 68);
+          this.spawnShockwave(u.x + 18, ay - 12, '#6366f1', mini ? 42 : 68);
         } else {
           this.damageEnemyBase(Math.round(baseDmg * 0.75), false);
         }
       });
-      if (!mini) this.spawnText(lead.x, ay - 62, '🦅 極光俯衝！', '#facc15', 19);
+      if (!mini) this.spawnText(lead.x, ay - 62, '🦅 極光俯衝！', '#c7d2fe', 19);
       return;
     }
 
@@ -2354,7 +2355,7 @@ export class BattleEngine {
     if (a.typeId === 'missile') {
       // Heavy cel-shaded finned rocket that leaves burning fire zone on impact!
       const fireRadius = a.evoStage >= 1 ? 102 : 76;
-      this.spawnMuzzleFlash(mx, uy - 6, '#f97316', 20, 0.2);
+      this.spawnMuzzleFlash(mx, uy - 6, '#ff4d1a', 20, 0.2);
       this.projectiles.push({
         side: 'ally',
         kind: 'rocket',
@@ -2370,7 +2371,7 @@ export class BattleEngine {
         duration: 0.34,
         radius: 7,
         color: '#f97316',
-        accent: '#fde047',
+        accent: '#ff4d1a',
         smoke: true,
         dmg: effAtk,
         isCrit,
@@ -2389,7 +2390,7 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'falcon') {
-      // High-speed aerial striker: twin lightning-gold sky_feather + periodic 4s Dive-Bomb AoE burst!
+      // High-speed aerial striker: twin lightning-yellow / aurora-indigo sky_feather + periodic 4s Dive-Bomb AoE burst!
       sound.laser();
       const isDive = a.diveCd <= 0;
       const antiAirBonus = target.flying ? (a.evoStage >= 2 ? 1.45 : 1.25) : 1.0;
@@ -2397,10 +2398,10 @@ export class BattleEngine {
       if (isDive) {
         a.diveCd = 4.0;
         a.diveAnim = 1;
-        this.spawnMuzzleFlash(mx + 4, uy - 6, '#facc15', 22, 0.22);
-        this.spawnShockwave(mx + 6, uy - 4, '#fb923c', a.evoStage >= 2 ? 64 : 44);
+        this.spawnMuzzleFlash(mx + 4, uy - 6, '#c7d2fe', 22, 0.22);
+        this.spawnShockwave(mx + 6, uy - 4, '#6366f1', a.evoStage >= 2 ? 64 : 44);
       } else {
-        this.spawnMuzzleFlash(mx, uy - 6, '#facc15', 16, 0.16);
+        this.spawnMuzzleFlash(mx, uy - 6, '#6366f1', 16, 0.16);
       }
       const shots = isDive ? 2 : a.evoStage >= 1 ? 2 : 1;
       for (let i = 0; i < shots; i++) {
@@ -2425,7 +2426,7 @@ export class BattleEngine {
           duration: 0.15 + i * 0.03,
           radius: isDive ? 7 : 5.5,
           color: '#eab308',
-          accent: '#fb923c',
+          accent: '#6366f1',
           smoke: false,
           dmg: shotDmg,
           isCrit: isCrit || isDive,
@@ -2601,15 +2602,15 @@ export class BattleEngine {
 
     // Shield Mecha bash
     sound.shieldHit();
-    this.spawnMuzzleFlash(mx + 4, uy + 2, '#0ea5e9', 18, 0.16);
+    this.spawnMuzzleFlash(mx + 4, uy + 2, '#0284c7', 18, 0.16);
     this.slashes.push({
       kind: 'shield_bash',
       x: mx + 8,
       y: uy + 4,
       dir: 1,
       radius: Math.round(28 * vs),
-      color: '#0ea5e9',
-      accent: '#facc15',
+      color: '#0284c7',
+      accent: '#ff9f1c',
       life: 0.18,
       maxLife: 0.18,
     });
@@ -2688,15 +2689,15 @@ export class BattleEngine {
       });
     } else {
       sound.shieldHit();
-      this.spawnMuzzleFlash(mx + 4, uy + 2, '#38bdf8', 18, 0.16);
+      this.spawnMuzzleFlash(mx + 4, uy + 2, '#0284c7', 18, 0.16);
       this.slashes.push({
         kind: 'shield_bash',
         x: 945,
         y: gy - 46,
         dir: 1,
         radius: Math.round(28 * vs),
-        color: '#38bdf8',
-        accent: '#facc15',
+        color: '#0284c7',
+        accent: '#ff9f1c',
         life: 0.18,
         maxLife: 0.18,
       });
@@ -3152,10 +3153,10 @@ export class BattleEngine {
     if (a.typeId === 'shield' && a.evoStage >= 1 && a.counterCd <= 0 && this.reactorTimer > 0) {
       a.counterCd = 1.1;
       const gy = this.renderer?.groundY || 320;
-      this.spawnShockwave(a.x + 16, gy - 38, '#38bdf8', 68);
+      this.spawnShockwave(a.x + 16, gy - 38, '#ff9f1c', 68);
       for (const e of this.enemies) {
         if (e.hp > 0 && !e.flying && Math.abs(e.x - a.x) <= 88) {
-          this.damageEnemy(e, Math.max(8, Math.round(a.atk * 1.15)), '#38bdf8', false);
+          this.damageEnemy(e, Math.max(8, Math.round(a.atk * 1.15)), '#0284c7', false);
         }
       }
     }
@@ -3175,7 +3176,7 @@ export class BattleEngine {
         a.shieldHp = Math.round(a.maxHp * 0.25);
         a.survivedOnce = true;
         a.invulnTimer = 1.5;
-        this.spawnText(a.x, (this.renderer?.groundY || 320) - 68, '🛡️ 撐住了！', '#38bdf8', 15);
+        this.spawnText(a.x, (this.renderer?.groundY || 320) - 68, '🛡️ 撐住了！', '#ff9f1c', 15);
       }
     }
   }

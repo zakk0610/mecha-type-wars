@@ -943,8 +943,8 @@ export class BattleEngine {
     m.attackAnim = 0.34;
     if (id === 'shield') {
       this.playCombatSfx('shield');
-      this.muzzleFlashes.push({ x: m.x + 0.42, lane: m.lane, color: '#38bdf8', accent: '#facc15', radius: 22, life: 0.2, maxLife: 0.2 });
-      this.slashes.push({ kind: 'shield_bash', x: m.x + 0.48, lane: m.lane, color: '#38bdf8', accent: '#facc15', life: 0.28, maxLife: 0.28, scale: 1.25 });
+      this.muzzleFlashes.push({ x: m.x + 0.42, lane: m.lane, color: '#0284c7', accent: '#ff9f1c', radius: 22, life: 0.2, maxLife: 0.2 });
+      this.slashes.push({ kind: 'shield_bash', x: m.x + 0.48, lane: m.lane, color: '#0284c7', accent: '#ff9f1c', life: 0.28, maxLife: 0.28, scale: 1.25 });
       this.applyPassiveChip(target, m.atk);
       if (m.lv >= 10) {
         target.slowTimer = Math.max(target.slowTimer, 1.0);
@@ -971,7 +971,7 @@ export class BattleEngine {
         applyAim: true,
       });
     } else if (id === 'missile') {
-      this.muzzleFlashes.push({ x: m.x + 0.28, lane: m.lane, color: '#f97316', accent: '#fde047', radius: 22, life: 0.22, maxLife: 0.22 });
+      this.muzzleFlashes.push({ x: m.x + 0.28, lane: m.lane, color: '#f97316', accent: '#ff4d1a', radius: 22, life: 0.22, maxLife: 0.22 });
       this.projectiles.push({
         kind: 'missile',
         fromX: m.x + 0.25,
@@ -982,7 +982,7 @@ export class BattleEngine {
         duration: 0.46,
         arc: 0.72,
         color: '#f97316',
-        accent: '#fde047',
+        accent: '#ff4d1a',
         dmg: m.atk,
         passive: true,
         applyBurn: true,
@@ -1360,7 +1360,7 @@ export class BattleEngine {
             lane: p.toLane,
             radius: 12,
             maxRadius: p.passive ? 64 : 96,
-            color: '#f97316',
+            color: '#ff4d1a',
             life: 0.32,
             maxLife: 0.32,
           });
@@ -1372,7 +1372,7 @@ export class BattleEngine {
                 this.applyPassiveChip(e, p.dmg);
                 if (p.applyBurn) e.burnMark = Math.max(e.burnMark, 6.5);
               } else {
-                this.damageEnemyDirect(e, p.dmg, '#fb923c', { breakArmor: true, kbCols: p.kbCols || 0.4 });
+                this.damageEnemyDirect(e, p.dmg, '#ff4d1a', { breakArmor: true, kbCols: p.kbCols || 0.4 });
               }
             }
           }
@@ -1797,10 +1797,10 @@ export class BattleEngine {
         // Titan Shockwave: push nearby enemies + heal self 22%
         const heal = Math.round(m.maxHp * 0.22);
         m.hp = Math.min(m.maxHp, m.hp + heal);
-        this.shockwaves.push({ x: m.x + 0.3, lane, radius: 10, maxRadius: 72, color: '#38bdf8', life: 0.3, maxLife: 0.3 });
+        this.shockwaves.push({ x: m.x + 0.3, lane, radius: 10, maxRadius: 72, color: '#ff9f1c', life: 0.3, maxLife: 0.3 });
         for (const e of this.enemies) {
           if (e.hp > 0 && this.enemyCoversLane(e, lane, 0) && e.x >= m.x - 0.3 && e.x <= m.x + 2.4) {
-            this.damageEnemyDirect(e, pwr, '#38bdf8', { breakArmor: true, kbCols: 0.95 });
+            this.damageEnemyDirect(e, pwr, '#0284c7', { breakArmor: true, kbCols: 0.95 });
           }
         }
       } else if (id === 'beam') {
@@ -1825,7 +1825,7 @@ export class BattleEngine {
           duration: 0.28,
           arc: 0.75,
           color: '#f97316',
-          accent: '#fde047',
+          accent: '#ff4d1a',
           dmg: pwr,
           passive: false,
           kbCols: m.lv >= 10 ? 0.85 : 0.4,

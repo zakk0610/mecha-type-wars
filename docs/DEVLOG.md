@@ -476,3 +476,18 @@
   - 同步更新經典與守城模式機甲 `color`/`accent` 色票、飛行尾焰、護盾前弧、子機環繞球、光羽彈體與電鏈／光束色彩；並於 `tests/unit/gamedata.test.mjs` 新增主色碼唯一性與雙模式色票同步回歸測試。
 - **建立長期造型研發紀錄（`docs/MECHA_DESIGN_LOG.md`、`docs/skills/mecha-art-audio-pipeline.md`、`AGENTS.md`）**：
   - 新增專屬文件 [`docs/MECHA_DESIGN_LOG.md`](MECHA_DESIGN_LOG.md) 紀錄 7 機 60-30-10 色票基準、發光色歸屬權、實測佔比與歷次翻修脈絡，並連動同步至 `docs/skills/mecha-art-audio-pipeline.md` 與 `AGENTS.md` 路由表，供未來 5/10 級進化立繪與新機甲研發直接依循。
+
+---
+
+## 2026-12-26｜v4.3.1 機甲多色分件塗裝升級（破除單色塑膠感 × 14 色碼零重複守門 × 研發規範定版）
+
+- **跨作品機甲塗裝研究與實景亮度診斷**：
+  - 系統性拆解日系經典機甲與玩具線（Gundam、Macross VF-1、Armored Core 6 槽位、EVA、勇者／戰隊、洛克人、LBX／徽章戰士）及小尺寸戰場遊戲（Into the Breach、Overwatch、Brawl Stars），並實測本專案全部 5 張關卡背景與 7 隻敵軍亮度分布，確認 v4.2.2 存在「單色裝甲過重（62–65%）＋頭臉武器同色」、「4 機發光擠在黃橘帶」與「`missile` 整體偏暗（`avgLum=0.31`）貼近灰橘敵軍 `enemy_tank`」三大結構痛點。
+  - 確立 **v4.3.1 收藏模型四層多色分件法則**：主色外甲 `38–45%`（上限 `≤48%`）＋ 6 款防撞專屬中性緩衝與對比副甲 `20–28%`（整塊解剖分件）＋ 獨立脫色武器與機械內構 `18–25%` ＋ 360° 7 色專屬發光 `10–15%`，搭配我方 `avgLum 0.44–0.58` 敵我明度分水嶺與飛行單位雙極明暗錨點。
+- **4 機多色分件重繪 × 雙模式色票與戰鬥特效全同步**：
+  - 保留 `saber`、`funnel`、`ace` 3 台標竿，升級翻修 4 台機甲多色分件塗裝：`shield`（英雄鈷藍 `#0284c7`＋深板岩鋼鐵＋冷鈦銀白臉腿＋濃蜂蜜琥珀盾光 `#ff9f1c`）、`beam`（偏冷深翡翠綠＋亮暖象牙沙白 `#F3ECE0` 副甲＋深槍鐵步槍＋螢光萊姆光）、`falcon`（閃電亮黃 `#eab308`＋消光炭黑＋冷白面罩翼條＋炭黑鈦銀雙槍＋**電光極光靛紫 `#6366f1`／`#c7d2fe`** 噴焰與光羽）、`missile`（烈焰橘 `#f97316`＋暖象牙白 `#F5F0E6` 臉胸腿＋深槍鐵亮鈦銀巨砲＋**爆炎赤橘紅 `#ff4d1a`** 焰芯，嚴禁黑黃警示條）。
+  - 同步更新 `src/data/gameData.js`、`src/pvz/gameDataPvz.js` 與 `src/engine/renderer.js`、`src/engine/battle.js`、`src/pvz/battlePvz.js` 的對應戰鬥特效色票（`falcon` 極光靛紫噴焰／風線／俯衝震波／`sky_feather` 核心、`shield` 鈷藍＋濃琥珀護盾弧與震盾波、`missile` 爆炎赤橘火箭尾焰與砲轟特效）。
+- **14 色碼唯一性守門與研發規範升級（`tests/unit/gamedata.test.mjs`、`docs/MECHA_DESIGN_LOG.md`、`docs/skills/mecha-art-audio-pipeline.md`）**：
+  - 強化 `tests/unit/gamedata.test.mjs`，斷言 7 台經典機甲全部 14 支 `color` + `accent` 色碼 100% 唯一（`Set.size === 14`）且與守城模式共用機甲維持同步。
+  - 升級 [`docs/MECHA_DESIGN_LOG.md`](MECHA_DESIGN_LOG.md) 與 [`docs/skills/mecha-art-audio-pipeline.md`](skills/mecha-art-audio-pipeline.md) §1.4 至 v4.3.1 四層多色分件定版規範並完整保留歷代研發紀錄。
+

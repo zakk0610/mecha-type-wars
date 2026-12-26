@@ -952,8 +952,8 @@ export class BattleRenderer {
     if (u.flying && kbZ <= 0) {
       const flicker = 0.78 + Math.sin(time * 28 + u.uid * 3) * 0.22;
       const flameLen = (id === 'falcon' ? 22 + diveP * 16 : 16) * flicker;
-      const outerCol = id === 'falcon' ? '#fb923c' : '#d946ef';
-      const innerCol = id === 'falcon' ? '#fef08a' : '#fbcfe8';
+      const outerCol = id === 'falcon' ? '#6366f1' : '#d946ef';
+      const innerCol = id === 'falcon' ? '#c7d2fe' : '#fbcfe8';
       const jetX = -drawSize * 0.26;
       const jetY = centerY + offsetY + drawSize * 0.08;
 
@@ -977,8 +977,8 @@ export class BattleRenderer {
       ctx.fill();
 
       if (id === 'falcon') {
-        // Crisp aerial wind streaks behind Sonic Falcon
-        ctx.strokeStyle = diveP > 0 ? 'rgba(251, 146, 60, 0.85)' : 'rgba(250, 204, 21, 0.62)';
+        // Crisp aerial wind streaks behind Sonic Falcon (aurora-indigo + lavender-white)
+        ctx.strokeStyle = diveP > 0 ? 'rgba(99, 102, 241, 0.88)' : 'rgba(199, 210, 254, 0.72)';
         ctx.lineWidth = diveP > 0 ? 2.5 : 1.8;
         for (let i = 0; i < 3; i++) {
           const ly = centerY + offsetY - 18 + i * 14;
@@ -993,7 +993,7 @@ export class BattleRenderer {
 
     // Special back aura during Ace / Funnel / Falcon attack
     if ((atkP > 0 || diveP > 0) && (id === 'ace' || id === 'funnel' || id === 'falcon')) {
-      ctx.strokeStyle = id === 'ace' ? '#facc15' : id === 'falcon' ? '#eab308' : '#d946ef';
+      ctx.strokeStyle = id === 'ace' ? '#facc15' : id === 'falcon' ? '#6366f1' : '#d946ef';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.arc(0, centerY + offsetY, drawSize * (0.4 + Math.max(atkP, diveP) * 0.15), 0, Math.PI * 2);
@@ -1035,16 +1035,16 @@ export class BattleRenderer {
       ctx.fill();
     }
 
-    // Shield Mecha Form: Front Energy Barrier Arc (double barrier at Lv.10!)
+    // Shield Mecha Form: Front Energy Barrier Arc (deep honey-amber + cobalt double barrier at Lv.10!)
     if (u.typeId === 'shield') {
       const shieldRadius = drawSize * 0.44;
-      ctx.strokeStyle = '#facc15';
+      ctx.strokeStyle = '#ff9f1c';
       ctx.lineWidth = evo >= 2 ? 4.5 : 3;
       ctx.beginPath();
       ctx.arc(8, centerY + 2, shieldRadius, -0.82, 0.82);
       ctx.stroke();
       if (evo >= 2) {
-        ctx.strokeStyle = '#fef08a';
+        ctx.strokeStyle = '#0284c7';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.arc(12, centerY + 2, shieldRadius + 5, -0.7, 0.7);
@@ -1479,9 +1479,9 @@ export class BattleRenderer {
     ctx.translate(x, y);
 
     if (kind === 'sky_feather') {
-      // Aerodynamic lightning-gold energy feather blade from Sonic Falcon!
+      // Aerodynamic lightning-yellow energy feather blade with aurora-indigo core from Sonic Falcon!
       ctx.rotate(p.angle || 0);
-      ctx.fillStyle = 'rgba(250, 204, 21, 0.36)';
+      ctx.fillStyle = 'rgba(99, 102, 241, 0.38)';
       ctx.beginPath();
       ctx.moveTo(r * 2.5, 0);
       ctx.lineTo(-r * 2.4, -r * 1.15);
@@ -1502,12 +1502,21 @@ export class BattleRenderer {
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = p.accent || '#fb923c';
+      ctx.fillStyle = p.accent || '#6366f1';
       ctx.beginPath();
-      ctx.moveTo(r * 1.25, 0);
-      ctx.lineTo(-r * 0.85, -r * 0.34);
-      ctx.lineTo(-r * 0.4, 0);
-      ctx.lineTo(-r * 0.85, r * 0.34);
+      ctx.moveTo(r * 1.35, 0);
+      ctx.lineTo(-r * 0.95, -r * 0.4);
+      ctx.lineTo(-r * 0.45, 0);
+      ctx.lineTo(-r * 0.95, r * 0.4);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#c7d2fe';
+      ctx.beginPath();
+      ctx.moveTo(r * 0.85, 0);
+      ctx.lineTo(-r * 0.45, -r * 0.16);
+      ctx.lineTo(-r * 0.2, 0);
+      ctx.lineTo(-r * 0.45, r * 0.16);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
@@ -1763,8 +1772,8 @@ export class BattleRenderer {
     // Default / 'rocket': Heavy cel-shaded cartoon rocket with fins, white stripe & jagged flame!
     ctx.rotate(p.angle || 0);
     const flicker = 0.85 + Math.sin(time * 42) * 0.22;
-    // Jagged orange/yellow thruster flame
-    ctx.fillStyle = '#f97316';
+    // Jagged crimson-orange fiery thruster flame
+    ctx.fillStyle = p.accent || '#ff4d1a';
     ctx.beginPath();
     ctx.moveTo(-r * 3.1 * flicker, 0);
     ctx.lineTo(-r * 1.1, -r * 0.85);
@@ -1772,7 +1781,7 @@ export class BattleRenderer {
     ctx.lineTo(-r * 1.1, r * 0.85);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#fde047';
+    ctx.fillStyle = '#ffa07a';
     ctx.beginPath();
     ctx.moveTo(-r * 2.2 * flicker, 0);
     ctx.lineTo(-r * 1.0, -r * 0.46);
@@ -1899,13 +1908,13 @@ export class BattleRenderer {
     if (sl.kind === 'shield_bash') {
       // Triple-layered thick energy shield shock-barrier!
       const push = (1 - t) * 14;
-      ctx.strokeStyle = sl.accent || '#facc15';
+      ctx.strokeStyle = sl.accent || '#ff9f1c';
       ctx.lineWidth = 8 * t + 2;
       ctx.beginPath();
       ctx.arc(-10 + push, 0, sl.radius * 1.08, -0.82, 0.82);
       ctx.stroke();
 
-      ctx.strokeStyle = sl.color || '#38bdf8';
+      ctx.strokeStyle = sl.color || '#0284c7';
       ctx.lineWidth = 5 * t + 1.5;
       ctx.beginPath();
       ctx.arc(-4 + push, 0, sl.radius * 0.86, -0.78, 0.78);
