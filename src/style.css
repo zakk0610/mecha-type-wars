@@ -2336,3 +2336,25 @@ body {
   color: #fde047;
 }
 
+.lobby-footer {
+  margin-top: 20px;
+  padding: 10px 8px 6px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #94a3b8;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.lobby-footer a {
+  color: #7dd3fc;
+  text-decoration: none;
+}
+
+.lobby-footer a:hover,
+.lobby-footer a:focus-visible {
+  color: #fde047;
+  text-decoration: underline;
+}
+
+

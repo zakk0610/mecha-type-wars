@@ -101,6 +101,10 @@ function renderHome() {
     </nav>
 
     <main id="tab-content"></main>
+
+    <footer class="lobby-footer">
+      意見回饋：<a href="mailto:zakk0610@gmail.com">zakk0610@gmail.com</a>
+    </footer>
   `;
 
   document.getElementById('btn-star-help').onclick = () => {

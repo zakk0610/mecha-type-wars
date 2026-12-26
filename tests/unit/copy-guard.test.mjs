@@ -115,3 +115,13 @@ test('star help modal copy clearly distinguishes difficulty stars and stage star
     assert.ok(src.includes('data-star-help'), `${rel} should allow clicking stage stars for help`);
   }
 });
+
+test('both Classic and PvZ lobbies display the feedback email footer', () => {
+  for (const rel of ['src/main.js', 'src/pvz/mainPvz.js']) {
+    const src = fs.readFileSync(path.resolve(rel), 'utf8');
+    assert.ok(src.includes('class="lobby-footer"'), `${rel} must render lobby-footer`);
+    assert.ok(src.includes('意見回饋：'), `${rel} must display 意見回饋： label`);
+    assert.ok(src.includes('mailto:zakk0610@gmail.com'), `${rel} must include mailto feedback link`);
+  }
+});
+

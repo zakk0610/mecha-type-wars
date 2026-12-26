@@ -451,5 +451,8 @@
   - 經製作人確認後套用全數 34 處改寫：清理 [README.md](README.md) 的「面向／本地／複用」與長定語宣傳腔；修正 `gameData.js`、`main.js`、`gameDataPvz.js`、`mainPvz.js`、`starHelpModal.js` 的簡轉繁與中國用語（「專克→專剋」「融穿→熔穿」「遠程→遠距」「刷新→重置／補滿」「通關→通過／過關」「進化形態→進化型態」「單個→一個」）、補齊遺漏量詞／「機率」並改寫生硬書面句。
 - **自動化防回歸守門（`tests/unit/copy-guard.test.mjs`）**：
   - 將 `專克`、`遠程`、`刷新`、`通關`、`進化形態`、`單個` 納入 `FORBIDDEN_PATTERNS` 自動化回歸守門，避免未來新增功能時再滲入非台灣慣用語。
+- **雙模式大廳頁尾意見回饋信箱（`src/main.js`、`src/pvz/mainPvz.js`、`src/style.css`）**：
+  - 於經典模式與守城模式大廳底部新增共用 `.lobby-footer`（`意見回饋：zakk0610@gmail.com` 可點擊 `mailto:` 連結），維持戰鬥畫面 `100dvh` 零干擾，並補齊 `copy-guard.test.mjs` 回歸測試。
+
 
 
