@@ -494,6 +494,7 @@
 
 ---
 
+<<<<<<< HEAD
 ## 2026-12-26｜v4.4 耐玩度全面評估 × 「練到不看鍵盤盲打」核心循環與數值大升級
 
 - **三向獨立深度評估（實機瀏覽器試玩 × 遊戲心理學 × 10 萬次蒙地卡羅與實戰模擬）**：
@@ -539,3 +540,17 @@
   - [`docs/MECHA_DESIGN_LOG.md`](MECHA_DESIGN_LOG.md) 新增 v4.4 敵方 7 猛獸塗裝定版專節與迭代歷程；[`docs/skills/mecha-art-audio-pipeline.md`](skills/mecha-art-audio-pipeline.md) §1.2／§1.4 補齊反派陣營明度／材質分水嶺與 `#FF00FF` 實色粗墨線尾針／火花護欄。
 - **獨立配色研究報告歸檔（`docs/MECHA_COLOR_RESEARCH.md`）**：
   - 將本次跨作品日系機甲／玩具線研究、70–100px 遊戲陣容辨識研究、5 張背景亮度實測、五大核心配色法則與可重用 6 道 QA 驗收清單完整歸檔至 [`docs/MECHA_COLOR_RESEARCH.md`](MECHA_COLOR_RESEARCH.md)，並與 [`docs/MECHA_DESIGN_LOG.md`](MECHA_DESIGN_LOG.md) 建立雙向連結。
+
+---
+
+## 2026-12-26｜v4.5 經典版 UI 賽璐珞機甲 SVG 小圖系統全面翻新
+
+- **自訂賽璐珞向量小圖庫（`src/ui/icons.js`、`index.html`）**：
+  - 全面取代經典版介面原有的系統 Emoji，以統一 `24×24` 幾何網格、粗墨線（`#0f172a`）、雙階賽璐珞明暗與高光折線打造日系機甲駕駛艙專屬 SVG 小圖（含頁籤 Favicon 原創護目鏡頭盔徽章、金屬斜切金幣、立體五角星／暗鋼星槽、魔王紫金皇冠、戰術地圖、閃電能量、機甲頭盔、獎盃、存檔晶片、十字準星、雙刃、鋼鎖、飛彈火箭、烈焰／護盾／電漿電池／急凍冰晶／堡壘砲台、飛翼空戰標記與成就勳章圖示）。
+  - 嚴守 `AGENTS.md` §3 與平板效能紅線：全數為靜態向量圖示（零 SVG `<filter>`、零 `<g>` CSS transform 動畫），相容既有 `localStorage` 與存檔代碼內的 `titleBadge` 欄位，單檔離線版僅微幅增加 ~16 KB。
+- **經典版大廳、彈窗與戰鬥 HUD 全覆蓋（`src/main.js`、`src/ui/infoModal.js`、`src/ui/starHelpModal.js`、`src/ui/keyboard.js`、`src/style.css`）**：
+  - 頂欄品牌徽章升級為立體金屬框機甲頭盔徽章；成就頁與解鎖提示改用帶狀態邊框的金屬勳章底座；`infoModal` 與 `starHelpModal` 保留純文字 API 相容性並於畫面自動轉繪精細 SVG 星等與圖示。
+  - 戰鬥 HUD（能量、連擊、能量爐升級鈕、基地大砲鈕、自動／手動切換、虛擬鍵盤提示列）改為靜態圖示＋快取數值 `textContent` 更新，避免每幀重建 `innerHTML` 造成重排。
+- **實機瀏覽器 QA 與對比度修復**：
+  - 於本機 `1280×800` 逐頁實機截圖檢視 `出擊`、`強化`、`機甲`、`成就`、`存檔` 與第 1 關戰鬥畫面，當場修補 3 項細節：修正點選插隊戰鬥卡（`.b-card.selected`）白底白字對比度問題（改為深海藍金駕駛艙高光底）、提升 `出擊` 頁啟用中難度星星鈕（`.seg-btn-stars.active`）的藍底金框對比，並清理終極核心 `?` 按鈕 `aria-label` 殘留符號。
+  - 新增 `tests/unit/icons.test.mjs` 驗證全部圖示靜態合規與 `gameData.js` 全覆蓋對映，並通過 `npm run lint`、單元測試與雙模式打包。

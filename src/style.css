@@ -2328,6 +2328,7 @@ body {
 }
 
 .b-card.selected {
+  background: linear-gradient(180deg, #2d2616 0%, #16213c 100%);
   border-color: #facc15;
   box-shadow: 0 3px 0 #78350f, 0 0 14px rgba(250, 204, 21, 0.35);
 }
@@ -2355,6 +2356,166 @@ body {
 .lobby-footer a:focus-visible {
   color: #fde047;
   text-decoration: underline;
+}
+
+/* ============================================================
+   v4.4 Heroic Cel-Shaded Mecha UI Icon System
+   ============================================================ */
+.ui-icon {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+  shape-rendering: geometricPrecision;
+}
+
+.ui-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ui-inline-center {
+  justify-content: center;
+}
+
+.ui-stars-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  line-height: 1;
+}
+
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  font-size: 24px;
+  line-height: 1;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #1d4ed8 0%, #0f1b38 100%);
+  border: 2px solid #7dd3fc;
+  box-shadow:
+    0 3px 0 #050a14,
+    inset 0 1px 0 rgba(224, 242, 254, 0.45);
+  flex-shrink: 0;
+}
+
+.icon-btn-sq {
+  width: 36px;
+  height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.seg-btn-stars {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 5px 10px;
+}
+
+.seg-btn-stars.active {
+  background: linear-gradient(180deg, #2563eb 0%, #1e3a8a 100%);
+  border-color: #fde047;
+  box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.45), 0 0 10px rgba(250, 204, 21, 0.3);
+}
+
+.milestone-ring {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 2px solid #64748b;
+  background: #0f172a;
+  flex-shrink: 0;
+}
+
+.ui-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.ui-stat-sep {
+  color: #475569;
+  font-weight: 700;
+}
+
+.hangar-air-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%);
+  border: 1.5px solid #bae6fd;
+  box-shadow: 0 2px 0 #082f49;
+}
+
+.ach-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 2px solid #335080;
+  background: linear-gradient(180deg, #1e3358 0%, #0d182d 100%);
+  box-shadow:
+    0 3px 0 #050a14,
+    inset 0 1px 0 rgba(148, 163, 184, 0.25);
+}
+
+.ach-card.ach-ready .ach-icon {
+  border-color: #facc15;
+  background: linear-gradient(180deg, #422b0e 0%, #1c1624 100%);
+}
+
+.ach-card.ach-claimed .ach-icon {
+  border-color: #22c55e;
+  background: linear-gradient(180deg, #123b2c 0%, #0a1f1c 100%);
+}
+
+.ach-toast-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #3b2812 0%, #161028 100%);
+  border: 2px solid #facc15;
+  flex-shrink: 0;
+}
+
+.b-card-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.result-stars-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.info-modal-title.ui-inline {
+  gap: 7px;
+}
+
+.modal-card h2.ui-inline {
+  display: flex;
+  gap: 8px;
+}
+
+.unlock-banner.ui-inline {
+  display: flex;
+  gap: 6px;
 }
 
 

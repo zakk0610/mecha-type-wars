@@ -1,6 +1,27 @@
+import { uiIcon, uiStars, splitLeadingIcon } from './icons.js';
+
 const MODAL_ID = 'star-help-modal';
 
 let activeCleanup = null;
+
+function renderHeadingHtml(raw, size = 18) {
+  const { iconKey, text } = splitLeadingIcon(raw);
+  return iconKey ? `${uiIcon(iconKey, { size })}${text}` : text;
+}
+
+function renderStarBadgeHtml(badge) {
+  if (/^⭐+$/.test(badge)) {
+    return uiStars(badge.length, badge.length, 15);
+  }
+  if (badge === '+1 ⭐') {
+    return `<span>+1</span>${uiIcon('star', { size: 15 })}`;
+  }
+  return badge;
+}
+
+function renderInlineWheel(text) {
+  return text.replace(/🛞/g, uiIcon('wheel', { size: 15 }));
+}
 
 /**
  * Returns structured, kid-friendly copy explaining the two star indicators
@@ -59,9 +80,9 @@ export function openStarHelpModal({ mode = 'classic', focus = 'difficulty' } = {
       .map(
         (it) => `
           <li class="star-help-row">
-            <span class="star-help-badge">${it.badge}</span>
+            <span class="star-help-badge ui-inline">${renderStarBadgeHtml(it.badge)}</span>
             <span class="star-help-label">${it.label}</span>
-            <span class="star-help-desc">${it.desc}</span>
+            <span class="star-help-desc ui-inline">${renderInlineWheel(it.desc)}</span>
           </li>
         `
       )
@@ -72,15 +93,15 @@ export function openStarHelpModal({ mode = 'classic', focus = 'difficulty' } = {
   modal.className = 'modal-backdrop';
   modal.innerHTML = `
     <div class="modal-card star-help-card" role="dialog" aria-modal="true" aria-labelledby="star-help-title">
-      <h2 id="star-help-title">${content.title}</h2>
+      <h2 id="star-help-title" class="ui-inline ui-inline-center">${renderHeadingHtml(content.title, 22)}</h2>
       <div class="star-help-section ${focus === 'difficulty' ? 'is-focused' : ''}">
-        <div class="star-help-head">${content.difficulty.heading}</div>
-        <p class="star-help-note">${content.difficulty.note}</p>
+        <div class="star-help-head ui-inline">${renderHeadingHtml(content.difficulty.heading, 17)}</div>
+        <p class="star-help-note">${renderInlineWheel(content.difficulty.note)}</p>
         <ul class="star-help-list">${renderRows(content.difficulty.items)}</ul>
       </div>
       <div class="star-help-section ${focus === 'stage' ? 'is-focused' : ''}">
-        <div class="star-help-head">${content.stage.heading}</div>
-        <p class="star-help-note">${content.stage.note}</p>
+        <div class="star-help-head ui-inline">${renderHeadingHtml(content.stage.heading, 17)}</div>
+        <p class="star-help-note">${renderInlineWheel(content.stage.note)}</p>
         <ul class="star-help-list">${renderRows(content.stage.items)}</ul>
       </div>
       <div class="modal-actions">

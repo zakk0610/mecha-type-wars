@@ -1,6 +1,8 @@
 // Shared "?" detail modal for both Classic and Multi-Lane lobby views.
 // Keeps card faces clean & large-font for kids while preserving full details on demand.
 
+import { uiIcon, uiStars, splitLeadingIcon } from './icons.js';
+
 let activeCloseHandler = null;
 
 function escapeHtml(text) {
@@ -10,6 +12,23 @@ function escapeHtml(text) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function renderWithLeadingIcon(raw, size = 16) {
+  const { iconKey, text } = splitLeadingIcon(raw);
+  if (!iconKey) return escapeHtml(text);
+  return `${uiIcon(iconKey, { size })}${escapeHtml(text)}`;
+}
+
+function renderBadge(badge) {
+  const str = String(badge ?? '').trim();
+  if (!str) return '';
+  if (/^[⭐☆]+$/.test(str)) {
+    const filled = (str.match(/⭐/g) || []).length;
+    const total = filled + (str.match(/☆/g) || []).length;
+    return uiStars(filled, total, 14);
+  }
+  return renderWithLeadingIcon(str, 14);
 }
 
 export function closeInfoModal() {
@@ -48,7 +67,7 @@ export function showInfoModal({ title, badge = '', accent = '#38bdf8', summary =
           const stateCls = item.state ? `is-${item.state}` : '';
           return `
             <div class="info-modal-item ${stateCls}">
-              ${item.label ? `<div class="info-modal-item-label">${escapeHtml(item.label)}</div>` : ''}
+              ${item.label ? `<div class="info-modal-item-label ui-inline">${renderWithLeadingIcon(item.label, 15)}</div>` : ''}
               <div class="info-modal-item-text">${escapeHtml(item.text)}</div>
             </div>
           `;
@@ -61,14 +80,14 @@ export function showInfoModal({ title, badge = '', accent = '#38bdf8', summary =
     <div class="modal-card info-modal-card" role="dialog" aria-modal="true" aria-labelledby="info-modal-title" style="border-color:${escapeHtml(accent)};">
       <div class="info-modal-head">
         <div class="info-modal-title-wrap">
-          <h2 id="info-modal-title" class="info-modal-title" style="color:${escapeHtml(accent)};">${escapeHtml(title)}</h2>
-          ${badge ? `<span class="info-modal-badge">${escapeHtml(badge)}</span>` : ''}
+          <h2 id="info-modal-title" class="info-modal-title ui-inline" style="color:${escapeHtml(accent)};">${renderWithLeadingIcon(title, 20)}</h2>
+          ${badge ? `<span class="info-modal-badge ui-inline">${renderBadge(badge)}</span>` : ''}
         </div>
         <button type="button" class="info-modal-close" id="btn-info-close" aria-label="關閉">✕</button>
       </div>
       ${summary ? `<p class="info-modal-summary">${escapeHtml(summary)}</p>` : ''}
       ${itemsHtml}
-      ${note ? `<div class="info-modal-note">${escapeHtml(note)}</div>` : ''}
+      ${note ? `<div class="info-modal-note ui-inline">${renderWithLeadingIcon(note, 15)}</div>` : ''}
       <div class="modal-actions">
         <button type="button" class="btn-primary info-modal-ok" id="btn-info-ok">知道了</button>
       </div>

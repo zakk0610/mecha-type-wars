@@ -1,4 +1,5 @@
 import { KEYBOARD_ROWS, FINGER_LABELS, CODE_TO_KEY } from '../data/keyboardMap.js';
+import { uiIcon } from './icons.js';
 
 export class VirtualKeyboardUI {
   constructor(containerEl, onKeyVirtualPress) {
@@ -6,6 +7,7 @@ export class VirtualKeyboardUI {
     this.onKeyVirtualPress = onKeyVirtualPress;
     this.keyEls = new Map();
     this.hintBannerEl = null;
+    this.lastHintSig = '';
     this.render();
   }
 
@@ -13,8 +15,9 @@ export class VirtualKeyboardUI {
     this.containerEl.innerHTML = '';
 
     this.hintBannerEl = document.createElement('div');
-    this.hintBannerEl.className = 'kb-hint-banner';
-    this.hintBannerEl.textContent = '🎯 按敵人頭上的發光按鍵！';
+    this.hintBannerEl.className = 'kb-hint-banner ui-inline ui-inline-center';
+    this.hintBannerEl.innerHTML = `${uiIcon('target', { size: 16 })}<span>按敵人頭上的發光按鍵！</span>`;
+    this.lastHintSig = 'default';
     this.containerEl.appendChild(this.hintBannerEl);
 
     const grid = document.createElement('div');
@@ -94,30 +97,34 @@ export class VirtualKeyboardUI {
       }
     }
 
+    const hintSig = `${overheated ? 1 : 0}|${primaryCode || ''}|${lang}|${cannonReady ? 1 : 0}|${kbMode}|${enlargeHint ? 1 : 0}`;
+    if (hintSig === this.lastHintSig) return;
+    this.lastHintSig = hintSig;
+
     if (overheated) {
       if (primaryCode && CODE_TO_KEY[primaryCode]) {
         const info = CODE_TO_KEY[primaryCode];
         const symbol = lang === 'zh' ? info.zh : info.en;
         const fingerName = FINGER_LABELS[info.finger] || '';
-        this.hintBannerEl.innerHTML = `🖐️ 放慢找位 → <strong class="kb-banner-key">${symbol}</strong>（${fingerName}）`;
+        this.hintBannerEl.innerHTML = `${uiIcon('manual', { size: 16 })}<span>放慢找位 → <strong class="kb-banner-key">${symbol}</strong>（${fingerName}）</span>`;
       } else {
-        this.hintBannerEl.textContent = '🖐️ 放慢節奏，找準發光按鍵！';
+        this.hintBannerEl.innerHTML = `${uiIcon('manual', { size: 16 })}<span>放慢節奏，找準發光按鍵！</span>`;
       }
     } else if (primaryCode && CODE_TO_KEY[primaryCode]) {
       const info = CODE_TO_KEY[primaryCode];
       const symbol = lang === 'zh' ? info.zh : info.en;
       const fingerName = FINGER_LABELS[info.finger] || '';
       if (kbMode === 'fade' && !enlargeHint) {
-        this.hintBannerEl.innerHTML = `🫥 半盲挑戰・用 <b>${fingerName}</b> 憑手感按！`;
+        this.hintBannerEl.innerHTML = `${uiIcon('eye', { size: 16 })}<span>半盲挑戰・用 <b>${fingerName}</b> 憑手感按！</span>`;
       } else {
-        this.hintBannerEl.innerHTML = `🎯 <strong class="kb-banner-key">${symbol}</strong>（${fingerName}）`;
+        this.hintBannerEl.innerHTML = `${uiIcon('target', { size: 16 })}<span><strong class="kb-banner-key">${symbol}</strong>（${fingerName}）</span>`;
       }
     } else if (cannonReady) {
-      this.hintBannerEl.innerHTML = '💥 按 <b>空白鍵</b> 發射大砲！';
+      this.hintBannerEl.innerHTML = `${uiIcon('boom', { size: 16 })}<span>按 <b>空白鍵</b> 發射大砲！</span>`;
     } else if (kbMode === 'fade') {
-      this.hintBannerEl.textContent = '🫥 半盲模式・食指放基準鍵，憑手感出擊！';
+      this.hintBannerEl.innerHTML = `${uiIcon('eye', { size: 16 })}<span>半盲模式・食指放基準鍵，憑手感出擊！</span>`;
     } else {
-      this.hintBannerEl.textContent = '🎯 按敵人頭上的發光按鍵！';
+      this.hintBannerEl.innerHTML = `${uiIcon('target', { size: 16 })}<span>按敵人頭上的發光按鍵！</span>`;
     }
   }
 

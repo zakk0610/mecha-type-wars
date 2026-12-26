@@ -11,6 +11,7 @@ const USER_FACING_FILES = [
   'src/main.js',
   'src/data/gameData.js',
   'src/ui/keyboard.js',
+  'src/ui/icons.js',
   'src/ui/infoModal.js',
   'src/ui/starHelpModal.js',
   'src/engine/renderer.js',
@@ -79,8 +80,14 @@ test('both Classic and PvZ lobbies use 機甲 tab and collapse dense card detail
   for (const rel of ['src/main.js', 'src/pvz/mainPvz.js']) {
     const content = fs.readFileSync(path.resolve(rel), 'utf8');
     assert.ok(content.includes('守城模式'), `${rel} must label multi-lane mode as 守城模式`);
-    assert.ok(content.includes('🤖 機甲'), `${rel} must label hangar tab as 🤖 機甲`);
-    assert.ok(content.includes('🌟 天賦・剩餘'), `${rel} must unify talent section title as 🌟 天賦`);
+    assert.ok(
+      content.includes('🤖 機甲') || content.includes('<span>機甲</span>'),
+      `${rel} must label hangar tab as 機甲`
+    );
+    assert.ok(
+      content.includes('天賦・剩餘'),
+      `${rel} must unify talent section title as 天賦・剩餘`
+    );
     for (const attr of ['data-stat-info', 'data-talent-info', 'data-unit-info', 'data-turret-info', 'data-stage-info']) {
       assert.ok(content.includes(attr), `${rel} must provide ? detail trigger ${attr}`);
     }
