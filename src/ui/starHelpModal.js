@@ -15,7 +15,7 @@ export function getStarHelpContent(mode = 'classic') {
       heading: '🎯 打字難度',
       note: '免切輸入法，出擊前切換題目，不影響關卡星數',
       items: [
-        { badge: '⭐', label: '單鍵入門', desc: '單個注音或英文字母' },
+        { badge: '⭐', label: '單鍵入門', desc: '一個注音或英文字母' },
         { badge: '⭐⭐', label: '短詞練習', desc: '兩鍵注音或 2～3 字母短字' },
         { badge: '⭐⭐⭐', label: '詞語挑戰', desc: '完整詞語或英文單字' },
       ],

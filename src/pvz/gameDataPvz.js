@@ -330,7 +330,7 @@ export const ENEMY_TYPES = {
 
 export const AIRDROP_CHIPS = [
   { id: 'energy', icon: '⚡', badge: '+120能量', color: '#facc15' },
-  { id: 'cannon', icon: '💥', badge: '大砲即滿', color: '#a855f7' },
+  { id: 'cannon', icon: '💥', badge: '大砲全滿', color: '#a855f7' },
   { id: 'detonate', icon: '🔥', badge: '全場引爆', color: '#f97316' },
 ];
 
@@ -672,7 +672,7 @@ export const TALENT_TREES = [
     nodes: [
       { id: 'c1', tier: 1, name: '失誤護盾', desc: '每打完一詞保護 1 次不中斷連擊' },
       { id: 'c2', tier: 2, name: '打字充能', desc: '每打對 1 鍵額外 +6 能量' },
-      { id: 'c3', tier: 3, name: '高能開局', desc: '開戰額外獲得 +65 能量' },
+      { id: 'c3', tier: 3, name: '高能開局', desc: '開戰多拿 65 能量' },
     ],
   },
 ];

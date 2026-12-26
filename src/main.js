@@ -352,7 +352,7 @@ function renderStagesTab(container) {
           ? [{ label: '👑 魔王詞綴', text: st.affixPool.map((k) => affixLabelMap[k] || k).join('、'), state: 'accent' }]
           : []),
         ...(isDemonTab && st.doubleBoss
-          ? [{ label: '⚔️ 特殊機制', text: '雙首領聯手出擊，半血進入狂化並刷新魔盾！', state: 'accent' }]
+          ? [{ label: '⚔️ 特殊機制', text: '雙首領聯手出擊，半血會狂化並補滿魔盾！', state: 'accent' }]
           : []),
         ...unlocks.map((r) => ({
           label: r.unlocked ? '✅ 已解鎖' : '🎁 過關解鎖',
@@ -655,7 +655,7 @@ function renderPilotTab(container) {
       accent: '#facc15',
       summary: '不知道怎麼配點時，點一個流派就能自動幫你配好能力與天賦！',
       items: [
-        { label: '🔥 暴擊猛攻', text: '主點力量與敏捷，追求高爆發打字傷害與爆破清場。', state: 'accent' },
+        { label: '🔥 暴擊猛攻', text: '主點力量和敏捷，打字傷害更高，還能爆破清場。', state: 'accent' },
         { label: '🛡️ 鐵壁大軍', text: '主點體力與護盾天賦，讓前排硬到打不穿。', state: 'accent' },
         { label: '⚡ 控場大砲', text: '主點能量與大砲天賦，快速充能與狂放機甲特技。', state: 'accent' },
       ],
@@ -713,11 +713,11 @@ function renderPilotTab(container) {
       if (otherKeystone) {
         note = '🔒 已選擇其他流派的終極核心，按「重配」可隨時更換。';
       } else if (branchPts < req) {
-        note = `🔒 需在「${targetTree.name}」累計投入 ${req} 點解鎖（目前 ${branchPts}/${req} 點）。`;
+        note = `🔒 要先在「${targetTree.name}」點滿 ${req} 點才能解鎖（目前 ${branchPts}/${req} 點）。`;
       } else if (rank >= maxRank) {
-        note = '✅ 已升至最高等級！';
+        note = '✅ 已升到最高等級！';
       } else if (availTalent <= 0) {
-        note = '升級機師即可獲得更多天賦點數。';
+        note = '機師升級就能拿到更多天賦點數。';
       }
       showInfoModal({
         title: targetNode.name,

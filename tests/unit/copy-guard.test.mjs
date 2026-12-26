@@ -43,6 +43,12 @@ const FORBIDDEN_PATTERNS = [
   /天線寶寶機/,
   /🤖 裝備/,
   /多線試玩/,
+  /專克/,
+  /遠程/,
+  /刷新/,
+  /通關/,
+  /進化形態/,
+  /單個/,
 ];
 
 test('user-facing UI copy contains zero forbidden jargon or age-labeled difficulty strings', () => {

@@ -404,7 +404,7 @@ function renderPilotTab(container) {
       } else if (!prevUnlocked) {
         note = `🔒 需先學會上一個天賦「${prevNode.name}」。`;
       } else if (availTalent <= 0) {
-        note = '升級機師即可獲得更多天賦點數。';
+        note = '機師升級就能拿到更多天賦點數。';
       }
       showInfoModal({
         title: targetNode.name,
@@ -588,7 +588,7 @@ function renderHangarTab(container) {
         accent: u.color,
         summary: u.desc,
         items: u.evolutions.map((ev, idx) => ({
-          label: `${evo >= idx ? '✅' : '🔒'} ${ev.lv} 級進化形態`,
+          label: `${evo >= idx ? '✅' : '🔒'} ${ev.lv} 級進化型態`,
           text: ev.title,
           state: evo >= idx ? 'active' : 'locked',
         })),
