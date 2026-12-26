@@ -537,3 +537,5 @@
 - **28 色碼唯一性守門與規範同步（`tests/unit/gamedata.test.mjs`、`docs/MECHA_DESIGN_LOG.md`、`docs/skills/mecha-art-audio-pipeline.md`）**：
   - 擴充 `tests/unit/gamedata.test.mjs`，斷言經典我方 7 機（14 支）＋敵軍 7 獸（14 支）共 **28 支 `color` + `accent` 色碼 100% 唯一（`Set.size === 28`）**，且經典與守城模式共用 6 隻敵軍色票 100% 同步。
   - [`docs/MECHA_DESIGN_LOG.md`](MECHA_DESIGN_LOG.md) 新增 v4.4 敵方 7 猛獸塗裝定版專節與迭代歷程；[`docs/skills/mecha-art-audio-pipeline.md`](skills/mecha-art-audio-pipeline.md) §1.2／§1.4 補齊反派陣營明度／材質分水嶺與 `#FF00FF` 實色粗墨線尾針／火花護欄。
+- **獨立配色研究報告歸檔（`docs/MECHA_COLOR_RESEARCH.md`）**：
+  - 將本次跨作品日系機甲／玩具線研究、70–100px 遊戲陣容辨識研究、5 張背景亮度實測、五大核心配色法則與可重用 6 道 QA 驗收清單完整歸檔至 [`docs/MECHA_COLOR_RESEARCH.md`](MECHA_COLOR_RESEARCH.md)，並與 [`docs/MECHA_DESIGN_LOG.md`](MECHA_DESIGN_LOG.md) 建立雙向連結。

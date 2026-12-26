@@ -1,7 +1,7 @@
 # 機甲造型與配色研發紀錄（Mecha Design & Palette R&D Log）
 
 > **用途**：本文件專門記錄《機甲打字大戰爭》所有我方機甲、基地與敵方機械猛獸的**造型設定、專屬色相環、發光色歸屬權、實戰背景辨識檢核與逐版翻修歷程**（採只增不刪方式持續累積，方便未來規劃 5/10 級專屬進化立繪或新機甲時直接承接）。  
-> **相關技術產線**：[`docs/skills/mecha-art-audio-pipeline.md`](skills/mecha-art-audio-pipeline.md)｜**版本總紀錄**：[`docs/DEVLOG.md`](DEVLOG.md)
+> **跨作品配色研究報告**：[`docs/MECHA_COLOR_RESEARCH.md`](MECHA_COLOR_RESEARCH.md)｜**相關技術產線**：[`docs/skills/mecha-art-audio-pipeline.md`](skills/mecha-art-audio-pipeline.md)｜**版本總紀錄**：[`docs/DEVLOG.md`](DEVLOG.md)
 
 ---
 
