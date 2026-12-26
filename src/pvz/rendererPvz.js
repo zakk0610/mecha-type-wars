@@ -1246,14 +1246,14 @@ export class BattleRenderer {
       ctx.arc(0, 0, 4, 0, Math.PI * 2);
       ctx.fill();
     } else if (p.kind === 'enemy_shell') {
-      // Enlarged rotating spiky crimson mortar bomb
+      // Enlarged rotating spiky cast-iron olive mortar bomb with sulfur plasma glow
       const r = 12;
       ctx.rotate(time * 12);
-      ctx.fillStyle = 'rgba(244, 63, 94, 0.32)';
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.34)';
       ctx.beginPath();
       ctx.arc(0, 0, r * 1.55, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#be123c';
+      ctx.fillStyle = p.color || '#556b43';
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
@@ -1266,7 +1266,7 @@ export class BattleRenderer {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#fde047';
+      ctx.fillStyle = p.accent || '#fde047';
       ctx.beginPath();
       ctx.arc(-3, -3, r * 0.38, 0, Math.PI * 2);
       ctx.fill();

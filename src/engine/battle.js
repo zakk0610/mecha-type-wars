@@ -2406,8 +2406,14 @@ export class BattleEngine {
       }
       if (p.aoe) {
         sound.explosion();
-        this.spawnShockwave(p.x1, p.y1, p.color, p.aoeRadius * 0.8);
-        this.spawnExplosion(p.x1, p.y1, p.color, 9);
+        const blastColor = p.kind === 'mortar_shell' ? (p.accent || '#fde047') : p.color;
+        const sparkColor = p.kind === 'mortar_shell'
+          ? (p.accent || '#fde047')
+          : p.kind === 'crimson_bomb' && p.color === '#dc2626'
+            ? (p.accent || '#ffb300')
+            : p.color;
+        this.spawnShockwave(p.x1, p.y1, blastColor, p.aoeRadius * 0.8);
+        this.spawnExplosion(p.x1, p.y1, sparkColor, 9);
         this.allies.forEach((a) => {
           if (a.hp > 0 && Math.abs(a.x - p.x1) <= p.aoeRadius) {
             this.damageAlly(a, p.dmg);
@@ -2832,7 +2838,7 @@ export class BattleEngine {
     const isDemonMob = Boolean(e.isDemonEnemy || this.isDemon);
 
     if (e.typeId === 'artillery') {
-      this.spawnMuzzleFlash(e.x - 14, ey - 8, isDemonMob ? '#c026d3' : '#f43f5e', isDemonMob ? 22 : 18, 0.18);
+      this.spawnMuzzleFlash(e.x - 14, ey - 8, isDemonMob ? '#c026d3' : '#fde047', isDemonMob ? 22 : 18, 0.18);
       this.projectiles.push({
         side: 'enemy',
         kind: isDemonMob ? 'demon_meteor' : 'mortar_shell',
@@ -2847,8 +2853,8 @@ export class BattleEngine {
         elapsed: 0,
         duration: 0.42,
         radius: isDemonMob ? 8.5 : 6.5,
-        color: isDemonMob ? '#a855f7' : '#f43f5e',
-        accent: isDemonMob ? '#f97316' : '#fda4af',
+        color: isDemonMob ? '#a855f7' : '#556b43',
+        accent: isDemonMob ? '#f97316' : '#fde047',
         smoke: true,
         spawnEnemyFire: isDemonMob,
         dmg: e.atk,
@@ -2861,8 +2867,8 @@ export class BattleEngine {
     }
 
     if (e.typeId === 'bat') {
-      // Crimson Bat aerial bomber: drops fiery crimson plasma bomb with AoE blast!
-      this.spawnMuzzleFlash(e.x - 10, ey + 8, isDemonMob ? '#e879f9' : '#f97316', 20, 0.18);
+      // Crimson Bat aerial bomber: drops crimson sonar plasma bomb with AoE blast!
+      this.spawnMuzzleFlash(e.x - 10, ey + 8, isDemonMob ? '#e879f9' : '#ffb300', 20, 0.18);
       this.projectiles.push({
         side: 'enemy',
         kind: 'crimson_bomb',
@@ -2878,7 +2884,7 @@ export class BattleEngine {
         duration: 0.3,
         radius: isDemonMob ? 8.5 : 7.2,
         color: isDemonMob ? '#c026d3' : '#dc2626',
-        accent: '#facc15',
+        accent: isDemonMob ? '#facc15' : '#ffb300',
         smoke: true,
         dmg: e.atk,
         aoe: true,
@@ -2973,14 +2979,14 @@ export class BattleEngine {
         maxLife: 0.2,
       });
     } else {
-      // Standard Melee / Boss slash VFX
+      // Standard Melee / Boss slash VFX synced to unit accent
       this.slashes.push({
         x: tx + 6,
         y: ty,
         dir: -1,
         radius: e.isBoss ? 52 : 28,
-        color: '#f43f5e',
-        accent: '#fde047',
+        color: e.accent || '#f43f5e',
+        accent: e.typeId === 'runner' ? '#e9d5ff' : e.typeId === 'boss' ? '#ff8a2b' : '#fde047',
         life: 0.16,
         maxLife: 0.16,
       });
@@ -2993,7 +2999,7 @@ export class BattleEngine {
             this.damageAlly(a, e.atk, e);
           }
         });
-        this.spawnExplosion(target.x, gy - 32, isDemonMob ? '#c026d3' : '#f43f5e', 8);
+        this.spawnExplosion(target.x, gy - 32, isDemonMob ? '#c026d3' : (e.accent || '#f43f5e'), 8);
       } else {
         this.damageAlly(target, e.atk, e);
       }

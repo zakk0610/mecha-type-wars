@@ -1122,8 +1122,8 @@ export class BattleEngine {
         candidates.sort((a, b) => this.getLaneMechas(a).length - this.getLaneMechas(b).length);
         if (candidates.length > 0 && this.getLaneMechas(candidates[0]).length <= this.getLaneMechas(e.lane).length) {
           e.lane = candidates[0];
-          this.addFloatingText(e.x, e.lane - 0.25, '🐝 換路空襲！', '#c084fc', 14);
-          this.spawnParticles(e.x, e.lane, '#a855f7', 8);
+          this.addFloatingText(e.x, e.lane - 0.25, '🐝 換路空襲！', '#34d399', 14);
+          this.spawnParticles(e.x, e.lane, '#34d399', 8);
         }
       }
 
@@ -1146,7 +1146,7 @@ export class BattleEngine {
               t: 0,
               duration: 0.55,
               arc: 0.85,
-              color: '#be123c',
+              color: '#556b43',
               accent: '#fde047',
               dmg: Math.round(e.atk * shellRamp),
               targetUid: backTarget.uid,
@@ -1173,7 +1173,7 @@ export class BattleEngine {
             e.jumpAnim = 0.45;
             e.jumpStartX = e.x;
             e.jumpEndX = Math.max(0.15, blocker.x - 1.05);
-            this.addFloatingText(e.x, e.lane - 0.3, '🐆 跳越！', '#fde047', 14);
+            this.addFloatingText(e.x, e.lane - 0.3, '🐆 跳越！', '#9f5bff', 14);
             continue;
           }
         }
@@ -1401,8 +1401,8 @@ export class BattleEngine {
           if (victim) {
             this.damageMecha(victim, p.dmg);
           }
-          this.shockwaves.push({ x: p.toX, lane: p.toLane, radius: 8, maxRadius: 46, color: '#f43f5e', life: 0.24, maxLife: 0.24 });
-          this.spawnParticles(p.toX, p.toLane, '#f43f5e', 12);
+          this.shockwaves.push({ x: p.toX, lane: p.toLane, radius: 8, maxRadius: 46, color: '#fde047', life: 0.24, maxLife: 0.24 });
+          this.spawnParticles(p.toX, p.toLane, '#fde047', 12);
         }
       }
     }

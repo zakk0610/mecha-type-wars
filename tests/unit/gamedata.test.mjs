@@ -14,7 +14,10 @@ import {
   ACHIEVEMENTS,
 } from '../../src/data/gameData.js';
 
-import { MECHA_UNITS as PVZ_MECHA_UNITS } from '../../src/pvz/gameDataPvz.js';
+import {
+  MECHA_UNITS as PVZ_MECHA_UNITS,
+  ENEMY_TYPES as PVZ_ENEMY_TYPES,
+} from '../../src/pvz/gameDataPvz.js';
 
 test('all mecha units have 3 evolution tiers with perks, signature skills, positive stats, and larger scale for stronger tiers', () => {
   assert.equal(MECHA_UNITS.length, 7);
@@ -52,6 +55,32 @@ test('all mecha units have 3 evolution tiers with perks, signature skills, posit
     MECHA_UNITS.length * 2,
     'All 14 mecha color + accent hex codes across the 7 classic units must be 100% unique'
   );
+
+  const classicEnemies = Object.values(ENEMY_TYPES);
+  assert.equal(classicEnemies.length, 7, 'Classic roster must define all 7 mechanical beast enemies');
+  const all28RosterHexes = new Set([
+    ...MECHA_UNITS.flatMap((u) => [u.color.toLowerCase(), u.accent.toLowerCase()]),
+    ...classicEnemies.flatMap((e) => [e.color.toLowerCase(), e.accent.toLowerCase()]),
+  ]);
+  assert.equal(
+    all28RosterHexes.size,
+    28,
+    'All 28 color + accent hex codes across classic MECHA_UNITS (7x2) and ENEMY_TYPES (7x2) must be 100% unique'
+  );
+
+  const sharedEnemyIds = ['cube', 'runner', 'tank', 'ufo', 'artillery', 'boss'];
+  assert.equal(
+    Object.keys(PVZ_ENEMY_TYPES).length,
+    sharedEnemyIds.length,
+    'PvZ roster must define all 6 shared mechanical beast enemies'
+  );
+  for (const id of sharedEnemyIds) {
+    const classicEnemy = ENEMY_TYPES[id];
+    const pvzEnemy = PVZ_ENEMY_TYPES[id];
+    assert.ok(classicEnemy && pvzEnemy, `Both classic and PvZ rosters must define enemy ${id}`);
+    assert.equal(pvzEnemy.color, classicEnemy.color, `Primary color for enemy ${id} must stay synced between classic and PvZ`);
+    assert.equal(pvzEnemy.accent, classicEnemy.accent, `Accent color for enemy ${id} must stay synced between classic and PvZ`);
+  }
 
   for (const pvzUnit of PVZ_MECHA_UNITS) {
     const classicUnit = MECHA_UNITS.find((u) => u.id === pvzUnit.id);

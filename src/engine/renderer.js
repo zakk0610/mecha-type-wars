@@ -1524,10 +1524,10 @@ export class BattleRenderer {
     }
 
     if (kind === 'crimson_bomb') {
-      // Fiery crimson-orange winged plasma bomb from Crimson Bat!
+      // Crimson sonar plasma bomb from Crimson Bat!
       const pulse = 1 + Math.sin(time * 24) * 0.14;
       ctx.rotate(p.angle || Math.PI);
-      ctx.fillStyle = 'rgba(249, 115, 22, 0.38)';
+      ctx.fillStyle = 'rgba(255, 179, 0, 0.38)';
       ctx.beginPath();
       ctx.arc(0, 0, r * 1.55 * pulse, 0, Math.PI * 2);
       ctx.fill();
@@ -1540,7 +1540,7 @@ export class BattleRenderer {
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = p.accent || '#facc15';
+      ctx.fillStyle = p.accent || '#ffb300';
       ctx.beginPath();
       ctx.arc(r * 0.15, 0, r * 0.45, 0, Math.PI * 2);
       ctx.fill();
@@ -1745,10 +1745,14 @@ export class BattleRenderer {
     }
 
     if (kind === 'mortar_shell') {
-      // Spiky crimson enemy artillery bomb!
+      // Spiky cast-iron olive enemy artillery shell with sulfur plasma glow!
       const spin = time * 12;
       ctx.rotate(spin);
-      ctx.fillStyle = '#be123c';
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.34)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = p.color || '#556b43';
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -1761,7 +1765,7 @@ export class BattleRenderer {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#fda4af';
+      ctx.fillStyle = p.accent || '#fde047';
       ctx.beginPath();
       ctx.arc(-r * 0.2, -r * 0.2, r * 0.35, 0, Math.PI * 2);
       ctx.fill();

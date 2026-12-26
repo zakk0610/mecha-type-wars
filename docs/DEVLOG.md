@@ -521,3 +521,19 @@
   - 新增 **基地大砲強化 1→10 級（`turretLevels`）** 與機甲上限擴充至 20 級，大幅擴大中後期金幣有效消耗槽。
 - **驗證與回歸**：
   - 於 `keyboard.test.mjs`、`storage.test.mjs`、`battle-v2.test.mjs`、`gamedata.test.mjs` 補齊 100% 41/26 鍵覆蓋、分區過濾、弱鍵加權、盲打防滑鼠作弊、每日任務請假盾、狂熱模式、滅星砲百分比傷害與 60 秒／無盡模式等回歸測試；`npm run lint`、63 項單元測試、`build`、`build:single` 與 Playwright 實機驗證全數綠燈。
+
+---
+
+## 2026-12-26｜v4.4.1 敵軍 7 猛獸多色分件大翻修 × 真機蝠重塑 × 雙模式 VFX 同步與 28 色碼守門
+
+- **敵軍 7 猛獸像素體檢與 6 獸全面翻修（保留 `tank` 工業重甲標竿）**：
+  - 確立反派陣營明度與材質分水嶺（3/4 朝左機械猛獸、`avgLum 0.31–0.38 < 0.40`、做舊金屬工業副甲與 `V ≥ 26%` 骨架、零英雄潔白面罩、100% 原創反商用 IP），逐一解決舊版視覺病灶：
+    - **`bat` 赤翼機蝠（真聲納蝙蝠輪廓修復）**：根除舊版 `320×320` 且形同 `enemy_boss` 黑龍縮小複製人的撞型災情，正規化為 `256×256`、`maxY=247` 的「超大雷達蝠耳＋火山緋赤鋸齒蝠翼 `#dc2626`＋燻夜灰藍鋼軀＋聲納金琥珀 `#ffb300`＋無龍吻無龍尾」機械蝙蝠。
+    - **`boss` 黑曜機龍王（熔岩翼膜＋鈦銀對比）**：拋光玄武黑曜 `#3b3f54` 搭配全輪廓火山灰鈦銀斜角甲片、深焦鐵熱熔翼膜、古董暗帝王銅金冠爪與白熾熔岩赤焰 `#ff3814`，拉開第 5 關暗紫鋼鐵 `bg_fortress` 對比。
+    - **`ufo` 蜂翼偵察機（0 色鍵殘留清理）**：壓回反派明度（舊版 `avgLum 0.483`、`24px` 洋紅汙染），改採暗茄紫 `#5b368a`＋舊化黃銅上緣邊＋閉合粗墨線毒翠實色蜂翅與尾針，`chroma_leak=0`。
+    - **`runner`／`cube`／`artillery` 脫除單色灌漆**：`runner` 深工業石油藍 `#1a607a`＋碳黑豹斑＋暴風電紫 `#9f5bff`（解除與 `ace` 撞碼）；`cube` 燻古銅廢鐵褐 `#7c5c4b`＋噴砂錫灰鋼＋雷射緋紅目鏡；`artillery` 軍工橄欖鐵綠 `#556b43`＋沙地銅螯＋獨立鐵灰銀環砲筒＋硫黃電漿 `#fde047`。
+- **雙模式色票與敵軍戰鬥 VFX 同步（`src/data/gameData.js`、`src/pvz/gameDataPvz.js`、`src/engine/battle.js`、`src/engine/renderer.js`、`src/pvz/battlePvz.js`、`src/pvz/rendererPvz.js`）**：
+  - 雙模式同步更新全部敵軍 `color`／`accent`，並對齊 `artillery`（`mortar_shell`／`enemy_shell` 橄欖鑄鐵彈殼＋硫黃電漿砲口閃光／外暈／核心／落彈衝擊波，魔王模式紫焰色保留）、`bat`（`crimson_bomb` 緋赤＋聲納金琥珀）、敵軍近戰斬擊色，以及守城模式 `ufo`／`runner` 浮字與粒子色。
+- **28 色碼唯一性守門與規範同步（`tests/unit/gamedata.test.mjs`、`docs/MECHA_DESIGN_LOG.md`、`docs/skills/mecha-art-audio-pipeline.md`）**：
+  - 擴充 `tests/unit/gamedata.test.mjs`，斷言經典我方 7 機（14 支）＋敵軍 7 獸（14 支）共 **28 支 `color` + `accent` 色碼 100% 唯一（`Set.size === 28`）**，且經典與守城模式共用 6 隻敵軍色票 100% 同步。
+  - [`docs/MECHA_DESIGN_LOG.md`](MECHA_DESIGN_LOG.md) 新增 v4.4 敵方 7 猛獸塗裝定版專節與迭代歷程；[`docs/skills/mecha-art-audio-pipeline.md`](skills/mecha-art-audio-pipeline.md) §1.2／§1.4 補齊反派陣營明度／材質分水嶺與 `#FF00FF` 實色粗墨線尾針／火花護欄。
