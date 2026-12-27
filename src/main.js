@@ -52,7 +52,6 @@ import {
   isUnitUnlocked,
   isTurretUnlocked,
   syncStageUnlocks,
-  getPurchasedMechaCount,
   getUnitUnlockCost,
   unlockUnitWithGold,
   unlockTurretWithGold,
@@ -444,7 +443,7 @@ function renderStagesTab(container) {
         { label: '🫥 半盲（+15%）', text: KB_MODES.fade.desc, state: 'active' },
         { label: '🕶️ 盲打（+30%）', text: KB_MODES.blind.desc, state: 'active' },
       ],
-      note: '難度（+0% / +20% / +40%）與盲打（+0% / +15% / +30%）會累加，最高 ×1.70；再依準確率（最高 ×1.15）結算！',
+      note: '難度越高、開半盲或盲打、打得越準，金幣獎勵就越多！',
     });
   };
 
@@ -526,9 +525,9 @@ function renderStagesTab(container) {
       const starStr = isTrainingTab ? '🔥 特訓' : '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
       const brief = st.subtitle.split('｜')[0];
       const unlocks = isDemonTab || isTrainingTab ? [] : getStageUnlocks(st.id);
-      const affixLabelMap = { flame: '🔥 狂焰（加速＋陣亡爆焰）', shield: '🛡️ 魔盾（六角護盾）', shock: '⚡ 反衝（受擊 5 次紫電擊退）' };
+      const affixLabelMap = { flame: '🔥 狂焰（加速＋陣亡爆焰）', shield: '🛡️ 魔盾（六角護盾）', shock: '⚡ 反衝（挨打會放出紫電擊退）' };
       const items = [
-        { label: '💰 基礎獎勵', text: `${st.rewardGold} 金幣（依難度與盲打倍率加乘）`, state: 'accent' },
+        { label: '💰 基礎獎勵', text: `${st.rewardGold} 金幣起（難度越高、開盲打獎越多）`, state: 'accent' },
         ...(isDemonTab && st.affixPool
           ? [{ label: '👑 魔王詞綴', text: st.affixPool.map((k) => affixLabelMap[k] || k).join('、'), state: 'accent' }]
           : []),
@@ -1196,8 +1195,8 @@ function renderHangarTab(container) {
         accent: t.color,
         summary: t.desc,
         items: [
-          { label: '⚡ 充能方式', text: `3 連擊起打字集能（約 ${t.chargeTime} 鍵集滿，8 連擊更快）`, state: 'accent' },
-          { label: '💥 目前威力', text: `${Math.round(t.baseDmg * (1 + (tLv - 1) * 0.12))}（每升 1 級威力 +12%、充能 +3%）`, state: 'accent' },
+          { label: '⚡ 充能方式', text: '連續打對字就能集滿，連擊越高越快！', state: 'accent' },
+          { label: '💥 目前威力', text: `${Math.round(t.baseDmg * (1 + (tLv - 1) * 0.12))}（升級會更痛、集能更快）`, state: 'accent' },
         ],
         note: unlocked
           ? ''
@@ -1218,7 +1217,6 @@ function renderHangarTab(container) {
       const evo = getEvolutionStage(lv);
       const evoTitle = u.evolutions[evo].title;
       const buyCost = getUnitUnlockCost(save, u);
-      const purchasedCount = getPurchasedMechaCount(save);
       const form = getActiveMechaForm(u.id, save.unitForms, lv);
       const formSpec = getMechaFormSpec(u.id);
       const formDetail = getFormDetail(u.id, form);
@@ -1232,7 +1230,7 @@ function renderHangarTab(container) {
         ? getFormDetail(u.id, form === 'beast' ? 'humanoid' : 'beast')
         : null;
       const modalItems = [
-        { label: `🛡️ ${formDetail?.label || trackLabel}（共 ${starTotal}★）`, text: `防禦 ${defVal}・格擋機率 ${guardPct}%（失敗時防禦打四折）`, state: 'accent' },
+        { label: `🛡️ ${formDetail?.label || trackLabel}（共 ${starTotal}★）`, text: `防禦 ${defVal}・格擋機率 ${guardPct}%`, state: 'accent' },
       ];
       if (formDetail?.passive) {
         modalItems.push({
@@ -1266,12 +1264,10 @@ function renderHangarTab(container) {
         note: unlocked
           ? (formSpec?.track === 'switchable_humanoid'
             ? (lv >= FORM_UNLOCK_LEVEL
-              ? '人型與獸型五維總星數相等：人型主打減傷格擋，獸型主打高血高攻破陣，戰前免費切換。'
+              ? '人型主打防禦格擋，獸型主打高血高攻，出戰前可免費切換！'
               : `升至 ${FORM_UNLOCK_LEVEL} 級自動解鎖「人型 / 獸型」免費戰前切換！`)
             : '')
-          : purchasedCount > 0
-            ? `原價 ${u.unlockGold}，已買 ${purchasedCount} 台機甲，目前售價 ${buyCost} 金幣（每多買 1 台 +40%）。`
-            : `花 ${buyCost} 金幣購買即可出戰（每多買 1 台機甲，下一台售價會提高 40%）。`,
+          : `花 ${buyCost} 金幣就能解鎖出戰！`,
       });
     };
   });

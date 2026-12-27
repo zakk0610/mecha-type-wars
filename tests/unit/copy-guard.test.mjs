@@ -16,6 +16,7 @@ const USER_FACING_FILES = [
   'src/ui/starHelpModal.js',
   'src/engine/renderer.js',
   'src/engine/cannonCutinRenderer.js',
+  'src/engine/mechaForms.js',
   'src/engine/battle.js',
   'src/engine/storage.js',
   'src/engine/audio.js',
@@ -51,6 +52,11 @@ const FORBIDDEN_PATTERNS = [
   /通關/,
   /進化形態/,
   /單個/,
+  /失敗時防禦打四折/,
+  /經驗 ×0\.5/,
+  /最高 ×1\.70/,
+  /每多買 1 台/,
+  /附帶目標血量百分比/,
 ];
 
 test('user-facing UI copy contains zero forbidden jargon or age-labeled difficulty strings', () => {
@@ -207,6 +213,12 @@ test('all 6 cannon cut-in artworks exist and cannonCutinRenderer maintains zero-
     /shadowBlur\s*=/.test(rendererSrc),
     false,
     'cannonCutinRenderer.js must never assign ctx.shadowBlur (Canvas hot-loop perf invariant)'
+  );
+  const turretSrc = fs.readFileSync(path.resolve('src/engine/turretRenderer.js'), 'utf8');
+  assert.equal(
+    /shadowBlur\s*=/.test(turretSrc),
+    false,
+    'turretRenderer.js must never assign ctx.shadowBlur (Canvas hot-loop perf invariant)'
   );
 });
 

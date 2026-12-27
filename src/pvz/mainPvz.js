@@ -18,7 +18,6 @@ import {
   isUnitUnlocked,
   isTurretUnlocked,
   syncStageUnlocks,
-  getPurchasedMechaCount,
   getUnitUnlockCost,
   unlockUnitWithGold,
   unlockTurretWithGold,
@@ -642,7 +641,7 @@ function renderHangarTab(container) {
         accent: t.color,
         summary: t.desc,
         items: [
-          { label: '⚡ 充能方式', text: `3 連擊起打字集能（約 ${t.chargeTime} 鍵集滿，8 連擊更快）`, state: 'accent' },
+          { label: '⚡ 充能方式', text: '連續打對字就能集滿，連擊越高越快！', state: 'accent' },
           { label: '💥 基礎威力', text: `${t.baseDmg}`, state: 'accent' },
         ],
         note: unlocked
@@ -664,7 +663,6 @@ function renderHangarTab(container) {
       const evo = getEvolutionStage(lv);
       const evoTitle = u.evolutions[evo].title;
       const buyCost = getUnitUnlockCost(save, u);
-      const purchasedCount = getPurchasedMechaCount(save);
       const form = getActiveMechaForm(u.id, save.unitForms, lv);
       const formSpec = getMechaFormSpec(u.id);
       const formDetail = getFormDetail(u.id, form);
@@ -678,7 +676,7 @@ function renderHangarTab(container) {
         ? getFormDetail(u.id, form === 'beast' ? 'humanoid' : 'beast')
         : null;
       const modalItems = [
-        { label: `🛡️ ${formDetail?.label || trackLabel}（共 ${starTotal}★）`, text: `防禦 ${defVal}・格擋機率 ${guardPct}%（失敗時防禦打四折）`, state: 'accent' },
+        { label: `🛡️ ${formDetail?.label || trackLabel}（共 ${starTotal}★）`, text: `防禦 ${defVal}・格擋機率 ${guardPct}%`, state: 'accent' },
       ];
       if (formDetail?.passive) {
         modalItems.push({
@@ -711,12 +709,10 @@ function renderHangarTab(container) {
         note: unlocked
           ? (formSpec?.track === 'switchable_humanoid'
             ? (lv >= FORM_UNLOCK_LEVEL
-              ? '人型與獸型五維總星數相等：人型主打減傷格擋，獸型主打高血高攻破陣，戰前免費切換。'
+              ? '人型主打防禦格擋，獸型主打高血高攻，出戰前可免費切換！'
               : `升至 ${FORM_UNLOCK_LEVEL} 級自動解鎖「人型 / 獸型」免費戰前切換！`)
-            : '每升 1 級血量與攻擊 +16%、防禦 +10%，達 5 級與 10 級外觀進化！')
-          : purchasedCount > 0
-            ? `原價 ${u.unlockGold}，已買 ${purchasedCount} 台機甲，目前售價 ${buyCost} 金幣（每多買 1 台 +40%）。`
-            : `花 ${buyCost} 金幣購買即可出戰（每多買 1 台機甲，下一台售價會提高 40%）。`,
+            : '升級會變強，5 級和 10 級外觀還會進化！')
+          : `花 ${buyCost} 金幣就能解鎖出戰！`,
       });
     };
   });

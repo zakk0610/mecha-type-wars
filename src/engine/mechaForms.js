@@ -29,19 +29,19 @@ export const FORM_PASSIVES = {
     id: 'tactical_cover',
     name: '戰術掩護',
     form: 'humanoid',
-    desc: '幫身後隊友分擔 20% 傷害，且格擋成功時回復 5% 最大血量護盾',
+    desc: '幫身後隊友擋下部分傷害，格擋成功還會補回護盾',
   },
   precision_counter: {
     id: 'precision_counter',
     name: '精密反擊',
     form: 'humanoid',
-    desc: '成功格擋時縮短 45% 攻擊冷卻並立即反擊，穩健輸出',
+    desc: '格擋成功時立刻加快攻擊反擊',
   },
   armor_regroup: {
     id: 'armor_regroup',
     name: '裝甲整頓',
     form: 'humanoid',
-    desc: '成功格擋時回復 4% 最大血量並加快電鏈冷卻',
+    desc: '格擋成功時幫自己補血，並加快電鏈攻擊',
   },
 
   // Switchable Humanoid — Beast Passives (turn low def / 1-star block into offense)
@@ -49,19 +49,19 @@ export const FORM_PASSIVES = {
     id: 'scar_retaliation',
     name: '傷痕反噬',
     form: 'beast',
-    desc: '受擊未格擋時疊加狂怒（最多 5 層），下次攻擊消耗層數每層增傷 18%',
+    desc: '挨打沒擋住會累積怒氣，讓下一次攻擊變得更痛',
   },
   predator_instinct: {
     id: 'predator_instinct',
     name: '捕食本能',
     form: 'beast',
-    desc: '攻擊血量低於 60% 的目標增傷 25%，並回復自身 4% 最大血量',
+    desc: '打受傷的敵人更痛，還會幫自己補血',
   },
   wild_pressure: {
     id: 'wild_pressure',
     name: '野性威壓',
     form: 'beast',
-    desc: '命中時附加 3 秒破甲威壓，目標承受傷害 +20%，專剋重甲敵人',
+    desc: '命中敵人會破甲讓它更怕打，專剋重甲怪',
   },
 
   // Native Beast — Lv.2+ Beast Soul Gauge
@@ -69,13 +69,13 @@ export const FORM_PASSIVES = {
     id: 'sky_hunt_soul',
     name: '獵殺獸魂',
     form: 'beast',
-    desc: '2 級解鎖獸魂條：受擊未格擋或擊倒敵人充能，滿條狂化 6 秒（攻 +30%、速 +25%、回血 12%）',
+    desc: '2 級解鎖獸魂條：挨打或打倒敵人集氣，滿了就狂化變強並補血',
   },
   volcano_rage_soul: {
     id: 'volcano_rage_soul',
     name: '烈焰獸魂',
     form: 'beast',
-    desc: '2 級解鎖獸魂條：受擊未格擋或擊倒敵人充能，滿條狂化 6 秒（攻 +30%、速 +25%、回血 12%）',
+    desc: '2 級解鎖獸魂條：挨打或打倒敵人集氣，滿了就狂化變強並補血',
   },
 
   // Pure Humanoid — Lv.2+ Squad Synergy Engine
@@ -83,13 +83,13 @@ export const FORM_PASSIVES = {
     id: 'assault_link',
     name: '突襲連攜',
     form: 'humanoid',
-    desc: '2 級解鎖團隊連攜：突刺或橫掃命中時，周圍友軍獲得 3.5 秒攻速 +18%',
+    desc: '2 級解鎖團隊連攜：突刺或橫掃命中時，讓周圍隊友攻擊變快',
   },
   sovereign_resonance: {
     id: 'sovereign_resonance',
     name: '戰皇共振',
     form: 'humanoid',
-    desc: '2 級解鎖體系光環：在場時每 3 秒替身旁獸型隊友回復 3% 最大血量、人型隊友格擋 +8%',
+    desc: '2 級解鎖體系光環：持續幫身旁獸型隊友補血、讓人型隊友更會格擋',
   },
 };
 
