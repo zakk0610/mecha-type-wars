@@ -895,7 +895,7 @@ function renderPilotTab(container) {
       summary: '不知道怎麼配點時，點一個流派就能自動幫你配好能力與天賦！',
       items: [
         { label: '🔥 暴擊猛攻', text: '主點力量和敏捷，打字傷害更高，還能爆破清場。', state: 'accent' },
-        { label: '🛡️ 鐵壁大軍', text: '主點體力與護盾天賦，讓前排硬到打不穿。', state: 'accent' },
+        { label: '🛡️ 鐵壁大軍', text: '主點體力與護盾天賦，拉高前排防禦與格擋。', state: 'accent' },
         { label: '⚡ 控場大砲', text: '主點能量與大砲天賦，快速充能與狂放機甲特技。', state: 'accent' },
       ],
       note: '會自動重新分配目前全部點數，隨時都可以按「重配」自由調整。',
@@ -1175,12 +1175,15 @@ function renderHangarTab(container) {
       const evoTitle = u.evolutions[evo].title;
       const buyCost = getUnitUnlockCost(save, u);
       const purchasedCount = getPurchasedMechaCount(save);
+      const defVal = Math.round((u.baseDef || 0) * (1 + (lv - 1) * 0.1));
+      const guardPct = Math.round((u.guardChance ?? 0.5) * 100);
       showInfoModal({
         title: evoTitle,
         badge: `${u.role}・${unlocked ? `${lv} 級` : '未解鎖'}`,
         accent: u.color,
         summary: u.desc,
         items: [
+          { label: '🛡️ 防禦與格擋', text: `防禦 ${defVal}・格擋機率 ${guardPct}%（失敗時防禦打四折）`, state: 'accent' },
           { label: `⚡ 專屬特技・${u.signatureName}`, text: u.signatureDesc, state: 'accent' },
           ...u.evolutions.map((ev, idx) => ({
             label: `${evo >= idx ? '✅' : '🔒'} ${ev.lv} 級・${ev.title}`,

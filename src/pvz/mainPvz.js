@@ -621,18 +621,23 @@ function renderHangarTab(container) {
       const evoTitle = u.evolutions[evo].title;
       const buyCost = getUnitUnlockCost(save, u);
       const purchasedCount = getPurchasedMechaCount(save);
+      const defVal = Math.round((u.baseDef || 0) * (1 + (lv - 1) * 0.1));
+      const guardPct = Math.round((u.guardChance ?? 0.5) * 100);
       showInfoModal({
         title: evoTitle,
         badge: `${u.role}・${unlocked ? `${lv} 級` : '未解鎖'}`,
         accent: u.color,
         summary: u.desc,
-        items: u.evolutions.map((ev, idx) => ({
-          label: `${evo >= idx ? '✅' : '🔒'} ${ev.lv} 級進化型態`,
-          text: ev.title,
-          state: evo >= idx ? 'active' : 'locked',
-        })),
+        items: [
+          { label: '🛡️ 防禦與格擋', text: `防禦 ${defVal}・格擋機率 ${guardPct}%（失敗時防禦打四折）`, state: 'accent' },
+          ...u.evolutions.map((ev, idx) => ({
+            label: `${evo >= idx ? '✅' : '🔒'} ${ev.lv} 級進化型態`,
+            text: ev.title,
+            state: evo >= idx ? 'active' : 'locked',
+          })),
+        ],
         note: unlocked
-          ? '每升 1 級血量與攻擊 +16%，達 5 級與 10 級外觀進化！'
+          ? '每升 1 級血量與攻擊 +16%、防禦 +10%，達 5 級與 10 級外觀進化！'
           : purchasedCount > 0
             ? `原價 ${u.unlockGold}，已買 ${purchasedCount} 台機甲，目前售價 ${buyCost} 金幣（每多買 1 台 +40%）。`
             : `花 ${buyCost} 金幣購買即可出戰（每多買 1 台機甲，下一台售價會提高 40%）。`,

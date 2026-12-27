@@ -1,0 +1,95 @@
+// Shared Mecha Defense & Guard Resolution Formula
+// - Every mecha has defense (def) and guard success probability (guardChance).
+// - On guard success: full defense + full damage-reduction apply, and energy shield absorbs up to 75%.
+// - On guard failure: defense & damage-reduction are discounted to 40% (打四折), and shield absorbs up to 45%.
+// - Minimum damage floor (20% of rawDmg, at least 1) and shield bleed-through guarantee
+//   monsters always deal at least 1 HP damage on a valid hit (no zero-damage invulnerability).
+
+export const DEFENSE_RULES = {
+  failDefenseMult: 0.4,
+  minDamageRatio: 0.2,
+  maxPctReduce: 0.55,
+  shieldAbsorbOnGuard: 0.75,
+  shieldAbsorbOnFail: 0.45,
+};
+
+/**
+ * Resolve incoming damage to a mecha with defense value, guard roll, discount on failure,
+ * minimum damage floor, and partial shield bleed-through.
+ *
+ * @param {object} params
+ * @param {number} params.rawDmg - Raw monster attack damage before defense.
+ * @param {number} [params.defense=0] - Mecha flat defense value.
+ * @param {number} [params.guardChance=0.5] - Probability [0, 1] of guard success.
+ * @param {number} [params.pctReduce=0] - Additional percentage damage reduction (auras/talents), capped at 55%.
+ * @param {number} [params.shieldHp=0] - Current energy shield HP on the mecha.
+ * @param {number} [params.roll=Math.random()] - Deterministic roll in [0, 1) for testing.
+ * @returns {{
+ *   guardSuccess: boolean,
+ *   effectiveDef: number,
+ *   effectivePctReduce: number,
+ *   mitigatedDmg: number,
+ *   shieldAbsorbed: number,
+ *   hpDmg: number,
+ *   remainingShieldHp: number
+ * }}
+ */
+export function resolveMechaDefenseDamage({
+  rawDmg,
+  defense = 0,
+  guardChance = 0.5,
+  pctReduce = 0,
+  shieldHp = 0,
+  roll = Math.random(),
+}) {
+  const incoming = Math.max(0, Number(rawDmg) || 0);
+  if (incoming <= 0) {
+    return {
+      guardSuccess: true,
+      effectiveDef: Math.max(0, Math.round(defense)),
+      effectivePctReduce: 0,
+      mitigatedDmg: 0,
+      shieldAbsorbed: 0,
+      hpDmg: 0,
+      remainingShieldHp: Math.max(0, shieldHp || 0),
+    };
+  }
+
+  const clampedChance = Math.max(0.05, Math.min(0.95, Number(guardChance) || 0.5));
+  const guardSuccess = roll < clampedChance;
+  const defFactor = guardSuccess ? 1 : DEFENSE_RULES.failDefenseMult;
+
+  const basePctReduce = Math.max(0, Math.min(DEFENSE_RULES.maxPctReduce, Number(pctReduce) || 0));
+  const effectivePctReduce = basePctReduce * defFactor;
+  const effectiveDef = Math.max(0, Math.round((Number(defense) || 0) * defFactor));
+
+  const minDmg = Math.max(1, Math.round(incoming * DEFENSE_RULES.minDamageRatio));
+  const reduced = Math.round(incoming * (1 - effectivePctReduce)) - effectiveDef;
+  const mitigatedDmg = Math.max(minDmg, reduced);
+
+  let remainingShieldHp = Math.max(0, shieldHp || 0);
+  let shieldAbsorbed = 0;
+  let hpDmg = mitigatedDmg;
+
+  if (remainingShieldHp > 0) {
+    const absorbRatio = guardSuccess
+      ? DEFENSE_RULES.shieldAbsorbOnGuard
+      : DEFENSE_RULES.shieldAbsorbOnFail;
+    const maxAbsorb = Math.min(Math.max(0, mitigatedDmg - 1), Math.floor(mitigatedDmg * absorbRatio));
+    shieldAbsorbed = Math.min(remainingShieldHp, maxAbsorb);
+    remainingShieldHp -= shieldAbsorbed;
+    hpDmg = Math.max(1, mitigatedDmg - shieldAbsorbed);
+  } else {
+    hpDmg = Math.max(1, mitigatedDmg);
+  }
+
+  return {
+    guardSuccess,
+    effectiveDef,
+    effectivePctReduce,
+    mitigatedDmg,
+    shieldAbsorbed,
+    hpDmg,
+    remainingShieldHp,
+  };
+}

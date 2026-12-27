@@ -26,6 +26,7 @@ import {
   recordKeyStat,
 } from './storage.js';
 import { sound } from './audio.js';
+import { resolveMechaDefenseDamage } from './defense.js';
 
 const MAX_TAGGED_ENEMIES = 4;
 const MAX_PARTICLES = 160;
@@ -1739,6 +1740,8 @@ export class BattleEngine {
       maxHp,
       shieldHp: startShield,
       atk: Math.round(def.baseAtk * lvMult * this.atkMult * this.chipAtkMult),
+      def: Math.round((def.baseDef || 0) * (1 + (card.lv - 1) * 0.1) * (1 + (this.defMult - 1) * 0.6)),
+      guardChance: def.guardChance ?? 0.5,
       range: def.range,
       speed: def.speed,
       attackInterval: def.attackInterval,
@@ -1761,6 +1764,7 @@ export class BattleEngine {
       diveCd: def.id === 'falcon' ? 1.5 : 0,
       diveAnim: 0,
       counterCd: 0,
+      guardTextCd: 0,
       kbCount,
       kbRemaining: kbCount - 1,
       nextKbHp: maxHp * ((kbCount - 1) / kbCount),
@@ -2077,6 +2081,7 @@ export class BattleEngine {
       if (a.invulnTimer > 0) a.invulnTimer = Math.max(0, a.invulnTimer - dt);
       if (a.dashCd > 0) a.dashCd = Math.max(0, a.dashCd - dt * allyPowerMult);
       if (a.counterCd > 0) a.counterCd = Math.max(0, a.counterCd - dt);
+      if (a.guardTextCd > 0) a.guardTextCd = Math.max(0, a.guardTextCd - dt);
 
       if (a.kbTimer > 0) {
         a.kbTimer = Math.max(0, a.kbTimer - dt);
@@ -3284,36 +3289,49 @@ export class BattleEngine {
     }
   }
 
-  damageAlly(a, rawDmg, attacker = null) {
-    if (a.invulnTimer > 0 || a.hp <= 0) return;
-
-    let dmg = rawDmg;
+  damageAlly(a, rawDmg, attacker = null, guardRoll = Math.random()) {
+    if (a.invulnTimer > 0 || a.hp <= 0) return null;
 
     // Shield Mecha passive: teammates within 120px behind a live Shield Mecha take 20% less damage
+    let auraMult = 1;
     if (a.typeId !== 'shield') {
       const guarded = this.allies.some(
         (s) => s.hp > 0 && s.typeId === 'shield' && s.x >= a.x - 10 && s.x - a.x <= 120
       );
-      if (guarded) dmg *= 0.8;
+      if (guarded) auraMult = 0.8;
     }
 
     // Thick Armor Plating (b1b) & Titan Fortress Keystone (b4)
     const b1bRank = this.talentRank('b1b');
     const plateReduce = b1bRank === 1 ? 0.08 : b1bRank === 2 ? 0.15 : b1bRank >= 3 ? 0.22 : 0;
     const fortressReduce = this.hasTalent('b4') ? 0.15 : 0;
-    dmg = Math.max(1, Math.round(dmg * (1 - plateReduce) * (1 - fortressReduce)));
+    const pctReduce = 1 - auraMult * (1 - plateReduce) * (1 - fortressReduce);
 
-    // Energy Shield absorbs damage before HP!
-    if ((a.shieldHp || 0) > 0) {
-      const absorbed = Math.min(a.shieldHp, dmg);
-      a.shieldHp -= absorbed;
-      dmg -= absorbed;
-    }
+    // Resolve defense + guard success/fail roll (fail discounts defense to 40%, min 20% dmg, shield bleed-through)
+    const res = resolveMechaDefenseDamage({
+      rawDmg,
+      defense: a.def || 0,
+      guardChance: a.guardChance ?? 0.5,
+      pctReduce,
+      shieldHp: a.shieldHp || 0,
+      roll: guardRoll,
+    });
 
-    if (dmg > 0) {
-      a.hp -= dmg;
-    }
+    a.shieldHp = res.remainingShieldHp;
+    a.hp -= res.hpDmg;
+    a.lastGuardSuccess = res.guardSuccess;
     a.hitFlash = 0.1;
+
+    if ((a.guardTextCd || 0) <= 0) {
+      const gy = a.flying ? (this.renderer?.airY || 140) : (this.renderer?.groundY || 320);
+      if (!res.guardSuccess && (a.def || 0) > 0) {
+        a.guardTextCd = 0.75;
+        this.spawnText(a.x, gy - 62, '💢 破防', '#fb923c', 13);
+      } else if (res.guardSuccess && rawDmg - res.hpDmg >= 5) {
+        a.guardTextCd = 0.95;
+        this.spawnText(a.x, gy - 62, '🛡️ 格擋', '#38bdf8', 13);
+      }
+    }
 
     // Thorns Shockwave (b2) on frontline melee allies — hits nearby frontline enemies
     const b2Rank = this.talentRank('b2');
@@ -3359,6 +3377,7 @@ export class BattleEngine {
         this.spawnText(a.x, (this.renderer?.groundY || 320) - 68, '🛡️ 撐住了！', '#ff9f1c', 15);
       }
     }
+    return res;
   }
 
   damageEnemyBase(dmg, showNumber = false) {

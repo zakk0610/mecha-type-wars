@@ -13,6 +13,7 @@ import { generateUniquePrompt, CODE_TO_KEY } from '../data/keyboardMap.js';
 import { getEvolutionStage, getBaseEvolutionStage } from './storagePvz.js';
 import { getDominantTalentBranch } from '../engine/storage.js';
 import { sound } from '../engine/audio.js';
+import { resolveMechaDefenseDamage } from '../engine/defense.js';
 
 const MAX_PARTICLES = 180;
 const MAX_FLOATING_TEXTS = 52;
@@ -306,11 +307,16 @@ export class BattleEngine {
       hp: maxHp,
       maxHp,
       atk,
+      defense: Math.round(
+        (def.baseDef || 0) * (1 + (card.lv - 1) * 0.1) * (1 + (this.defMult - 1) * 0.6) * (special?.type === 'fortify' ? 1.2 : 1.0)
+      ),
+      guardChance: def.guardChance ?? 0.5,
       resonancePower,
       costPaid: card.cost,
       attackTimer: 0.25,
       attackAnim: 0,
       hitFlash: 0,
+      guardTextCd: 0,
       chargeGlow: 0.45,
       deployFlash: 0.45,
       endureTimer: 0,
@@ -910,6 +916,7 @@ export class BattleEngine {
         if (!m) continue;
 
         if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - dt);
+        if (m.guardTextCd > 0) m.guardTextCd = Math.max(0, m.guardTextCd - dt);
         if (m.chargeGlow > 0) m.chargeGlow = Math.max(0, m.chargeGlow - dt);
         if (m.deployFlash > 0) m.deployFlash = Math.max(0, m.deployFlash - dt);
         if (m.attackAnim > 0) m.attackAnim = Math.max(0, m.attackAnim - dt);
@@ -1276,12 +1283,31 @@ export class BattleEngine {
     return null;
   }
 
-  damageMecha(mecha, dmg, attacker = null) {
-    if (!mecha) return;
-    mecha.hp -= dmg;
+  damageMecha(mecha, dmg, attacker = null, guardRoll = Math.random()) {
+    if (!mecha) return null;
+    const res = resolveMechaDefenseDamage({
+      rawDmg: dmg,
+      defense: mecha.defense || 0,
+      guardChance: mecha.guardChance ?? 0.5,
+      pctReduce: 0,
+      shieldHp: 0,
+      roll: guardRoll,
+    });
+    mecha.hp -= res.hpDmg;
+    mecha.lastGuardSuccess = res.guardSuccess;
     mecha.hitFlash = 0.16;
     sound.shieldHit();
-    this.spawnParticles(mecha.x, mecha.lane, '#f87171', 5);
+    this.spawnParticles(mecha.x, mecha.lane, res.guardSuccess ? '#38bdf8' : '#f87171', 5);
+
+    if ((mecha.guardTextCd || 0) <= 0) {
+      if (!res.guardSuccess && (mecha.defense || 0) > 0) {
+        mecha.guardTextCd = 0.75;
+        this.addFloatingText(mecha.x, mecha.lane - 0.28, '💢 破防', '#fb923c', 13);
+      } else if (res.guardSuccess && dmg - res.hpDmg >= 4) {
+        mecha.guardTextCd = 0.95;
+        this.addFloatingText(mecha.x, mecha.lane - 0.28, '🛡️ 格擋', '#38bdf8', 13);
+      }
+    }
 
     // Lv.10 Iron Shield melee reflect
     if (mecha.def.id === 'shield' && mecha.lv >= 10 && attacker && attacker.hp > 0) {
@@ -1295,10 +1321,11 @@ export class BattleEngine {
         mecha.endureTimer = 1.5;
         mecha.hp = 1;
         this.addFloatingText(mecha.x, mecha.lane - 0.25, '🛡️ 撐住了！', '#38bdf8', 15);
-        return;
+        return res;
       }
       this.destroyMecha(mecha);
     }
+    return res;
   }
 
   destroyMecha(mecha) {
