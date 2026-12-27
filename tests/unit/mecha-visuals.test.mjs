@@ -9,7 +9,8 @@ import {
   drawTalentArmamentBack,
   drawTalentArmamentFront,
 } from '../../src/engine/talentArmamentRenderer.js';
-import { MECHA_UNITS, STAGES } from '../../src/data/gameData.js';
+import { BASE_TURRETS, MECHA_UNITS, STAGES } from '../../src/data/gameData.js';
+import { BASE_TURRETS as PVZ_BASE_TURRETS } from '../../src/pvz/gameDataPvz.js';
 import { BattleEngine } from '../../src/engine/battle.js';
 import { createDefaultSave } from '../../src/engine/storage.js';
 import { resolveMechaVisualVariant } from '../../src/engine/mechaForms.js';
@@ -278,6 +279,7 @@ describe('Hangar Mecha Zoom Preview Lightbox', () => {
 
 describe('Lobby Talent Branch Backgrounds, Stat Watermarks & Base Turret Previews', () => {
   const BRANCHES = ['assault', 'ironwall', 'navigator'];
+  const TURRET_IDS = ['knockback', 'freeze', 'burn', 'pierce'];
 
   it('all 3 vertical talent branch WebP backgrounds exist, are valid WEBP, and stay under 100KB inline limit', () => {
     for (const branch of BRANCHES) {
@@ -291,30 +293,61 @@ describe('Lobby Talent Branch Backgrounds, Stat Watermarks & Base Turret Preview
     }
   });
 
-  it('sprites.js registers and preloads all 3 talent branch backgrounds', () => {
+  it('all 4 cel-shaded base turret WebP sprites exist, are valid WEBP, and stay under 100KB inline limit', () => {
+    for (const id of TURRET_IDS) {
+      const fp = path.join(ROOT, 'src/assets/sprites', `turret_${id}.webp`);
+      assert.ok(fs.existsSync(fp), `Missing base turret sprite: ${fp}`);
+      const buf = fs.readFileSync(fp);
+      assert.ok(buf.length > 4096, `Base turret sprite unexpectedly small: ${fp}`);
+      assert.ok(buf.length < 100_000, `Base turret sprite exceeds 100KB inline limit: ${fp} (${buf.length}B)`);
+      assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF', `Invalid RIFF header: ${fp}`);
+      assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP', `Invalid WEBP header: ${fp}`);
+    }
+  });
+
+  it('sprites.js registers and preloads all 3 talent branch backgrounds and all 4 base turret sprites', () => {
     const src = fs.readFileSync(path.join(ROOT, 'src/engine/sprites.js'), 'utf8');
     for (const branch of BRANCHES) {
       assert.ok(src.includes(`bg_talent_${branch}.webp`), `sprites.js missing import for bg_talent_${branch}.webp`);
     }
+    for (const id of TURRET_IDS) {
+      assert.ok(src.includes(`turret_${id}.webp`), `sprites.js missing import for turret_${id}.webp`);
+    }
     assert.ok(src.includes('export const TALENT_BG_URLS'), 'Missing TALENT_BG_URLS export');
     assert.ok(src.includes('export function getTalentBgUrl('), 'Missing getTalentBgUrl export');
     assert.ok(src.includes('`talent_bg:${k}`'), 'preloadAllSprites must preload talent_bg keys');
+    assert.ok(src.includes('export const TURRET_SPRITE_URLS'), 'Missing TURRET_SPRITE_URLS export');
+    assert.ok(src.includes('export function getTurretSpriteUrl('), 'Missing getTurretSpriteUrl export');
+    assert.ok(src.includes('export function getTurretSprite('), 'Missing getTurretSprite export');
+    assert.ok(src.includes('`turret:${k}`'), 'preloadAllSprites must preload turret keys');
   });
 
-  it('Classic and PvZ lobbies wire talent branch backgrounds, stat watermarks, and turret previews', () => {
+  it('Classic and PvZ lobbies wire talent branch backgrounds, stat watermarks, and WebP turret previews', () => {
     for (const rel of ['src/main.js', 'src/pvz/mainPvz.js']) {
       const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
       assert.ok(src.includes('getTalentBgUrl(tree.branch)'), `${rel} must load talent branch background`);
       assert.ok(src.includes('talent-branch-has-bg'), `${rel} must apply talent-branch-has-bg class`);
       assert.ok(src.includes('stat-card-watermark'), `${rel} must render stat-card-watermark`);
-      assert.ok(src.includes('getPlayerBaseTurretPreviewUrl(t.id, t.color)'), `${rel} must render base turret preview`);
+      assert.ok(src.includes('getTurretSpriteUrl(t.id)'), `${rel} must render WebP base turret sprite preview`);
       assert.ok(src.includes('turret-preview-bay'), `${rel} must wrap base turret preview in turret-preview-bay`);
+    }
+    const rendererSrc = fs.readFileSync(path.join(ROOT, 'src/engine/renderer.js'), 'utf8');
+    assert.ok(rendererSrc.includes('getTurretSprite(turret.id)'), 'renderer.js must pass WebP turret sprite to drawPlayerBaseTurret');
+  });
+
+  it('all 4 base turrets use distinct 4-quadrant colors across both Classic and PvZ', () => {
+    for (const [label, list] of [['Classic', BASE_TURRETS], ['PvZ', PVZ_BASE_TURRETS]]) {
+      const colors = list.map((t) => t.color.toLowerCase());
+      assert.equal(new Set(colors).size, 4, `${label} BASE_TURRETS must all have unique colors`);
+      const byId = Object.fromEntries(list.map((t) => [t.id, t]));
+      assert.notEqual(byId.knockback.color.toLowerCase(), byId.freeze.color.toLowerCase());
+      assert.notEqual(byId.burn.color.toLowerCase(), byId.pierce.color.toLowerCase());
     }
   });
 
   it('getPlayerBaseTurretPreviewUrl is headless-safe in Node and turretRenderer stays shadowBlur-free', () => {
-    for (const id of ['knockback', 'freeze', 'burn', 'pierce']) {
-      assert.equal(getPlayerBaseTurretPreviewUrl(id, '#38bdf8'), '');
+    for (const id of TURRET_IDS) {
+      assert.equal(getPlayerBaseTurretPreviewUrl(id, '#f59e0b'), '');
     }
     const turretSrc = fs.readFileSync(path.join(ROOT, 'src/engine/turretRenderer.js'), 'utf8');
     assert.ok(!/shadowBlur\s*=/.test(turretSrc), 'turretRenderer must never assign shadowBlur');

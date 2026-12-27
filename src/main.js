@@ -88,8 +88,7 @@ import {
   resolveEffectiveMechaStats,
 } from './engine/mechaForms.js';
 import { sound } from './engine/audio.js';
-import { getMechaSpriteUrl, getStageBgUrl, getTalentBgUrl, preloadAllSprites } from './engine/sprites.js';
-import { getPlayerBaseTurretPreviewUrl } from './engine/turretRenderer.js';
+import { getMechaSpriteUrl, getStageBgUrl, getTalentBgUrl, getTurretSpriteUrl, preloadAllSprites } from './engine/sprites.js';
 import { BattleRenderer } from './engine/renderer.js';
 import { BattleEngine } from './engine/battle.js';
 import { VirtualKeyboardUI } from './ui/keyboard.js';
@@ -1252,7 +1251,7 @@ function renderHangarTab(container) {
           const tLv = save.turretLevels?.[t.id] || 1;
           const tCost = getTurretUpgradeCost(tLv);
           const tMaxed = tLv >= 10;
-          const previewUrl = getPlayerBaseTurretPreviewUrl(t.id, t.color);
+          const previewUrl = getTurretSpriteUrl(t.id);
           return `
             <div class="turret-card ${selected ? 'selected' : ''} ${unlocked ? '' : 'locked-card'}" data-turret="${unlocked ? t.id : ''}" style="--turret-accent:${t.color};">
               <div class="turret-card-head">

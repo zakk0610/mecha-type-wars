@@ -2041,13 +2041,13 @@ export class BattleEngine {
         }
       } else {
         for (const px of [260, 520, 780]) {
-          this.spawnExplosion(px, airY, '#7dd3fc', 4);
+          this.spawnExplosion(px, airY, '#fde047', 4);
         }
       }
       alive.forEach((e) => {
         if (this.turretDef.id === 'knockback') {
           this.applyKnockback(e, 'enemy', e.isBoss ? 0.95 : 1.55);
-          this.damageEnemy(e, dmg, '#38bdf8', true);
+          this.damageEnemy(e, dmg, '#f59e0b', true);
         } else if (this.turretDef.id === 'freeze') {
           if (e.possessing) this.interruptPossession(e, '❄️ 冰凍打斷！');
           e.freezeTimer = Math.max(e.freezeTimer, 4.0 + this.stunBonus);

@@ -2497,14 +2497,14 @@ export class BattleEngine {
 
     const callout = cutin?.title || `${this.turretDef.name}！`;
     if (this.turretDef.id === 'knockback') {
-      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, `⚡ ${callout}`, '#38bdf8', 21);
+      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, `⚡ ${callout}`, '#f59e0b', 21);
       for (let l = 0; l < this.lanes; l++) {
         this.beams.push({
           x1: -0.3,
           lane1: l,
           x2: this.cols + 0.4,
           lane2: l,
-          color: '#38bdf8',
+          color: '#f59e0b',
           width: megaWidth,
           heightRatio,
           fullScreenBeam: true,
@@ -2514,7 +2514,7 @@ export class BattleEngine {
           maxLife: 0.74,
           style: 'shock_cannon',
         });
-        this.spawnParticles(this.cols * 0.45, l, '#7dd3fc', 4);
+        this.spawnParticles(this.cols * 0.45, l, '#fde047', 4);
       }
       for (const e of this.enemies) {
         if (e.hp <= 0) continue;
@@ -2522,7 +2522,7 @@ export class BattleEngine {
           e.charging = false;
           e.chargeTimer = 8.0;
         }
-        this.damageEnemyDirect(e, dmg, '#38bdf8', { breakArmor: true, kbCols: 1.8 });
+        this.damageEnemyDirect(e, dmg, '#f59e0b', { breakArmor: true, kbCols: 1.8 });
         e.stunTimer = Math.max(e.stunTimer, 1.2 + this.stunBonus);
       }
     } else if (this.turretDef.id === 'freeze') {
@@ -2555,7 +2555,7 @@ export class BattleEngine {
     } else if (this.turretDef.id === 'burn') {
       const burnSec = this.turretDef.burnDuration || 5;
       const burnDps = Math.max(8, Math.round((this.turretDef.burnDps || 16) * this.defMult));
-      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, `☄️ ${callout}`, '#ef4444', 21);
+      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, `🔥 ${callout}`, '#ef4444', 21);
       for (let l = 0; l < this.lanes; l++) {
         this.beams.push({
           x1: -0.3,
@@ -2584,13 +2584,13 @@ export class BattleEngine {
         }
       }
     } else if (this.turretDef.id === 'pierce') {
-      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, `🔥 ${callout}`, '#f97316', 21);
+      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, `🌟 ${callout}`, '#a855f7', 21);
       this.beams.push({
         x1: -0.3,
         lane1: (this.lanes - 1) * 0.5,
         x2: this.cols + 0.4,
         lane2: (this.lanes - 1) * 0.5,
-        color: '#f97316',
+        color: '#a855f7',
         width: megaWidth,
         heightRatio,
         fullScreenBeam: true,
@@ -2605,7 +2605,7 @@ export class BattleEngine {
         .slice(0, 4);
       for (const e of targets) {
         this.shockwaves.push({ x: e.x, lane: e.lane, radius: 12, maxRadius: 88, color: '#facc15', life: 0.34, maxLife: 0.34 });
-        this.damageEnemyDirect(e, dmg, '#f97316', { breakArmor: true, kbCols: 0.9, showDmg: true });
+        this.damageEnemyDirect(e, dmg, '#c084fc', { breakArmor: true, kbCols: 0.9, showDmg: true });
       }
     }
 

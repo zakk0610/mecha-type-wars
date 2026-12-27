@@ -56,6 +56,11 @@ import basePlayerEvo2Url from '../assets/sprites/base_player_evo2.webp';
 import baseEnemyUrl from '../assets/sprites/base_enemy.webp';
 import baseEnemyDemonUrl from '../assets/sprites/base_enemy_demon.webp';
 
+import turretKnockbackUrl from '../assets/sprites/turret_knockback.webp';
+import turretFreezeUrl from '../assets/sprites/turret_freeze.webp';
+import turretBurnUrl from '../assets/sprites/turret_burn.webp';
+import turretPierceUrl from '../assets/sprites/turret_pierce.webp';
+
 import bgMeadowUrl from '../assets/backgrounds/bg_meadow.webp';
 import bgCanyonUrl from '../assets/backgrounds/bg_canyon.webp';
 import bgSkybridgeUrl from '../assets/backgrounds/bg_skybridge.webp';
@@ -169,6 +174,17 @@ export const BASE_SPRITE_URLS = {
   enemy_demon: baseEnemyDemonUrl,
 };
 
+export const TURRET_SPRITE_URLS = {
+  knockback: turretKnockbackUrl,
+  freeze: turretFreezeUrl,
+  burn: turretBurnUrl,
+  pierce: turretPierceUrl,
+};
+
+export function getTurretSpriteUrl(turretId) {
+  return TURRET_SPRITE_URLS[turretId] || TURRET_SPRITE_URLS.knockback;
+}
+
 export const STAGE_BG_URLS = {
   meadow: bgMeadowUrl,
   canyon: bgCanyonUrl,
@@ -221,6 +237,7 @@ export function preloadAllSprites() {
   Object.entries(MECHA_HUMANOID_EVO_SPRITE_URLS).forEach(([k, url]) => loadImg(`ally:${k}:humanoid_evo`, url));
   Object.entries(ENEMY_SPRITE_URLS).forEach(([k, url]) => loadImg(`enemy:${k}`, url));
   Object.entries(BASE_SPRITE_URLS).forEach(([k, url]) => loadImg(`base:${k}`, url));
+  Object.entries(TURRET_SPRITE_URLS).forEach(([k, url]) => loadImg(`turret:${k}`, url));
   Object.entries(STAGE_BG_URLS).forEach(([k, url]) => loadImg(`bg:${k}`, url));
   Object.entries(TALENT_BG_URLS).forEach(([k, url]) => loadImg(`talent_bg:${k}`, url));
   Object.entries(CUTIN_SPRITE_URLS).forEach(([k, url]) => loadImg(`cutin:${k}`, url));
@@ -230,6 +247,10 @@ export function getSprite(key) {
   const img = imageCache.get(key);
   if (img && img.complete && img.naturalWidth > 0) return img;
   return null;
+}
+
+export function getTurretSprite(turretId) {
+  return getSprite(`turret:${turretId}`);
 }
 
 export function getMechaSprite(unitId, evoStage = 0, form = null) {

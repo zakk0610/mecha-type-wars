@@ -17,12 +17,13 @@ function roundRectPath(ctx, x, y, w, h, r) {
 export function drawPlayerBaseTurret(ctx, tx, ty, opts = {}) {
   const {
     turretId = 'knockback',
-    color = '#38bdf8',
+    color = '#f59e0b',
     time = 0,
     ready = false,
     chargeRatio = 0,
     isOverheated = false,
     isWarm = false,
+    sprite = null,
   } = opts;
 
   const outline = '#0f172a';
@@ -34,6 +35,58 @@ export function drawPlayerBaseTurret(ctx, tx, ty, opts = {}) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
+  // Prefer crisp 2D cel-shaded WebP turret sprite when preloaded
+  if (sprite && sprite.complete && sprite.naturalWidth > 0) {
+    const drawSize = 62;
+    const dx = -20;
+    const dy = -42;
+
+    if (ready && !isOverheated) {
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(10, -10, 28 + Math.sin(time * 9) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (isOverheated) {
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(10, -10, 26 + Math.sin(time * 16) * 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (isWarm) {
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(10, -10, 25, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.drawImage(sprite, dx, dy, drawSize, drawSize);
+
+    if (ready && !isOverheated) {
+      // Crisp cel-shaded star glint at barrel muzzle
+      const mx = turretId === 'pierce' ? 40 : 34;
+      const my = turretId === 'freeze' ? -12 : -18;
+      const r = 6.5 + Math.sin(time * 16) * 2;
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(mx, my - r);
+      ctx.lineTo(mx + r * 0.38, my - r * 0.35);
+      ctx.lineTo(mx + r, my);
+      ctx.lineTo(mx + r * 0.38, my + r * 0.35);
+      ctx.lineTo(mx, my + r);
+      ctx.lineTo(mx - r * 0.38, my + r * 0.35);
+      ctx.lineTo(mx - r, my);
+      ctx.lineTo(mx - r * 0.38, my - r * 0.35);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  // Fallback procedural silhouette (headless tests / pre-load first frame)
   // Common heavy armored mounting collar
   ctx.fillStyle = '#334155';
   ctx.strokeStyle = outline;

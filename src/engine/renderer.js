@@ -4,7 +4,7 @@
 // - Single-focus Battlefield Target Prompts (Enemies, Parachute Airdrop, Boss Shield, Enemy Base)
 // - Combat Juice: sniper lock reticle, parabolic missiles, slash arcs, shockwaves, hit flash
 
-import { preloadAllSprites, getSprite, getMechaSprite } from './sprites.js';
+import { preloadAllSprites, getSprite, getMechaSprite, getTurretSprite } from './sprites.js';
 import { drawCannonCutin, drawEnemyCannonCutin } from './cannonCutinRenderer.js';
 import { isMegaCannonBeam, drawMegaCannonBeam } from './megaBeamRenderer.js';
 import { drawPlayerBaseTurret, drawEnemyFortressTurret } from './turretRenderer.js';
@@ -916,6 +916,7 @@ export class BattleRenderer {
         chargeRatio: turret.chargeTime > 0 ? state.cannonCharge / turret.chargeTime : 0,
         isOverheated,
         isWarm,
+        sprite: getTurretSprite(turret.id),
       });
     }
 
