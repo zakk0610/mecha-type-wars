@@ -23,6 +23,8 @@ const STAGE_THEMES = {
   demon_fortress: { skyTop: '#090514', skyBot: '#450a0a', hill: '#1f1235', ground: '#1c1429', lane: '#2d1b3d', border: '#facc15' },
 };
 
+export const ACE_HOVER_LIFT_PX = 16;
+
 export class BattleRenderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -1089,21 +1091,56 @@ export class BattleRenderer {
     const s = (u.scale || 1) * evoScale;
     const drawSize = 94 * s;
 
-    // Ground contact shadow (flying Funnel casts soft shadow down on groundY!)
-    const shadowScale = u.flying ? 0.58 : Math.max(0.35, 1 - kbZ / 72);
+    const isLowHover = !u.flying && u.typeId === 'ace';
+    const hoverLift = isLowHover && kbZ <= 0 ? ACE_HOVER_LIFT_PX : 0;
+    const bob = kbZ > 0
+      ? 0
+      : u.flying
+        ? Math.sin(time * 5.5 + u.uid) * 6.5
+        : isLowHover
+          ? Math.sin(time * 4.2 + u.uid) * 5.2
+          : Math.sin(time * 9 + u.uid) * 2.5;
+    const hoverHeight = isLowHover ? Math.max(0, hoverLift - bob + kbZ) : kbZ;
+
+    // Ground contact shadow (flying & low-hover mechas cast a softer, smaller shadow on groundY!)
+    const shadowScale = u.flying
+      ? 0.58
+      : isLowHover
+        ? Math.max(0.42, 0.82 - hoverHeight / 96)
+        : Math.max(0.35, 1 - kbZ / 72);
     const shadowY = u.flying ? this.groundY + 2 : y + 2;
-    ctx.fillStyle = u.flying ? 'rgba(15, 23, 42, 0.18)' : 'rgba(15, 23, 42, 0.28)';
+    ctx.fillStyle = u.flying
+      ? 'rgba(15, 23, 42, 0.18)'
+      : isLowHover
+        ? 'rgba(15, 23, 42, 0.2)'
+        : 'rgba(15, 23, 42, 0.28)';
     ctx.beginPath();
     ctx.ellipse(x, shadowY, 26 * s * shadowScale, 7 * s * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Ace Golden Command Aura on ground
+    // Ace Golden Command Aura & low-altitude levitation field on ground
     if (u.typeId === 'ace' && kbZ <= 0) {
+      const auraPulse = 0.94 + Math.sin(time * 4.2 + u.uid) * 0.06;
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.14)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 2, (evo >= 1 ? 48 : 38) * s * auraPulse, 9.5 * s * auraPulse, 0, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.ellipse(x, y + 2, (evo >= 1 ? 56 : 44) * s, 12 * s, 0, 0, Math.PI * 2);
       ctx.stroke();
+
+      // Subtle rising golden hover updraft shimmer connecting ground field to floating boots
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.18)';
+      ctx.beginPath();
+      ctx.moveTo(x - 17 * s * shadowScale, y + 1);
+      ctx.lineTo(x - 11 * s, y + bob - hoverLift + 2);
+      ctx.lineTo(x + 11 * s, y + bob - hoverLift + 2);
+      ctx.lineTo(x + 17 * s * shadowScale, y + 1);
+      ctx.closePath();
+      ctx.fill();
     }
 
     // Lv.5 & Lv.10 Cel-Shaded Ground Energy Ring (clean, never clashes with wings!)
@@ -1117,12 +1154,11 @@ export class BattleRenderer {
       ctx.globalAlpha = 1;
     }
 
-    const bob = kbZ > 0 ? 0 : u.flying ? Math.sin(time * 5.5 + u.uid) * 6.5 : Math.sin(time * 9 + u.uid) * 2.5;
     const hitJitter = u.hitFlash > 0 ? (Math.random() - 0.5) * 4 : 0;
     const atkP = kbZ <= 0 && u.attackAnim > 0 ? Math.sin(Math.min(1, u.attackAnim) * Math.PI) : 0;
     let offsetX = 0;
     let offsetY = 0;
-    let tilt = 0;
+    let tilt = isLowHover && kbZ <= 0 ? 0.045 + Math.sin(time * 4.2 + u.uid) * 0.018 : 0;
     let sx = 1;
     let sy = 1;
     const id = u.typeId;
@@ -1155,6 +1191,7 @@ export class BattleRenderer {
         sy = 1 - atkP * 0.11;
       } else if (id === 'funnel' || id === 'ace') {
         offsetY = -atkP * 11;
+        if (id === 'ace') tilt = -atkP * 0.04;
         sx = 1 + atkP * 0.08;
         sy = 1 + atkP * 0.08;
       } else {
@@ -1166,10 +1203,53 @@ export class BattleRenderer {
       tilt = diveP * 0.22;
     }
 
-    ctx.translate(x + offsetX + hitJitter, y + bob - kbZ);
+    ctx.translate(x + offsetX + hitJitter, y + bob - hoverLift - kbZ);
 
     const spriteOffsetY = u.flying ? -drawSize * 0.65 : -drawSize + drawSize * 0.06;
     const centerY = spriteOffsetY + drawSize * 0.5;
+
+    // Cel-shaded golden wing-jet streams & drifting starlight motes for low-hovering Ace
+    if (isLowHover && kbZ <= 0) {
+      const flicker = 0.8 + Math.sin(time * 22 + u.uid * 3) * 0.2;
+      const flameLen = (18 + atkP * 10) * flicker;
+      const jetX = -drawSize * 0.2;
+      const jetY = centerY + offsetY + drawSize * 0.14;
+
+      ctx.fillStyle = '#f59e0b';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(jetX + 3, jetY - 5);
+      ctx.lineTo(jetX - flameLen, jetY + 7);
+      ctx.lineTo(jetX + 5, jetY + 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(jetX + 2, jetY - 2.2);
+      ctx.lineTo(jetX - flameLen * 0.56, jetY + 4.8);
+      ctx.lineTo(jetX + 3.5, jetY + 4.5);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3 deterministic champagne-gold & rose-gold drifting starlight motes
+      for (let i = 0; i < 3; i++) {
+        const phase = (time * 1.35 + i * 0.33 + u.uid * 0.19) % 1;
+        const mx = -drawSize * (0.14 + i * 0.08) - phase * 22;
+        const my = centerY + offsetY + drawSize * 0.16 + phase * 18 + Math.sin(time * 6 + i * 2) * 2.5;
+        const r = 3.2 * (1 - phase * 0.55);
+        ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#fda4af';
+        ctx.beginPath();
+        ctx.moveTo(mx, my - r);
+        ctx.lineTo(mx + r * 0.8, my);
+        ctx.lineTo(mx, my + r);
+        ctx.lineTo(mx - r * 0.8, my);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
 
     // Cel-shaded jet thruster flames & speed trails for flying mechas (falcon & funnel)
     if (u.flying && kbZ <= 0) {

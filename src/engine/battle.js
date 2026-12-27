@@ -1203,14 +1203,14 @@ export class BattleEngine {
     if (card.def.isAce) {
       const gy = this.renderer?.groundY || 320;
       this.triggerShake(10, 0.3);
-      this.spawnShockwave(110, gy - 48, '#facc15', 135);
+      this.spawnShockwave(110, gy - 64, '#facc15', 135);
       for (const e of this.enemies) {
         if (e.hp > 0 && e.x < 460) {
           this.applyKnockback(e, 'enemy', 1.15);
           this.damageEnemy(e, Math.round(65 * this.atkMult), '#facc15', true);
         }
       }
-      this.spawnText(155, gy - 98, '🌟 戰皇降臨！', '#facc15', 20);
+      this.spawnText(155, gy - 114, '🌟 戰皇降臨！', '#facc15', 20);
     }
 
     this.emitHud();
@@ -1493,13 +1493,13 @@ export class BattleEngine {
       return;
     }
 
-    // 🌟 審判光束 (Ace): Full-lane piercing golden judgement beam!
+    // 🌟 審判光束 (Ace): Full-lane piercing golden judgement beam (aligned with Ace low-altitude hover)!
     units.forEach((u) => {
       u.overdriveTimer = mini ? 1.4 : 3.2;
       u.attackAnim = 1;
       const dmg = Math.round(u.atk * bonusMult * 1.3);
-      this.beams.push({ x1: u.x + 20, y1: gy - 52, x2: 965, y2: gy - 54, color: '#facc15', width: mini ? 12 : 22, life: 0.36, maxLife: 0.36 });
-      this.spawnShockwave(u.x + 36, gy - 52, '#facc15', mini ? 70 : 110);
+      this.beams.push({ x1: u.x + 20, y1: gy - 68, x2: 965, y2: gy - 70, color: '#facc15', width: mini ? 12 : 22, life: 0.36, maxLife: 0.36 });
+      this.spawnShockwave(u.x + 36, gy - 68, '#facc15', mini ? 70 : 110);
       for (const e of this.enemies) {
         if (e.hp > 0 && e.x >= u.x - 20) {
           this.damageEnemy(e, dmg, '#facc15', !mini);
@@ -1507,7 +1507,7 @@ export class BattleEngine {
       }
       this.damageEnemyBase(Math.round(dmg * 0.65), false);
     });
-    if (!mini) this.spawnText(lead.x, gy - 104, '🌟 審判光束！', '#fde047', 21);
+    if (!mini) this.spawnText(lead.x, gy - 120, '🌟 審判光束！', '#fde047', 21);
   }
 
   // ============================================================
@@ -3243,7 +3243,8 @@ export class BattleEngine {
     const ay = this.renderer?.airY || 145;
     const vs = this.getAllyVisualScale(a);
     const mx = a.x + Math.round(16 * vs);
-    const uy = a.flying ? ay - 12 : gy - Math.round(42 * vs);
+    const hoverLift = !a.flying && a.typeId === 'ace' ? 16 : 0;
+    const uy = a.flying ? ay - 12 : gy - Math.round(42 * vs) - hoverLift;
     const ty = (target.flying ? ay - 12 : gy - 36) - (target.kbZ || 0);
     const auraMult = this.getAceAuraMult(a);
     const isCrit = this.reactorTimer > 0 && this.rollCrit();
@@ -3576,7 +3577,8 @@ export class BattleEngine {
     const ay = this.renderer?.airY || 145;
     const vs = this.getAllyVisualScale(a);
     const mx = a.x + Math.round(16 * vs);
-    const uy = a.flying ? ay - 12 : gy - Math.round(42 * vs);
+    const hoverLift = !a.flying && a.typeId === 'ace' ? 16 : 0;
+    const uy = a.flying ? ay - 12 : gy - Math.round(42 * vs) - hoverLift;
     const auraMult = this.getAceAuraMult(a);
     const a3bMult = 1 + this.talentRank('a3b') * 0.2;
     const effAtk = this.reactorTimer > 0

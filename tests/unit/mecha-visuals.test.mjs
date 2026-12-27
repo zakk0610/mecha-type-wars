@@ -9,6 +9,9 @@ import {
   drawTalentArmamentBack,
   drawTalentArmamentFront,
 } from '../../src/engine/talentArmamentRenderer.js';
+import { MECHA_UNITS, STAGES } from '../../src/data/gameData.js';
+import { BattleEngine } from '../../src/engine/battle.js';
+import { createDefaultSave } from '../../src/engine/storage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../..');
@@ -151,5 +154,69 @@ describe('v5.0 Pilot Talent Armament Overlay Renderer', () => {
       assert.ok(src.includes('drawTalentArmamentFront('), `${label} missing drawTalentArmamentFront call`);
       assert.ok(src.includes('state.dominantTalentBranch'), `${label} must read state.dominantTalentBranch`);
     }
+  });
+});
+
+describe('Ace Low-Altitude Hover Visuals & Ground Balance Invariants', () => {
+  it('keeps Ace as a ground-targetable unit while both renderers apply low-altitude hover visuals without shadowBlur', () => {
+    const aceDef = MECHA_UNITS.find((u) => u.id === 'ace');
+    assert.ok(aceDef, 'Ace definition must exist');
+    assert.equal(aceDef.flying, false, 'Ace must remain flying=false to preserve ground-lane balance');
+
+    const renClassic = fs.readFileSync(path.join(ROOT, 'src/engine/renderer.js'), 'utf8');
+    const renPvz = fs.readFileSync(path.join(ROOT, 'src/pvz/rendererPvz.js'), 'utf8');
+
+    assert.ok(renClassic.includes('export const ACE_HOVER_LIFT_PX = 16'), 'Classic renderer must define ACE_HOVER_LIFT_PX');
+    assert.ok(renClassic.includes("const isLowHover = !u.flying && u.typeId === 'ace'"), 'Classic renderer must detect low-hover Ace');
+    assert.ok(renClassic.includes('y + bob - hoverLift - kbZ'), 'Classic renderer must lift Ace body by hoverLift');
+    assert.ok(!/\.shadowBlur\b/.test(renClassic), 'Classic renderer must never use shadowBlur');
+
+    assert.ok(renPvz.includes("const isLowHover = id === 'ace'"), 'PvZ renderer must detect low-hover Ace');
+    assert.ok(renPvz.includes('const bodyY = bob - hoverLift'), 'PvZ renderer must offset Ace body and overlays by bodyY');
+    assert.ok(renPvz.includes('previewHoverLift'), 'PvZ placement preview must lift Ace ghost sprite');
+    assert.ok(!/\.shadowBlur\b/.test(renPvz), 'PvZ renderer must never use shadowBlur');
+  });
+
+  it('aligns Classic Ace muzzle and Judgement Beam height with low-altitude hover while keeping Ace targetable by ground melee', () => {
+    const save = createDefaultSave();
+    save.unlockedUnits = ['shield', 'beam', 'ace'];
+    save.deck = ['shield', 'beam', 'ace'];
+    const mockRenderer = { groundY: 320, airY: 145, render() {}, resize() {}, destroy() {} };
+    const engine = new BattleEngine(STAGES[0], save, mockRenderer, {
+      onHudUpdate() {},
+      onBattleEnd() {},
+      onKeyFeedback() {},
+      onExpGain() {},
+    });
+
+    const aceCard = engine.cards.find((c) => c.def.id === 'ace');
+    assert.ok(aceCard, 'Ace card must be in deck');
+    engine.spawnAlly(aceCard);
+    const ace = engine.allies.find((a) => a.typeId === 'ace');
+    assert.ok(ace, 'Ace must spawn');
+    assert.equal(ace.flying, false, 'Spawned Ace must remain non-flying for ground combat');
+
+    // Ground melee (canHitAir = false) must still be able to hit hovering Ace
+    ace.x = 300;
+    const hitTarget = engine.findNearestAlly(330, 50, false);
+    assert.equal(hitTarget?.uid, ace.uid, 'Ground melee enemies must still target low-hovering Ace');
+
+    // Ace attack projectile must launch from lifted hover altitude (16px above standard ground muzzle)
+    engine.spawnEnemy('cube');
+    const enemy = engine.enemies[0];
+    enemy.x = 460;
+    engine.reactorTimer = 5;
+    engine.performAllyAttack(ace, enemy);
+    const nova = engine.projectiles.find((p) => p.kind === 'star_nova');
+    assert.ok(nova, 'Ace must fire star_nova projectile');
+    const expectedBaseMuzzleY = 320 - Math.round(42 * engine.getAllyVisualScale(ace)) - 4;
+    assert.equal(nova.y0, expectedBaseMuzzleY - 16, 'Ace star_nova y0 must be elevated by 16px hover lift');
+
+    // Signature Judgement Beam must also originate at lifted height (gy - 68)
+    engine.beams = [];
+    engine.triggerTypeOverdrive('ace', false);
+    const judgeBeam = engine.beams[engine.beams.length - 1];
+    assert.ok(judgeBeam, 'Ace signature skill must emit Judgement Beam');
+    assert.equal(judgeBeam.y1, 320 - 68, 'Ace Judgement Beam must align with low-altitude hover height');
   });
 });

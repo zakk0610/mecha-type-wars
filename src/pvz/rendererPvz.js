@@ -1275,8 +1275,9 @@ export class BattleRenderer {
           const sprite = getMechaSprite(card.def.id, card.evoStage || 0, card.form || null);
           if (sprite && ok) {
             const drawSize = Math.min(m.cellW * 0.85, m.cellH * 0.86) * card.def.scale;
+            const previewHoverLift = card.def.id === 'ace' ? Math.max(10, Math.round(m.cellH * 0.14)) : 0;
             ctx.globalAlpha = 0.55;
-            ctx.drawImage(sprite, x + m.cellW / 2 - drawSize / 2, y + m.cellH * 0.88 - drawSize, drawSize, drawSize);
+            ctx.drawImage(sprite, x + m.cellW / 2 - drawSize / 2, y + m.cellH * 0.88 - drawSize - previewHoverLift, drawSize, drawSize);
           }
         }
         ctx.restore();
@@ -1314,7 +1315,11 @@ export class BattleRenderer {
   drawMecha(ctx, m, u, toX, toLaneFootY, time, overdrive, dominantBranch = 'default') {
     const cx = toX(u.dashAnim > 0 ? u.x + (u.dashX - u.x) * Math.sin((u.dashAnim / 0.32) * Math.PI) : u.x);
     const footY = toLaneFootY(u.lane);
-    const bob = Math.sin(time * 5 + u.uid) * 2.2;
+    const id = u.def.id;
+    const isLowHover = id === 'ace';
+    const hoverLift = isLowHover ? Math.max(10, Math.round(m.cellH * 0.14)) : 0;
+    const bob = isLowHover ? Math.sin(time * 4.2 + u.uid) * 4.2 : Math.sin(time * 5 + u.uid) * 2.2;
+    const bodyY = bob - hoverLift;
     const evoScale = u.evoStage >= 2 ? 1.12 : u.evoStage >= 1 ? 1.06 : 1.0;
     const drawSize = Math.min(m.cellW * 0.88, m.cellH * 0.92) * u.def.scale * evoScale;
     const sprite = getMechaSprite(u.def.id, u.evoStage || 0, u.form || null);
@@ -1323,10 +1328,9 @@ export class BattleRenderer {
     const atkP = u.attackAnim > 0 ? Math.sin(Math.min(1, u.attackAnim / 0.34) * Math.PI) : 0;
     let offsetX = 0;
     let offsetY = 0;
-    let tilt = 0;
+    let tilt = isLowHover ? Math.sin(time * 4.2 + u.uid) * 0.025 : 0;
     let sx = 1;
     let sy = 1;
-    const id = u.def.id;
     if (atkP > 0) {
       if (id === 'shield') {
         offsetX = atkP * 18;
@@ -1350,6 +1354,7 @@ export class BattleRenderer {
         sy = 1 - atkP * 0.12;
       } else if (id === 'funnel' || id === 'ace') {
         offsetY = -atkP * 12;
+        if (id === 'ace') tilt = -atkP * 0.04;
         sx = 1 + atkP * 0.08;
         sy = 1 + atkP * 0.08;
       }
@@ -1358,11 +1363,36 @@ export class BattleRenderer {
     ctx.save();
     ctx.translate(cx + offsetX, footY);
 
-    // Ground shadow
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+    // Ground shadow (low-hovering Ace casts a softer, dynamically scaled shadow on the tile)
+    const hoverHeight = isLowHover ? Math.max(0, hoverLift - bob) : 0;
+    const shadowScale = isLowHover ? Math.max(0.54, 0.8 - hoverHeight / 110) : 1;
+    ctx.fillStyle = isLowHover ? 'rgba(15, 23, 42, 0.18)' : 'rgba(15, 23, 42, 0.24)';
     ctx.beginPath();
-    ctx.ellipse(0, 0, drawSize * 0.36, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, drawSize * 0.36 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Ace low-altitude golden levitation field on tile
+    if (isLowHover) {
+      const auraPulse = 0.94 + Math.sin(time * 4.2 + u.uid) * 0.06;
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.16)';
+      ctx.beginPath();
+      ctx.ellipse(0, -1, drawSize * 0.34 * auraPulse, 6.5 * auraPulse, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, -1, drawSize * 0.38, 7.2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.18)';
+      ctx.beginPath();
+      ctx.moveTo(-drawSize * 0.16 * shadowScale, -1);
+      ctx.lineTo(-drawSize * 0.1, bodyY + 2);
+      ctx.lineTo(drawSize * 0.1, bodyY + 2);
+      ctx.lineTo(drawSize * 0.16 * shadowScale, -1);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     // Evolution Lv.5 / Lv.10 or Resonance charge energy ring under feet
     if (u.evoStage >= 1 || u.chargeGlow > 0 || overdrive) {
@@ -1378,8 +1408,50 @@ export class BattleRenderer {
       ctx.strokeStyle = id === 'ace' ? '#facc15' : '#c084fc';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(0, -drawSize * 0.5 + offsetY, drawSize * (0.42 + atkP * 0.16), 0, Math.PI * 2);
+      ctx.arc(0, -drawSize * 0.5 + bodyY + offsetY, drawSize * (0.42 + atkP * 0.16), 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    // Cel-shaded golden wing-jet plume & drifting starlight motes for low-hovering Ace
+    if (isLowHover) {
+      const flicker = 0.8 + Math.sin(time * 22 + u.uid * 3) * 0.2;
+      const flameLen = (drawSize * 0.16 + atkP * 8) * flicker;
+      const jetX = -drawSize * 0.18;
+      const jetY = -drawSize * 0.32 + bodyY + offsetY;
+
+      ctx.fillStyle = '#f59e0b';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(jetX + 3, jetY - 4);
+      ctx.lineTo(jetX - flameLen, jetY + 6);
+      ctx.lineTo(jetX + 4, jetY + 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(jetX + 2, jetY - 1.8);
+      ctx.lineTo(jetX - flameLen * 0.55, jetY + 4);
+      ctx.lineTo(jetX + 3, jetY + 3.8);
+      ctx.closePath();
+      ctx.fill();
+
+      for (let i = 0; i < 3; i++) {
+        const phase = (time * 1.35 + i * 0.33 + u.uid * 0.19) % 1;
+        const mx = -drawSize * (0.12 + i * 0.08) - phase * 16;
+        const my = -drawSize * 0.24 + bodyY + offsetY + phase * 15 + Math.sin(time * 6 + i * 2) * 2;
+        const r = 2.6 * (1 - phase * 0.55);
+        ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#fda4af';
+        ctx.beginPath();
+        ctx.moveTo(mx, my - r);
+        ctx.lineTo(mx + r * 0.8, my);
+        ctx.lineTo(mx, my + r);
+        ctx.lineTo(mx - r * 0.8, my);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
 
     // Apply tilt & squash/stretch around feet pivot
@@ -1391,13 +1463,13 @@ export class BattleRenderer {
     const popScale = u.chargeGlow > 0 ? 1.08 : u.deployFlash > 0 ? 1 + u.deployFlash * 0.35 : 1.0;
     const sW = drawSize * popScale;
     const sH = drawSize * popScale;
-    const armamentOpts = { centerY: -sH * 0.44 + bob, drawSize: sW, time, uid: u.uid };
+    const armamentOpts = { centerY: -sH * 0.44 + bodyY, drawSize: sW, time, uid: u.uid };
     drawTalentArmamentBack(ctx, dominantBranch, armamentOpts);
     if (sprite) {
-      ctx.drawImage(sprite, -sW / 2, -sH + sH * 0.06 + bob, sW, sH);
+      ctx.drawImage(sprite, -sW / 2, -sH + sH * 0.06 + bodyY, sW, sH);
     } else {
       ctx.fillStyle = u.def.color;
-      ctx.fillRect(-sW * 0.3, -sH * 0.8 + bob, sW * 0.6, sH * 0.75);
+      ctx.fillRect(-sW * 0.3, -sH * 0.8 + bodyY, sW * 0.6, sH * 0.75);
     }
     drawTalentArmamentFront(ctx, dominantBranch, armamentOpts);
 
@@ -1406,7 +1478,7 @@ export class BattleRenderer {
       ctx.globalAlpha = 0.45;
       ctx.fillStyle = '#ef4444';
       ctx.beginPath();
-      ctx.arc(0, -sH * 0.45 + bob, sW * 0.34, 0, Math.PI * 2);
+      ctx.arc(0, -sH * 0.45 + bodyY, sW * 0.34, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
     }
@@ -1414,7 +1486,7 @@ export class BattleRenderer {
     // Yokai Freeze Ice Block overlay
     if (u.freezeTimer > 0) {
       const ix = -sW * 0.4;
-      const iy = -sH * 0.92 + bob;
+      const iy = -sH * 0.92 + bodyY;
       const iw = sW * 0.8;
       const ih = sH * 0.86;
       ctx.fillStyle = 'rgba(56, 189, 248, 0.44)';
@@ -1428,7 +1500,7 @@ export class BattleRenderer {
 
     // Yokai Burning Flame overlay (+ rising embers)
     if (u.burnTimer > 0) {
-      const flBaseY = -sH * 0.08 + bob;
+      const flBaseY = -sH * 0.08 + bodyY;
       for (let i = -2; i <= 2; i++) {
         const fx = i * sW * 0.13;
         const sway = Math.sin(time * 20 + i * 1.7 + u.uid) * 3;
@@ -1460,7 +1532,7 @@ export class BattleRenderer {
       ctx.lineWidth = 2.5;
       ctx.setLineDash([6, 4]);
       ctx.beginPath();
-      ctx.arc(0, -sH * 0.46 + bob, sW * 0.4, 0, Math.PI * 2);
+      ctx.arc(0, -sH * 0.46 + bodyY, sW * 0.4, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -1472,10 +1544,10 @@ export class BattleRenderer {
       ctx.strokeStyle = '#f5d936';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.moveTo(-sr, -sH * 0.5 + jit);
-      ctx.lineTo(-sr * 0.25, -sH * 0.62 - jit);
-      ctx.lineTo(sr * 0.25, -sH * 0.38 + jit);
-      ctx.lineTo(sr, -sH * 0.52 - jit);
+      ctx.moveTo(-sr, -sH * 0.5 + bodyY + jit);
+      ctx.lineTo(-sr * 0.25, -sH * 0.62 + bodyY - jit);
+      ctx.lineTo(sr * 0.25, -sH * 0.38 + bodyY + jit);
+      ctx.lineTo(sr, -sH * 0.52 + bodyY - jit);
       ctx.stroke();
     }
     ctx.restore();
