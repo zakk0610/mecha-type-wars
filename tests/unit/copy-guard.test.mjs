@@ -57,6 +57,7 @@ const FORBIDDEN_PATTERNS = [
   /最高 ×1\.70/,
   /每多買 1 台/,
   /附帶目標血量百分比/,
+  /純人型/,
 ];
 
 test('user-facing UI copy contains zero forbidden jargon or age-labeled difficulty strings', () => {

@@ -8,6 +8,7 @@ import { MECHA_UNITS, STAGES } from '../../src/data/gameData.js';
 import { MECHA_UNITS as PVZ_MECHA_UNITS } from '../../src/pvz/gameDataPvz.js';
 import {
   FORM_UNLOCK_LEVEL,
+  TRACK_LABELS,
   MECHA_FORM_SPECS,
   isSwitchableMecha,
   getActiveMechaForm,
@@ -57,6 +58,13 @@ describe('v5.1 Beast Roster Ratio & Equal-Star Form Switching System', () => {
       pureHumanoids.map((u) => u.id).sort(),
       ['ace', 'saber']
     );
+    assert.equal(TRACK_LABELS.pure_humanoid, '人型');
+    for (const id of ['saber', 'ace']) {
+      assert.ok(
+        MECHA_FORM_SPECS[id].forms.humanoid.label.startsWith('人型・'),
+        `${id} humanoid label must start with 人型・`
+      );
+    }
 
     const allDualForm = MECHA_UNITS.filter((u) => isSwitchableMecha(u.id));
     assert.deepEqual(

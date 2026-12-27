@@ -1159,7 +1159,7 @@ function renderHangarTab(container) {
                   <span class="${form === 'beast' ? 'is-active' : ''}">🐾 獸型</span>
                 </button>`
               : `<span class="form-track-pill is-locked" title="升至 ${FORM_UNLOCK_LEVEL} 級解鎖${unlockAltLabel}切換">🔒 ${FORM_UNLOCK_LEVEL} 級解鎖${unlockAltLabel}</span>`)
-            : `<span class="form-track-pill ${formSpec?.track === 'native_beast' ? 'is-native-beast' : 'is-pure-humanoid'}">${formSpec?.track === 'native_beast' ? (lv >= FORM_UNLOCK_LEVEL ? '🐾 原生獸型・獸魂' : '🐾 原生獸型') : (lv >= FORM_UNLOCK_LEVEL ? '🤖 純人型・連攜' : '🤖 純人型')}</span>`;
+            : `<span class="form-track-pill ${formSpec?.track === 'native_beast' ? 'is-native-beast' : 'is-pure-humanoid'}">${formSpec?.track === 'native_beast' ? (lv >= FORM_UNLOCK_LEVEL ? '🐾 原生獸型・獸魂' : '🐾 原生獸型') : (lv >= FORM_UNLOCK_LEVEL ? '🤖 人型・連攜' : '🤖 人型')}</span>`;
           return `
             <div class="unit-card-hangar ${inDeck ? 'in-deck' : ''} ${unlocked ? '' : 'locked-unit'}" style="--unit-accent:${u.color};">
               <div class="hangar-card-head">
@@ -1258,7 +1258,7 @@ function renderHangarTab(container) {
       const eff = resolveEffectiveMechaStats(u, { level: lv, form, lvStep: 0.14 });
       const defVal = eff.def;
       const guardPct = Math.round(eff.guardChance * 100);
-      const trackLabel = TRACK_LABELS[formSpec?.track] || '純人型';
+      const trackLabel = TRACK_LABELS[formSpec?.track] || '人型';
       const switchable = isSwitchableMecha(u.id);
       const altFormDetail = switchable
         ? getFormDetail(u.id, form === 'beast' ? 'humanoid' : 'beast')

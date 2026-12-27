@@ -21,7 +21,7 @@ export const STAR_LABELS = {
 export const TRACK_LABELS = {
   native_beast: '原生獸型',
   switchable_humanoid: '可切換雙形態',
-  pure_humanoid: '純人型',
+  pure_humanoid: '人型',
 };
 
 export const FORM_PASSIVES = {
@@ -222,7 +222,7 @@ export const MECHA_FORM_SPECS = {
     defaultForm: 'humanoid',
     forms: {
       humanoid: {
-        label: '純人型・疾風武士',
+        label: '人型・疾風武士',
         passiveId: 'assault_link',
         stars: { atk: 4, hp: 3, def: 2, block: 3, mobility: 4 }, // 16★
         mods: { hpMult: 1, atkMult: 1, defMult: 1, speedMult: 1, guardChance: 0.55 },
@@ -237,7 +237,7 @@ export const MECHA_FORM_SPECS = {
     defaultForm: 'humanoid',
     forms: {
       humanoid: {
-        label: '純人型・銀河戰皇',
+        label: '人型・銀河戰皇',
         passiveId: 'sovereign_resonance',
         stars: { atk: 4, hp: 4, def: 3, block: 3, mobility: 3 }, // 17★
         mods: { hpMult: 1, atkMult: 1, defMult: 1, speedMult: 1, guardChance: 0.65 },
