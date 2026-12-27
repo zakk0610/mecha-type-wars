@@ -277,6 +277,13 @@
   - `base_player.webp` / `base_player_evo1.webp` / `base_player_evo2.webp`：清除主塔左側細天線架封閉鏤空處的去背洋紅殘留。
   - `cutin_navigator.webp`（`768×432`、`89.5 KB`）：去除左上／右下斜切黑框，補滿滿版紫青電磁速度線。
 
+### 2026-12-28｜v5.4.4 招牌武器導向重繪 4 台人型覺醒立繪（`shield`／`beam`／`falcon`／`missile`）
+- **翻修原因**：v5.4.3 初版人型覺醒偏重頭冠與肩甲鑲金微調，招牌武器尺寸與剪影落差不夠強烈；本版改以「武器外觀直接體現覺醒能力」為核心全數重繪（均 `256×256` WebP、`maxY = 247`、`chroma_leak = 0`）：
+  - `mecha_shield_humanoid_evo.webp`（`26.6 KB`、`avgLum = 0.448`）：巨型展開式雙翼要塞神盾壁（覆蓋全身＋六角雙層橘金能量壁）＋右手震波拳套。
+  - `mecha_beam_humanoid_evo.webp`（`19.5 KB`、`avgLum = 0.435`）：超長開放雙軌電磁狙擊巨砲（中央發光翠綠電漿加速核＋大瞄準鏡）＋右肩雷射鎖定莢艙。
+  - `mecha_falcon_humanoid_evo.webp`（`16.3 KB`、`avgLum = 0.427`）：雙持超長雙管極光衝鋒砲（附電光靛紫光刃刺刀）＋四管超音速無翼噴射背包。
+  - `mecha_missile_humanoid_evo.webp`（`25.1 KB`、`avgLum = 0.415`）：雙側開蓋多聯裝火山飛彈巨堡＋中置雙管熔岩重砲＋雙腕雙孔小型火箭拳套。
+
 ---
 
 ## 四、未來造型研發保留區（Roadmap）
