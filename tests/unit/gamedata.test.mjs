@@ -133,10 +133,12 @@ test('all stages reference valid enemy types, boss types, and monotonic scaling'
 
 test('base turrets, Diablo milestone stats, 3x4-tier talent trees, and presets are well-formed', () => {
   assert.equal(BASE_TURRETS.length, 4);
+  for (const t of BASE_TURRETS) {
+    assert.equal(t.unlockStage, undefined, `turret ${t.id} must be gold-only purchase (no free stage unlock)`);
+    assert.ok(t.unlockGold > 0, `turret ${t.id} must define positive unlockGold`);
+  }
   const burnTurret = BASE_TURRETS.find((t) => t.id === 'burn');
   assert.ok(burnTurret, 'BASE_TURRETS must include burn turret (烈焰砲)');
-  assert.equal(burnTurret.unlockStage, undefined, 'burn turret must be gold-only purchase (no free stage unlock)');
-  assert.ok(burnTurret.unlockGold > 0, 'burn turret must define positive unlockGold');
   assert.equal(PILOT_STATS.length, 4);
   for (const st of PILOT_STATS) {
     assert.equal(st.milestones.length, 2, `Stat ${st.id} must define 5-pt and 10-pt milestones`);

@@ -204,8 +204,7 @@ export const BASE_TURRETS = [
     color: '#38bdf8',
     chargeTime: 16,
     baseDmg: 35,
-    unlockStage: 0,
-    unlockGold: 0,
+    unlockGold: 80,
   },
   {
     id: 'freeze',
@@ -215,7 +214,6 @@ export const BASE_TURRETS = [
     color: '#22d3ee',
     chargeTime: 18,
     baseDmg: 22,
-    unlockStage: 2,
     unlockGold: 150,
   },
   {
@@ -238,7 +236,6 @@ export const BASE_TURRETS = [
     color: '#f97316',
     chargeTime: 24,
     baseDmg: 175,
-    unlockStage: 4,
     unlockGold: 260,
   },
 ];
@@ -705,7 +702,7 @@ export const STAGES = [
   {
     id: 2,
     name: '第 2 關：赤岩峽谷',
-    subtitle: '4 路進擊・重甲鐵犀登場｜🔓 急凍砲',
+    subtitle: '4 路進擊・重甲鐵犀登場',
     theme: 'canyon',
     lanes: 4,
     cols: GRID_COLS,
@@ -814,7 +811,7 @@ export const STAGES = [
   {
     id: 4,
     name: '第 4 關：鋼鐵軍港',
-    subtitle: '5 路全開・巨砲機蠍遠轟｜🔓 滅星砲',
+    subtitle: '5 路全開・巨砲機蠍遠轟',
     theme: 'port',
     lanes: 5,
     cols: GRID_COLS,

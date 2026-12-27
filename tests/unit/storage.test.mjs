@@ -156,17 +156,25 @@ test('save import sanitizes out-of-range numbers, unknown talents, excess ranks,
     ['shield', 'beam'],
     'Cleared stages in imported save must NOT auto-grant locked mechas'
   );
-  assert.deepEqual(clean.unlockedTurrets, ['knockback']);
+  assert.deepEqual(
+    clean.unlockedTurrets,
+    [],
+    'Fresh / cleared-stage save without purchased turrets must NOT auto-grant base cannons'
+  );
+  assert.equal(clean.selectedTurret, null);
 
-  // Existing owned mechas in unlockedUnits are preserved on import without auto-granting others
+  // Existing owned mechas & purchased turrets are preserved on import without auto-granting others
   const withBought = importSaveCode(exportSaveCode({
     level: 5,
     gold: 200,
     stageStars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 },
     unlockedUnits: ['shield', 'beam', 'saber'],
+    unlockedTurrets: ['knockback', 'freeze'],
+    selectedTurret: 'freeze',
   }));
   assert.deepEqual(withBought.unlockedUnits, ['shield', 'beam', 'saber']);
-  assert.deepEqual(withBought.unlockedTurrets, ['knockback', 'freeze', 'pierce']);
+  assert.deepEqual(withBought.unlockedTurrets, ['knockback', 'freeze']);
+  assert.equal(withBought.selectedTurret, 'freeze');
 });
 
 test('Demon-King unlock, 12 achievements evaluation, idempotent gold claim, and title badge equip work end-to-end', () => {
@@ -284,9 +292,11 @@ import {
   recordBattleDailyProgress,
   claimDailyMission,
   claimDailyBonusChest,
+  unlockTurretWithGold,
   upgradeTurretLevel,
   getRewardMultiplier,
 } from '../../src/engine/storage.js';
+import { BASE_TURRETS } from '../../src/data/gameData.js';
 import { getZoneCodes } from '../../src/data/keyboardMap.js';
 
 test('physical blind hits unlock Gold keys & blind achievements while virtual clicks do not forge blind mastery', () => {
@@ -319,9 +329,13 @@ test('physical blind hits unlock Gold keys & blind achievements while virtual cl
 test('daily missions, streak grace shield, turret upgrades, and difficulty x blind reward multipliers work properly', () => {
   const s = createDefaultSave();
   s.gold = 500;
+  assert.equal(upgradeTurretLevel(s, 'knockback'), false, 'Locked turret cannot be upgraded before purchase');
+  const kbDef = BASE_TURRETS.find((t) => t.id === 'knockback');
+  assert.equal(unlockTurretWithGold(s, kbDef), true);
+  assert.equal(s.selectedTurret, 'knockback', 'Buying first turret must auto-equip it');
   assert.equal(upgradeTurretLevel(s, 'knockback'), true);
   assert.equal(s.turretLevels.knockback, 2);
-  assert.equal(s.gold, 400);
+  assert.equal(s.gold, 500 - kbDef.unlockGold - 100);
 
   s.settings.difficulty = 'word';
   s.settings.kbMode = 'blind';

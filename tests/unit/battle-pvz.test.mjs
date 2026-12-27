@@ -102,7 +102,7 @@ function simulateBattle(stage, save, opts = {}) {
         keyAccum -= 1;
         stepIndex++;
 
-        if (engine.cannonCharge >= engine.turretDef.chargeTime) {
+        if (engine.turretDef && engine.cannonCharge >= engine.turretDef.chargeTime) {
           engine.handleKeyCode('Space');
           continue;
         }
@@ -124,22 +124,30 @@ function simulateBattle(stage, save, opts = {}) {
   return { engine, result };
 }
 
-test('default save starts with virtual keyboard hidden, mechas escalate in gold price per purchase, and turrets unlock by stage', () => {
+test('default save starts with virtual keyboard hidden, empty base turrets, and gold-only unlocks for mechas and turrets', () => {
   const save = createDefaultSave();
   assert.equal(save.settings.kbCollapsed, true);
   assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
-  assert.deepEqual(save.unlockedTurrets, ['knockback']);
+  assert.deepEqual(save.unlockedTurrets, []);
+  assert.equal(save.selectedTurret, null);
   assert.equal(getPurchasedMechaCount(save), 0);
 
   const u1 = syncStageUnlocks(save, 1);
   assert.deepEqual(u1.newUnits, []);
+  assert.deepEqual(u1.newTurrets, []);
   assert.equal(isUnitUnlocked(save, 'missile'), false);
 
   const u2 = syncStageUnlocks(save, 2);
   assert.deepEqual(u2.newUnits, []);
+  assert.deepEqual(u2.newTurrets, []);
   assert.equal(isUnitUnlocked(save, 'saber'), false);
-  assert.ok(u2.newTurrets.some((t) => t.id === 'freeze'));
-  assert.ok(isTurretUnlocked(save, 'freeze'));
+  assert.equal(isTurretUnlocked(save, 'freeze'), false);
+
+  const kbDef = BASE_TURRETS.find((t) => t.id === 'knockback');
+  save.gold = kbDef.unlockGold;
+  assert.equal(unlockTurretWithGold(save, kbDef), true);
+  assert.equal(isTurretUnlocked(save, 'knockback'), true);
+  assert.equal(save.selectedTurret, 'knockback');
 
   const missileDef = MECHA_UNITS.find((u) => u.id === 'missile');
   const funnelDef = MECHA_UNITS.find((u) => u.id === 'funnel');
@@ -280,7 +288,15 @@ test('orbital plasma sweeper rescues first breach and second breach on same lane
 });
 
 test('base cannon charges only on 3+ combo streak and fires across all lanes', () => {
+  const emptySave = createDefaultSave();
+  const emptyEngine = new BattleEngine(STAGES[0], emptySave, null, {});
+  emptyEngine.running = true;
+  emptyEngine.startWaveNow(false);
+  assert.equal(emptyEngine.turretDef, null);
+  assert.equal(emptyEngine.fireBaseCannon(), false);
+
   const save = createDefaultSave();
+  save.selectedTurret = 'knockback';
   const engine = new BattleEngine(STAGES[0], save, null, {});
   engine.running = true;
   engine.startWaveNow(false);
@@ -532,6 +548,7 @@ test('auto-aim prioritizes charging boss shield, and manual lane focus clears au
 
 test('airdrop can be claimed both by direct click and automatically on pure-keyboard word completion', () => {
   const save = createDefaultSave();
+  save.selectedTurret = 'knockback';
   const engine = new BattleEngine(STAGES[0], save, null, {});
   engine.running = true;
   engine.startWaveNow(false);
@@ -865,6 +882,7 @@ test('PvZ cannon cut-in routes save.talents branch and preserves combo during 0.
 
   // Disabled cannonCutin setting skips animation and fires immediately
   const noAnimSave = createDefaultSave();
+  noAnimSave.selectedTurret = 'knockback';
   noAnimSave.settings.cannonCutin = false;
   noAnimSave.settings.skipPrep = true;
   const noAnimEng = new BattleEngine(STAGES[0], noAnimSave, null, {});

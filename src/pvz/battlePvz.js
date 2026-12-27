@@ -83,8 +83,15 @@ export class BattleEngine {
     this.railLaneTarget = this.railLane;
     this.railFireFlash = 0;
 
-    // Base Turret (3+ combo charging)
-    this.turretDef = BASE_TURRETS.find((t) => t.id === save.selectedTurret) || BASE_TURRETS[0];
+    // Base Turret (3+ combo charging); null until player buys a base cannon
+    this.turretDef = save.selectedTurret
+      ? (BASE_TURRETS.find((t) => t.id === save.selectedTurret) || null)
+      : null;
+    this.turretLv = this.turretDef
+      ? Math.max(1, Number(save.turretLevels?.[this.turretDef.id]) || 1)
+      : 1;
+    this.cannonDmgMult = 1 + (this.turretLv - 1) * 0.12;
+    this.cannonChargeMult = 1 + (this.turretLv - 1) * 0.03;
     this.cannonCharge = 0;
     this.dominantTalentBranch = getDominantTalentBranch(save);
     this.cannonCutin = null;
@@ -1846,7 +1853,8 @@ export class BattleEngine {
 
   updateAirdrop(dt) {
     if (!this.airdrop && this.time >= this.nextAirdropAt && this.enemies.length > 0) {
-      const chip = AIRDROP_CHIPS[Math.floor(Math.random() * AIRDROP_CHIPS.length)];
+      const chipPool = this.turretDef ? AIRDROP_CHIPS : AIRDROP_CHIPS.filter((c) => c.id !== 'cannon');
+      const chip = chipPool[Math.floor(Math.random() * chipPool.length)];
       const lane = Math.floor(Math.random() * this.lanes);
       this.airdrop = {
         uid: this.uidCounter++,
@@ -2011,8 +2019,8 @@ export class BattleEngine {
     sound.setBgmCombo(this.combo);
 
     // Base cannon charges on 3+ combo streaks!
-    if (this.combo >= 3) {
-      const chargeStep = this.combo >= 8 ? 1.5 : 1.0;
+    if (this.turretDef && this.combo >= 3) {
+      const chargeStep = (this.combo >= 8 ? 1.5 : 1.0) * this.cannonChargeMult;
       this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + chargeStep);
     }
 
@@ -2389,8 +2397,14 @@ export class BattleEngine {
       this.energy = Math.min(this.maxEnergy, this.energy + gain);
       this.addFloatingText(airdrop.x, airdrop.lane, `+${gain}⚡`, chip.color, 18);
     } else if (chip.id === 'cannon') {
-      this.cannonCharge = this.turretDef.chargeTime;
-      this.addFloatingText(airdrop.x, airdrop.lane, `${chip.icon} ${chip.badge}`, chip.color, 18);
+      if (this.turretDef) {
+        this.cannonCharge = this.turretDef.chargeTime;
+        this.addFloatingText(airdrop.x, airdrop.lane, `${chip.icon} ${chip.badge}`, chip.color, 18);
+      } else {
+        const gain = Math.round(120 * this.ecoMult);
+        this.energy = Math.min(this.maxEnergy, this.energy + gain);
+        this.addFloatingText(airdrop.x, airdrop.lane, `+${gain}⚡`, '#facc15', 18);
+      }
     } else if (chip.id === 'detonate') {
       this.addFloatingText(airdrop.x, airdrop.lane, `${chip.icon} ${chip.badge}`, chip.color, 18);
       // Full-board resonance explosion!
@@ -2448,7 +2462,7 @@ export class BattleEngine {
   // All-Lane Base Cannon (Spacebar, 3+ combo charged)
   // ============================================================
   fireBaseCannon() {
-    if (this.phase !== 'combat') return false;
+    if (this.phase !== 'combat' || !this.turretDef) return false;
     if (this.cannonCharge < this.turretDef.chargeTime || this.cannonCutin) return false;
     this.cannonCharge = 0;
 
@@ -2467,9 +2481,9 @@ export class BattleEngine {
   }
 
   executeBaseCannonImpact(cutin = null) {
-    if (!this.running || this.phase !== 'combat') return;
+    if (!this.running || this.phase !== 'combat' || !this.turretDef) return;
 
-    const dmg = Math.round(this.turretDef.baseDmg * this.defMult);
+    const dmg = Math.round(this.turretDef.baseDmg * this.defMult * this.cannonDmgMult);
     const canvasH = this.renderer?.height || 520;
     const heightRatio = 0.84;
     const megaWidth = Math.round(canvasH * heightRatio);
@@ -2726,7 +2740,7 @@ export class BattleEngine {
       if (primaryCode) candidateCodes.push(primaryCode);
     }
 
-    const cannonRatio = Math.min(1, this.cannonCharge / this.turretDef.chargeTime);
+    const cannonRatio = this.turretDef ? Math.min(1, this.cannonCharge / this.turretDef.chargeTime) : 0;
     const activePrompt = this.phase === 'combat' ? this.currentPrompt : null;
     const nextPrompt = this.phase === 'combat' ? this.nextPrompt : null;
     const isBossCharging = Boolean(aimTarget?.isBoss && aimTarget.charging);

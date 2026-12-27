@@ -585,22 +585,24 @@ export class BattleRenderer {
       ctx.globalAlpha = 1;
     }
 
-    // Roof-mounted selectable Base Turret (4 distinct cel-shaded mechanical silhouettes!)
+    // Roof-mounted selectable Base Turret (only drawn once the player has purchased & equipped one)
     const turret = state.turretDef;
-    const ready = state.cannonCharge >= turret.chargeTime;
     const isOverheated = (state.overheatTimer || 0) > 0;
     const isWarm = !isOverheated && (state.overheatHeat || 0) >= 45;
     const tx = 18;
     const ty = -size * 0.31;
-    drawPlayerBaseTurret(ctx, tx, ty, {
-      turretId: turret.id,
-      color: turret.color,
-      time: state.time,
-      ready,
-      chargeRatio: turret.chargeTime > 0 ? state.cannonCharge / turret.chargeTime : 0,
-      isOverheated,
-      isWarm,
-    });
+    if (turret) {
+      const ready = state.cannonCharge >= turret.chargeTime;
+      drawPlayerBaseTurret(ctx, tx, ty, {
+        turretId: turret.id,
+        color: turret.color,
+        time: state.time,
+        ready,
+        chargeRatio: turret.chargeTime > 0 ? state.cannonCharge / turret.chargeTime : 0,
+        isOverheated,
+        isWarm,
+      });
+    }
 
     if (isOverheated) {
       // Rising cel-shaded steam puffs & compact cooling gauge above turret

@@ -103,9 +103,13 @@ export class BattleEngine {
     this.defM5 = defPts >= 5;
     this.defM10 = defPts >= 10;
 
-    // Turret + Turret Upgrade Level (Lv.1-10)
-    this.turretDef = BASE_TURRETS.find((t) => t.id === save.selectedTurret) || BASE_TURRETS[0];
-    this.turretLv = Math.max(1, Number(save.turretLevels?.[this.turretDef.id]) || 1);
+    // Turret + Turret Upgrade Level (Lv.1-10); null until player buys a base cannon
+    this.turretDef = save.selectedTurret
+      ? (BASE_TURRETS.find((t) => t.id === save.selectedTurret) || null)
+      : null;
+    this.turretLv = this.turretDef
+      ? Math.max(1, Number(save.turretLevels?.[this.turretDef.id]) || 1)
+      : 1;
 
     this.ecoMult = 1 + ecoPts * 0.08;
     this.cannonDmgMult = (1 + ecoPts * 0.06) * (1 + (this.turretLv - 1) * 0.12);
@@ -464,7 +468,8 @@ export class BattleEngine {
   spawnAirdrop() {
     const { lang, difficulty } = this.save.settings;
     const used = this.getUsedFirstCodes();
-    const chip = AIRDROP_CHIPS[Math.floor(Math.random() * AIRDROP_CHIPS.length)];
+    const chipPool = this.turretDef ? AIRDROP_CHIPS : AIRDROP_CHIPS.filter((c) => c.id !== 'cannon');
+    const chip = chipPool[Math.floor(Math.random() * chipPool.length)];
     const prompt = generateUniquePrompt(lang, difficulty, 1, used, false, {
       keyStats: this.save.keyStats,
       zone: this.save.settings?.typingZone || 'all',
@@ -511,8 +516,13 @@ export class BattleEngine {
       this.redOverdriveTimer = Math.max(this.redOverdriveTimer, 10.0);
       this.spawnText(tx, ty, '🔥 攻速狂飆！', '#fb923c', 22);
     } else if (chip.id === 'cannon') {
-      this.cannonCharge = this.turretDef.chargeTime;
-      this.spawnText(tx, ty, '💥 大砲就緒！', '#c084fc', 22);
+      if (this.turretDef) {
+        this.cannonCharge = this.turretDef.chargeTime;
+        this.spawnText(tx, ty, '💥 大砲就緒！', '#c084fc', 22);
+      } else {
+        this.addEnergy(120);
+        this.spawnText(tx, ty, '⚡ +120', '#fde047', 22);
+      }
     }
 
     const c3bRank = this.talentRank('c3b');
@@ -825,7 +835,7 @@ export class BattleEngine {
     const energyBonus = 14 + this.talentRank('c1b') * 4;
     this.addEnergy(energyBonus);
 
-    if (this.combo >= 3) {
+    if (this.turretDef && this.combo >= 3) {
       const baseCannonGain = this.combo >= 8 ? 1.5 : 1.0;
       this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + baseCannonGain * this.cannonChargeMult);
     }
@@ -862,7 +872,7 @@ export class BattleEngine {
 
     if (completed) {
       this.missShieldLeft = this.talentRank('c1');
-      if (this.kbMode === 'blind') {
+      if (this.turretDef && this.kbMode === 'blind') {
         this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + 1.0 * this.cannonChargeMult);
       }
       sound.speak(prompt.speakText, prompt.mode);
@@ -1526,7 +1536,7 @@ export class BattleEngine {
   }
 
   fireBaseCannon() {
-    if (this.cannonCharge < this.turretDef.chargeTime || this.cannonCutin) return false;
+    if (!this.turretDef || this.cannonCharge < this.turretDef.chargeTime || this.cannonCutin) return false;
     this.cannonCharge = 0;
 
     const cfg = getCannonCutinConfig(this.turretDef.id, this.dominantTalentBranch);
@@ -1544,7 +1554,7 @@ export class BattleEngine {
   }
 
   executeBaseCannonImpact(cutin = null) {
-    if (!this.running) return;
+    if (!this.running || !this.turretDef) return;
     sound.cannon(this.turretDef.id);
     this.triggerShake(18, 0.46);
 
@@ -4837,8 +4847,8 @@ export class BattleEngine {
       walletLevel: this.walletLevel,
       maxWalletLevel: this.maxWalletLevel,
       walletCost: this.getWalletUpgradeCost(),
-      cannonRatio: Math.min(1, this.cannonCharge / this.turretDef.chargeTime),
-      cannonReady: this.cannonCharge >= this.turretDef.chargeTime,
+      cannonRatio: this.turretDef ? Math.min(1, this.cannonCharge / this.turretDef.chargeTime) : 0,
+      cannonReady: Boolean(this.turretDef && this.cannonCharge >= this.turretDef.chargeTime),
       turretDef: this.turretDef,
       playerBaseHp: Math.ceil(this.playerBaseHp),
       playerBaseMaxHp: this.playerBaseMaxHp,

@@ -21,6 +21,8 @@ import {
   getUnitUnlockCost,
   unlockUnitWithGold,
   unlockTurretWithGold,
+  getTurretUpgradeCost,
+  upgradeTurretLevel,
   MAX_UNIT_LEVEL,
   toggleUnitForm,
 } from './storagePvz.js';
@@ -536,23 +538,34 @@ function renderHangarTab(container) {
         ${BASE_TURRETS.map((t) => {
           const unlocked = isTurretUnlocked(save, t.id);
           const selected = save.selectedTurret === t.id;
+          const tLv = save.turretLevels?.[t.id] || 1;
+          const tCost = getTurretUpgradeCost(tLv);
+          const tMaxed = tLv >= 10;
           return `
             <div class="turret-card ${selected ? 'selected' : ''} ${unlocked ? '' : 'locked-card'}" data-turret="${unlocked ? t.id : ''}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                 <span class="ui-inline" style="font-size:17px;font-weight:900;color:${t.color};">${uiIcon(t.icon, { size: 20 })}<span>${t.name}</span></span>
                 <span class="talent-node-actions">
+                  ${unlocked ? `<span class="hangar-lv-pill" style="background:${t.color};">${tLv} 級</span>` : ''}
                   <span class="ui-inline">${selected ? uiIcon('check', { size: 17 }) : unlocked ? '' : uiIcon('lock', { size: 16 })}</span>
                   <button type="button" class="help-btn help-btn-sm" data-turret-info="${t.id}" aria-label="${t.name}說明">?</button>
                 </span>
               </div>
-              ${!unlocked ? `
+              ${unlocked ? `
+                <div class="unlock-row" style="margin-top:8px;">
+                  <span class="unlock-cond">威力 +${(tLv - 1) * 12}%</span>
+                  ${tMaxed
+                    ? `<span class="ach-status-done ui-inline">${uiIcon('crown', { size: 14 })}<span>滿級</span></span>`
+                    : `<button class="btn-gold btn-sm ui-inline" data-upgrade-turret="${t.id}" ${save.gold < tCost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>${uiIcon('upgrade', { size: 13 })}${uiIcon('gold', { size: 13 })}<span>${tCost}</span></button>`
+                  }
+                </div>
+              ` : `
                 <div class="unlock-row">
-                  ${typeof t.unlockStage === 'number' ? `<span class="unlock-cond">第 ${t.unlockStage} 關解鎖</span>` : ''}
-                  <button class="btn-gold btn-sm ui-inline" style="${typeof t.unlockStage === 'number' ? '' : 'width:100%;justify-content:center;'}" data-unlock-turret="${t.id}" ${save.gold < t.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                    ${uiIcon('gold', { size: 14 })}<span>${t.unlockGold} ${typeof t.unlockStage === 'number' ? '搶先買' : '購買'}</span>
+                  <button class="btn-gold btn-sm ui-inline" style="width:100%;justify-content:center;" data-unlock-turret="${t.id}" ${save.gold < t.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
+                    ${uiIcon('gold', { size: 14 })}<span>${t.unlockGold} 購買</span>
                   </button>
                 </div>
-              ` : ''}
+              `}
             </div>
           `;
         }).join('')}
@@ -652,20 +665,17 @@ function renderHangarTab(container) {
       if (!t) return;
       const unlocked = isTurretUnlocked(save, t.id);
       const selected = save.selectedTurret === t.id;
+      const tLv = save.turretLevels?.[t.id] || 1;
       showInfoModal({
         title: `${t.icon} ${t.name}`,
-        badge: selected ? '✅ 使用中' : unlocked ? '已解鎖' : '🔒 未解鎖',
+        badge: selected ? `✅ 使用中・${tLv} 級` : unlocked ? `${tLv} 級` : '🔒 未解鎖',
         accent: t.color,
         summary: t.desc,
         items: [
           { label: '⚡ 充能方式', text: '連續打對字就能集滿，連擊越高越快！', state: 'accent' },
-          { label: '💥 基礎威力', text: `${t.baseDmg}`, state: 'accent' },
+          { label: '💥 目前威力', text: `${Math.round(t.baseDmg * (1 + (tLv - 1) * 0.12))}（升級會更痛、集能更快）`, state: 'accent' },
         ],
-        note: unlocked
-          ? ''
-          : typeof t.unlockStage === 'number'
-            ? `過第 ${t.unlockStage} 關免費解鎖，或花 ${t.unlockGold} 金幣搶先買。`
-            : `需花費 ${t.unlockGold} 金幣購買解鎖。`,
+        note: unlocked ? '' : `${t.unlockGold} 金幣購買解鎖`,
       });
     };
   });
@@ -739,6 +749,16 @@ function renderHangarTab(container) {
       save.selectedTurret = el.dataset.turret;
       sound.keyHit(4);
       saveAndRender();
+    };
+  });
+
+  container.querySelectorAll('[data-upgrade-turret]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      if (upgradeTurretLevel(save, b.dataset.upgradeTurret)) {
+        sound.summon(true);
+        saveAndRender();
+      }
     };
   });
 
@@ -1177,17 +1197,22 @@ function startBattle(stage) {
         }
       }
 
-      if (hud.turretDef.id !== lastCannonTurretId) {
-        cannonIconEl.innerHTML = uiIcon(hud.turretDef.icon, { size: 16 });
-        lastCannonTurretId = hud.turretDef.id;
+      if (!hud.turretDef) {
+        cannonBtn.hidden = true;
+      } else {
+        cannonBtn.hidden = false;
+        if (hud.turretDef.id !== lastCannonTurretId) {
+          cannonIconEl.innerHTML = uiIcon(hud.turretDef.icon, { size: 16 });
+          lastCannonTurretId = hud.turretDef.id;
+        }
+        const pct = Math.floor(hud.cannonRatio * 100);
+        const cannonLabel = hud.cannonReady ? `${hud.turretDef.name}！` : `${pct}%`;
+        if (cannonLabel !== lastCannonLabel) {
+          cannonValEl.textContent = cannonLabel;
+          lastCannonLabel = cannonLabel;
+        }
+        cannonBtn.classList.toggle('ready', hud.cannonReady);
       }
-      const pct = Math.floor(hud.cannonRatio * 100);
-      const cannonLabel = hud.cannonReady ? `${hud.turretDef.name}！` : `${pct}%`;
-      if (cannonLabel !== lastCannonLabel) {
-        cannonValEl.textContent = cannonLabel;
-        lastCannonLabel = cannonLabel;
-      }
-      cannonBtn.classList.toggle('ready', hud.cannonReady);
 
       if (!cardRefs || cardRefs.length !== hud.cards.length) {
         initCardRefs(hud.cards);

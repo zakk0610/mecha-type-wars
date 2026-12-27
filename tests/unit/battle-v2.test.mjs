@@ -49,28 +49,22 @@ function unlockAllUnits(save, unitIds = MECHA_UNITS.map((u) => u.id)) {
   for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
 }
 
-test('mechas start with 2 starters, never unlock from stage clears, and escalate in gold price with each purchase while turrets still unlock by stage', () => {
+test('mechas start with 2 starters, base cannons start empty, and both are purchased with gold only', () => {
   const save = createDefaultSave();
   assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
-  assert.deepEqual(save.unlockedTurrets, ['knockback']);
+  assert.deepEqual(save.unlockedTurrets, []);
+  assert.equal(save.selectedTurret, null);
   assert.deepEqual(save.deck, ['shield', 'beam']);
   assert.equal(getPurchasedMechaCount(save), 0);
 
-  // Clearing stages 1..5 must NOT grant any mechas, only stage-gated base turrets
-  const u1 = syncStageUnlocks(save, 1);
-  assert.deepEqual(u1.newUnits, []);
-  assert.deepEqual(u1.newTurrets, []);
+  // Clearing stages 1..5 must NOT grant any mechas or base turrets for free
+  for (let st = 1; st <= 5; st++) {
+    const res = syncStageUnlocks(save, st);
+    assert.deepEqual(res.newUnits, []);
+    assert.deepEqual(res.newTurrets, []);
+  }
   assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
-
-  const u2 = syncStageUnlocks(save, 2);
-  assert.deepEqual(u2.newUnits, []);
-  assert.deepEqual(u2.newTurrets.map((t) => t.id), ['freeze']);
-  assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
-
-  const u4 = syncStageUnlocks(save, 4);
-  assert.deepEqual(u4.newUnits, []);
-  assert.deepEqual(u4.newTurrets.map((t) => t.id), ['pierce']);
-  assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
+  assert.deepEqual(save.unlockedTurrets, []);
 
   // Buying mechas requires enough gold, and each purchase raises subsequent mecha prices (+40% per bought mecha)
   const falcon = MECHA_UNITS.find((u) => u.id === 'falcon');
@@ -111,12 +105,13 @@ test('mechas start with 2 starters, never unlock from stage clears, and escalate
   assert.equal(save.gold, 100);
   assert.equal(getPurchasedMechaCount(save), 3);
 
-  // Turrets can still be bought with gold if not yet unlocked
+  // Turrets start locked and are purchased with gold; buying the first auto-equips it
   const freshSave = createDefaultSave();
   freshSave.gold = 300;
   const freeze = BASE_TURRETS.find((t) => t.id === 'freeze');
   assert.equal(unlockTurretWithGold(freshSave, freeze), true);
   assert.ok(freshSave.unlockedTurrets.includes('freeze'));
+  assert.equal(freshSave.selectedTurret, 'freeze');
 });
 
 test('target-typing assigns zero-collision enemy prompts and enemy-base fallback when field is empty', () => {
@@ -337,7 +332,15 @@ test('balance guard: active starter typing beats Stage 1 and typing kills yield 
 });
 
 test('cannon guard: charges strictly on 3+ combo streaks, knockback does not one-shot mobs, pierce caps at 4 targets', () => {
+  // Without a purchased cannon, battle runs cleanly with turretDef = null and cannon disabled
+  const noCannonSave = createDefaultSave();
+  const noCannonEng = new BattleEngine(STAGES[0], noCannonSave, createStubRenderer(), createStubCallbacks().callbacks);
+  noCannonEng.running = true;
+  assert.equal(noCannonEng.turretDef, null);
+  assert.equal(noCannonEng.fireBaseCannon(), false);
+
   const save = createDefaultSave();
+  save.selectedTurret = 'knockback';
   save.settings.difficulty = 'starter';
   const { callbacks } = createStubCallbacks();
   const engine = new BattleEngine(STAGES[0], save, createStubRenderer(), callbacks);
@@ -640,6 +643,7 @@ test('mecha forms: funnel hovers above ground melee + chain lightning, saber bli
 test('Diablo milestones and exclusive Tier 4 Keystones trigger distinct combat payoffs while preserving AFK loss guard', () => {
   // 1. Assault Keystone (a4 Laser Storm at 8 combo) + Eco 10-pt Cannon Frenzy
   const aSave = createDefaultSave();
+  aSave.selectedTurret = 'knockback';
   aSave.statPointsSpent = { atk: 10, spd: 10, def: 5, eco: 10 };
   aSave.talentRanks = { a1: 3, a1b: 3, a2: 3, a4: 1 };
   aSave.talents = Object.keys(aSave.talentRanks);
@@ -1207,6 +1211,7 @@ test('cannon cut-in talent branch routing, tie-breaking, and 0.5s freeze without
   assert.equal(getDominantTalentBranch(assaultSave), 'assault');
 
   const ironwallSave = createDefaultSave();
+  ironwallSave.selectedTurret = 'knockback';
   ironwallSave.talentRanks = { b1: 2, b2: 2, c1: 1 };
   assert.equal(getDominantTalentBranch(ironwallSave), 'ironwall');
 

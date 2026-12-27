@@ -258,8 +258,7 @@ export const BASE_TURRETS = [
     color: '#38bdf8',
     chargeTime: 18,
     baseDmg: 30,
-    unlockStage: 0,
-    unlockGold: 0,
+    unlockGold: 80,
   },
   {
     id: 'freeze',
@@ -269,7 +268,6 @@ export const BASE_TURRETS = [
     color: '#22d3ee',
     chargeTime: 20,
     baseDmg: 20,
-    unlockStage: 2,
     unlockGold: 150,
   },
   {
@@ -295,7 +293,6 @@ export const BASE_TURRETS = [
     hpPercentDmg: 0.07,
     bossPercentDmg: 0.045,
     maxTargets: 4,
-    unlockStage: 4,
     unlockGold: 260,
   },
 ];
@@ -961,7 +958,7 @@ export const STAGES = [
   {
     id: 2,
     name: '第 2 關：赤岩峽谷',
-    subtitle: '重甲鐵犀＋炎輪鬼車與鐮鼬來襲｜🔓 急凍砲',
+    subtitle: '重甲鐵犀＋炎輪鬼車與鐮鼬來襲',
     theme: 'canyon',
     enemyBaseHp: 2400,
     enemyStatScale: 1.26,
@@ -1018,7 +1015,7 @@ export const STAGES = [
   {
     id: 4,
     name: '第 4 關：鋼鐵軍港',
-    subtitle: '巨砲機蠍＋九尾咒狐、骸骨武將與百鬼合體｜🔓 滅星砲',
+    subtitle: '巨砲機蠍＋九尾咒狐、骸骨武將與百鬼合體',
     theme: 'port',
     enemyBaseHp: 4400,
     enemyStatScale: 1.62,

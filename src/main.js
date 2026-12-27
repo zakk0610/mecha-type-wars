@@ -1114,9 +1114,8 @@ function renderHangarTab(container) {
                 </div>
               ` : `
                 <div class="unlock-row">
-                  ${typeof t.unlockStage === 'number' ? `<span class="unlock-cond">第 ${t.unlockStage} 關解鎖</span>` : ''}
-                  <button class="btn-gold btn-sm ui-inline" style="${typeof t.unlockStage === 'number' ? '' : 'width:100%;justify-content:center;'}" data-unlock-turret="${t.id}" ${save.gold < t.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                    ${uiIcon('gold', { size: 14 })}<span>${t.unlockGold} ${typeof t.unlockStage === 'number' ? '搶先買' : '購買'}</span>
+                  <button class="btn-gold btn-sm ui-inline" style="width:100%;justify-content:center;" data-unlock-turret="${t.id}" ${save.gold < t.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
+                    ${uiIcon('gold', { size: 14 })}<span>${t.unlockGold} 購買</span>
                   </button>
                 </div>
               `}
@@ -1229,11 +1228,7 @@ function renderHangarTab(container) {
           { label: '⚡ 充能方式', text: '連續打對字就能集滿，連擊越高越快！', state: 'accent' },
           { label: '💥 目前威力', text: `${Math.round(t.baseDmg * (1 + (tLv - 1) * 0.12))}（升級會更痛、集能更快）`, state: 'accent' },
         ],
-        note: unlocked
-          ? ''
-          : typeof t.unlockStage === 'number'
-            ? `過第 ${t.unlockStage} 關免費解鎖，或花 ${t.unlockGold} 金幣搶先買。`
-            : `需花費 ${t.unlockGold} 金幣購買解鎖。`,
+        note: unlocked ? '' : `${t.unlockGold} 金幣購買解鎖`,
       });
     };
   });
@@ -1687,17 +1682,22 @@ function startBattle(stage) {
       }
       walletBtn.disabled = walletIsMax || hud.energy < hud.walletCost;
 
-      if (hud.turretDef.id !== lastCannonTurretId) {
-        cannonIconEl.innerHTML = uiIcon(hud.turretDef.icon, { size: 16 });
-        lastCannonTurretId = hud.turretDef.id;
+      if (!hud.turretDef) {
+        cannonBtn.hidden = true;
+      } else {
+        cannonBtn.hidden = false;
+        if (hud.turretDef.id !== lastCannonTurretId) {
+          cannonIconEl.innerHTML = uiIcon(hud.turretDef.icon, { size: 16 });
+          lastCannonTurretId = hud.turretDef.id;
+        }
+        const pct = Math.floor(hud.cannonRatio * 100);
+        const cannonLabel = hud.cannonReady ? `${hud.turretDef.name}！` : `${pct}%`;
+        if (cannonLabel !== lastCannonLabel) {
+          cannonValEl.textContent = cannonLabel;
+          lastCannonLabel = cannonLabel;
+        }
+        cannonBtn.classList.toggle('ready', hud.cannonReady);
       }
-      const pct = Math.floor(hud.cannonRatio * 100);
-      const cannonLabel = hud.cannonReady ? `${hud.turretDef.name}！` : `${pct}%`;
-      if (cannonLabel !== lastCannonLabel) {
-        cannonValEl.textContent = cannonLabel;
-        lastCannonLabel = cannonLabel;
-      }
-      cannonBtn.classList.toggle('ready', hud.cannonReady);
 
       if (!cardRefs || cardRefs.length !== hud.cards.length) {
         initCardRefs(hud.cards, hud.unitCapPerType);

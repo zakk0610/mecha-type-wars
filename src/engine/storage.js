@@ -29,7 +29,7 @@ import {
 const STORAGE_KEY = 'mecha_type_wars_save_v1';
 
 const INITIAL_UNITS = ['shield', 'beam'];
-const INITIAL_TURRETS = ['knockback'];
+const INITIAL_TURRETS = [];
 
 const TALENT_MAP = new Map();
 for (const tree of TALENT_TREES) {
@@ -133,7 +133,7 @@ export function createDefaultSave() {
     unlockedUnits: [...INITIAL_UNITS],
     unlockedTurrets: [...INITIAL_TURRETS],
     deck: [...INITIAL_UNITS], // 2..5 active battle slots
-    selectedTurret: 'knockback',
+    selectedTurret: null,
     stageStars: {}, // { 1: 3, 2: 2 }
     demonStageStars: {}, // { 1: 3, 2: 2, ... }
     blindClearedStages: {}, // { 1: true, ... }
@@ -268,12 +268,7 @@ function normalizeSave(parsed) {
       if (id > 0 && v) blindClearedStages[id] = true;
     }
   }
-  const maxClearedStage = Object.entries(stageStars).reduce(
-    (max, [id, stars]) => (stars > 0 ? Math.max(max, Number(id)) : max),
-    0
-  );
-
-  // Derive unlocked units/turrets safely (non-starter mechas are purchased with gold only)
+  // Derive unlocked units/turrets safely (both non-starter mechas and all base turrets are purchased with gold only)
   const unlockedUnitsSet = new Set(
     Array.isArray(safeParsed.unlockedUnits) && safeParsed.unlockedUnits.length > 0
       ? safeParsed.unlockedUnits
@@ -283,14 +278,11 @@ function normalizeSave(parsed) {
   const unlockedUnits = MECHA_UNITS.map((u) => u.id).filter((id) => unlockedUnitsSet.has(id));
 
   const unlockedTurretsSet = new Set(
-    Array.isArray(safeParsed.unlockedTurrets) && safeParsed.unlockedTurrets.length > 0
+    Array.isArray(safeParsed.unlockedTurrets)
       ? safeParsed.unlockedTurrets
       : INITIAL_TURRETS
   );
   INITIAL_TURRETS.forEach((id) => unlockedTurretsSet.add(id));
-  BASE_TURRETS.forEach((t) => {
-    if (typeof t.unlockStage === 'number' && t.unlockStage <= maxClearedStage) unlockedTurretsSet.add(t.id);
-  });
   const unlockedTurrets = BASE_TURRETS.map((t) => t.id).filter((id) => unlockedTurretsSet.has(id));
 
   // Filter deck to unlocked units (1..5 unique)
@@ -302,7 +294,7 @@ function normalizeSave(parsed) {
 
   const selectedTurret = unlockedTurretsSet.has(safeParsed.selectedTurret)
     ? safeParsed.selectedTurret
-    : 'knockback';
+    : (unlockedTurrets[0] || null);
 
   const rawStats = safeParsed.statPointsSpent && typeof safeParsed.statPointsSpent === 'object' ? safeParsed.statPointsSpent : {};
   const statPointsSpent = {
@@ -699,18 +691,8 @@ export function isTurretUnlocked(save, turretId) {
   return Array.isArray(save.unlockedTurrets) && save.unlockedTurrets.includes(turretId);
 }
 
-export function syncStageUnlocks(save, clearedStageId) {
-  const newUnits = [];
-  const newTurrets = [];
-
-  for (const t of BASE_TURRETS) {
-    if (typeof t.unlockStage === 'number' && t.unlockStage <= clearedStageId && !save.unlockedTurrets.includes(t.id)) {
-      save.unlockedTurrets.push(t.id);
-      newTurrets.push(t);
-    }
-  }
-
-  return { newUnits, newTurrets };
+export function syncStageUnlocks() {
+  return { newUnits: [], newTurrets: [] };
 }
 
 export const MECHA_PRICE_STEP_RATE = 0.4;
@@ -750,6 +732,9 @@ export function unlockTurretWithGold(save, turretDef) {
   if (save.gold < turretDef.unlockGold) return false;
   save.gold -= turretDef.unlockGold;
   save.unlockedTurrets.push(turretDef.id);
+  if (!save.selectedTurret) {
+    save.selectedTurret = turretDef.id;
+  }
   return true;
 }
 
