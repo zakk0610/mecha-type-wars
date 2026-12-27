@@ -158,4 +158,35 @@ test('both Classic and PvZ lobbies wire the command hangar backdrop without back
   }
 });
 
+test('lobby screens define properly encoded mecha tactical SVG cursors scoped outside battle', () => {
+  const styleCss = fs.readFileSync(path.resolve('src/style.css'), 'utf8');
+  for (const [varName, fallback] of [
+    ['--cursor-mecha-default', 'auto'],
+    ['--cursor-mecha-pointer', 'pointer'],
+    ['--cursor-mecha-disabled', 'not-allowed'],
+  ]) {
+    const match = styleCss.match(new RegExp(`${varName}:\\s*url\\("([^"]+)"\\)\\s+\\d+\\s+\\d+,\\s*${fallback};`));
+    assert.ok(match, `src/style.css must define ${varName} with inline SVG hotspot and ${fallback} fallback`);
+    assert.ok(match[1].startsWith('data:image/svg+xml,'), `${varName} must use inline SVG data URI`);
+    assert.equal(match[1].includes('#'), false, `${varName} SVG data URI must percent-encode # as %23`);
+  }
+  assert.ok(
+    styleCss.includes('body:not(.in-battle) {\n  cursor: var(--cursor-mecha-default);'),
+    'mecha default cursor must be scoped to body:not(.in-battle)'
+  );
+  assert.ok(
+    styleCss.includes('cursor: var(--cursor-mecha-pointer);'),
+    'interactive lobby controls must switch to mecha target reticle cursor'
+  );
+  assert.ok(
+    styleCss.includes('cursor: var(--cursor-mecha-disabled) !important;'),
+    'disabled/locked lobby controls must use mecha locked cursor'
+  );
+  assert.ok(
+    styleCss.includes("body:not(.in-battle) input[type='text']"),
+    'lobby text inputs must keep native text cursor for save code editing'
+  );
+});
+
+
 

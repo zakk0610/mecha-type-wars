@@ -598,3 +598,16 @@
 - **回歸守門與實機驗收（`tests/unit/copy-guard.test.mjs`）**：
   - 新增單元測試鎖定 `bg_lobby_hangar.webp` 存在與載入、CSS 零 `backdrop-filter` 平板效能紅線，以及雙模式 `in-battle`／`lobbyTab` 切換；實機預覽調亮機庫底圖明暗平衡並通過全套 `lint`、`test:unit:dot`、`build` 與 `build:single`。
 
+---
+
+## 2026-12-27｜v4.6.1 大廳／遊戲設定畫面專屬「機甲戰術滑鼠游標」
+
+- **三態賽璐珞機甲戰術游標（`src/style.css`）**：
+  - 以純 CSS 內嵌 `32×32` SVG Data URI（零外部圖片請求、零 JS 延遲、相容單檔打包）實作三態機甲戰術游標，並嚴格限定於大廳／遊戲選擇與設定畫面（`body:not(.in-battle)`），經典與守城雙模式同步生效；進入戰鬥加上 `body.in-battle` 後自動恢復系統原生游標，不干擾戰場操作。
+  - **一般移動（`--cursor-mecha-default`）**：亮白／電光青雙切面機甲裝甲箭頭搭配黃金能量核心與深艦藍粗描邊（熱點 `3 3` 精準對齊尖端）。
+  - **可點擊懸停（`--cursor-mecha-pointer`）**：黃金四角鎖定括弧＋電光青內環準星（熱點 `16 16` 對齊中心），覆蓋分頁、按鈕、難度設定、關卡卡、天賦節點與「？」說明鈕。
+  - **未解鎖／停用（`--cursor-mecha-disabled`）**：警示紅機甲封鎖圓環；存檔輸入框（`input[type='text']`／`textarea`）則維持原生文字游標方便複製貼上。
+- **自動化回歸守門（`tests/unit/copy-guard.test.mjs`）**：
+  - 新增單元測試驗證三態游標 SVG Data URI 編碼正確（無未轉義 `#`）、附帶標準 fallback，且嚴格限定於 `body:not(.in-battle)`。
+
+
