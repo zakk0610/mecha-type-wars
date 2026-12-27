@@ -590,10 +590,10 @@
 ## 2026-12-27｜v4.6 大廳司令部機庫實景背景強化 × 7 台我方機甲眼部零重複重塑
 
 - **大廳／整備設定頁司令部機庫實景背景（`src/assets/backgrounds/bg_lobby_hangar.webp`、`src/style.css`、`src/main.js`、`src/pvz/mainPvz.js`）**：
-  - 全新產出 2D 賽璐珞原創「天穹機甲司令部整備機庫」16:9 寬景插畫（壓縮為 `1024×576` WebP、`80.5 KB` 確保同時支援 GitHub Pages 與單檔離線版內嵌），以兩側鋼鐵整備吊臂、暖黃工作燈、全景天窗晨光與發光青色彈射甲板包圍中央介面，徹底擺脫原本單調深藍純色漸層。
+  - 新增 2D 賽璐珞原創「天穹機甲司令部整備機庫」16:9 寬景插畫（壓縮為 `1024×576` WebP、`80.5 KB`，同時支援 GitHub Pages 與單檔離線版內嵌），以兩側鋼鐵整備吊臂、暖黃工作燈、全景天窗晨光與發光青色彈射甲板包圍中央介面，取代原本單調的深藍純色漸層。
   - 經典與守城雙模式皆同步切換 `body.in-battle` 與 `body.dataset.lobbyTab`，在非戰鬥分頁（`出擊`／`強化`／`機甲`／`成就`／`存檔`）以固定無捲動卡頓圖層（`body:not(.in-battle)::before/::after`）搭配分頁專屬環境光暈與半透高對比裝甲面板呈現（全程 **零 `backdrop-filter`**、零連續濾鏡動畫），進入戰鬥後自動隱藏保持畫布專注與幀率流暢。
 - **我方 7 台機甲專屬眼部／護目鏡零重複重塑（`src/assets/sprites/mecha_*.webp`、`docs/MECHA_DESIGN_LOG.md`）**：
-  - 針對原 7 機眼部收斂為 2 套公版的同質問題，保留 `saber` 標竿並以單一原圖錨點重繪其餘 6 機眼臉，打造 7 款 100% 獨立且零鋼彈雷同的眼部幾何：`shield`（厚實 T 字騎士防暴護目窗）、`beam`（不對稱大圓形狙擊光學單鏡＋細感測條）、`falcon`（超音速尖銳飛翼反光飛行員墨鏡）、`missile`（燻黑防爆玻璃罩＋雙圓形光學鏡頭眼）、`saber`（深邃武士雙銳角冰青眼）、`funnel`（纖細一字環繞光帶護目鏡）、`ace`（徹底去鋼彈化之星穹深藍全罩面甲＋四芒星輝＆雙星弧光紋＋拱形日輪金冠）。
+  - 原本 7 台機甲的眼部造型過度相似（幾乎共用 2 套版型），這次保留 `saber` 當基準，以單一原圖錨點重繪其餘 6 台的眼部與臉部，讓 7 款機甲各有獨立設計、不與鋼彈雷同：`shield`（厚實 T 字騎士防暴護目窗）、`beam`（不對稱大圓形狙擊光學單鏡＋細感測條）、`falcon`（超音速尖銳飛翼反光飛行員墨鏡）、`missile`（燻黑防爆玻璃罩＋雙圓形光學鏡頭眼）、`saber`（深邃武士雙銳角冰青眼）、`funnel`（纖細一字環繞光帶護目鏡）、`ace`（徹底去鋼彈化之星穹深藍全罩面甲＋四芒星輝＆雙星弧光紋＋拱形日輪金冠）。
   - 全 6 張新圖皆經雙道去背 despill 與接地鎖定（`256×256`、`maxY=247`、`chroma_leak=0`），於合成 QA 表驗證 80px 實戰縮圖、灰階與雙背景辨識度全數通過。
 - **回歸守門與實機驗收（`tests/unit/copy-guard.test.mjs`）**：
   - 新增單元測試鎖定 `bg_lobby_hangar.webp` 存在與載入、CSS 零 `backdrop-filter` 平板效能紅線，以及雙模式 `in-battle`／`lobbyTab` 切換；實機預覽調亮機庫底圖明暗平衡並通過全套 `lint`、`test:unit:dot`、`build` 與 `build:single`。
@@ -603,12 +603,12 @@
 ## 2026-12-27｜v4.6.1 大廳／遊戲設定畫面專屬「機甲戰術滑鼠游標」
 
 - **三態賽璐珞機甲戰術游標（`src/style.css`）**：
-  - 以純 CSS 內嵌 `32×32` SVG Data URI（零外部圖片請求、零 JS 延遲、相容單檔打包）實作三態機甲戰術游標，並嚴格限定於大廳／遊戲選擇與設定畫面（`body:not(.in-battle)`），經典與守城雙模式同步生效；進入戰鬥加上 `body.in-battle` 後自動恢復系統原生游標，不干擾戰場操作。
+  - 以純 CSS 內嵌 `32×32` SVG Data URI（零外部圖片請求、零 JS 延遲、相容單檔打包）實作三態機甲戰術游標，僅套用於大廳與設定畫面（`body:not(.in-battle)`），經典與守城雙模式同步生效；進入戰鬥加上 `body.in-battle` 後自動恢復系統原生游標，不干擾戰場操作。
   - **一般移動（`--cursor-mecha-default`）**：亮白／電光青雙切面機甲裝甲箭頭搭配黃金能量核心與深艦藍粗描邊（熱點 `3 3` 精準對齊尖端）。
   - **可點擊懸停（`--cursor-mecha-pointer`）**：黃金四角鎖定括弧＋電光青內環準星（熱點 `16 16` 對齊中心），覆蓋分頁、按鈕、難度設定、關卡卡、天賦節點與「？」說明鈕。
   - **未解鎖／停用（`--cursor-mecha-disabled`）**：警示紅機甲封鎖圓環；存檔輸入框（`input[type='text']`／`textarea`）則維持原生文字游標方便複製貼上。
 - **自動化回歸守門（`tests/unit/copy-guard.test.mjs`）**：
-  - 新增單元測試驗證三態游標 SVG Data URI 編碼正確（無未轉義 `#`）、附帶標準 fallback，且嚴格限定於 `body:not(.in-battle)`。
+  - 新增單元測試驗證三態游標 SVG Data URI 編碼正確（無未跳脫 `#`）、附帶標準 fallback，且僅套用於 `body:not(.in-battle)`。
 
 ---
 
@@ -640,7 +640,7 @@
 
 - **結算戰利品三選一寶箱改為 1/3 機率開出 0 獎勵（`src/engine/storage.js`、`src/main.js`、`src/ui/icons.js`、`src/style.css`）**：
   - 新增純函式 `buildMysteryChestPool(goldReward, earnedExp, rng)`，固定配置 3 個寶箱（1 個空箱 `gold=0, exp=0`、1 個額外金幣箱、1 個幸運大獎金幣＋經驗箱）並以 Fisher-Yates 洗牌，確保開出 0 獎勵的機率精確為 1/3。
-  - 新增賽璐珞開蓋空箱 SVG 圖示 `empty_box` 與柔和空箱回饋（`哎呀空箱！本次 +0，下次好運！`），強化變數開箱張力同時避免挫敗感。
+  - 新增賽璐珞開蓋空箱 SVG 圖示 `empty_box` 與溫和提示（`哎呀空箱！本次 +0，下次好運！`），保留開箱的隨機樂趣，也降低開到空箱的失落感。
 - **1 星（⭐ 單鍵入門）經驗值減半（`src/data/gameData.js`、`src/engine/storage.js`、`src/engine/battle.js`、`src/pvz/battlePvz.js`、`src/ui/starHelpModal.js`）**：
   - 新增 `DIFFICULTY_EXP_MULT = { starter: 0.5, combo: 1.35, word: 1.75 }` 與 `getRewardMultiplier()` 的 `expDiffMult`/`expTotalMult`，保留新手 1 星金幣倍率 `×1.0` 不卡解鎖，但將 1 星單鍵入門的「每鍵打字經驗（0.5/鍵）」與「過關結算經驗（×0.5）」在經典與守城雙模式同步減半，鼓勵孩子熟悉鍵盤後往 2 星／3 星進階。
   - 同步更新 `starHelpModal.js` 難度說明與 `storage.test.mjs`、`battle-v2.test.mjs`、`battle-pvz.test.mjs` 單元回歸測試。
@@ -651,13 +651,13 @@
 
 ## 2026-12-27｜v4.7 雙模式經濟系統全面校準 × 無盡防線遞減封頂與反套利修復
 
-- **Staff 數值審計與五重通膨根治（`src/data/gameData.js`、`src/engine/storage.js`、`src/engine/battle.js`、`src/main.js`）**：
-  - **難度 × 盲打改為加法權重**：將原本 `1.75 × 1.70 = 2.98×`（疊加寶箱後上看 `5.07×`）收斂為加法權重 `1 + diffBonus(+0/+20%/+40%) + kbBonus(+0/+15%/+30%)`（經典上限 `1.70×`，守城上限 `1.65×`），完整保留 `⭐＋提示 = 1.00×` 保護新手。
-  - **新增分段打字準確率係數（`getAccuracyRewardMult`）**：`≥98% → 1.15×`、`≥93% → 1.08×`、`≥85% → 1.00×`、`≥75% → 0.92×`（6–8 歲友善帶）、`≥65% → 0.72×`、`≥50% → 0.45×`、`<50% → 0.25×`，徹底扭轉「50% 亂打拿走高手 97% 金幣」的倒掛現象。
+- **數值盤點與五項通膨修正（`src/data/gameData.js`、`src/engine/storage.js`、`src/engine/battle.js`、`src/main.js`）**：
+  - **難度 × 盲打改為加法權重**：將原本 `1.75 × 1.70 = 2.98×`（疊加寶箱後上看 `5.07×`）改為加法權重 `1 + diffBonus(+0/+20%/+40%) + kbBonus(+0/+15%/+30%)`（經典上限 `1.70×`，守城上限 `1.65×`），完整保留 `⭐＋提示 = 1.00×` 保護新手。
+  - **新增分段打字準確率係數（`getAccuracyRewardMult`）**：`≥98% → 1.15×`、`≥93% → 1.08×`、`≥85% → 1.00×`、`≥75% → 0.92×`（6–8 歲友善帶）、`≥65% → 0.72×`、`≥50% → 0.45×`、`<50% → 0.25×`，修正「50% 準度亂打卻能拿走高手 97% 金幣」的不合理問題。
   - **首通 1.00×／重刷 0.55× 與升星補差**：已通關關卡重刷係數降至 `0.55×`（刷新更高星等時補發一次性 `0.25 × rawBase × Δstars` 升星獎金），魔王關 E1–E5 基礎金幣由 `420/560/700/880/1250` 校準為 `340/420/510/610/740`。
-  - **三選一戰利品寶箱去二次疊乘（保留 1/3 空箱）**：`buildMysteryChestPool()` 改吃未放大之 `rawBaseGold × repeatMult × accMult`（小獎 `25 + 0.16×base`、大獎 `45 + 0.28×base`），終結寶箱對已倍率金幣再乘 1.7× 的爆炸膨脹。
+  - **三選一戰利品寶箱去二次疊乘（保留 1/3 空箱）**：`buildMysteryChestPool()` 改吃未放大的 `rawBaseGold × repeatMult × accMult`（小獎 `25 + 0.16×base`、大獎 `45 + 0.28×base`），避免寶箱對已加成的金幣再乘上 1.7× 造成過度膨脹。
   - **無盡機甲防線遞減封頂 ＋ 魔王血量成長修復**：無盡金幣改採分段遞減（1–5 波 `+24`、6–12 波 `+14`、13–20 波 `+7`、21+ 波 `+2`、擊殺計入上限 `150 × 0.4`）並硬封頂基數 `420`；同步修正第 7 波起非線性成長曲線與無盡魔王（`def.isBoss`）未吃波次血量倍率之 Bug。
-  - **反套利與旁路收斂**：新增 `worstKbModeUsed` 防止戰中末秒切盲打；敗北安慰獎改綁命中參與度 `min(1, hits / 25)` 且不乘技能倍率（0 鍵掛機直接 `0` 金幣）；60 秒極速挑戰封頂 `hits ≤ 160`、狂熱金幣下修為 `+1/鍵`（上限經典 `60`／守城 `50`）並乘準確率；每日任務收斂至 `80/100/120` ＋ 全解寶箱 `150 + min(100, streak × 10)`，且盲打任務需準確率 `≥75%`。
+  - **防作弊與獎勵上限調整**：新增 `worstKbModeUsed` 防止戰中末秒切盲打；敗北安慰獎改綁命中參與度 `min(1, hits / 25)` 且不乘技能倍率（0 鍵掛機直接 `0` 金幣）；60 秒極速挑戰封頂 `hits ≤ 160`、狂熱金幣下修為 `+1/鍵`（上限經典 `60`／守城 `50`）並乘準確率；每日任務獎勵調降至 `80/100/120` ＋ 全解寶箱 `150 + min(100, streak × 10)`，且盲打任務需準確率 `≥75%`。
 - **守城模式（PvZ）同步校準與滿級上限（`src/pvz/storagePvz.js`、`src/pvz/battlePvz.js`、`src/pvz/mainPvz.js`）**：
   - 保留 `kbCollapsed: true` 預設一屏排版，新增明確 `blindMode` 切換鈕與 `notifyKeyboardShown()` 戰中開鍵盤取消盲打加成，避免新手開局白拿倍率；拆離狂熱計時器（`feverTimer`）與天賦 `a1`（5 連擊加速），避免點 `a1` 偷噴狂熱金幣；補齊守城機甲 `MAX_UNIT_LEVEL = 20` 滿級封頂鎖定。
 - **結算透明明細與回歸守門（`src/main.js`、`src/pvz/mainPvz.js`、`src/ui/starHelpModal.js`、`tests/unit/*.test.mjs`）**：
@@ -687,7 +687,7 @@
   - 針對高防禦與能量護盾疊加時怪物打機甲「不會扣半滴血」的問題，建立統一防禦結算 `resolveMechaDefenseDamage()`，同步套用於經典橫向對推與守城雙模式。
   - 每台機甲新增獨立防禦力（`baseDef`：4～10，隨等級每級 `+10%` 與體力加成成長）與格擋成功率（`guardChance`：45%～72%，鐵衛機最高 72%、銀河戰皇 65%）。
   - **防禦成功／失敗打折**：防禦成功套用完整防禦力與百分比減傷（上限 55%）；**防禦失敗（破防）時防禦力與減傷一律打四折（`0.4×`）**。
-  - **保底扣血與護盾穿透**：不論防禦多高，每次有效受擊皆強制保留至少原傷害 `20%`（最低 `1` 滴）的防禦後傷害；能量護盾在防禦成功時最多吸收 `75%`、防禦失敗時最多吸收 `45%`，確保本體血量每次受擊至少扣 `1` 滴，絕不再出現完全不掉血。
+  - **保底扣血與護盾穿透**：不論防禦多高，每次有效受擊皆強制保留至少原傷害 `20%`（最低 `1` 滴）的防禦後傷害；能量護盾在防禦成功時最多吸收 `75%`、防禦失敗時最多吸收 `45%`，確保每次受擊本體至少扣 `1` 滴血，不再出現完全不掉血的情況。
 - **戰鬥回饋與機甲詳情同步（`src/engine/battle.js`、`src/pvz/battlePvz.js`、`src/main.js`、`src/pvz/mainPvz.js`）**：
   - 戰鬥中新增冷卻節流的 `🛡️ 格擋`／`💢 破防` 簡短浮字回饋（`guardTextCd` 依 `dt` 正規化，避免大量刷字影響效能）。
   - 雙模式機甲「？」詳情彈窗補上「🛡️ 防禦與格擋」欄位，清楚呈現目前等級防禦值、格擋機率與失敗打四折說明。
@@ -712,12 +712,23 @@
 ## 2026-12-27｜v5.0 非人形機甲剪影重塑 × 全 7 機專屬進化立繪切換 × 機師天賦武裝即時疊繪
 
 - **12 張全新機甲精靈圖與進化立繪自動切換（`src/assets/sprites/*.webp`、`src/engine/sprites.js`、`src/main.js`、`src/pvz/mainPvz.js`、`src/engine/renderer.js`、`src/pvz/rendererPvz.js`、`src/engine/battle.js`）**：
-  - 導入 5 台非人形重塑基礎機甲（三角龍盾坦 `shield`、迅猛龍光束獵手 `beam`、超音速機械巨鷹 `falcon`、暴龍重砲王 `missile`、星際浮空魟魚母艦 `funnel`）與全 7 機專屬進化覺醒立繪（`mecha_*_evo.webp`），與保留的 `saber`、`ace` 達成全隊 7 機純黑剪影零撞型。
+  - 導入 5 台非人形重塑基礎機甲（三角龍盾坦 `shield`、迅猛龍光束獵手 `beam`、超音速機械巨鷹 `falcon`、暴龍重砲王 `missile`、星際浮空魟魚母艦 `funnel`）與全 7 機專屬進化覺醒立繪（`mecha_*_evo.webp`），加上保留的 `saber`、`ace`，全隊 7 台機甲在純黑剪影下各自獨立、不再撞型。
   - `sprites.js` 新增 `MECHA_EVO_SPRITE_URLS`、`getMechaSpriteUrl(unitId, evoStage)`、`getMechaSpriteKey(unitId, evoStage)` 與 `getMechaSprite(unitId, evoStage)`，於 `preloadAllSprites()` 同步預載 `ally:<id>:evo`；機甲升至 5 級（`evoStage >= 1`）起，機甲庫、戰鬥出擊卡、經典畫布（含武士殘影）與守城畫布（含預覽虛影）全面同步變身。
 - **機師 3 大天賦樹即時武裝視覺疊繪（`src/engine/talentArmamentRenderer.js`、`src/engine/renderer.js`、`src/pvz/rendererPvz.js`）**：
-  - 建立雙模式共用之 `drawTalentArmamentBack`／`drawTalentArmamentFront`（嚴守零 `shadowBlur`、零每幀物件配置、零巢狀 `save/restore`、以 `time` 正規化跨更新率一致），依 `state.dominantTalentBranch` 即時為場上全體我方機甲加上專屬武裝：
+  - 建立雙模式共用的 `drawTalentArmamentBack`／`drawTalentArmamentFront`（維持零 `shadowBlur`、每幀不建立新物件、不用巢狀 `save/restore`，並以 `time` 正規化確保不同更新率下速度一致），依 `state.dominantTalentBranch` 即時為場上全體我方機甲加上專屬武裝：
     - `assault`（烈焰猛攻）：機體背後動態扇動三層賽璐珞**烈焰翼**。
     - `ironwall`（鐵壁大軍）：機體前方浮空三片蜂巢式**要塞六角盾甲**。
     - `navigator`（控場大砲）：機體周圍前後分層 3D 環繞雙枚**量子浮游子機**與星環軌道。
 - **回歸測試與文件同步（`tests/unit/mecha-visuals.test.mjs`、`docs/MECHA_DESIGN_LOG.md`、`docs/DEVLOG.md`）**：
   - 新增 `mecha-visuals.test.mjs` 驗證 14 張基礎＋進化 WebP 完整性、資源註冊與雙模式 UI／畫布切換呼叫、3 大天賦武裝前後圖層與效能不變量（無 `shadowBlur`、無巢狀 `save/restore`），並同步更新 `MECHA_DESIGN_LOG.md`。
+
+---
+
+## 2026-12-27｜v5.0.1 戰利品三選一揭曉未選中箱子內容
+
+- **完整揭曉三箱獎品與數值（`src/engine/storage.js`、`src/main.js`、`src/style.css`）**：
+  - `buildMysteryChestPool()` 為三種箱子補齊精簡揭示欄位 `shortTitle`（`空箱`／`金幣`／`大獎`）與 `detailLines`（`+0`、`+XX 金幣`、`+XX 經驗`）。
+  - 玩家選完戰利品後，3 個箱子改採 3 欄等寬卡片呈現完整內容：選中箱附「已選」角標與亮色外框；未選中箱以純 CSS 延遲 `0.16s` 動畫翻出獎品圖示與具體數值，並依空箱／金幣／大獎套用虛線分級配色（沒選到的大獎以紫金虛線框醒目呈現，強化「差一點就選到」的可惜感）。
+  - 選中空箱時提示文案同步調整為「哎呀空箱！大獎差一點就選到了！」。
+- **回歸測試（`tests/unit/storage.test.mjs`）**：
+  - 補齊 `shortTitle` 與 `detailLines` 完整性與數值對應驗證。

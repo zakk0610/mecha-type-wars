@@ -2771,40 +2771,131 @@ body {
 }
 
 .mystery-chest-row {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .chest-crate-btn {
-  width: 64px;
-  height: 54px;
+  position: relative;
+  width: 100%;
+  min-height: 84px;
+  padding: 8px 6px;
   border-radius: 12px;
   border: 2px solid #f59e0b;
   background: linear-gradient(180deg, #92400e, #78350f);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   font-size: 26px;
   cursor: pointer;
-  transition: transform 0.14s ease, opacity 0.14s ease;
+  transition: transform 0.14s ease, opacity 0.18s ease, border-color 0.18s ease;
 }
 
 .chest-crate-btn:hover:not(:disabled) {
-  transform: translateY(-3px) scale(1.06);
+  transform: translateY(-3px) scale(1.04);
+}
+
+.chest-crate-btn:disabled {
+  cursor: default;
+}
+
+.chest-crate-badge {
+  position: absolute;
+  top: -8px;
+  right: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fef08a;
+  color: #713f12;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.4;
+}
+
+.chest-crate-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.chest-crate-name {
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.chest-crate-details {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.chest-crate-val {
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .chest-crate-btn.is-picked {
   border-color: #fef08a;
   background: linear-gradient(180deg, #eab308, #ca8a04);
-  transform: scale(1.08);
+  color: #fffbeb;
+  text-shadow: 0 1px 2px rgba(69, 26, 3, 0.65);
+  transform: scale(1.04);
 }
 
 .chest-crate-btn.is-picked-empty {
   border-color: #94a3b8;
   background: linear-gradient(180deg, #475569, #334155);
-  transform: scale(1.04);
+  color: #e2e8f0;
+  transform: scale(1.02);
+}
+
+.chest-crate-btn.is-picked-empty .chest-crate-badge {
+  background: #cbd5e1;
+  color: #1e293b;
 }
 
 .chest-crate-btn.is-unpicked {
-  opacity: 0.45;
+  animation: chestRevealUnpicked 0.26s ease-out 0.16s both;
+}
+
+.chest-crate-btn.is-unpicked-jackpot {
+  border: 2px dashed #facc15;
+  background: linear-gradient(180deg, rgba(107, 33, 168, 0.65), rgba(59, 7, 100, 0.72));
+  color: #fef08a;
+  opacity: 0.9;
+}
+
+.chest-crate-btn.is-unpicked-gold {
+  border: 2px dashed rgba(245, 158, 11, 0.75);
+  background: rgba(120, 53, 15, 0.45);
+  color: #fde68a;
+  opacity: 0.82;
+}
+
+.chest-crate-btn.is-unpicked-empty {
+  border: 2px dashed rgba(148, 163, 184, 0.45);
+  background: rgba(30, 41, 59, 0.65);
+  color: #94a3b8;
+  opacity: 0.58;
+}
+
+@keyframes chestRevealUnpicked {
+  from {
+    opacity: 0.3;
+    transform: scale(0.94);
+  }
+  to {
+    transform: scale(1);
+  }
 }
 
 .mystery-chest-result {

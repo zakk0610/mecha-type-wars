@@ -1873,7 +1873,7 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
         <div class="mystery-chest-panel" id="mystery-chest-panel">
           <div class="mystery-chest-title ui-inline ui-inline-center">${uiIcon('gift', { size: 16 })}<span>戰利品三選一</span></div>
           <div class="mystery-chest-row">
-            ${chestPool.map((_, idx) => `<button type="button" class="chest-crate-btn ui-inline ui-inline-center" data-chest-idx="${idx}" aria-label="開啟寶箱">${uiIcon('gift', { size: 26 })}</button>`).join('')}
+            ${chestPool.map((_, idx) => `<button type="button" class="chest-crate-btn" data-chest-idx="${idx}" aria-label="開啟寶箱">${uiIcon('gift', { size: 28 })}</button>`).join('')}
           </div>
           <div class="mystery-chest-result ui-inline ui-inline-center" id="mystery-chest-result"></div>
         </div>
@@ -1908,18 +1908,28 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
         else sound.summon(true);
         crateBtns.forEach((b, i) => {
           const item = chestPool[i];
+          const isPicked = i === pickedIdx;
+          const detailHtml = (item.detailLines || [])
+            .map((line) => `<span class="chest-crate-val">${line}</span>`)
+            .join('');
           b.disabled = true;
-          b.innerHTML = uiIcon(item.icon, { size: 26 });
-          if (i === pickedIdx) {
+          b.setAttribute('aria-label', `${isPicked ? '已選中' : '未選中'}：${item.label}`);
+          b.innerHTML = `
+            ${isPicked ? '<span class="chest-crate-badge">已選</span>' : ''}
+            <span class="chest-crate-icon">${uiIcon(item.icon, { size: 24 })}</span>
+            <span class="chest-crate-name">${item.shortTitle || ''}</span>
+            <span class="chest-crate-details">${detailHtml}</span>
+          `;
+          if (isPicked) {
             b.classList.add(prize.isEmpty ? 'is-picked-empty' : 'is-picked');
           } else {
-            b.classList.add('is-unpicked');
+            b.classList.add('is-unpicked', `is-unpicked-${item.id}`);
           }
         });
         if (resultEl) {
           resultEl.classList.toggle('is-empty', Boolean(prize.isEmpty));
           resultEl.innerHTML = prize.isEmpty
-            ? `${uiIcon('empty_box', { size: 16 })}<span>哎呀空箱！本次 +0，下次好運！</span>`
+            ? `${uiIcon('empty_box', { size: 16 })}<span>哎呀空箱！大獎差一點就選到了！</span>`
             : `${uiIcon('celebrate', { size: 16 })}<span>開出：${prize.label}！</span>`;
         }
       };

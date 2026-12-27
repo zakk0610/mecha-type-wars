@@ -383,6 +383,15 @@ test('1-star starter difficulty reduces EXP multiplier to 0.5x while keeping gol
     assert.equal(empties.length, 1, 'Exactly 1 of 3 crates must yield 0 reward');
     const winners = pool.filter((c) => !c.isEmpty && c.gold > 0);
     assert.equal(winners.length, 2, 'The other 2 crates must grant positive rewards');
+    for (const c of pool) {
+      assert.ok(typeof c.shortTitle === 'string' && c.shortTitle.length > 0, 'Each crate must expose shortTitle for reveal');
+      assert.ok(Array.isArray(c.detailLines) && c.detailLines.length > 0, 'Each crate must expose detailLines for unpicked reveal');
+    }
+    const jackpot = pool.find((c) => c.id === 'jackpot');
+    assert.ok(jackpot && jackpot.detailLines.length === 2, 'Jackpot crate must show both gold and exp lines');
+    assert.ok(jackpot.detailLines[0].includes(`+${jackpot.gold}`) && jackpot.detailLines[1].includes(`+${jackpot.exp}`));
+    const goldCrate = pool.find((c) => c.id === 'gold');
+    assert.ok(goldCrate && goldCrate.detailLines[0].includes(`+${goldCrate.gold}`));
     const emptyIdx = pool.findIndex((c) => c.isEmpty);
     emptySlotCounts[emptyIdx] += 1;
   }

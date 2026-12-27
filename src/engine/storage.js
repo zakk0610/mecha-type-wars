@@ -487,9 +487,36 @@ export function buildMysteryChestPool(baseGold, earnedExp, rng = Math.random) {
   const jackpotExp = Math.max(20, Math.round(safeExp * 0.5));
 
   const pool = [
-    { id: 'empty', isEmpty: true, icon: 'empty_box', label: '空的！下次好運 (+0)', gold: 0, exp: 0 },
-    { id: 'gold', isEmpty: false, icon: '💰', label: `額外金幣 +${bonusGold}`, gold: bonusGold, exp: 0 },
-    { id: 'jackpot', isEmpty: false, icon: '💎', label: `幸運大獎 +${jackpotGold} 金幣、+${jackpotExp} 經驗`, gold: jackpotGold, exp: jackpotExp },
+    {
+      id: 'empty',
+      isEmpty: true,
+      icon: 'empty_box',
+      shortTitle: '空箱',
+      detailLines: ['+0'],
+      label: '空的！下次好運 (+0)',
+      gold: 0,
+      exp: 0,
+    },
+    {
+      id: 'gold',
+      isEmpty: false,
+      icon: '💰',
+      shortTitle: '金幣',
+      detailLines: [`+${bonusGold} 金幣`],
+      label: `額外金幣 +${bonusGold}`,
+      gold: bonusGold,
+      exp: 0,
+    },
+    {
+      id: 'jackpot',
+      isEmpty: false,
+      icon: '💎',
+      shortTitle: '大獎',
+      detailLines: [`+${jackpotGold} 金幣`, `+${jackpotExp} 經驗`],
+      label: `幸運大獎 +${jackpotGold} 金幣、+${jackpotExp} 經驗`,
+      gold: jackpotGold,
+      exp: jackpotExp,
+    },
   ];
 
   for (let i = pool.length - 1; i > 0; i--) {
