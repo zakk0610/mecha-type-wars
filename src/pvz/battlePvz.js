@@ -7,7 +7,7 @@
 //   mid-word progress when enemies die, and finishing a word detonates full-lane mecha resonance!
 // - Structural Anti-AFK (Zero punitive power outage!) + Per-lane Orbital Sweepers + Shootable/Clickable Airdrops.
 
-import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, YOKAI_GATTAI_RECIPE, AIRDROP_CHIPS, GRID_COLS } from './gameDataPvz.js';
+import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, YOKAI_GATTAI_RECIPE, AIRDROP_CHIPS, GRID_COLS, TALENT_TREES } from './gameDataPvz.js';
 import { AIR_CANNON_DODGE_RATES, DIFFICULTY_REWARD_MULT, getAccuracyRewardMult, getCannonCutinConfig } from '../data/gameData.js';
 import { generateUniquePrompt, CODE_TO_KEY } from '../data/keyboardMap.js';
 import { getEvolutionStage, getBaseEvolutionStage } from './storagePvz.js';
@@ -22,6 +22,7 @@ import {
 
 const MAX_PARTICLES = 180;
 const MAX_FLOATING_TEXTS = 52;
+const RECOMMENDED_CELL_INTERVAL = 0.25;
 const EARLY_START_BONUS = 15;
 const RECYCLE_REFUND_RATIO = 0.6;
 const OVERHEAT_MAX = 100;
@@ -33,6 +34,24 @@ const OVERHEAT_DECAY_PER_SEC = 25;
 const OVERHEAT_LOCK_SEC = 2.0;
 const OVERHEAT_MASH_EXTEND = 0.35;
 const OVERHEAT_MAX_LOCK_SEC = 3.5;
+
+const isLifePositive = (item) => item.life > 0;
+const isOrbActive = (orb) => orb.t < 1;
+const isEnemyAlive = (e) => e.hp > 0;
+const isProjActive = (p) => p.t < 1;
+
+export function compactInPlace(arr, pred) {
+  let write = 0;
+  for (let read = 0; read < arr.length; read++) {
+    const item = arr[read];
+    if (pred(item)) {
+      if (write !== read) arr[write] = item;
+      write++;
+    }
+  }
+  arr.length = write;
+  return arr;
+}
 
 export class BattleEngine {
   constructor(stage, save, renderer, callbacks) {
@@ -94,7 +113,7 @@ export class BattleEngine {
     this.cannonChargeMult = 1 + (this.turretLv - 1) * 0.03;
     this.cannonCharge = 0;
     this.cannonDodgeRng = Math.random;
-    this.dominantTalentBranch = getDominantTalentBranch(save);
+    this.dominantTalentBranch = getDominantTalentBranch(save, TALENT_TREES);
     this.cannonCutin = null;
 
     // Energy
@@ -136,7 +155,11 @@ export class BattleEngine {
     this.muzzleFlashes = []; // weapon fire bursts
     this.energyOrbs = []; // golden energy orbs flying from typed hits/kills toward energy bar
     this.particles = [];
+    this._particleWriteIdx = 0;
     this.floatingTexts = [];
+    this._floatingTextWriteIdx = 0;
+    this._recommendedCellDirty = false;
+    this._recommendedCellTimer = 0;
 
     // Shootable Parachute Airdrop
     this.airdrop = null;
@@ -182,6 +205,9 @@ export class BattleEngine {
     this.currentPrompt = null;
     this.nextPrompt = null;
     this.focusLane = null; // null = auto-aim highest threat; 0..lanes-1 = manual lane priority
+    this.aimTarget = null;
+    this._waveLanePreviewsCache = new Map();
+    this.waveLanePreviews = this.getWaveLanePreviews(this.waveIndex);
 
     if (this.skipPrep && this.waves[0]) {
       const wave = this.waves[0];
@@ -190,6 +216,7 @@ export class BattleEngine {
       this.waveElapsed = 0;
       this.waveBossSpawned = false;
       this.waveSpawns = (wave.spawns || []).map((sp) => ({ ...sp, spawned: false }));
+      this.refreshAimTarget();
       this.syncTargetPrompts();
     }
 
@@ -220,28 +247,36 @@ export class BattleEngine {
   }
 
   getWaveLanePreviews(wIdx = this.waveIndex) {
+    if (this._waveLanePreviewsCache.has(wIdx)) {
+      const cached = this._waveLanePreviewsCache.get(wIdx);
+      if (wIdx === this.waveIndex) this.waveLanePreviews = cached;
+      return cached;
+    }
     const wave = this.waves[wIdx];
     const preview = Array.from({ length: this.lanes }, () => []);
-    if (!wave) return preview;
-    const seen = Array.from({ length: this.lanes }, () => new Set());
-    for (const sp of wave.spawns || []) {
-      const l = Math.max(0, Math.min(this.lanes - 1, sp.lane));
-      const def = ENEMY_TYPES[sp.type];
-      if (def && !seen[l].has(sp.type)) {
-        seen[l].add(sp.type);
-        preview[l].push({ type: sp.type, icon: def.icon, isBoss: false });
+    if (wave) {
+      const seen = Array.from({ length: this.lanes }, () => new Set());
+      for (const sp of wave.spawns || []) {
+        const l = Math.max(0, Math.min(this.lanes - 1, sp.lane));
+        const def = ENEMY_TYPES[sp.type];
+        if (def && !seen[l].has(sp.type)) {
+          seen[l].add(sp.type);
+          preview[l].push({ type: sp.type, icon: def.icon, isBoss: false });
+        }
       }
-    }
-    if (wave.hasBoss && this.stage.bossType) {
-      const bDef = ENEMY_TYPES[this.stage.bossType];
-      const bl = Math.max(0, Math.min(this.lanes - 1, wave.bossLane ?? Math.floor(this.lanes / 2)));
-      if (bDef) {
-        preview[bl].unshift({ type: this.stage.bossType, icon: '👑', isBoss: true });
-        if (bDef.spanLanes === 2 && bl + 1 < this.lanes) {
-          preview[bl + 1].unshift({ type: this.stage.bossType, icon: '👑', isBoss: true });
+      if (wave.hasBoss && this.stage.bossType) {
+        const bDef = ENEMY_TYPES[this.stage.bossType];
+        const bl = Math.max(0, Math.min(this.lanes - 1, wave.bossLane ?? Math.floor(this.lanes / 2)));
+        if (bDef) {
+          preview[bl].unshift({ type: this.stage.bossType, icon: '👑', isBoss: true });
+          if (bDef.spanLanes === 2 && bl + 1 < this.lanes) {
+            preview[bl + 1].unshift({ type: this.stage.bossType, icon: '👑', isBoss: true });
+          }
         }
       }
     }
+    this._waveLanePreviewsCache.set(wIdx, preview);
+    if (wIdx === this.waveIndex) this.waveLanePreviews = preview;
     return preview;
   }
 
@@ -422,6 +457,7 @@ export class BattleEngine {
     if (lane === null || lane === undefined) {
       if (this.focusLane !== null) {
         this.focusLane = null;
+        this.refreshAimTarget();
         this.emitHud();
       }
       return;
@@ -429,6 +465,7 @@ export class BattleEngine {
     const clamped = Math.max(0, Math.min(this.lanes - 1, lane));
     this.focusLane = clamped;
     this.railLaneTarget = clamped;
+    this.refreshAimTarget();
     if (showFeedback) {
       this.addFloatingText(1.1, clamped - 0.25, `🎯 瞄準第${clamped + 1}路`, '#67e8f9', 14);
     }
@@ -438,7 +475,7 @@ export class BattleEngine {
   cycleFocusLane(dir = 1) {
     if (this.lanes <= 1) return;
     if (this.focusLane === null) {
-      const cur = this.getAimTarget();
+      const cur = this.aimTarget && this.aimTarget.hp > 0 ? this.aimTarget : this.refreshAimTarget();
       const base = cur ? cur.lane : Math.floor(this.lanes / 2);
       this.setFocusLane((base + dir + this.lanes) % this.lanes);
     } else {
@@ -488,6 +525,8 @@ export class BattleEngine {
   }
 
   updateRecommendedCell() {
+    this._recommendedCellDirty = false;
+    this._recommendedCellTimer = 0;
     const card = this.cards[this.selectedCardIdx];
     if (!card) {
       this.recommendedCell = null;
@@ -588,6 +627,7 @@ export class BattleEngine {
 
     sound.startStageBgm(this.stage, this.isPinchActive() ? 'pinch' : 'battle');
     this.addFloatingText(this.cols * 0.5, this.lanes * 0.45, `⚔️ 第${this.waveIndex + 1}波！`, '#fde047', 20);
+    this.refreshAimTarget();
     this.syncTargetPrompts();
     this.emitHud();
     return true;
@@ -609,11 +649,13 @@ export class BattleEngine {
 
   enterPrepPhase(nextWaveIdx) {
     this.waveIndex = nextWaveIdx;
+    this.waveLanePreviews = this.getWaveLanePreviews(nextWaveIdx);
     this.phase = 'prep';
     this.prepTimer = this.skipPrep ? 0 : (this.waves[nextWaveIdx]?.prepSec || 8);
     this.currentPrompt = null;
     this.nextPrompt = null;
     this.focusLane = null;
+    this.aimTarget = null;
     this.airdrop = null;
     this.overheatHeat = 0;
     this.overheatTimer = 0;
@@ -645,23 +687,48 @@ export class BattleEngine {
     return score;
   }
 
-  getAimTarget() {
-    const alive = this.enemies.filter((e) => e.hp > 0);
-    if (alive.length === 0) return null;
+  selectAimTarget({ clearEmptyFocus = true } = {}) {
+    const focusLane = this.focusLane;
+    let bestFocus = null;
+    let bestFocusScore = Infinity;
+    let bestGlobal = null;
+    let bestGlobalScore = Infinity;
 
-    if (this.focusLane !== null) {
-      const inLane = alive
-        .filter((e) => this.enemyCoversLane(e, this.focusLane, 0))
-        .sort((a, b) => this.getEnemyThreatScore(a) - this.getEnemyThreatScore(b));
-      if (inLane.length > 0) {
-        return inLane[0];
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.hp <= 0) continue;
+      const score = this.getEnemyThreatScore(e);
+      if (score < bestGlobalScore) {
+        bestGlobalScore = score;
+        bestGlobal = e;
       }
-      // Focused lane cleared -> automatically resume global highest-threat auto-aim!
-      this.focusLane = null;
+      if (focusLane !== null && this.enemyCoversLane(e, focusLane, 0)) {
+        if (score < bestFocusScore) {
+          bestFocusScore = score;
+          bestFocus = e;
+        }
+      }
     }
 
-    alive.sort((a, b) => this.getEnemyThreatScore(a) - this.getEnemyThreatScore(b));
-    return alive[0];
+    if (focusLane !== null) {
+      if (bestFocus) return bestFocus;
+      // Focused lane cleared -> automatically resume global highest-threat auto-aim!
+      if (clearEmptyFocus && bestGlobal !== null) {
+        this.focusLane = null;
+      }
+    }
+    return bestGlobal;
+  }
+
+  refreshAimTarget() {
+    this.aimTarget = this.phase === 'combat' ? this.selectAimTarget({ clearEmptyFocus: true }) : null;
+    return this.aimTarget;
+  }
+
+  getAimTarget() {
+    const target = this.selectAimTarget({ clearEmptyFocus: true });
+    this.aimTarget = target;
+    return target;
   }
 
   drawNextPrompt(excludeFirstCode = null) {
@@ -669,7 +736,7 @@ export class BattleEngine {
     const used = new Set();
     if (excludeFirstCode) used.add(excludeFirstCode);
 
-    const aim = this.getAimTarget();
+    const aim = this.aimTarget && this.aimTarget.hp > 0 ? this.aimTarget : null;
     const isBossFocus = Boolean(aim?.isBoss && aim.charging);
     const weight = aim ? (aim.isBoss ? 3 : aim.def.weight || 1) : 1;
     return generateUniquePrompt(lang, difficulty, weight, used, isBossFocus, {
@@ -688,7 +755,7 @@ export class BattleEngine {
       this.nextPrompt = this.drawNextPrompt(firstCode);
     }
     // Keep rail cannon tracking the current aim target smoothly
-    const aim = this.getAimTarget();
+    const aim = this.aimTarget && this.aimTarget.hp > 0 ? this.aimTarget : null;
     if (aim) {
       this.railLaneTarget = this.focusLane !== null ? this.focusLane : aim.lane;
     }
@@ -810,12 +877,24 @@ export class BattleEngine {
     this.updateSweepers(dt);
     this.updateProjectiles(dt);
 
-    // Cleanup dead enemies
-    this.enemies = this.enemies.filter((e) => e.hp > 0);
+    // Cleanup dead enemies in-place
+    const prevEnemyCount = this.enemies.length;
+    compactInPlace(this.enemies, isEnemyAlive);
+    if (this.enemies.length !== prevEnemyCount) {
+      this._recommendedCellDirty = true;
+    }
+
+    // Compute aimTarget once per frame for prompts, HUD & renderer
+    this.refreshAimTarget();
 
     // Sync target prompts
     this.syncTargetPrompts();
-    this.updateRecommendedCell();
+
+    // Throttled recommended-cell refresh (immediate when dirty, otherwise every 0.25s)
+    this._recommendedCellTimer += dt;
+    if (this._recommendedCellDirty || this._recommendedCellTimer >= RECOMMENDED_CELL_INTERVAL) {
+      this.updateRecommendedCell();
+    }
 
     // Dynamic Pinch BGM
     const nextPinch = this.isPinchActive();
@@ -953,6 +1032,10 @@ export class BattleEngine {
     };
 
     this.enemies.push(enemy);
+    this._recommendedCellDirty = true;
+    if (this.phase === 'combat') {
+      this.refreshAimTarget();
+    }
     if (isBoss) {
       sound.bossSpawn();
       this.shakeTimer = 0.45;
@@ -1323,21 +1406,30 @@ export class BattleEngine {
 
       // Ranged Yokai attacks (Raijin row-lightning, Yukionna freeze, Chochin burn, Kitsune AoE def-break)
       if (e.rangedCols > 0 && e.x <= this.cols - 0.05) {
-        const laneMechas = this.getLaneMechas(e.lane)
-          .filter((m) => m.x <= e.x + 0.15 && e.x - m.x <= e.rangedCols)
-          .sort((a, b) => b.x - a.x);
-        if (laneMechas.length > 0) {
+        const row = this.grid[e.lane];
+        let lead = null;
+        if (row) {
+          for (let c = this.cols - 1; c >= 0; c--) {
+            const m = row[c];
+            if (m && m.x <= e.x + 0.15 && e.x - m.x <= e.rangedCols) {
+              lead = m;
+              break;
+            }
+          }
+        }
+        if (lead) {
           e.attackTimer -= dt * moveMult;
           if (e.attackTimer <= 0) {
             e.attackTimer = e.def.attackInterval;
             e.attackAnim = 0.28;
-            const lead = laneMechas[0];
             if (e.def.id === 'raijin') {
               // ⚡ 電一排: Chain lightning across ALL mechas in the same lane!
-              const allInLane = this.getLaneMechas(e.lane)
-                .filter((m) => m.x <= e.x + 0.2)
-                .sort((a, b) => b.x - a.x)
-                .slice(0, e.chainRowMax || 8);
+              const maxTargets = e.chainRowMax || 8;
+              const allInLane = [];
+              for (let c = this.cols - 1; c >= 0 && allInLane.length < maxTargets; c--) {
+                const m = row[c];
+                if (m && m.x <= e.x + 0.2) allInLane.push(m);
+              }
               sound.laser();
               this.shockwaves.push({ x: e.x, lane: e.lane, radius: 6, maxRadius: 48, color: '#f5d936', life: 0.24, maxLife: 0.24 });
               let prevX = e.x - 0.15;
@@ -1566,7 +1658,7 @@ export class BattleEngine {
       if (anim.elapsed >= anim.duration) {
         const sumHp = liveMembers.reduce((s, m) => s + m.hp, 0);
         const memberSet = new Set(anim.memberUids);
-        this.enemies = this.enemies.filter((e) => !memberSet.has(e.uid));
+        compactInPlace(this.enemies, (e) => !memberSet.has(e.uid));
         const gattai = this.spawnEnemy(anim.recipe.resultType || 'yokai_gattai', anim.targetLane, false);
         if (gattai) {
           const stageScale = this.stage.enemyStatScale || 1.0;
@@ -1778,6 +1870,7 @@ export class BattleEngine {
 
       if (sw.x >= this.cols + 0.6) {
         sw.state = 'used';
+        this._recommendedCellDirty = true;
       }
     }
   }
@@ -1856,7 +1949,7 @@ export class BattleEngine {
         }
       }
     }
-    this.projectiles = this.projectiles.filter((p) => p.t < 1);
+    compactInPlace(this.projectiles, isProjActive);
   }
 
   updateAirdrop(dt) {
@@ -1891,44 +1984,54 @@ export class BattleEngine {
   }
 
   updateVfx(dt) {
-    for (const b of this.beams) b.life -= dt;
-    this.beams = this.beams.filter((b) => b.life > 0);
+    for (let i = 0; i < this.beams.length; i++) this.beams[i].life -= dt;
+    compactInPlace(this.beams, isLifePositive);
 
-    for (const sl of this.slashes) sl.life -= dt;
-    this.slashes = this.slashes.filter((sl) => sl.life > 0);
+    for (let i = 0; i < this.slashes.length; i++) this.slashes[i].life -= dt;
+    compactInPlace(this.slashes, isLifePositive);
 
-    for (const ca of this.chainArcs) ca.life -= dt;
-    this.chainArcs = this.chainArcs.filter((ca) => ca.life > 0);
+    for (let i = 0; i < this.chainArcs.length; i++) this.chainArcs[i].life -= dt;
+    compactInPlace(this.chainArcs, isLifePositive);
 
-    for (const sw of this.shockwaves) {
+    for (let i = 0; i < this.shockwaves.length; i++) {
+      const sw = this.shockwaves[i];
       sw.life -= dt;
       sw.radius = sw.maxRadius * (1 - sw.life / sw.maxLife);
     }
-    this.shockwaves = this.shockwaves.filter((sw) => sw.life > 0);
+    compactInPlace(this.shockwaves, isLifePositive);
 
-    for (const lf of this.laneFlashes) lf.life -= dt;
-    this.laneFlashes = this.laneFlashes.filter((lf) => lf.life > 0);
+    for (let i = 0; i < this.laneFlashes.length; i++) this.laneFlashes[i].life -= dt;
+    compactInPlace(this.laneFlashes, isLifePositive);
 
-    for (const mf of this.muzzleFlashes) mf.life -= dt;
-    this.muzzleFlashes = this.muzzleFlashes.filter((mf) => mf.life > 0);
+    for (let i = 0; i < this.muzzleFlashes.length; i++) this.muzzleFlashes[i].life -= dt;
+    compactInPlace(this.muzzleFlashes, isLifePositive);
 
-    for (const orb of this.energyOrbs) {
+    for (let i = 0; i < this.energyOrbs.length; i++) {
+      const orb = this.energyOrbs[i];
       orb.t += dt / orb.duration;
     }
-    this.energyOrbs = this.energyOrbs.filter((orb) => orb.t < 1);
+    compactInPlace(this.energyOrbs, isOrbActive);
 
-    for (const pt of this.particles) {
+    for (let i = 0; i < this.particles.length; i++) {
+      const pt = this.particles[i];
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
       pt.life -= dt;
     }
-    this.particles = this.particles.filter((pt) => pt.life > 0);
+    compactInPlace(this.particles, isLifePositive);
+    if (this._particleWriteIdx >= this.particles.length) {
+      this._particleWriteIdx = 0;
+    }
 
-    for (const ft of this.floatingTexts) {
+    for (let i = 0; i < this.floatingTexts.length; i++) {
+      const ft = this.floatingTexts[i];
       ft.y -= 0.65 * dt;
       ft.life -= dt;
     }
-    this.floatingTexts = this.floatingTexts.filter((ft) => ft.life > 0);
+    compactInPlace(this.floatingTexts, isLifePositive);
+    if (this._floatingTextWriteIdx >= this.floatingTexts.length) {
+      this._floatingTextWriteIdx = 0;
+    }
   }
 
   // ============================================================
@@ -1940,6 +2043,7 @@ export class BattleEngine {
     if (code === 'Escape') {
       this.focusLane = null;
       this.shovelMode = false;
+      this.refreshAimTarget();
       this.emitHud();
       return;
     }
@@ -2051,7 +2155,7 @@ export class BattleEngine {
     }
 
     // Dynamically resolve best target on every keystroke (never locked to a dead/stale monster!)
-    const target = this.getAimTarget();
+    const target = this.aimTarget && this.aimTarget.hp > 0 ? this.aimTarget : this.refreshAimTarget();
     const shotLane = target
       ? target.lane
       : this.focusLane !== null
@@ -2104,6 +2208,9 @@ export class BattleEngine {
       const odMult = this.redOverdriveTimer > 0 ? 1.25 : 1.0;
       const chipDmg = Math.round(22 * this.atkMult * comboMult * aimBonus * odMult);
       this.damageEnemyDirect(target, chipDmg, '#38bdf8', { breakArmor: true, showDmg: true });
+      if (target.hp <= 0) {
+        this.refreshAimTarget();
+      }
     } else {
       this.spawnParticles(shotX, shotLane, '#38bdf8', 8);
     }
@@ -2151,7 +2258,7 @@ export class BattleEngine {
     }
 
     // Pick live enemy target (if lastTarget just died on chip hit, seamlessly redirect finisher to next threat!)
-    const enemy = lastTarget && lastTarget.hp > 0 ? lastTarget : this.getAimTarget();
+    const enemy = lastTarget && lastTarget.hp > 0 ? lastTarget : this.refreshAimTarget();
     const lane = enemy ? enemy.lane : fallbackLane;
 
     sound.sniperKill(this.combo);
@@ -2208,6 +2315,7 @@ export class BattleEngine {
       if (enemy.hp <= 0 && wasAlive) {
         this.awardKillBounty(enemy, lenMult);
       }
+      this.refreshAimTarget();
     } else {
       // No living enemy in the split second -> still trigger resonance on fallback lane if allies exist
       const laneAllies = this.getLaneMechas(lane);
@@ -2705,10 +2813,9 @@ export class BattleEngine {
 
   spawnParticles(x, lane, color, count = 8) {
     for (let i = 0; i < count; i++) {
-      if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
       const ang = Math.random() * Math.PI * 2;
       const spd = 0.6 + Math.random() * 2.2;
-      this.particles.push({
+      const pt = {
         x,
         y: lane,
         vx: Math.cos(ang) * spd,
@@ -2717,13 +2824,18 @@ export class BattleEngine {
         color,
         life: 0.25 + Math.random() * 0.25,
         maxLife: 0.5,
-      });
+      };
+      if (this.particles.length < MAX_PARTICLES) {
+        this.particles.push(pt);
+      } else {
+        this.particles[this._particleWriteIdx] = pt;
+        this._particleWriteIdx = (this._particleWriteIdx + 1) % MAX_PARTICLES;
+      }
     }
   }
 
   addFloatingText(x, lane, text, color = '#fde047', size = 16) {
-    if (this.floatingTexts.length >= MAX_FLOATING_TEXTS) this.floatingTexts.shift();
-    this.floatingTexts.push({
+    const ft = {
       x,
       y: lane,
       text,
@@ -2731,7 +2843,13 @@ export class BattleEngine {
       size,
       life: 0.9,
       maxLife: 0.9,
-    });
+    };
+    if (this.floatingTexts.length < MAX_FLOATING_TEXTS) {
+      this.floatingTexts.push(ft);
+    } else {
+      this.floatingTexts[this._floatingTextWriteIdx] = ft;
+      this._floatingTextWriteIdx = (this._floatingTextWriteIdx + 1) % MAX_FLOATING_TEXTS;
+    }
   }
 
   notifyKeyboardShown() {
@@ -2810,7 +2928,7 @@ export class BattleEngine {
   }
 
   getHudSnapshot() {
-    const aimTarget = this.phase === 'combat' ? this.getAimTarget() : null;
+    const aimTarget = this.phase === 'combat' && this.aimTarget && this.aimTarget.hp > 0 ? this.aimTarget : null;
     let primaryCode = null;
     const candidateCodes = [];
 
@@ -2855,6 +2973,7 @@ export class BattleEngine {
       overheatHeat: this.overheatHeat,
       activePrompt,
       nextPrompt,
+      aimTarget,
       aimLane: aimTarget ? aimTarget.lane : null,
       focusLane: this.focusLane,
       isManualFocus: this.focusLane !== null,
