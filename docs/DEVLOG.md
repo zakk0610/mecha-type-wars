@@ -584,3 +584,17 @@
   - 靜態背景與格線紋理採無頭安全離屏快取（`_bgCache`），僅於尺寸／關卡／圖片載入變化時重建，維持 60/120Hz 零卡頓與雙解析度（`1280×712`、`1024×660`）零捲軸一屏佈局。
 - **順帶修復與自動化回歸**：
   - 修正守城模式 10 連擊狂熱光能浮字誤呼叫 `this.spawnText` 導致的執行期例外（改為 `this.addFloatingText`），並補齊 `skipPrep` 與 10 連擊狂熱模式共 5 項單元測試；通過 `professional-copy-reader` 唯讀文案減法審閱、瀏覽器實機截圖驗收與 Rebase 後全套 `lint`／`test:unit:dot`／`build`／`build:single` 全綠燈。
+
+---
+
+## 2026-12-27｜v4.6 大廳司令部機庫實景背景強化 × 7 台我方機甲眼部零重複重塑
+
+- **大廳／整備設定頁司令部機庫實景背景（`src/assets/backgrounds/bg_lobby_hangar.webp`、`src/style.css`、`src/main.js`、`src/pvz/mainPvz.js`）**：
+  - 全新產出 2D 賽璐珞原創「天穹機甲司令部整備機庫」16:9 寬景插畫（壓縮為 `1024×576` WebP、`80.5 KB` 確保同時支援 GitHub Pages 與單檔離線版內嵌），以兩側鋼鐵整備吊臂、暖黃工作燈、全景天窗晨光與發光青色彈射甲板包圍中央介面，徹底擺脫原本單調深藍純色漸層。
+  - 經典與守城雙模式皆同步切換 `body.in-battle` 與 `body.dataset.lobbyTab`，在非戰鬥分頁（`出擊`／`強化`／`機甲`／`成就`／`存檔`）以固定無捲動卡頓圖層（`body:not(.in-battle)::before/::after`）搭配分頁專屬環境光暈與半透高對比裝甲面板呈現（全程 **零 `backdrop-filter`**、零連續濾鏡動畫），進入戰鬥後自動隱藏保持畫布專注與幀率流暢。
+- **我方 7 台機甲專屬眼部／護目鏡零重複重塑（`src/assets/sprites/mecha_*.webp`、`docs/MECHA_DESIGN_LOG.md`）**：
+  - 針對原 7 機眼部收斂為 2 套公版的同質問題，保留 `saber` 標竿並以單一原圖錨點重繪其餘 6 機眼臉，打造 7 款 100% 獨立且零鋼彈雷同的眼部幾何：`shield`（厚實 T 字騎士防暴護目窗）、`beam`（不對稱大圓形狙擊光學單鏡＋細感測條）、`falcon`（超音速尖銳飛翼反光飛行員墨鏡）、`missile`（燻黑防爆玻璃罩＋雙圓形光學鏡頭眼）、`saber`（深邃武士雙銳角冰青眼）、`funnel`（纖細一字環繞光帶護目鏡）、`ace`（徹底去鋼彈化之星穹深藍全罩面甲＋四芒星輝＆雙星弧光紋＋拱形日輪金冠）。
+  - 全 6 張新圖皆經雙道去背 despill 與接地鎖定（`256×256`、`maxY=247`、`chroma_leak=0`），於合成 QA 表驗證 80px 實戰縮圖、灰階與雙背景辨識度全數通過。
+- **回歸守門與實機驗收（`tests/unit/copy-guard.test.mjs`）**：
+  - 新增單元測試鎖定 `bg_lobby_hangar.webp` 存在與載入、CSS 零 `backdrop-filter` 平板效能紅線，以及雙模式 `in-battle`／`lobbyTab` 切換；實機預覽調亮機庫底圖明暗平衡並通過全套 `lint`、`test:unit:dot`、`build` 與 `build:single`。
+

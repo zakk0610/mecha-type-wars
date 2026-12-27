@@ -69,6 +69,7 @@ function saveAndRender() {
 function renderHome() {
   closeInfoModal();
   document.body.classList.remove('in-battle');
+  document.body.dataset.lobbyTab = activeTab;
   const availStat = getAvailableStatPoints(save);
   const availTalent = getAvailableTalentPoints(save);
   const totalStars = getTotalStars(save);
@@ -815,6 +816,7 @@ function startBattle(stage) {
   }
 
   document.body.classList.add('in-battle');
+  delete document.body.dataset.lobbyTab;
   const kbCollapsed = save.settings.kbCollapsed !== false;
 
   appEl.innerHTML = `

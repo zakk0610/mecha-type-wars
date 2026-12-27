@@ -132,3 +132,30 @@ test('both Classic and PvZ lobbies display the feedback email footer', () => {
   }
 });
 
+test('both Classic and PvZ lobbies wire the command hangar backdrop without backdrop-filter perf regressions', () => {
+  assert.ok(
+    fs.existsSync(path.resolve('src/assets/backgrounds/bg_lobby_hangar.webp')),
+    'bg_lobby_hangar.webp must exist in src/assets/backgrounds/'
+  );
+  for (const cssPath of ['src/style.css', 'src/pvz/stylePvz.css']) {
+    const css = fs.readFileSync(path.resolve(cssPath), 'utf8');
+    assert.equal(
+      /backdrop-filter\s*:/i.test(css),
+      false,
+      `${cssPath} must not use backdrop-filter (tablet GPU perf guardrail)`
+    );
+  }
+  const styleCss = fs.readFileSync(path.resolve('src/style.css'), 'utf8');
+  assert.ok(
+    styleCss.includes('bg_lobby_hangar.webp'),
+    'src/style.css must reference bg_lobby_hangar.webp for lobby backdrop'
+  );
+  for (const rel of ['src/main.js', 'src/pvz/mainPvz.js']) {
+    const src = fs.readFileSync(path.resolve(rel), 'utf8');
+    assert.ok(src.includes("classList.remove('in-battle')"), `${rel} must remove in-battle in lobby`);
+    assert.ok(src.includes("classList.add('in-battle')"), `${rel} must add in-battle when starting battle`);
+    assert.ok(src.includes('dataset.lobbyTab'), `${rel} must sync body.dataset.lobbyTab for lobby ambient tint`);
+  }
+});
+
+

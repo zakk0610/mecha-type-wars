@@ -170,6 +170,8 @@ function renderUnitDots(activeCount, cap, isCapped) {
 // ============================================================
 function renderHome() {
   closeInfoModal();
+  document.body.classList.remove('in-battle');
+  document.body.dataset.lobbyTab = activeTab;
   const availStat = getAvailableStatPoints(save);
   const availTalent = getAvailableTalentPoints(save);
   const totalStars = getTotalStars(save);
@@ -1389,6 +1391,8 @@ function showResetConfirmModal() {
 function startBattle(stage) {
   closeInfoModal();
   closeStarHelpModal();
+  document.body.classList.add('in-battle');
+  delete document.body.dataset.lobbyTab;
   if (activeRenderer) {
     activeRenderer.destroy();
     activeRenderer = null;
