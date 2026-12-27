@@ -157,6 +157,16 @@
   - `3ccafb1`：v4.6 我方 7 機眼部零重複重塑（含 `ace` 去鋼彈化）＋大廳司令部機庫背景
   - 查閱單機歷代圖檔演進：`git log --stat -- src/assets/sprites/mecha_ace.webp`（或於 GitHub Commit 頁面直接點選 Image Diff 滑桿比對前後版差異）
 
+### 2026-12-27｜v4.8 基地大砲 0.5 秒全版天賦特寫（Snap Cut-In）4 張 2D 賽璐珞插畫
+- **視覺定位與共用規格**：配合雙模式基地大砲 0.5 秒全版快切特寫（`src/engine/cannonCutinRenderer.js`），產出 4 張 16:9 寬景 2D 賽璐珞機甲砲口蓄能特寫 WebP（`768×432`，合計 `265.7 KB`，全數統一**朝右開火**對齊主戰場砲擊方向、零文字浮水印），並透過 `src/engine/sprites.js` 靜態匯入預載（相容 GitHub Pages 與單檔離線打包）。
+
+| 縮圖預覽 | 天賦分支 (`branch`) | 檔案路徑與容量 | 主視覺與色票設定 | 對應 3 種大砲必殺招名 |
+|---|---|---|---|---|
+| <img src="../src/assets/cutins/cutin_default.webp" width="180" alt="基地主砲預設特寫" /> | `default`（未配點預設） | `src/assets/cutins/cutin_default.webp`（`66.5 KB`） | 白藍金標準要塞主砲＋電光青環狀蓄能弧（`#38bdf8` / `#0c1f3a`） | `基地震波砲！`／`基地急凍砲！`／`基地滅星砲！` |
+| <img src="../src/assets/cutins/cutin_assault.webp" width="180" alt="烈焰猛攻特寫" /> | `assault`（烈焰猛攻） | `src/assets/cutins/cutin_assault.webp`（`66.0 KB`） | 紅金重裝雙聯高熱砲＋排熱蒸氣與熾烈爆炎漩渦（`#ef4444` / `#3a0e0e`） | `烈焰震波砲！`／`紅蓮急凍砲！`／`焚天滅星砲！` |
+| <img src="../src/assets/cutins/cutin_ironwall.webp" width="180" alt="鐵壁大軍特寫" /> | `ironwall`（鐵壁大軍） | `src/assets/cutins/cutin_ironwall.webp`（`68.9 KB`） | 藍銀重甲要塞展開＋六角能量護盾與雙肩聯動軌道砲（`#3b82f6` / `#0e1e3f`） | `鐵壁震波砲！`／`冰壁急凍砲！`／`要塞滅星砲！` |
+| <img src="../src/assets/cutins/cutin_navigator.webp" width="180" alt="控場大砲特寫" /> | `navigator`（控場大砲） | `src/assets/cutins/cutin_navigator.webp`（`64.3 KB`） | 紫銀長距電磁軌道砲＋電青紫星環瞄準陣列（`#a855f7` / `#251042`） | `超頻震波砲！`／`極光急凍砲！`／`星軌滅星砲！` |
+
 ---
 
 ## 四、未來造型研發保留區（Roadmap）

@@ -987,6 +987,13 @@ export class SoundEngine {
     this.playTone(160, 0.22, 'sawtooth', 0.12, 42);
   }
 
+  cannonCutin(type = 'knockback', branch = 'default') {
+    const startFreq = type === 'freeze' ? 520 : type === 'pierce' ? 240 : 320;
+    const endFreq = branch === 'navigator' ? 1480 : branch === 'assault' ? 1120 : 1260;
+    this.playTone(startFreq, 0.22, 'sawtooth', 0.12, endFreq);
+    this.playTone(startFreq * 1.5, 0.18, 'triangle', 0.1, endFreq * 1.25);
+  }
+
   cannon(type = 'knockback') {
     if (type === 'freeze') {
       this.playTone(1200, 0.35, 'sine', 0.14, 420);

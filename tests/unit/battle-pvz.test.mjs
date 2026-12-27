@@ -301,10 +301,15 @@ test('base cannon charges only on 3+ combo streak and fires across all lanes', (
   engine.handleKeyCode(hud.primaryCode || hud.candidateCodes[0]);
   assert.ok(engine.cannonCharge > 0);
 
-  // Force full charge and fire Space
+  // Force full charge and fire Space (triggers 0.5s freeze cut-in, then all-lane knockback)
   engine.cannonCharge = engine.turretDef.chargeTime;
   const x0Before = engine.enemies[0].x;
   assert.equal(engine.fireBaseCannon(), true);
+  assert.ok(engine.cannonCutin && engine.cannonCutin.duration === 0.5, 'PvZ cannon must start 0.5s cut-in');
+  engine.update(0.25);
+  assert.equal(engine.enemies[0].x, x0Before, 'Enemies must stay frozen during 0.5s cut-in');
+  engine.update(0.25);
+  assert.equal(engine.cannonCutin, null, 'Cut-in must end cleanly after 0.5s');
   assert.ok(engine.enemies[0].x > x0Before, 'Knockback cannon pushes all lanes back');
 });
 
@@ -813,6 +818,46 @@ test('PvZ economy calibration: accuracy scaling, repeat decay, anti-cheese keybo
   assert.ok(a1Eng.redOverdriveTimer >= 5.0, 'Talent a1 must still trigger redOverdriveTimer');
   assert.equal(a1Eng.feverTimer, 0, 'Talent a1 must not trigger feverTimer');
   assert.equal(a1Eng.feverBonusGold, 0, 'Talent a1 must not accumulate Fever gold');
+});
+
+test('PvZ cannon cut-in routes save.talents branch and preserves combo during 0.5s freeze', () => {
+  const save = createDefaultSave();
+  save.talents = ['c1', 'c2'];
+  save.selectedTurret = 'freeze';
+  save.settings.skipPrep = true;
+
+  const engine = new BattleEngine(STAGES[0], save, null, {});
+  engine.running = true;
+  const mob = engine.spawnEnemy('tank', 1, false);
+  mob.x = 5.5;
+  engine.syncTargetPrompts();
+  engine.combo = 9;
+  const timeBefore = engine.time;
+
+  engine.cannonCharge = engine.turretDef.chargeTime;
+  assert.equal(engine.fireBaseCannon(), true);
+  assert.ok(engine.cannonCutin, 'PvZ cannon must trigger cut-in');
+  assert.equal(engine.cannonCutin.branch, 'navigator', 'PvZ save.talents array must resolve dominant branch');
+  assert.equal(engine.cannonCutin.title, '極光急凍砲！');
+
+  // Mid-cut-in freeze & mistype immunity
+  engine.update(0.25);
+  assert.equal(engine.time, timeBefore, 'PvZ battle time must freeze during cut-in');
+  assert.equal(mob.x, 5.5, 'PvZ enemy position must freeze during cut-in');
+  engine.handleKeyCode('KeyZ');
+  engine.handleKeyCode('KeyX');
+  assert.equal(engine.combo, 9, 'PvZ keystrokes during cut-in must not break combo');
+  assert.equal(engine.misses, 0, 'PvZ keystrokes during cut-in must not count as misses');
+  assert.equal(engine.overheatHeat, 0, 'PvZ keystrokes during cut-in must not add overheat');
+
+  // Complete 0.5s cut-in -> freeze cannon impact fires seamlessly
+  engine.update(0.25);
+  assert.equal(engine.cannonCutin, null);
+  assert.ok(mob.stunTimer >= 4.5, 'Freeze cannon must apply stun after 0.5s cut-in');
+  assert.ok(
+    engine.floatingTexts.some((ft) => ft.text.includes('極光急凍砲！')),
+    'PvZ impact callout must reflect navigator freeze title'
+  );
 });
 
 

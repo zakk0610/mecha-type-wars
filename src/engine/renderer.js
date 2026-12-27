@@ -5,6 +5,7 @@
 // - Combat Juice: sniper lock reticle, parabolic missiles, slash arcs, shockwaves, hit flash
 
 import { preloadAllSprites, getSprite } from './sprites.js';
+import { drawCannonCutin } from './cannonCutinRenderer.js';
 
 const STAGE_THEMES = {
   meadow: { skyTop: '#38bdf8', skyBot: '#e0f2fe', hill: '#86efac', ground: '#4ade80', lane: '#dcfce7', border: '#22c55e' },
@@ -383,6 +384,11 @@ export class BattleRenderer {
     }
 
     ctx.restore();
+
+    // 12. 0.5s Full-Screen Base Cannon Talent Cut-In (drawn outside shake transform)
+    if (state.cannonCutin) {
+      drawCannonCutin(ctx, W, H, state.cannonCutin);
+    }
   }
 
   drawBackdropDecor(ctx, W, time, theme) {

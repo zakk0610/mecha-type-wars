@@ -8,9 +8,10 @@
 // - Structural Anti-AFK (Zero punitive power outage!) + Per-lane Orbital Sweepers + Shootable/Clickable Airdrops.
 
 import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, AIRDROP_CHIPS, GRID_COLS } from './gameDataPvz.js';
-import { DIFFICULTY_REWARD_MULT, getAccuracyRewardMult } from '../data/gameData.js';
+import { DIFFICULTY_REWARD_MULT, getAccuracyRewardMult, getCannonCutinConfig } from '../data/gameData.js';
 import { generateUniquePrompt, CODE_TO_KEY } from '../data/keyboardMap.js';
 import { getEvolutionStage, getBaseEvolutionStage } from './storagePvz.js';
+import { getDominantTalentBranch } from '../engine/storage.js';
 import { sound } from '../engine/audio.js';
 
 const MAX_PARTICLES = 180;
@@ -79,6 +80,8 @@ export class BattleEngine {
     // Base Turret (3+ combo charging)
     this.turretDef = BASE_TURRETS.find((t) => t.id === save.selectedTurret) || BASE_TURRETS[0];
     this.cannonCharge = 0;
+    this.dominantTalentBranch = getDominantTalentBranch(save);
+    this.cannonCutin = null;
 
     // Energy
     const baseStart = stage.startEnergy || 120;
@@ -681,6 +684,7 @@ export class BattleEngine {
 
   stop() {
     this.running = false;
+    this.cannonCutin = null;
     if (this.rafId !== null && typeof cancelAnimationFrame !== 'undefined') {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -699,6 +703,15 @@ export class BattleEngine {
   // ============================================================
   update(dt) {
     if (!this.running) return;
+    if (this.cannonCutin) {
+      this.cannonCutin.timer = Math.max(0, this.cannonCutin.timer - dt);
+      if (this.cannonCutin.timer <= 0) {
+        const completed = this.cannonCutin;
+        this.cannonCutin = null;
+        this.executeBaseCannonImpact(completed);
+      }
+      return;
+    }
     this.time += dt;
 
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
@@ -1521,7 +1534,7 @@ export class BattleEngine {
   // Core Input Handler: Decoupled Central Typing Deck + Auto-Aim Resonance!
   // ============================================================
   handleKeyCode(code) {
-    if (!this.running || this.paused) return;
+    if (!this.running || this.paused || this.cannonCutin) return;
 
     if (code === 'Escape') {
       this.focusLane = null;
@@ -2051,8 +2064,21 @@ export class BattleEngine {
   // ============================================================
   fireBaseCannon() {
     if (this.phase !== 'combat') return false;
-    if (this.cannonCharge < this.turretDef.chargeTime) return false;
+    if (this.cannonCharge < this.turretDef.chargeTime || this.cannonCutin) return false;
     this.cannonCharge = 0;
+
+    const cfg = getCannonCutinConfig(this.turretDef.id, this.dominantTalentBranch);
+    this.cannonCutin = {
+      ...cfg,
+      timer: cfg.duration,
+    };
+    sound.cannonCutin(this.turretDef.id, cfg.branch);
+    this.emitHud();
+    return true;
+  }
+
+  executeBaseCannonImpact(cutin = null) {
+    if (!this.running || this.phase !== 'combat') return;
 
     const dmg = Math.round(this.turretDef.baseDmg * this.defMult);
     sound.cannon(this.turretDef.id);
@@ -2063,8 +2089,9 @@ export class BattleEngine {
       this.laneFlashes.push({ lane: l, color: this.turretDef.color, life: 0.38, maxLife: 0.38 });
     }
 
+    const callout = cutin?.title || `${this.turretDef.name}！`;
     if (this.turretDef.id === 'knockback') {
-      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, '⚡ 全路震波砲！', '#38bdf8', 21);
+      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, `⚡ ${callout}`, '#38bdf8', 21);
       for (const e of this.enemies) {
         if (e.hp <= 0) continue;
         if (e.charging) {
@@ -2075,14 +2102,14 @@ export class BattleEngine {
         e.stunTimer = Math.max(e.stunTimer, 1.2 + this.stunBonus);
       }
     } else if (this.turretDef.id === 'freeze') {
-      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, '❄️ 全場急凍砲！', '#22d3ee', 21);
+      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, `❄️ ${callout}`, '#22d3ee', 21);
       for (const e of this.enemies) {
         if (e.hp <= 0) continue;
         this.damageEnemyDirect(e, dmg, '#22d3ee', { breakArmor: true });
         e.stunTimer = Math.max(e.stunTimer, 4.5 + this.stunBonus);
       }
     } else if (this.turretDef.id === 'pierce') {
-      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, '🔥 滅星砲！', '#f97316', 21);
+      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, `🔥 ${callout}`, '#f97316', 21);
       const targets = [...this.enemies]
         .filter((e) => e.hp > 0)
         .sort((a, b) => (b.isBoss ? 100 : 0) + (b.armored ? 40 : 0) - a.x - ((a.isBoss ? 100 : 0) + (a.armored ? 40 : 0) - b.x))
@@ -2094,7 +2121,6 @@ export class BattleEngine {
     }
 
     this.emitHud();
-    return true;
   }
 
   // ============================================================

@@ -260,6 +260,71 @@ export const BASE_TURRETS = [
   },
 ];
 
+export const CANNON_CUTIN_DURATION = 0.5;
+
+export const CANNON_CUTIN_META = {
+  default: {
+    branch: 'default',
+    badge: '基地主砲',
+    accent: '#38bdf8',
+    bgTint: '#0c1f3a',
+    titles: {
+      knockback: '基地震波砲！',
+      freeze: '基地急凍砲！',
+      pierce: '基地滅星砲！',
+    },
+  },
+  assault: {
+    branch: 'assault',
+    badge: '烈焰猛攻',
+    accent: '#ef4444',
+    bgTint: '#3a0e0e',
+    titles: {
+      knockback: '烈焰震波砲！',
+      freeze: '紅蓮急凍砲！',
+      pierce: '焚天滅星砲！',
+    },
+  },
+  ironwall: {
+    branch: 'ironwall',
+    badge: '鐵壁大軍',
+    accent: '#3b82f6',
+    bgTint: '#0e1e3f',
+    titles: {
+      knockback: '鐵壁震波砲！',
+      freeze: '冰壁急凍砲！',
+      pierce: '要塞滅星砲！',
+    },
+  },
+  navigator: {
+    branch: 'navigator',
+    badge: '控場大砲',
+    accent: '#a855f7',
+    bgTint: '#251042',
+    titles: {
+      knockback: '超頻震波砲！',
+      freeze: '極光急凍砲！',
+      pierce: '星軌滅星砲！',
+    },
+  },
+};
+
+export function getCannonCutinConfig(turretId, branch = 'default') {
+  const turret = BASE_TURRETS.find((t) => t.id === turretId) || BASE_TURRETS[0];
+  const meta = CANNON_CUTIN_META[branch] || CANNON_CUTIN_META.default;
+  return {
+    branch: meta.branch,
+    turretId: turret.id,
+    icon: turret.icon,
+    badge: meta.badge,
+    title: meta.titles[turret.id] || `${turret.name}！`,
+    accentColor: meta.accent,
+    beamColor: turret.color,
+    bgTint: meta.bgTint,
+    duration: CANNON_CUTIN_DURATION,
+  };
+}
+
 export const ENEMY_TYPES = {
   cube: {
     id: 'cube',

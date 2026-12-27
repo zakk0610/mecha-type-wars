@@ -662,3 +662,19 @@
   - 保留 `kbCollapsed: true` 預設一屏排版，新增明確 `blindMode` 切換鈕與 `notifyKeyboardShown()` 戰中開鍵盤取消盲打加成，避免新手開局白拿倍率；拆離狂熱計時器（`feverTimer`）與天賦 `a1`（5 連擊加速），避免點 `a1` 偷噴狂熱金幣；補齊守城機甲 `MAX_UNIT_LEVEL = 20` 滿級封頂鎖定。
 - **結算透明明細與回歸守門（`src/main.js`、`src/pvz/mainPvz.js`、`src/ui/starHelpModal.js`、`tests/unit/*.test.mjs`）**：
   - 雙模式結算彈窗皆新增精簡倍率明細條（顯示難度盲打、精準／準度提醒、重刷、升星與狂熱加成），並補齊經典、守城與存檔全套經濟與無盡模式回歸測試。
+
+---
+
+## 2026-12-27｜v4.8 基地大砲 0.5 秒全版暫停特寫（依主天賦流派分流 × 雙模式防打斷）
+
+- **4 張天賦流派 2D 賽璐珞特寫圖與資源預載（`src/assets/cutins/*.webp`、`src/engine/sprites.js`、`docs/MECHA_DESIGN_LOG.md`）**：
+  - 產出 4 張 `768×432` WebP 朝右開火特寫（合計 `265.7 KB`，零文字）：`cutin_default.webp`（基地主砲預設）、`cutin_assault.webp`（烈焰猛攻紅金雙聯爆炎砲）、`cutin_ironwall.webp`（鐵壁大軍藍銀六角護盾要塞砲）、`cutin_navigator.webp`（控場大砲紫銀電磁星環軌砲），透過 Vite 靜態匯入預載，完整支援 GitHub Pages 與單檔離線打包。
+- **主天賦分流、12 組招名與蓄能音效（`src/data/gameData.js`、`src/engine/storage.js`、`src/engine/audio.js`）**：
+  - `gameData.js` 新增 `CANNON_CUTIN_DURATION = 0.5`、`CANNON_CUTIN_META` 與 `getCannonCutinConfig()`，依 4 支天賦分流 × 3 種大砲（震波／急凍／滅星）組合出 12 組不重複必殺招名與光束色票。
+  - `storage.js` 新增 `getDominantTalentBranch(save)`（相容經典 `talentRanks` 與守城 `talents` 陣列），先比三系投入點數，同分依序以關鍵核心天賦（Keystone）及對應屬性配點（`atk`/`def`/`eco`）決勝，未點天賦回落 `default`。
+  - `audio.js` 新增 `cannonCutin(type, branch)` 雙振盪器蓄能切入音效，緊接原本砲擊音效。
+- **雙模式 0.5 秒快切暫停演出與防誤觸（`src/engine/cannonCutinRenderer.js`、`src/engine/battle.js`、`src/engine/renderer.js`、`src/pvz/battlePvz.js`、`src/pvz/rendererPvz.js`）**：
+  - 新增共用 `drawCannonCutin()`（`0.00–0.10s` 斜切暗幕＋特寫滑入、`0.10–0.40s` 砲口大砲色星芒與招名定格、`0.40–0.50s` 白光爆開無縫銜接光束轟擊），嚴守零 `shadowBlur` 與批次速度線 Canvas 效能不變量，並於震動變換外層繪製避免晃動暈眩。
+  - 經典橫推與守城雙模式皆於 `fireBaseCannon()` 進入 0.5 秒凍結期：全面凍結場上敵我移動、攻擊、狂熱與關卡計時器，並於 `handleKeyCode()` 期間忽略鍵盤誤觸（不斷連擊、不記失誤、不增過熱）；`stop()`／結束戰鬥主動清除並二次防護，滿 0.5 秒無縫執行原本大砲衝擊。
+- **回歸測試與雙模式驗證（`tests/unit/battle-v2.test.mjs`、`tests/unit/battle-pvz.test.mjs`、`tests/unit/copy-guard.test.mjs`）**：
+  - 補齊天賦分流與同分決勝規則、12 組招名唯一性、經典與守城 0.5 秒凍結防斷連擊、防重複觸發、`stop()` 取消延遲衝擊、4 張圖檔存在及零 `shadowBlur` 守門測試；全套 `lint`、`test:unit:dot`（81/81）、`build`、`build:single` 通過。

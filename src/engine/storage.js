@@ -747,6 +747,36 @@ export function getSelectedKeystone(save) {
   return null;
 }
 
+const BRANCH_STAT_TIEBREAK = {
+  assault: 'atk',
+  ironwall: 'def',
+  navigator: 'eco',
+};
+
+export function getDominantTalentBranch(save) {
+  if (!save) return 'default';
+  const branches = ['assault', 'ironwall', 'navigator'];
+  const scores = branches.map((branch) => ({
+    branch,
+    pts: getBranchPoints(save, branch),
+  }));
+  const maxPts = Math.max(...scores.map((s) => s.pts));
+  if (maxPts <= 0) return 'default';
+
+  const tied = scores.filter((s) => s.pts === maxPts);
+  if (tied.length === 1) return tied[0].branch;
+
+  const keystoneId = getSelectedKeystone(save);
+  const keystoneBranch = keystoneId ? TALENT_MAP.get(keystoneId)?.branch : null;
+  if (keystoneBranch && tied.some((s) => s.branch === keystoneBranch)) {
+    return keystoneBranch;
+  }
+
+  const stats = save.statPointsSpent || {};
+  tied.sort((a, b) => (stats[BRANCH_STAT_TIEBREAK[b.branch]] || 0) - (stats[BRANCH_STAT_TIEBREAK[a.branch]] || 0));
+  return tied[0].branch;
+}
+
 export function canAllocateTalent(save, id) {
   const node = TALENT_MAP.get(id);
   if (!node) return { ok: false, reason: 'invalid' };

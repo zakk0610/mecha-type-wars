@@ -15,6 +15,7 @@ const USER_FACING_FILES = [
   'src/ui/infoModal.js',
   'src/ui/starHelpModal.js',
   'src/engine/renderer.js',
+  'src/engine/cannonCutinRenderer.js',
   'src/engine/battle.js',
   'src/engine/storage.js',
   'src/engine/audio.js',
@@ -185,6 +186,20 @@ test('lobby screens define properly encoded mecha tactical SVG cursors scoped ou
   assert.ok(
     styleCss.includes("body:not(.in-battle) input[type='text']"),
     'lobby text inputs must keep native text cursor for save code editing'
+  );
+});
+
+test('all 4 cannon cut-in artworks exist and cannonCutinRenderer maintains zero-shadowBlur invariant', () => {
+  for (const name of ['cutin_default.webp', 'cutin_assault.webp', 'cutin_ironwall.webp', 'cutin_navigator.webp']) {
+    const filePath = path.resolve('src/assets/cutins', name);
+    assert.ok(fs.existsSync(filePath), `Missing cannon cut-in asset: ${name}`);
+    assert.ok(fs.statSync(filePath).size > 5000, `Cut-in asset ${name} appears unexpectedly empty`);
+  }
+  const rendererSrc = fs.readFileSync(path.resolve('src/engine/cannonCutinRenderer.js'), 'utf8');
+  assert.equal(
+    /shadowBlur\s*=/.test(rendererSrc),
+    false,
+    'cannonCutinRenderer.js must never assign ctx.shadowBlur (Canvas hot-loop perf invariant)'
   );
 });
 

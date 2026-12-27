@@ -6,6 +6,7 @@
 //   Hover/Recommended Placement Guides, Mark Indicators, and Zero-ShadowBlur Hot Loops.
 
 import { preloadAllSprites, getSprite } from '../engine/sprites.js';
+import { drawCannonCutin } from '../engine/cannonCutinRenderer.js';
 
 const STAGE_THEMES = {
   meadow: {
@@ -426,6 +427,11 @@ export class BattleRenderer {
     }
 
     ctx.restore();
+
+    // 16. 0.5s Full-Screen Base Cannon Talent Cut-In (drawn outside shake transform)
+    if (state.cannonCutin) {
+      drawCannonCutin(ctx, m.W, m.H, state.cannonCutin);
+    }
   }
 
   drawTopPill(ctx, W, text, bgColor, fgColor) {

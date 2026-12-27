@@ -13,12 +13,14 @@ import {
   AIRDROP_CHIPS,
   KB_MODES,
   getAccuracyRewardMult,
+  getCannonCutinConfig,
 } from '../data/gameData.js';
 import { CODE_TO_KEY, FINGER_LABELS, generateUniquePrompt } from '../data/keyboardMap.js';
 import {
   getEvolutionStage,
   getBaseEvolutionStage,
   getTalentRank,
+  getDominantTalentBranch,
   getEffectiveKbMode,
   getRewardMultiplier,
   recordKeyStat,
@@ -124,6 +126,8 @@ export class BattleEngine {
     this.maxWalletLevel = 5;
     this.energy = 30 + (this.ecoM5 ? 70 : 0) + c3Rank * 30;
     this.cannonCharge = 0;
+    this.dominantTalentBranch = getDominantTalentBranch(save);
+    this.cannonCutin = null;
     this.reactorTimer = 0;
     this.overflowTriggerCd = 0;
 
@@ -423,6 +427,7 @@ export class BattleEngine {
 
   stop() {
     this.running = false;
+    this.cannonCutin = null;
     sound.setBgmCombo(0);
     if (this.rafId) cancelAnimationFrame(this.rafId);
   }
@@ -524,7 +529,7 @@ export class BattleEngine {
   // Keyboard Input Handling (Single Focus: Battlefield Targets!)
   // ============================================================
   handleKeyCode(code, opts = {}) {
-    if (!this.running || this.paused) return;
+    if (!this.running || this.paused || this.cannonCutin) return;
     const fromVirtual = Boolean(opts?.fromVirtual);
 
     // Spacebar = Fire Base Fortress Cannon!
@@ -1497,8 +1502,21 @@ export class BattleEngine {
   }
 
   fireBaseCannon() {
-    if (this.cannonCharge < this.turretDef.chargeTime) return false;
+    if (this.cannonCharge < this.turretDef.chargeTime || this.cannonCutin) return false;
     this.cannonCharge = 0;
+
+    const cfg = getCannonCutinConfig(this.turretDef.id, this.dominantTalentBranch);
+    this.cannonCutin = {
+      ...cfg,
+      timer: cfg.duration,
+    };
+    sound.cannonCutin(this.turretDef.id, cfg.branch);
+    this.emitHud();
+    return true;
+  }
+
+  executeBaseCannonImpact(cutin = null) {
+    if (!this.running) return;
     sound.cannon(this.turretDef.id);
     this.triggerShake(15, 0.36);
 
@@ -1545,9 +1563,9 @@ export class BattleEngine {
       this.spawnText(210, gy - 118, '🔥 全軍狂暴！', '#4ade80', 18);
     }
 
-    this.spawnText(420, 118, `${this.turretDef.icon} ${this.turretDef.name}！`, this.turretDef.color, 24);
+    const callout = cutin?.title || `${this.turretDef.name}！`;
+    this.spawnText(420, 118, `${this.turretDef.icon} ${callout}`, this.turretDef.color, 24);
     this.emitHud();
-    return true;
   }
 
   // ============================================================
@@ -1903,6 +1921,16 @@ export class BattleEngine {
   }
 
   update(dt) {
+    if (this.cannonCutin) {
+      this.cannonCutin.timer = Math.max(0, this.cannonCutin.timer - dt);
+      if (this.cannonCutin.timer <= 0) {
+        const completed = this.cannonCutin;
+        this.cannonCutin = null;
+        this.executeBaseCannonImpact(completed);
+      }
+      return;
+    }
+
     this.time += dt;
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     if (this.feverTimer > 0) this.feverTimer = Math.max(0, this.feverTimer - dt);

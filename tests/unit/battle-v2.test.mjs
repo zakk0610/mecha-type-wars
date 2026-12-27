@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, DEMON_STAGES, MECHA_UNITS, BASE_TURRETS } from '../../src/data/gameData.js';
+import {
+  STAGES,
+  DEMON_STAGES,
+  MECHA_UNITS,
+  BASE_TURRETS,
+  CANNON_CUTIN_DURATION,
+  CANNON_CUTIN_META,
+  getCannonCutinConfig,
+} from '../../src/data/gameData.js';
 import {
   createDefaultSave,
   syncStageUnlocks,
@@ -9,6 +17,7 @@ import {
   unlockUnitWithGold,
   unlockTurretWithGold,
   applyBuildPreset,
+  getDominantTalentBranch,
 } from '../../src/engine/storage.js';
 import { BattleEngine } from '../../src/engine/battle.js';
 
@@ -367,11 +376,13 @@ test('cannon guard: charges strictly on 3+ combo streaks, knockback does not one
   assert.equal(engine.combo, 8);
   assert.equal(engine.cannonCharge, 7.5, 'Combo >= 8 must award +1.5 cannon charge per hit');
 
-  // Knockback cannon pushes back healthy Stage 1 mob without one-shotting it
+  // Knockback cannon triggers 0.5s cut-in then pushes back healthy Stage 1 mob without one-shotting it
   const mob = engine.spawnEnemy('cube');
   mob.x = 500;
   engine.cannonCharge = engine.turretDef.chargeTime;
   assert.equal(engine.fireBaseCannon(), true);
+  assert.ok(engine.cannonCutin, 'Cannon must start 0.5s cut-in');
+  engine.update(0.5);
   assert.ok(mob.hp > 0, 'Knockback cannon should leave healthy Stage 1 mob alive for typing follow-up');
   assert.ok(mob.kbTimer > 0, 'Knockback cannon must knock back enemies');
 
@@ -388,6 +399,7 @@ test('cannon guard: charges strictly on 3+ combo streaks, knockback does not one
   }
   pierceEngine.cannonCharge = pierceEngine.turretDef.chargeTime;
   assert.equal(pierceEngine.fireBaseCannon(), true);
+  pierceEngine.update(0.5);
   const damagedCount = targets.filter((t) => t.hp < t.maxHp).length;
   assert.equal(damagedCount, 4, 'Pierce cannon must cap damage to the 4 front-most enemies');
   assert.equal(targets[4].hp, targets[4].maxHp, '5th enemy behind frontline must stay undamaged by pierce cap');
@@ -641,6 +653,7 @@ test('Diablo milestones and exclusive Tier 4 Keystones trigger distinct combat p
 
   aEng.cannonCharge = aEng.turretDef.chargeTime;
   aEng.fireBaseCannon();
+  aEng.update(0.5);
   assert.ok(aEng.cannonFrenzyTimer > 0, 'Eco 10-pt milestone must trigger cannon frenzy');
 
   // 2. Ironwall Keystone (b4 Titan Fortress drops 2 free shields + knockback at <=45% base HP while active)
@@ -1061,6 +1074,7 @@ test('v4.4 touch-typing upgrades: blind+word boosts rewards, Fever triggers at 1
   const hpBefore = boss.hp;
   pEng.cannonCharge = pEng.turretDef.chargeTime;
   assert.equal(pEng.fireBaseCannon(), true);
+  pEng.update(0.5);
   assert.ok(hpBefore - boss.hp >= 400, `Upgraded pierce cannon must deal substantial damage to Demon boss, dealt ${hpBefore - boss.hp}`);
 
   // 4. 60s Sprint finishes cleanly at 0s without failing on base hits
@@ -1176,5 +1190,110 @@ test('v4.7 economy calibration: accuracy tiers, repeat decay + star-up bonus, an
   bossEng.endlessWave = 18;
   const bossW18 = bossEng.spawnEnemy('boss', 1.25, true);
   assert.ok(bossW18.maxHp > bossW9.maxHp * 2, 'Endless boss HP must scale strongly with higher waves');
+});
+
+test('cannon cut-in talent branch routing, tie-breaking, and 0.5s freeze without breaking typing combo', () => {
+  // 1. Dominant talent branch selection & tie-breaking
+  assert.equal(getDominantTalentBranch(null), 'default');
+  assert.equal(getDominantTalentBranch(createDefaultSave()), 'default');
+
+  const assaultSave = createDefaultSave();
+  assaultSave.talentRanks = { a1: 2, a2: 1, b1: 1 };
+  assert.equal(getDominantTalentBranch(assaultSave), 'assault');
+
+  const ironwallSave = createDefaultSave();
+  ironwallSave.talentRanks = { b1: 2, b2: 2, c1: 1 };
+  assert.equal(getDominantTalentBranch(ironwallSave), 'ironwall');
+
+  const navigatorSave = createDefaultSave();
+  navigatorSave.talentRanks = { c1: 3, a1: 1 };
+  assert.equal(getDominantTalentBranch(navigatorSave), 'navigator');
+
+  // Tie-break #1: Keystone wins among tied branches
+  const keystoneTie = createDefaultSave();
+  keystoneTie.talentRanks = { a1: 3, a2: 1, c1: 3, c4: 1 };
+  assert.equal(getDominantTalentBranch(keystoneTie), 'navigator', 'Keystone branch must break branch-point ties');
+
+  // Tie-break #2: Stat points (atk/def/eco) break ties when no keystone is in tied branches
+  const statTie = createDefaultSave();
+  statTie.talentRanks = { a1: 2, b1: 2 };
+  statTie.statPointsSpent = { atk: 1, def: 6, spd: 0, eco: 0 };
+  assert.equal(getDominantTalentBranch(statTie), 'ironwall', 'Matching stat points must break branch ties');
+
+  // 2. All 4 branches x 3 turrets yield 12 unique titles with 0.5s duration
+  const seenTitles = new Set();
+  for (const branch of Object.keys(CANNON_CUTIN_META)) {
+    for (const turret of BASE_TURRETS) {
+      const cfg = getCannonCutinConfig(turret.id, branch);
+      assert.equal(cfg.branch, branch);
+      assert.equal(cfg.turretId, turret.id);
+      assert.equal(cfg.duration, CANNON_CUTIN_DURATION);
+      assert.equal(cfg.duration, 0.5);
+      assert.ok(cfg.title.length >= 4 && cfg.title.length <= 8, `Unexpected title length: ${cfg.title}`);
+      seenTitles.add(cfg.title);
+    }
+  }
+  assert.equal(seenTitles.size, 12, 'All 4 talent branches x 3 turrets must have unique callout titles');
+
+  // 3. Classic battle: 0.5s full freeze, ignores mistypes without breaking combo, seamlessly impacts after 0.5s
+  const save = createDefaultSave();
+  save.talentRanks = { a1: 3, a2: 2 };
+  save.selectedTurret = 'pierce';
+  const engine = new BattleEngine(STAGES[0], save, createStubRenderer(), createStubCallbacks().callbacks);
+  engine.running = true;
+  engine.combo = 7;
+  engine.feverTimer = 4.0;
+  const mob = engine.spawnEnemy('tank');
+  mob.x = 520;
+  const mobHpBefore = mob.hp;
+  const timeBefore = engine.time;
+
+  engine.cannonCharge = engine.turretDef.chargeTime;
+  assert.equal(engine.fireBaseCannon(), true);
+  assert.ok(engine.cannonCutin, 'Firing cannon must enter cut-in state');
+  assert.equal(engine.cannonCutin.branch, 'assault');
+  assert.equal(engine.cannonCutin.title, '焚天滅星砲！');
+  assert.equal(engine.cannonCutin.duration, 0.5);
+  assert.equal(engine.cannonCharge, 0);
+
+  // Double-fire during active cut-in is blocked
+  engine.cannonCharge = engine.turretDef.chargeTime;
+  assert.equal(engine.fireBaseCannon(), false, 'Must not re-trigger cut-in while one is already playing');
+
+  // Mid-cut-in (0.25s): world time, enemy position, fever timer frozen; wrong keys ignored without combo loss
+  engine.update(0.25);
+  assert.equal(engine.time, timeBefore, 'Battle clock must stay frozen during cut-in');
+  assert.equal(mob.x, 520, 'Enemy position must stay frozen during cut-in');
+  assert.equal(mob.hp, mobHpBefore, 'Cannon damage must wait until cut-in finishes');
+  assert.equal(engine.feverTimer, 4.0, 'Fever timer must stay frozen during cut-in');
+
+  engine.handleKeyCode('KeyZ', { fromVirtual: false });
+  engine.handleKeyCode('KeyQ', { fromVirtual: false });
+  assert.equal(engine.combo, 7, 'Keystrokes during 0.5s cut-in must not break combo');
+  assert.equal(engine.misses, 0, 'Keystrokes during 0.5s cut-in must not count as misses');
+  assert.equal(engine.overheatHeat, 0, 'Keystrokes during 0.5s cut-in must not add overheat');
+
+  // Remaining 0.25s completes cut-in and immediately fires beam impact
+  engine.update(0.25);
+  assert.equal(engine.cannonCutin, null, 'Cut-in must clear after 0.5s');
+  assert.ok(mob.hp < mobHpBefore, 'Cannon impact must damage enemies seamlessly when cut-in ends');
+  assert.ok(
+    engine.floatingTexts.some((ft) => ft.text.includes('焚天滅星砲！')),
+    'Impact callout must use dominant talent title'
+  );
+
+  // 4. Stopping battle mid-cut-in cancels cut-in cleanly and prevents delayed impact
+  const stopEng = new BattleEngine(STAGES[0], ironwallSave, createStubRenderer(), createStubCallbacks().callbacks);
+  stopEng.running = true;
+  const target = stopEng.spawnEnemy('tank');
+  target.x = 500;
+  const targetHp = target.hp;
+  stopEng.cannonCharge = stopEng.turretDef.chargeTime;
+  assert.equal(stopEng.fireBaseCannon(), true);
+  assert.equal(stopEng.cannonCutin.branch, 'ironwall');
+  stopEng.stop();
+  assert.equal(stopEng.cannonCutin, null, 'stop() must clear active cut-in');
+  stopEng.update(0.5);
+  assert.equal(target.hp, targetHp, 'Stopped battle must never apply delayed cannon impact');
 });
 
