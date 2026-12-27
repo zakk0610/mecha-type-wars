@@ -1621,13 +1621,16 @@ export class BattleEngine {
         if (mecha.passiveId === 'tactical_cover' || mecha.passiveId === 'armor_regroup') {
           mecha.attackTimer = Math.max(0, (mecha.attackTimer || 0) * 0.65);
           mecha.chargeGlow = Math.min(1, (mecha.chargeGlow || 0) + 0.35);
-        } else if (mecha.passiveId === 'precision_counter') {
+        } else if (mecha.passiveId === 'precision_counter' || mecha.passiveId === 'aerial_lock') {
           mecha.attackTimer = Math.max(0, (mecha.attackTimer || 0) * 0.55);
+        } else if (mecha.passiveId === 'blast_bulwark') {
+          mecha.hp = Math.min(mecha.maxHp, mecha.hp + Math.max(2, Math.round(mecha.maxHp * 0.04)));
+          mecha.attackTimer = Math.max(0, (mecha.attackTimer || 0) * 0.65);
         }
       } else {
         if (mecha.passiveId === 'scar_retaliation') {
           mecha.scarStacks = Math.min(5, (mecha.scarStacks || 0) + 1);
-        } else if (mecha.track === 'native_beast' && (mecha.lv || 1) >= FORM_UNLOCK_LEVEL && (mecha.beastFrenzyTimer || 0) <= 0) {
+        } else if (mecha.isBeast && mecha.track === 'native_beast' && (mecha.lv || 1) >= FORM_UNLOCK_LEVEL && (mecha.beastFrenzyTimer || 0) <= 0) {
           mecha.beastSoul = Math.min(100, (mecha.beastSoul || 0) + 25);
           if (mecha.beastSoul >= 100) {
             mecha.beastSoul = 0;

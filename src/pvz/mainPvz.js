@@ -580,6 +580,7 @@ function renderHangarTab(container) {
           const formSpec = getMechaFormSpec(u.id);
           const effPreview = resolveEffectiveMechaStats(u, { level: lv, form, lvStep: 0.16 });
           const spriteUrl = getMechaSpriteUrl(u.id, evo, form);
+          const unlockAltLabel = formSpec?.defaultForm === 'beast' ? '人型' : '獸型';
           const formControlHtml = switchable
             ? (unlocked && canSwitch
               ? `<button type="button" class="form-toggle-pill ${form === 'beast' ? 'is-beast' : 'is-humanoid'}" data-toggle-form="${u.id}" title="戰前免費切換人型或獸型">
@@ -587,7 +588,7 @@ function renderHangarTab(container) {
                   <span class="form-toggle-sep">/</span>
                   <span class="${form === 'beast' ? 'is-active' : ''}">🐾 獸型</span>
                 </button>`
-              : `<span class="form-track-pill is-locked" title="升至 ${FORM_UNLOCK_LEVEL} 級解鎖獸型切換">🔒 ${FORM_UNLOCK_LEVEL} 級解鎖獸型</span>`)
+              : `<span class="form-track-pill is-locked" title="升至 ${FORM_UNLOCK_LEVEL} 級解鎖${unlockAltLabel}切換">🔒 ${FORM_UNLOCK_LEVEL} 級解鎖${unlockAltLabel}</span>`)
             : `<span class="form-track-pill ${formSpec?.track === 'native_beast' ? 'is-native-beast' : 'is-pure-humanoid'}">${formSpec?.track === 'native_beast' ? (lv >= FORM_UNLOCK_LEVEL ? '🐾 原生獸型・獸魂' : '🐾 原生獸型') : (lv >= FORM_UNLOCK_LEVEL ? '🤖 純人型・連攜' : '🤖 純人型')}</span>`;
           return `
             <div class="unit-card-hangar ${inDeck ? 'in-deck' : ''} ${unlocked ? '' : 'locked-unit'}" style="--unit-accent:${u.color};">
@@ -689,7 +690,8 @@ function renderHangarTab(container) {
       const defVal = eff.def;
       const guardPct = Math.round(eff.guardChance * 100);
       const trackLabel = TRACK_LABELS[formSpec?.track] || '純人型';
-      const altFormDetail = formSpec?.track === 'switchable_humanoid'
+      const switchable = isSwitchableMecha(u.id);
+      const altFormDetail = switchable
         ? getFormDetail(u.id, form === 'beast' ? 'humanoid' : 'beast')
         : null;
       const modalItems = [
@@ -724,7 +726,7 @@ function renderHangarTab(container) {
         starRows,
         items: modalItems,
         note: unlocked
-          ? (formSpec?.track === 'switchable_humanoid'
+          ? (switchable
             ? (lv >= FORM_UNLOCK_LEVEL
               ? '人型主打防禦格擋，獸型主打高血高攻，出戰前可免費切換！'
               : `升至 ${FORM_UNLOCK_LEVEL} 級自動解鎖「人型 / 獸型」免費戰前切換！`)

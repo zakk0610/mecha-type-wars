@@ -4035,11 +4035,17 @@ export class BattleEngine {
         } else if (a.passiveId === 'armor_regroup') {
           a.hp = Math.min(a.maxHp, a.hp + Math.max(2, Math.round(a.maxHp * 0.04)));
           a.attackCd = Math.max(0, (a.attackCd || 0) * 0.7);
+        } else if (a.passiveId === 'aerial_lock') {
+          a.attackCd = Math.max(0, (a.attackCd || 0) * 0.65);
+          a.diveCd = Math.max(0, (a.diveCd || 0) - 1.2);
+        } else if (a.passiveId === 'blast_bulwark') {
+          a.hp = Math.min(a.maxHp, a.hp + Math.max(2, Math.round(a.maxHp * 0.04)));
+          a.attackCd = Math.max(0, (a.attackCd || 0) * 0.65);
         }
       } else {
         if (a.passiveId === 'scar_retaliation') {
           a.scarStacks = Math.min(5, (a.scarStacks || 0) + 1);
-        } else if (a.track === 'native_beast' && (a.lv || 1) >= FORM_UNLOCK_LEVEL && a.beastFrenzyTimer <= 0) {
+        } else if (a.isBeast && a.track === 'native_beast' && (a.lv || 1) >= FORM_UNLOCK_LEVEL && a.beastFrenzyTimer <= 0) {
           a.beastSoul = Math.min(100, (a.beastSoul || 0) + 22);
           if (a.beastSoul >= 100) {
             a.beastSoul = 0;

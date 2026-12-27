@@ -19,7 +19,12 @@ import {
   getKeyMasteryTier,
   getKeyboardMasterySummary,
 } from '../data/keyboardMap.js';
-import { isSwitchableMecha, canSwitchMechaForm } from './mechaForms.js';
+import {
+  isSwitchableMecha,
+  canSwitchMechaForm,
+  getMechaFormSpec,
+  getActiveMechaForm,
+} from './mechaForms.js';
 
 const STORAGE_KEY = 'mecha_type_wars_save_v1';
 
@@ -115,6 +120,8 @@ export function createDefaultSave() {
     unitForms: {
       shield: 'humanoid',
       beam: 'humanoid',
+      falcon: 'beast',
+      missile: 'beast',
       funnel: 'humanoid',
     },
     turretLevels: {
@@ -315,8 +322,13 @@ function normalizeSave(parsed) {
   const unitForms = {};
   MECHA_UNITS.forEach((u) => {
     if (!isSwitchableMecha(u.id)) return;
-    const requested = rawUnitForms[u.id] === 'beast' ? 'beast' : 'humanoid';
-    unitForms[u.id] = requested === 'beast' && canSwitchMechaForm(u.id, unitLevels[u.id]) ? 'beast' : 'humanoid';
+    const defaultForm = getMechaFormSpec(u.id)?.defaultForm || 'humanoid';
+    const requested = rawUnitForms[u.id] === 'beast' || rawUnitForms[u.id] === 'humanoid'
+      ? rawUnitForms[u.id]
+      : defaultForm;
+    unitForms[u.id] = requested !== defaultForm && canSwitchMechaForm(u.id, unitLevels[u.id])
+      ? requested
+      : defaultForm;
   });
 
   const rawTurretLvs = safeParsed.turretLevels && typeof safeParsed.turretLevels === 'object' ? safeParsed.turretLevels : {};
@@ -1043,6 +1055,7 @@ export function toggleUnitForm(save, unitId) {
   if (!save.unitForms || typeof save.unitForms !== 'object') {
     save.unitForms = {};
   }
-  save.unitForms[unitId] = save.unitForms[unitId] === 'beast' ? 'humanoid' : 'beast';
+  const current = getActiveMechaForm(unitId, save.unitForms, lv);
+  save.unitForms[unitId] = current === 'beast' ? 'humanoid' : 'beast';
   return true;
 }

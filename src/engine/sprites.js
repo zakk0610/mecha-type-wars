@@ -1,5 +1,7 @@
 // Preloaded 2D Cel-Shaded WebP Sprite Registry (Vite-bundled for both Pages & Single-File builds)
 
+import { resolveMechaVisualVariant } from './mechaForms.js';
+
 import mechaShieldUrl from '../assets/sprites/mecha_shield.webp';
 import mechaBeamUrl from '../assets/sprites/mecha_beam.webp';
 import mechaFalconUrl from '../assets/sprites/mecha_falcon.webp';
@@ -10,6 +12,8 @@ import mechaAceUrl from '../assets/sprites/mecha_ace.webp';
 
 import mechaShieldHumanoidUrl from '../assets/sprites/mecha_shield_humanoid.webp';
 import mechaBeamHumanoidUrl from '../assets/sprites/mecha_beam_humanoid.webp';
+import mechaFalconHumanoidUrl from '../assets/sprites/mecha_falcon_humanoid.webp';
+import mechaMissileHumanoidUrl from '../assets/sprites/mecha_missile_humanoid.webp';
 import mechaFunnelHumanoidUrl from '../assets/sprites/mecha_funnel_humanoid.webp';
 
 import mechaShieldEvoUrl from '../assets/sprites/mecha_shield_evo.webp';
@@ -78,41 +82,33 @@ export const MECHA_EVO_SPRITE_URLS = {
   ace: mechaAceEvoUrl,
 };
 
-// Switchable humanoid mechas (shield, beam, funnel) use v4.6 humanoid sprites in humanoid form,
-// and v5.0 beast (+ evo) sprites when switched to beast form.
+// All 5 dual-form mechas (shield, beam, falcon, missile, funnel) preserve v4.6 humanoid sprites
+// for humanoid form, and use v5.0 beast (+ evo) sprites in beast form.
 export const MECHA_HUMANOID_SPRITE_URLS = {
   shield: mechaShieldHumanoidUrl,
   beam: mechaBeamHumanoidUrl,
+  falcon: mechaFalconHumanoidUrl,
+  missile: mechaMissileHumanoidUrl,
   funnel: mechaFunnelHumanoidUrl,
 };
 
 export function getMechaSpriteUrl(unitId, evoStage = 0, form = null) {
-  if (MECHA_HUMANOID_SPRITE_URLS[unitId]) {
-    if (form === 'beast') {
-      if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
-        return MECHA_EVO_SPRITE_URLS[unitId];
-      }
-      return MECHA_SPRITE_URLS[unitId] || '';
-    }
+  const variant = resolveMechaVisualVariant(unitId, evoStage, form);
+  if (variant === 'humanoid' && MECHA_HUMANOID_SPRITE_URLS[unitId]) {
     return MECHA_HUMANOID_SPRITE_URLS[unitId];
   }
-  if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
+  if (variant === 'evo' && MECHA_EVO_SPRITE_URLS[unitId]) {
     return MECHA_EVO_SPRITE_URLS[unitId];
   }
   return MECHA_SPRITE_URLS[unitId] || '';
 }
 
 export function getMechaSpriteKey(unitId, evoStage = 0, form = null) {
-  if (MECHA_HUMANOID_SPRITE_URLS[unitId]) {
-    if (form === 'beast') {
-      if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
-        return `ally:${unitId}:evo`;
-      }
-      return `ally:${unitId}`;
-    }
+  const variant = resolveMechaVisualVariant(unitId, evoStage, form);
+  if (variant === 'humanoid' && MECHA_HUMANOID_SPRITE_URLS[unitId]) {
     return `ally:${unitId}:humanoid`;
   }
-  if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
+  if (variant === 'evo' && MECHA_EVO_SPRITE_URLS[unitId]) {
     return `ally:${unitId}:evo`;
   }
   return `ally:${unitId}`;
@@ -198,16 +194,11 @@ export function getSprite(key) {
 }
 
 export function getMechaSprite(unitId, evoStage = 0, form = null) {
-  if (MECHA_HUMANOID_SPRITE_URLS[unitId]) {
-    if (form === 'beast') {
-      if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
-        return getSprite(`ally:${unitId}:evo`) || getSprite(`ally:${unitId}`);
-      }
-      return getSprite(`ally:${unitId}`);
-    }
+  const variant = resolveMechaVisualVariant(unitId, evoStage, form);
+  if (variant === 'humanoid' && MECHA_HUMANOID_SPRITE_URLS[unitId]) {
     return getSprite(`ally:${unitId}:humanoid`) || getSprite(`ally:${unitId}`);
   }
-  if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
+  if (variant === 'evo' && MECHA_EVO_SPRITE_URLS[unitId]) {
     return getSprite(`ally:${unitId}:evo`) || getSprite(`ally:${unitId}`);
   }
   return getSprite(`ally:${unitId}`);

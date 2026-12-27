@@ -1,5 +1,6 @@
-// Mecha Form System & 5-Axis Star Model (v5.1)
+// Mecha Form System & 5-Axis Star Model (v5.1+)
 // - Native Beast roster strictly capped near 1/4 (~25%): falcon & missile (2/7 Classic, 1/6 PvZ)
+//   Both retain their v4.6 humanoid sprites and unlock free pre-battle humanoid switching at Lv.2
 // - Switchable Humanoid (shield, beam, funnel): start in humanoid form; unlock free pre-battle beast toggle at Lv.2
 // - Pure Humanoid (saber, ace): unlock squad synergy/aura engine at Lv.2
 // - Strict equal star-sum between humanoid & beast forms (tradeoff, never powercreep)
@@ -62,6 +63,20 @@ export const FORM_PASSIVES = {
     name: '野性威壓',
     form: 'beast',
     desc: '命中敵人會破甲讓它更怕打，專剋重甲怪',
+  },
+
+  // Native Beast — Lv.2+ Humanoid Passives (restored v4.6 humanoid forms)
+  aerial_lock: {
+    id: 'aerial_lock',
+    name: '高空警戒',
+    form: 'humanoid',
+    desc: '格擋成功時立刻加快攻擊，並縮短高空俯衝冷卻',
+  },
+  blast_bulwark: {
+    id: 'blast_bulwark',
+    name: '防爆裝填',
+    form: 'humanoid',
+    desc: '格擋成功時幫自己補血，並讓下一發火砲更快射出',
   },
 
   // Native Beast — Lv.2+ Beast Soul Gauge
@@ -170,6 +185,12 @@ export const MECHA_FORM_SPECS = {
         stars: { atk: 4, hp: 4, def: 2, block: 1, mobility: 5 }, // 16★
         mods: { hpMult: 1, atkMult: 1, defMult: 1, speedMult: 1, guardChance: 0.15 },
       },
+      humanoid: {
+        label: '人型・音速飛將',
+        passiveId: 'aerial_lock',
+        stars: { atk: 3, hp: 3, def: 3, block: 3, mobility: 4 }, // 16★
+        mods: { hpMult: 0.82, atkMult: 0.82, defMult: 1.75, speedMult: 0.92, guardChance: 0.52 },
+      },
     },
   },
   missile: {
@@ -184,6 +205,12 @@ export const MECHA_FORM_SPECS = {
         passiveId: 'volcano_rage_soul',
         stars: { atk: 5, hp: 5, def: 2, block: 1, mobility: 3 }, // 16★
         mods: { hpMult: 1, atkMult: 1, defMult: 1, speedMult: 1, guardChance: 0.15 },
+      },
+      humanoid: {
+        label: '人型・防爆砲手',
+        passiveId: 'blast_bulwark',
+        stars: { atk: 4, hp: 3, def: 4, block: 3, mobility: 2 }, // 16★
+        mods: { hpMult: 0.78, atkMult: 0.82, defMult: 2.2, speedMult: 0.9, guardChance: 0.56 },
       },
     },
   },
@@ -224,7 +251,8 @@ export function getMechaFormSpec(unitId) {
 }
 
 export function isSwitchableMecha(unitId) {
-  return MECHA_FORM_SPECS[unitId]?.track === 'switchable_humanoid';
+  const spec = MECHA_FORM_SPECS[unitId];
+  return Boolean(spec?.forms?.humanoid && spec?.forms?.beast);
 }
 
 export function isNativeBeastMecha(unitId) {
@@ -233,17 +261,29 @@ export function isNativeBeastMecha(unitId) {
 
 export function canSwitchMechaForm(unitId, level = 1) {
   const spec = MECHA_FORM_SPECS[unitId];
-  if (!spec || spec.track !== 'switchable_humanoid') return false;
+  if (!spec || !isSwitchableMecha(unitId)) return false;
   return (Number(level) || 1) >= (spec.unlockLv || FORM_UNLOCK_LEVEL);
 }
 
 export function getActiveMechaForm(unitId, unitForms = null, level = 1) {
   const spec = MECHA_FORM_SPECS[unitId];
   if (!spec) return 'humanoid';
-  if (spec.track === 'native_beast') return 'beast';
-  if (spec.track === 'pure_humanoid') return 'humanoid';
-  if (!canSwitchMechaForm(unitId, level)) return 'humanoid';
-  return unitForms?.[unitId] === 'beast' ? 'beast' : 'humanoid';
+  const defaultForm = spec.defaultForm || 'humanoid';
+  if (!isSwitchableMecha(unitId)) return defaultForm;
+  if (!canSwitchMechaForm(unitId, level)) return defaultForm;
+  const saved = unitForms?.[unitId];
+  return saved && spec.forms[saved] ? saved : defaultForm;
+}
+
+export function resolveMechaVisualVariant(unitId, evoStage = 0, form = null) {
+  const spec = MECHA_FORM_SPECS[unitId];
+  if (spec?.forms?.humanoid && spec?.forms?.beast) {
+    const resolved = form === 'humanoid' || form === 'beast'
+      ? form
+      : (spec.defaultForm || 'humanoid');
+    if (resolved === 'humanoid') return 'humanoid';
+  }
+  return evoStage >= 1 ? 'evo' : 'base';
 }
 
 export function getFormDetail(unitId, form = null) {
@@ -278,13 +318,14 @@ export function renderStarString(count) {
 export function getStarRows(unitId, activeForm = null) {
   const spec = MECHA_FORM_SPECS[unitId];
   if (!spec) return [];
-  const form = activeForm && spec.forms[activeForm] ? activeForm : spec.defaultForm;
+  const defaultForm = spec.defaultForm || 'humanoid';
+  const form = activeForm && spec.forms[activeForm] ? activeForm : defaultForm;
   const currentStars = spec.forms[form].stars;
-  const baseStars = spec.track === 'switchable_humanoid' ? spec.forms.humanoid.stars : null;
+  const baseStars = isSwitchableMecha(unitId) ? spec.forms[defaultForm]?.stars : null;
 
   return STAR_KEYS.map((key) => {
     const value = currentStars[key];
-    const delta = baseStars && form === 'beast' ? value - baseStars[key] : 0;
+    const delta = baseStars && form !== defaultForm ? value - baseStars[key] : 0;
     const trend = delta > 0 ? 'up' : delta < 0 ? 'down' : 'same';
     const arrows = delta > 0 ? '▲'.repeat(Math.min(3, delta)) : delta < 0 ? '▼'.repeat(Math.min(3, -delta)) : '';
     return {

@@ -1,7 +1,12 @@
 // LocalStorage Persistence + Save Transfer Code + Pilot RPG & Progressive Unlock Helpers
 
 import { MECHA_UNITS, BASE_TURRETS, TALENT_TREES } from './gameDataPvz.js';
-import { isSwitchableMecha, canSwitchMechaForm } from '../engine/mechaForms.js';
+import {
+  isSwitchableMecha,
+  canSwitchMechaForm,
+  getMechaFormSpec,
+  getActiveMechaForm,
+} from '../engine/mechaForms.js';
 
 const STORAGE_KEY = 'mecha_type_wars_pvz_v1';
 
@@ -36,6 +41,7 @@ export function createDefaultSave() {
     unitForms: {
       shield: 'humanoid',
       beam: 'humanoid',
+      missile: 'beast',
       funnel: 'humanoid',
     },
     unlockedUnits: [...INITIAL_UNITS],
@@ -123,8 +129,13 @@ function normalizeSave(parsed) {
   const unitForms = {};
   MECHA_UNITS.forEach((u) => {
     if (!isSwitchableMecha(u.id)) return;
-    const requested = rawUnitForms[u.id] === 'beast' ? 'beast' : 'humanoid';
-    unitForms[u.id] = requested === 'beast' && canSwitchMechaForm(u.id, unitLevels[u.id]) ? 'beast' : 'humanoid';
+    const defaultForm = getMechaFormSpec(u.id)?.defaultForm || 'humanoid';
+    const requested = rawUnitForms[u.id] === 'beast' || rawUnitForms[u.id] === 'humanoid'
+      ? rawUnitForms[u.id]
+      : defaultForm;
+    unitForms[u.id] = requested !== defaultForm && canSwitchMechaForm(u.id, unitLevels[u.id])
+      ? requested
+      : defaultForm;
   });
 
   const rawSettings = safeParsed.settings && typeof safeParsed.settings === 'object' ? safeParsed.settings : {};
@@ -341,6 +352,7 @@ export function toggleUnitForm(save, unitId) {
   if (!save.unitForms || typeof save.unitForms !== 'object') {
     save.unitForms = {};
   }
-  save.unitForms[unitId] = save.unitForms[unitId] === 'beast' ? 'humanoid' : 'beast';
+  const current = getActiveMechaForm(unitId, save.unitForms, lv);
+  save.unitForms[unitId] = current === 'beast' ? 'humanoid' : 'beast';
   return true;
 }

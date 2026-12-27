@@ -53,6 +53,9 @@ describe('v5.0 Mecha Evolution Sprites & Registry', () => {
     for (const id of MECHA_IDS) {
       assert.ok(src.includes(`mecha_${id}_evo.webp`), `sprites.js missing import for mecha_${id}_evo.webp`);
     }
+    for (const id of ['shield', 'beam', 'falcon', 'missile', 'funnel']) {
+      assert.ok(src.includes(`mecha_${id}_humanoid.webp`), `sprites.js missing import for mecha_${id}_humanoid.webp`);
+    }
     assert.ok(src.includes('export const MECHA_EVO_SPRITE_URLS'), 'Missing MECHA_EVO_SPRITE_URLS export');
     assert.ok(src.includes('export function getMechaSpriteUrl('), 'Missing getMechaSpriteUrl export');
     assert.ok(src.includes('export function getMechaSpriteKey('), 'Missing getMechaSpriteKey export');
