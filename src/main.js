@@ -52,6 +52,8 @@ import {
   isUnitUnlocked,
   isTurretUnlocked,
   syncStageUnlocks,
+  getPurchasedMechaCount,
+  getUnitUnlockCost,
   unlockUnitWithGold,
   unlockTurretWithGold,
   getEffectiveKbMode,
@@ -1083,6 +1085,7 @@ function renderHangarTab(container) {
           const evo = getEvolutionStage(lv);
           const evoTitle = u.evolutions[evo].title;
           const upCost = getUnitUpgradeCost(lv);
+          const buyCost = getUnitUnlockCost(save, u);
           const isMaxLv = lv >= 20;
           const inDeck = save.deck.includes(u.id);
           const spriteUrl = MECHA_SPRITE_URLS[u.id];
@@ -1126,8 +1129,8 @@ function renderHangarTab(container) {
                 </div>
               ` : `
                 <div style="display:flex;gap:8px;margin-top:2px;">
-                  <button class="btn-gold ui-inline ui-inline-center" data-unlock-unit="${u.id}" ${save.gold < u.unlockGold ? 'disabled' : ''} style="flex:1;${save.gold < u.unlockGold ? 'opacity:0.45;cursor:not-allowed;' : ''}">
-                    ${uiIcon('gold', { size: 15 })}<span>${u.unlockGold} 購買</span>
+                  <button class="btn-gold ui-inline ui-inline-center" data-unlock-unit="${u.id}" ${save.gold < buyCost ? 'disabled' : ''} style="flex:1;${save.gold < buyCost ? 'opacity:0.45;cursor:not-allowed;' : ''}">
+                    ${uiIcon('gold', { size: 15 })}<span>${buyCost} 購買</span>
                   </button>
                 </div>
               `}
@@ -1169,6 +1172,8 @@ function renderHangarTab(container) {
       const lv = save.unitLevels[u.id] || 1;
       const evo = getEvolutionStage(lv);
       const evoTitle = u.evolutions[evo].title;
+      const buyCost = getUnitUnlockCost(save, u);
+      const purchasedCount = getPurchasedMechaCount(save);
       showInfoModal({
         title: evoTitle,
         badge: `${u.role}・${unlocked ? `${lv} 級` : '未解鎖'}`,
@@ -1182,7 +1187,11 @@ function renderHangarTab(container) {
             state: evo >= idx ? 'active' : 'locked',
           })),
         ],
-        note: unlocked ? '' : `花 ${u.unlockGold} 金幣購買後即可編入陣容出戰。`,
+        note: unlocked
+          ? ''
+          : purchasedCount > 0
+            ? `原價 ${u.unlockGold}，已買 ${purchasedCount} 台機甲，目前售價 ${buyCost} 金幣（每多買 1 台 +40%）。`
+            : `花 ${buyCost} 金幣購買即可出戰（每多買 1 台機甲，下一台售價會提高 40%）。`,
       });
     };
   });

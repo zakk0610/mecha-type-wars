@@ -221,10 +221,31 @@ export function syncStageUnlocks(save, clearedStageId) {
   return { newUnits, newTurrets };
 }
 
+export const MECHA_PRICE_STEP_RATE = 0.4;
+
+export function getPurchasedMechaCount(save) {
+  if (!save || !Array.isArray(save.unlockedUnits)) return 0;
+  const starterSet = new Set(INITIAL_UNITS);
+  const validSet = new Set(MECHA_UNITS.map((u) => u.id));
+  let count = 0;
+  for (const id of new Set(save.unlockedUnits)) {
+    if (validSet.has(id) && !starterSet.has(id)) count += 1;
+  }
+  return count;
+}
+
+export function getUnitUnlockCost(save, unitDef) {
+  if (!unitDef || !unitDef.unlockGold || unitDef.unlockGold <= 0) return 0;
+  const purchased = getPurchasedMechaCount(save);
+  const mult = 1 + purchased * MECHA_PRICE_STEP_RATE;
+  return Math.round((unitDef.unlockGold * mult) / 10) * 10;
+}
+
 export function unlockUnitWithGold(save, unitDef) {
   if (!unitDef || isUnitUnlocked(save, unitDef.id)) return false;
-  if (save.gold < unitDef.unlockGold) return false;
-  save.gold -= unitDef.unlockGold;
+  const cost = getUnitUnlockCost(save, unitDef);
+  if (save.gold < cost) return false;
+  save.gold -= cost;
   save.unlockedUnits.push(unitDef.id);
   if (save.deck.length < 5 && !save.deck.includes(unitDef.id)) {
     save.deck.push(unitDef.id);

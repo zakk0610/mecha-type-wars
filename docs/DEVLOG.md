@@ -621,3 +621,15 @@
   - 清除雙模式關卡副標與 `getStageUnlocks()` 中的機甲解鎖標籤；機甲分頁未擁有卡片移除「第 X 關解鎖／搶先買」，統一改為全寬金幣「購買」按鈕，並更新「？」詳情彈窗說明文案。
 - **回歸測試與文件同步（`tests/unit/battle-v2.test.mjs`、`tests/unit/battle-pvz.test.mjs`、`tests/unit/storage.test.mjs`、`tests/unit/gamedata.test.mjs`、`docs/skills/tug-of-war-td-design.md`）**：
   - 補齊雙模式過關零贈機甲、金幣不足擋購、匯入高進度存檔不自動補送未購機甲，以及資料檔零 `unlockStage` 的回歸測試，並同步更新 `tug-of-war-td-design.md`。
+
+---
+
+## 2026-12-27｜v4.6.3 機甲連購遞增售價（買越多台下一台越貴）
+
+- **雙模式遞增定價引擎（`src/engine/storage.js`、`src/pvz/storagePvz.js`）**：
+  - 新增 `getPurchasedMechaCount(save)` 與 `getUnitUnlockCost(save, unitDef)`（`MECHA_PRICE_STEP_RATE = 0.4`），依已購非初始機甲數量將後續機甲售價定為 `round((原價 × (1 + 已購數 × 0.4)) / 10) × 10`（四捨五入至十位數），例如經典 `音速戰鷹` 100 → 140 → 180 → 220 → 260、`銀河戰皇` 360 → 500 → 650 → 790 → 940，讓玩家在「早買便宜戰力」與「存錢先買高階王牌」間產生策略取捨。
+  - `unlockUnitWithGold()` 直接採用 `getUnitUnlockCost()` 扣款，確保扣款與顯示為單一來源（SSOT）。
+- **大廳機甲分頁與詳情彈窗即時連動（`src/main.js`、`src/pvz/mainPvz.js`）**：
+  - 未擁有機甲的購買按鈕金額、停用狀態與「？」說明彈窗皆即時顯示遞增後售價，並於說明中清楚標註原價、已購台數與每多買 1 台 `+40%` 規則。
+- **回歸測試與文件同步（`tests/unit/battle-v2.test.mjs`、`tests/unit/battle-pvz.test.mjs`、`docs/skills/tug-of-war-td-design.md`）**：
+  - 補齊經典與守城雙模式連購遞增漲價、原價足夠但漲價後金幣不足擋購之回歸斷言，並更新設計規範文件。

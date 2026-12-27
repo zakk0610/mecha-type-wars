@@ -4,6 +4,8 @@ import { STAGES, DEMON_STAGES, MECHA_UNITS, BASE_TURRETS } from '../../src/data/
 import {
   createDefaultSave,
   syncStageUnlocks,
+  getPurchasedMechaCount,
+  getUnitUnlockCost,
   unlockUnitWithGold,
   unlockTurretWithGold,
   applyBuildPreset,
@@ -33,11 +35,12 @@ function unlockAllUnits(save, unitIds = MECHA_UNITS.map((u) => u.id)) {
   for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
 }
 
-test('mechas start with 2 starters, never unlock from stage clears, and require gold purchase while turrets still unlock by stage', () => {
+test('mechas start with 2 starters, never unlock from stage clears, and escalate in gold price with each purchase while turrets still unlock by stage', () => {
   const save = createDefaultSave();
   assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
   assert.deepEqual(save.unlockedTurrets, ['knockback']);
   assert.deepEqual(save.deck, ['shield', 'beam']);
+  assert.equal(getPurchasedMechaCount(save), 0);
 
   // Clearing stages 1..5 must NOT grant any mechas, only stage-gated base turrets
   const u1 = syncStageUnlocks(save, 1);
@@ -55,21 +58,44 @@ test('mechas start with 2 starters, never unlock from stage clears, and require 
   assert.deepEqual(u4.newTurrets.map((t) => t.id), ['pierce']);
   assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
 
-  // Buying a mecha requires enough gold
+  // Buying mechas requires enough gold, and each purchase raises subsequent mecha prices (+40% per bought mecha)
   const falcon = MECHA_UNITS.find((u) => u.id === 'falcon');
   const saber = MECHA_UNITS.find((u) => u.id === 'saber');
+  const ace = MECHA_UNITS.find((u) => u.id === 'ace');
+
+  assert.equal(getUnitUnlockCost(save, falcon), 100);
+  assert.equal(getUnitUnlockCost(save, saber), 180);
+  assert.equal(getUnitUnlockCost(save, ace), 360);
+
   save.gold = 50;
   assert.equal(unlockUnitWithGold(save, falcon), false);
   assert.equal(save.unlockedUnits.includes('falcon'), false);
 
-  save.gold = 500;
+  save.gold = 100;
   assert.equal(unlockUnitWithGold(save, falcon), true);
-  assert.equal(unlockUnitWithGold(save, saber), true);
-  assert.equal(save.gold, 500 - falcon.unlockGold - saber.unlockGold);
+  assert.equal(save.gold, 0);
+  assert.equal(getPurchasedMechaCount(save), 1);
   assert.ok(save.unlockedUnits.includes('falcon'));
-  assert.ok(save.unlockedUnits.includes('saber'));
   assert.ok(save.deck.includes('falcon'));
+
+  // After 1st purchase, saber escalates from 180 -> 250 and ace from 360 -> 500
+  assert.equal(getUnitUnlockCost(save, saber), 250);
+  assert.equal(getUnitUnlockCost(save, ace), 500);
+  save.gold = 200; // above base 180, below escalated 250
+  assert.equal(unlockUnitWithGold(save, saber), false);
+
+  save.gold = 1000;
+  assert.equal(unlockUnitWithGold(save, saber), true);
+  assert.equal(save.gold, 750);
+  assert.equal(getPurchasedMechaCount(save), 2);
+  assert.ok(save.unlockedUnits.includes('saber'));
   assert.ok(save.deck.includes('saber'));
+
+  // After 2nd purchase, ace escalates to 650 (360 * 1.8 = 648 -> 650)
+  assert.equal(getUnitUnlockCost(save, ace), 650);
+  assert.equal(unlockUnitWithGold(save, ace), true);
+  assert.equal(save.gold, 100);
+  assert.equal(getPurchasedMechaCount(save), 3);
 
   // Turrets can still be bought with gold if not yet unlocked
   const freshSave = createDefaultSave();

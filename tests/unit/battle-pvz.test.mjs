@@ -6,6 +6,8 @@ import {
   exportSaveCode,
   importSaveCode,
   syncStageUnlocks,
+  getPurchasedMechaCount,
+  getUnitUnlockCost,
   unlockUnitWithGold,
   isUnitUnlocked,
   isTurretUnlocked,
@@ -121,11 +123,12 @@ function simulateBattle(stage, save, opts = {}) {
   return { engine, result };
 }
 
-test('default save starts with virtual keyboard hidden, mechas require gold purchase, and turrets unlock by stage', () => {
+test('default save starts with virtual keyboard hidden, mechas escalate in gold price per purchase, and turrets unlock by stage', () => {
   const save = createDefaultSave();
   assert.equal(save.settings.kbCollapsed, true);
   assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
   assert.deepEqual(save.unlockedTurrets, ['knockback']);
+  assert.equal(getPurchasedMechaCount(save), 0);
 
   const u1 = syncStageUnlocks(save, 1);
   assert.deepEqual(u1.newUnits, []);
@@ -137,15 +140,33 @@ test('default save starts with virtual keyboard hidden, mechas require gold purc
   assert.ok(u2.newTurrets.some((t) => t.id === 'freeze'));
   assert.ok(isTurretUnlocked(save, 'freeze'));
 
+  const missileDef = MECHA_UNITS.find((u) => u.id === 'missile');
   const funnelDef = MECHA_UNITS.find((u) => u.id === 'funnel');
+  const aceDef = MECHA_UNITS.find((u) => u.id === 'ace');
+
+  assert.equal(getUnitUnlockCost(save, missileDef), 120);
+  assert.equal(getUnitUnlockCost(save, funnelDef), 240);
+
   save.gold = 100;
+  assert.equal(unlockUnitWithGold(save, missileDef), false);
+  assert.equal(isUnitUnlocked(save, 'missile'), false);
+
+  save.gold = 120;
+  assert.equal(unlockUnitWithGold(save, missileDef), true);
+  assert.equal(save.gold, 0);
+  assert.equal(getPurchasedMechaCount(save), 1);
+
+  // After 1st bought mecha, funnel rises from 240 -> 340 (240 * 1.4 = 336 -> 340)
+  assert.equal(getUnitUnlockCost(save, funnelDef), 340);
+  save.gold = 240; // base price is no longer enough
   assert.equal(unlockUnitWithGold(save, funnelDef), false);
-  assert.equal(isUnitUnlocked(save, 'funnel'), false);
 
   save.gold = 500;
   assert.equal(unlockUnitWithGold(save, funnelDef), true);
-  assert.equal(save.gold, 500 - funnelDef.unlockGold);
+  assert.equal(save.gold, 160);
   assert.ok(isUnitUnlocked(save, 'funnel'));
+  assert.equal(getPurchasedMechaCount(save), 2);
+  assert.equal(getUnitUnlockCost(save, aceDef), 650);
 });
 
 test('two-phase prep rhythm supports grid placement, 60% recycle refund, and early-start energy bonus', () => {
