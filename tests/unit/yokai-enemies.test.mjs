@@ -266,3 +266,163 @@ test('PvZ BattleEngine executes yokai row-lightning, blink-step over 1 cell, deb
   for (let i = 0; i < 25; i++) engFus.updateEnemies(0.05);
   assert.ok(engFus.enemies.some((e) => e.def.id === 'yokai_gattai'), 'PvZ tri-fusion must produce yokai_gattai');
 });
+
+test('classic-only Menreiki (附身面靈機) has valid WebP sprite, 3-second chant takeover with reversed mecha, and full interrupt counterplay', () => {
+  const spritesSrc = fs.readFileSync(path.join(ROOT, 'src/engine/sprites.js'), 'utf8');
+  const fp = path.join(ROOT, 'src/assets/sprites', 'enemy_menreiki.webp');
+  assert.ok(fs.existsSync(fp), 'Missing enemy_menreiki.webp sprite');
+  const buf = fs.readFileSync(fp);
+  assert.ok(buf.length > 1024, 'enemy_menreiki.webp unexpectedly small');
+  assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF');
+  assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP');
+  assert.ok(spritesSrc.includes('enemy_menreiki.webp'), 'sprites.js missing import for enemy_menreiki.webp');
+
+  assert.ok(ENEMY_TYPES.menreiki?.isYokai && ENEMY_TYPES.menreiki?.classicOnly, 'Classic ENEMY_TYPES must define classicOnly yokai menreiki');
+  assert.equal(ENEMY_TYPES.menreiki.possessCastDuration, 3.0, 'Menreiki chant duration must be 3.0 seconds');
+  assert.equal(PVZ_ENEMY_TYPES.menreiki, undefined, 'Menreiki must remain Classic-only (not in PvZ)');
+
+  const classicNormalSet = new Set(STAGES.flatMap((s) => s.waves.map((w) => w.type)));
+  const classicDemonSet = new Set(DEMON_STAGES.flatMap((s) => s.waves.map((w) => w.type)));
+  assert.ok(classicNormalSet.has('menreiki'), 'Menreiki must appear in Classic Normal stages');
+  assert.ok(classicDemonSet.has('menreiki'), 'Menreiki must appear in Classic Demon stages');
+
+  // 1. 3-second chant, priority typing tag, and reversed mecha takeover
+  const save = createDefaultSave();
+  save.unitLevels.shield = 5;
+  save.unitLevels.beam = 5;
+  const eng = new BattleEngine(STAGES[2], save, createStubRenderer(), createCallbacks());
+  eng.running = true;
+  eng.reactorTimer = 5;
+  eng.waveStates.forEach((w) => {
+    w.spawned = w.count;
+  });
+  eng.endlessTimer = 9999;
+
+  // Spawn 4 frontline regular mobs ahead so we verify chanting Menreiki still gets priority prompt
+  for (let i = 0; i < 4; i++) {
+    const mob = eng.spawnEnemy('cube');
+    mob.x = 580 + i * 25;
+  }
+  const ally = eng.spawnAlly(eng.cards[0]); // shield mecha
+  ally.x = 460;
+  ally.hp = 9999;
+  ally.maxHp = 9999;
+  // Move frontline cubes away from ally so they don't kill/KB ally during test
+  eng.enemies.forEach((e, idx) => {
+    e.x = 200 + idx * 15;
+    e.freezeTimer = 10;
+  });
+
+  const menreiki = eng.spawnEnemy('menreiki');
+  menreiki.x = 640;
+  menreiki.possessCd = 0;
+
+  eng.update(0.05);
+  assert.equal(menreiki.possessing, true, 'Menreiki must start chanting when ally is within range');
+  assert.equal(menreiki.possessTargetUid, ally.uid, 'Menreiki must lock onto the ally in range');
+  assert.ok(menreiki.possessTimer > 2.8 && menreiki.possessTimer <= 3.0, 'Initial chant timer must start at 3.0s');
+  assert.ok(menreiki.prompt, 'Chanting Menreiki must receive top typing prompt priority even with 4 mobs ahead');
+
+  // Still chanting after 2.4s (not yet taken over)
+  for (let i = 0; i < 48; i++) eng.update(0.05);
+  assert.equal(menreiki.possessing, true, 'Chant must not finish before 3 seconds');
+  assert.ok(eng.allies.some((a) => a.uid === ally.uid), 'Ally must still be on player side before 3s completes');
+
+  // Complete remaining chant past 3.0s
+  for (let i = 0; i < 16; i++) eng.update(0.05);
+  assert.equal(eng.allies.some((a) => a.uid === ally.uid), false, 'Hijacked ally must leave player allies list');
+  assert.equal(eng.enemies.some((e) => e.uid === menreiki.uid), false, 'Menreiki must merge into the mecha and disappear');
+  const possessed = eng.enemies.find((e) => e.isPossessedMecha);
+  assert.ok(possessed, 'Possession must create an isPossessedMecha enemy');
+  assert.equal(possessed.facing, -1, 'Possessed mecha must reverse direction (facing = -1)');
+  assert.equal(possessed.possessedMechaId, ally.typeId, 'Possessed mecha must preserve hijacked mecha type');
+  assert.equal(possessed.possessedForm, ally.form, 'Possessed mecha must preserve hijacked mecha form');
+  assert.equal(possessed.possessedEvoStage, ally.evoStage, 'Possessed mecha must preserve hijacked mecha evoStage');
+
+  // Possessed mecha marches LEFT toward player base!
+  const startX = possessed.x;
+  eng.update(0.25);
+  assert.ok(possessed.x < startX, `Possessed mecha must march left toward player base (${possessed.x} < ${startX})`);
+
+  // 2. Interrupt via Knockback
+  const engKb = new BattleEngine(STAGES[2], createDefaultSave(), createStubRenderer(), createCallbacks());
+  engKb.running = true;
+  engKb.waveStates.forEach((w) => { w.spawned = w.count; });
+  engKb.endlessTimer = 9999;
+  const aKb = engKb.spawnAlly(engKb.cards[0]);
+  aKb.x = 450;
+  const mKb = engKb.spawnEnemy('menreiki');
+  mKb.x = 620;
+  mKb.possessCd = 0;
+  engKb.update(0.05);
+  assert.equal(mKb.possessing, true);
+  engKb.applyKnockback(mKb, 'enemy', 1.0);
+  assert.equal(mKb.possessing, false, 'Knockback must interrupt Menreiki chant');
+  assert.equal(mKb.possessTargetUid, null);
+  assert.ok(mKb.possessCd >= 3.5, 'Interrupted chant must enter cooldown');
+
+  // 3. Interrupt via Freeze Base Cannon & Burn Base Cannon
+  for (const turretId of ['freeze', 'burn', 'pierce', 'knockback']) {
+    const sv = createDefaultSave();
+    sv.selectedTurret = turretId;
+    sv.settings.cannonCutin = false;
+    const engCan = new BattleEngine(STAGES[2], sv, createStubRenderer(), createCallbacks());
+    engCan.running = true;
+    engCan.waveStates.forEach((w) => { w.spawned = w.count; });
+    engCan.endlessTimer = 9999;
+    const aCan = engCan.spawnAlly(engCan.cards[0]);
+    aCan.x = 450;
+    const mCan = engCan.spawnEnemy('menreiki');
+    mCan.x = 620;
+    mCan.hp = 9999;
+    mCan.maxHp = 9999;
+    mCan.possessCd = 0;
+    engCan.update(0.05);
+    assert.equal(mCan.possessing, true, `Setup chanting for ${turretId} cannon test`);
+    engCan.cannonCharge = engCan.turretDef.chargeTime;
+    engCan.fireBaseCannon();
+    assert.equal(mCan.possessing, false, `Base cannon (${turretId}) must interrupt Menreiki chant`);
+  }
+
+  // 4. Interrupt via Kill
+  const engKill = new BattleEngine(STAGES[2], createDefaultSave(), createStubRenderer(), createCallbacks());
+  engKill.running = true;
+  const aKill = engKill.spawnAlly(engKill.cards[0]);
+  aKill.x = 450;
+  const mKill = engKill.spawnEnemy('menreiki');
+  mKill.x = 620;
+  mKill.possessCd = 0;
+  engKill.update(0.05);
+  assert.equal(mKill.possessing, true);
+  engKill.damageEnemy(mKill, 9999, '#facc15', true, true, true);
+  assert.equal(mKill.possessing, false, 'Killing Menreiki must clear possessing state');
+  assert.ok(engKill.allies.some((a) => a.uid === aKill.uid && a.hp > 0), 'Ally must remain safe when Menreiki is killed');
+
+  // 5. Possessed mecha attacks left against our remaining allies & player base
+  const engAtk = new BattleEngine(STAGES[2], createDefaultSave(), createStubRenderer(), createCallbacks());
+  engAtk.running = true;
+  const victim = engAtk.spawnAlly(engAtk.cards[0]);
+  victim.x = 500;
+  const mate = engAtk.spawnAlly(engAtk.cards[0]);
+  mate.x = 468;
+  mate.hp = 500;
+  mate.maxHp = 500;
+  mate.shieldHp = 0;
+  const caster = engAtk.spawnEnemy('menreiki');
+  caster.x = 640;
+  const flipped = engAtk.completePossession(caster, victim);
+  assert.ok(flipped && flipped.isPossessedMecha && flipped.facing === -1);
+  engAtk.performEnemyAttack(flipped, mate, 320, 140);
+  assert.ok(mate.hp < 500, 'Possessed mecha must attack remaining allied mechas to its left');
+
+  // 6. Renderer draws chant tethers & horizontally flips possessed mecha with scale(-1, 1) (zero shadowBlur)
+  const renSrc = fs.readFileSync(path.join(ROOT, 'src/engine/renderer.js'), 'utf8');
+  assert.ok(renSrc.includes('drawPossessionTethers('), 'Renderer must draw possession spirit tethers during 3s chant');
+  assert.ok(renSrc.includes('e.isPossessedMecha'), 'Renderer must handle isPossessedMecha state');
+  assert.ok(renSrc.includes('ctx.scale(-1, 1)'), 'Renderer must horizontally flip possessed mecha sprite to face left');
+  assert.ok(
+    renSrc.includes('getMechaSprite(e.possessedMechaId, e.possessedEvoStage || 0, e.possessedForm || null)'),
+    'Renderer must reuse exact mecha form/evo sprite for possessed mecha'
+  );
+  assert.equal(/\.shadowBlur\s*=/.test(renSrc), false, 'Renderer must preserve zero shadowBlur invariant');
+});

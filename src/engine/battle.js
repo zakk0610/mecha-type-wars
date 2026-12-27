@@ -322,9 +322,10 @@ export class BattleEngine {
       }
     }
 
-    // Prioritize Bosses & front-most enemies for clean visual focus (max 4 tagged at once)
+    // Prioritize Bosses, chanting possessors & front-most enemies for clean visual focus (max 4 tagged at once)
     const prioritized = [...alive].sort((a, b) => {
       if (a.isBoss !== b.isBoss) return a.isBoss ? -1 : 1;
+      if (Boolean(a.possessing) !== Boolean(b.possessing)) return a.possessing ? -1 : 1;
       return a.x - b.x;
     });
 
@@ -531,6 +532,9 @@ export class BattleEngine {
   // ============================================================
   applyKnockback(unit, side, strength = 1.0) {
     if (!unit || unit.hp <= 0) return;
+    if (side === 'enemy' && unit.possessing) {
+      this.interruptPossession(unit, '💥 擊退打斷！');
+    }
     unit.kbDuration = 0.42;
     unit.kbTimer = 0.42;
     unit.kbVx = (side === 'enemy' ? 195 : -170) * strength;
@@ -1581,6 +1585,7 @@ export class BattleEngine {
       const cap = this.turretDef.maxTargets || 4;
       const targets = [...alive].sort((a, b) => a.x - b.x).slice(0, cap);
       targets.forEach((e) => {
+        if (e.possessing) this.interruptPossession(e, '💥 大砲打斷！');
         const bonus = e.armored || e.isBoss ? 1.8 : 1.0;
         const pctRate = e.isBoss
           ? (this.turretDef.bossPercentDmg || 0.045)
@@ -1600,6 +1605,7 @@ export class BattleEngine {
         this.spawnExplosion(px, airY, '#fde047', 4);
       }
       alive.forEach((e) => {
+        if (e.possessing) this.interruptPossession(e, '🔥 大砲打斷！');
         e.burnTimer = Math.max(e.burnTimer || 0, burnSec);
         e.burnDps = Math.max(e.burnDps || 0, burnDps);
         e.burnTick = Math.min(e.burnTick || 0.5, 0.5);
@@ -1621,6 +1627,7 @@ export class BattleEngine {
           this.applyKnockback(e, 'enemy', e.isBoss ? 0.95 : 1.55);
           this.damageEnemy(e, dmg, '#38bdf8', true);
         } else if (this.turretDef.id === 'freeze') {
+          if (e.possessing) this.interruptPossession(e, '❄️ 冰凍打斷！');
           e.freezeTimer = Math.max(e.freezeTimer, 4.0 + this.stunBonus);
           this.damageEnemy(e, dmg, '#22d3ee', true);
         }
@@ -2077,6 +2084,18 @@ export class BattleEngine {
       blinkStepPx: def.blinkStepPx || 0,
       blinkCooldown: def.blinkCooldown || 0,
       blinkCd: def.blinkStepPx ? 0.65 : 0,
+      possessCastDuration: def.possessCastDuration || 0,
+      possessRange: def.possessRange || 0,
+      possessCooldown: def.possessCooldown || 4.0,
+      possessCd: def.possessCastDuration ? 0.8 : 0,
+      possessing: false,
+      possessTargetUid: null,
+      possessTimer: 0,
+      isPossessedMecha: false,
+      possessedMechaId: null,
+      possessedEvoStage: 0,
+      possessedForm: null,
+      facing: -1,
       gattaiGroup: def.gattaiGroup || null,
       merging: false,
       mergeAnimId: null,
@@ -2244,6 +2263,196 @@ export class BattleEngine {
       }
     }
     this.gattaiAnims = remaining;
+  }
+
+  // ============================================================
+  // Special Yokai Skill: 3-Second Possession Chant & Mecha Takeover
+  // ============================================================
+  findPossessTarget(caster) {
+    if (!caster || caster.hp <= 0) return null;
+    const range = caster.possessRange || 255;
+    const alreadyTargeted = new Set(
+      this.enemies
+        .filter((other) => other.hp > 0 && other.uid !== caster.uid && other.possessing && other.possessTargetUid)
+        .map((other) => other.possessTargetUid)
+    );
+    const candidates = this.allies.filter((a) => {
+      if (a.hp <= 0 || a.kbTimer > 0) return false;
+      if (alreadyTargeted.has(a.uid)) return false;
+      const dist = caster.x - a.x;
+      return dist >= -40 && dist <= range;
+    });
+    if (candidates.length === 0) return null;
+    // Prefer healthy frontline allies closest to caster so chants aren't wasted on 1-HP units
+    candidates.sort((a, b) => {
+      const aHealthy = a.hp > a.maxHp * 0.12 ? 1 : 0;
+      const bHealthy = b.hp > b.maxHp * 0.12 ? 1 : 0;
+      if (bHealthy !== aHealthy) return bHealthy - aHealthy;
+      return Math.abs(caster.x - a.x) - Math.abs(caster.x - b.x);
+    });
+    return candidates[0];
+  }
+
+  interruptPossession(e, reasonText = '💥 念咒打斷！') {
+    if (!e || !e.possessing) return false;
+    e.possessing = false;
+    e.possessTargetUid = null;
+    e.possessTimer = 0;
+    e.possessCd = e.possessCooldown || 4.0;
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
+    const ey = (e.flying ? ay : gy) - 34;
+    sound.possessInterrupt();
+    this.spawnShockwave(e.x, ey, '#38bdf8', 62);
+    this.spawnExplosion(e.x, ey, '#c06cff', 7);
+    if (reasonText) {
+      this.spawnText(e.x, ey - 46, reasonText, '#38bdf8', 17);
+    }
+    this.syncTargetPrompts();
+    return true;
+  }
+
+  completePossession(caster, ally) {
+    if (!caster || !ally || ally.hp <= 0) return null;
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
+    const casterY = (caster.flying ? ay : gy) - 34;
+    const allyY = (ally.flying ? ay : gy) - 36;
+
+    // 1. Spirit merges into the mecha and disappears cleanly (no kill reward)
+    caster.possessing = false;
+    caster.possessTargetUid = null;
+    caster.possessTimer = 0;
+    caster.consumedByPossession = true;
+    caster.hp = 0;
+    if (this.lockedTarget?.kind === 'enemy' && this.lockedTarget.uid === caster.uid) {
+      this.lockedTarget = null;
+    }
+
+    // 2. Remove hijacked ally from player's roster
+    ally.hp = 0;
+    ally.possessedAway = true;
+
+    // 3. Create reversed enemy mecha facing left (-1) with balanced combat stats
+    const maxHp = Math.min(
+      Math.round(caster.maxHp * 2.4),
+      Math.max(120, Math.round(ally.maxHp * 0.85))
+    );
+    const curHp = Math.min(maxHp, Math.max(Math.round(maxHp * 0.65), Math.round(ally.hp * 0.85)));
+    const atk = Math.min(
+      Math.round(caster.atk * 1.9),
+      Math.max(caster.atk, Math.round(ally.atk * 0.72))
+    );
+    const speed = Math.max(42, Math.min(95, Math.round((ally.speed || 58) * 0.9)));
+    const range = Math.min(230, ally.range || 48);
+    const attackInterval = Math.max(0.95, Number(((ally.attackInterval || 1.2) * 1.15).toFixed(2)));
+    const kbCount = 2;
+
+    const possessed = {
+      uid: this.uidCounter++,
+      typeId: 'possessed_mecha',
+      isPossessedMecha: true,
+      possessedMechaId: ally.typeId,
+      possessedEvoStage: ally.evoStage || 0,
+      possessedForm: ally.form || null,
+      facing: -1,
+      x: ally.x,
+      yJitter: ally.yJitter || 0,
+      hp: curHp,
+      maxHp,
+      demonShieldHp: 0,
+      demonShieldMaxHp: 0,
+      demonAffix: null,
+      shockCharge: 0,
+      isDemonEnemy: Boolean(caster.isDemonEnemy),
+      enraged: false,
+      atk,
+      range,
+      speed,
+      attackInterval,
+      attackCd: 0.55,
+      attackAnim: 0,
+      hitFlash: 0.14,
+      aoe: Boolean(ally.aoe),
+      aoeRadius: ally.aoeRadius || 60,
+      flying: Boolean(ally.flying),
+      armored: ally.typeId === 'shield' || ally.typeId === 'ace',
+      weight: ally.typeId === 'ace' ? 3 : 2,
+      reward: Math.max(caster.reward || 68, 72),
+      color: '#2e296e',
+      accent: '#c06cff',
+      scale: ally.scale || 1,
+      isBoss: false,
+      freezeTimer: 0,
+      burnTimer: 0,
+      burnDps: 0,
+      burnTick: 0,
+      defBreakTimer: 0,
+      shockTimer: 0,
+      statusTextCd: 0,
+      slowTimer: 0,
+      markedTimer: 0,
+      armorBreakTimer: 0,
+      wildPressureTimer: 0,
+      armorPierce: 0,
+      isYokai: false,
+      isGattai: false,
+      pctHpDmg: 0,
+      burnDuration: 0,
+      inflictBurnDps: 0,
+      defBreakDuration: 0,
+      freezeDuration: 0,
+      chainRowMax: 0,
+      chainRowSpan: 0,
+      shockDuration: 0,
+      blinkStepPx: 0,
+      blinkCooldown: 0,
+      blinkCd: 0,
+      possessCastDuration: 0,
+      possessRange: 0,
+      possessCooldown: 0,
+      possessCd: 0,
+      possessing: false,
+      possessTargetUid: null,
+      possessTimer: 0,
+      gattaiGroup: null,
+      merging: false,
+      mergeAnimId: null,
+      charging: false,
+      chargeTimer: 0,
+      chargeDuration: 0,
+      chargeRemaining: 0,
+      prompt: null,
+      kbCount,
+      kbRemaining: kbCount - 1,
+      nextKbHp: maxHp * ((kbCount - 1) / kbCount),
+      kbTimer: 0,
+      kbDuration: 0.42,
+      kbVx: 0,
+      kbHeight: 0,
+      kbZ: 0,
+      kbRot: 0,
+    };
+
+    this.enemies.push(possessed);
+    this.beams.push({
+      x1: caster.x,
+      y1: casterY,
+      x2: ally.x,
+      y2: allyY,
+      color: '#c06cff',
+      width: 11,
+      life: 0.34,
+      maxLife: 0.34,
+    });
+    sound.possessSuccess();
+    this.triggerShake(10, 0.28);
+    this.spawnShockwave(ally.x, allyY, '#c06cff', 96);
+    this.spawnShockwave(ally.x, allyY, '#fde047', 58);
+    this.spawnExplosion(ally.x, allyY, '#c06cff', 16);
+    this.spawnText(ally.x, allyY - 56, '👻 機甲被附身！', '#e9d5ff', 20);
+    this.syncTargetPrompts();
+    return possessed;
   }
 
   applyYokaiDebuffs(ally, source, gy, ay) {
@@ -2447,7 +2656,7 @@ export class BattleEngine {
             ? ['cube', 'runner', 'kappa', 'karakasa']
             : this.endlessWave <= 4
               ? ['cube', 'runner', 'ufo', 'tank', 'chochin', 'kamaitachi', 'wanyudo']
-              : ['cube', 'runner', 'ufo', 'tank', 'bat', 'artillery', 'karakasa', 'chochin', 'oni', 'yukionna', 'raijin', 'kitsune', 'gashadokuro'];
+              : ['cube', 'runner', 'ufo', 'tank', 'bat', 'artillery', 'karakasa', 'chochin', 'oni', 'yukionna', 'raijin', 'kitsune', 'gashadokuro', 'menreiki'];
           this.spawnEnemy(pool[Math.floor(Math.random() * pool.length)]);
         }
       }
@@ -2644,8 +2853,10 @@ export class BattleEngine {
     }
     this.enemyFireZones = this.enemyFireZones.filter((ez) => ez.life > 0);
 
-    // Update Enemies
-    for (const e of this.enemies) {
+    // Update Enemies (snapshot list so possession conversion can safely append)
+    const enemySnapshot = [...this.enemies];
+    for (const e of enemySnapshot) {
+      if (e.hp <= 0) continue;
       if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt * 3.4);
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       if (e.markedTimer > 0) e.markedTimer = Math.max(0, e.markedTimer - dt);
@@ -2681,6 +2892,7 @@ export class BattleEngine {
       }
 
       if (e.freezeTimer > 0) {
+        if (e.possessing) this.interruptPossession(e, '❄️ 冰凍打斷！');
         e.freezeTimer = Math.max(0, e.freezeTimer - dt);
         continue;
       }
@@ -2688,6 +2900,38 @@ export class BattleEngine {
       const speedMult = e.slowTimer > 0 ? 0.52 : 1.0;
       if (e.attackCd > 0) e.attackCd -= dt * speedMult;
       if (e.blinkCd > 0) e.blinkCd = Math.max(0, e.blinkCd - dt * speedMult);
+      if (e.possessCd > 0) e.possessCd = Math.max(0, e.possessCd - dt);
+
+      // Menreiki 3-second Possession Chant: hold position & channel until complete or interrupted!
+      if (e.possessing) {
+        const targetAlly = this.allies.find((a) => a.uid === e.possessTargetUid && a.hp > 0);
+        if (!targetAlly) {
+          e.possessing = false;
+          e.possessTargetUid = null;
+          e.possessTimer = 0;
+          e.possessCd = 1.4;
+          this.syncTargetPrompts();
+        } else {
+          e.possessTimer = Math.max(0, e.possessTimer - dt);
+          if (e.possessTimer <= 0) {
+            this.completePossession(e, targetAlly);
+          }
+          continue;
+        }
+      } else if (e.possessCastDuration > 0 && e.possessCd <= 0 && e.x <= 910) {
+        const targetAlly = this.findPossessTarget(e);
+        if (targetAlly) {
+          e.possessing = true;
+          e.possessTargetUid = targetAlly.uid;
+          e.possessTimer = e.possessCastDuration;
+          const ey = (e.flying ? ay : gy) - 34;
+          sound.possessChant();
+          this.spawnShockwave(e.x, ey, '#c06cff', 56);
+          this.spawnText(e.x, ey - 48, '🔮 念咒附身！', '#e9d5ff', 17);
+          this.syncTargetPrompts();
+          continue;
+        }
+      }
 
       // Yokai Blink-Step (閃身步): leaps cleanly past 1 frontline ally to flank the backline!
       if (e.blinkStepPx > 0 && e.blinkCd <= 0 && !e.flying) {
@@ -3423,6 +3667,139 @@ export class BattleEngine {
       : gy - 64;
     const isDemonMob = Boolean(e.isDemonEnemy || this.isDemon);
 
+    // 👻 Possessed Allied Mecha (reversed facing left: fires its own corrupted weapons at allies/base!)
+    if (e.isPossessedMecha) {
+      const mId = e.possessedMechaId;
+      if (mId === 'missile') {
+        this.spawnMuzzleFlash(e.x - 14, ey - 6, '#c06cff', 18, 0.18);
+        this.projectiles.push({
+          side: 'enemy',
+          kind: 'mortar_shell',
+          x0: e.x - 14,
+          y0: ey - 6,
+          x1: tx,
+          y1: ty,
+          x: e.x - 14,
+          y: ey - 6,
+          angle: -2.6,
+          arcHeight: 70,
+          elapsed: 0,
+          duration: 0.36,
+          radius: 7,
+          color: '#7c3aed',
+          accent: '#c06cff',
+          smoke: true,
+          dmg: e.atk,
+          aoe: true,
+          aoeRadius: e.aoeRadius || 76,
+          targetUid: target?.uid || null,
+          hitBase: !target,
+        });
+        return;
+      }
+      if (mId === 'beam' || mId === 'falcon' || mId === 'funnel' || mId === 'ace') {
+        sound.laser();
+        const projKind =
+          mId === 'beam' ? 'pulse_bolt' : mId === 'falcon' ? 'sky_feather' : mId === 'ace' ? 'star_nova' : 'plasma_orb';
+        this.spawnMuzzleFlash(e.x - 14, ey, '#c06cff', mId === 'ace' ? 22 : 16, 0.16);
+        this.projectiles.push({
+          side: 'enemy',
+          kind: projKind,
+          x0: e.x - 14,
+          y0: ey,
+          x1: tx,
+          y1: ty,
+          x: e.x - 14,
+          y: ey,
+          angle: Math.atan2(ty - ey, tx - (e.x - 14)),
+          arcHeight: mId === 'beam' ? 0 : mId === 'falcon' ? 8 : 20,
+          elapsed: 0,
+          duration: mId === 'beam' || mId === 'falcon' ? 0.18 : 0.25,
+          radius: mId === 'ace' ? 9.5 : 6,
+          color: '#7c3aed',
+          accent: '#c06cff',
+          smoke: false,
+          dmg: e.atk,
+          aoe: mId === 'ace' || mId === 'funnel',
+          aoeRadius: mId === 'ace' ? 88 : 58,
+          targetUid: target?.uid || null,
+          hitBase: !target,
+        });
+        return;
+      }
+      if (mId === 'saber') {
+        sound.slash();
+        this.slashes.push({
+          kind: 'cross_slash',
+          x: tx + 6,
+          y: ty,
+          dir: -1,
+          radius: 38,
+          color: '#c06cff',
+          accent: '#ef4444',
+          life: 0.2,
+          maxLife: 0.2,
+        });
+      } else {
+        sound.shieldHit();
+        this.slashes.push({
+          kind: 'shield_bash',
+          x: e.x - 14,
+          y: ey + 4,
+          dir: -1,
+          radius: 28,
+          color: '#7c3aed',
+          accent: '#c06cff',
+          life: 0.18,
+          maxLife: 0.18,
+        });
+      }
+      if (target) {
+        if (mId === 'saber') {
+          this.allies.forEach((a) => {
+            if (a.hp > 0 && !a.flying && Math.abs(a.x - target.x) <= (e.aoeRadius || 52)) {
+              this.damageAlly(a, e.atk, e);
+            }
+          });
+        } else {
+          this.damageAlly(target, e.atk, e);
+        }
+      } else {
+        this.damagePlayerBase(e.atk);
+      }
+      return;
+    }
+
+    // 🔮 附身面靈機 (Menreiki) fallback spectral orb when no ally is in possession range
+    if (e.typeId === 'menreiki') {
+      sound.laser();
+      this.spawnMuzzleFlash(e.x - 14, ey, '#c06cff', 16, 0.16);
+      this.projectiles.push({
+        side: 'enemy',
+        kind: 'spirit_orb',
+        x0: e.x - 14,
+        y0: ey,
+        x1: tx,
+        y1: ty,
+        x: e.x - 14,
+        y: ey,
+        angle: Math.atan2(ty - ey, tx - (e.x - 14)),
+        arcHeight: 18,
+        elapsed: 0,
+        duration: 0.28,
+        radius: 7,
+        color: '#2e296e',
+        accent: '#c06cff',
+        smoke: false,
+        dmg: e.atk,
+        aoe: false,
+        aoeRadius: 0,
+        targetUid: target?.uid || null,
+        hitBase: !target,
+      });
+      return;
+    }
+
     if (e.typeId === 'artillery') {
       this.spawnMuzzleFlash(e.x - 14, ey - 8, isDemonMob ? '#c026d3' : '#fde047', isDemonMob ? 22 : 18, 0.18);
       this.projectiles.push({
@@ -3974,6 +4351,14 @@ export class BattleEngine {
     }
 
     if (e.hp <= 0) {
+      if (e.possessing) {
+        e.possessing = false;
+        e.possessTargetUid = null;
+        e.possessTimer = 0;
+        sound.possessInterrupt();
+        this.spawnShockwave(e.x, midY, '#38bdf8', 68);
+        this.spawnText(e.x, baseY - 26, '✨ 阻止附身！', '#38bdf8', 18);
+      }
       this.kills += 1;
       const energyGain = fromTyping
         ? e.reward

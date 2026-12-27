@@ -42,6 +42,7 @@ import enemyKitsuneUrl from '../assets/sprites/enemy_kitsune.webp';
 import enemyOniUrl from '../assets/sprites/enemy_oni.webp';
 import enemyGashadokuroUrl from '../assets/sprites/enemy_gashadokuro.webp';
 import enemyYokaiGattaiUrl from '../assets/sprites/enemy_yokai_gattai.webp';
+import enemyMenreikiUrl from '../assets/sprites/enemy_menreiki.webp';
 
 import basePlayerUrl from '../assets/sprites/base_player.webp';
 import basePlayerEvo1Url from '../assets/sprites/base_player_evo1.webp';
@@ -133,6 +134,7 @@ export const ENEMY_SPRITE_URLS = {
   oni: enemyOniUrl,
   gashadokuro: enemyGashadokuroUrl,
   yokai_gattai: enemyYokaiGattaiUrl,
+  menreiki: enemyMenreikiUrl,
 };
 
 export const BASE_SPRITE_URLS = {

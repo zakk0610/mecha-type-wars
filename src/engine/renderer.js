@@ -233,6 +233,7 @@ export class BattleRenderer {
       const isLocked = state.lockedTarget?.kind === 'enemy' && state.lockedTarget.uid === e.uid;
       const topY = this.drawEnemy(ctx, sx, sy, e, state.time, isLocked);
       if (e.prompt) {
+        const isPossessing = Boolean(e.possessing);
         promptDraws.push({
           x: sx,
           y: topY - 14,
@@ -240,10 +241,18 @@ export class BattleRenderer {
           isLocked,
           isBossCharging: Boolean(e.isBoss && e.charging),
           chargeSec: e.isBoss && e.charging ? Math.ceil(Math.max(0, e.chargeRemaining)) : 0,
-          tagColor: e.isBoss ? '#ef4444' : e.flying ? '#a855f7' : '#38bdf8',
-          priority: isLocked ? 3 : e.isBoss ? 2 : 1,
+          isPossessing,
+          possessSec: isPossessing ? Math.ceil(Math.max(0, e.possessTimer || 0)) : 0,
+          isPossessedMecha: Boolean(e.isPossessedMecha),
+          tagColor: e.isBoss ? '#ef4444' : isPossessing || e.isPossessedMecha ? '#c06cff' : e.flying ? '#a855f7' : '#38bdf8',
+          priority: isLocked ? 3 : (e.isBoss || isPossessing) ? 2 : 1,
         });
       }
+    }
+
+    // 5.5 Active Possession Spirit Tethers (Menreiki -> Target Ally)
+    if (state.enemies?.some((e) => e.hp > 0 && e.possessing && e.possessTargetUid)) {
+      this.drawPossessionTethers(ctx, toX, state.enemies, state.allies, state.time);
     }
 
     // 6. Shootable Parachute Airdrop
@@ -943,6 +952,78 @@ export class BattleRenderer {
     ctx.restore();
   }
 
+  drawPossessionTethers(ctx, toX, enemies, allies, time) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const e of enemies) {
+      if (e.hp <= 0 || !e.possessing || !e.possessTargetUid) continue;
+      const ally = allies.find((a) => a.uid === e.possessTargetUid && a.hp > 0);
+      if (!ally) continue;
+
+      const x1 = toX(e.x);
+      const y1 = (e.flying ? this.airY : this.groundY) - 34 + (e.yJitter || 0);
+      const x2 = toX(ally.x);
+      const y2 = (ally.flying ? this.airY : this.groundY) - 36 + (ally.yJitter || 0) - (ally.kbZ || 0);
+      const dur = Math.max(0.1, e.possessCastDuration || 3.0);
+      const prog = Math.min(1, Math.max(0, 1 - (e.possessTimer || 0) / dur));
+
+      // Wavy dual-layer spectral ribbon from Menreiki to target ally
+      const segs = 10;
+      ctx.beginPath();
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const bx = x1 + (x2 - x1) * t;
+        const by = y1 + (y2 - y1) * t + Math.sin(t * Math.PI * 3 - time * 12 + e.uid) * (8 + prog * 6) * Math.sin(t * Math.PI);
+        if (i === 0) ctx.moveTo(bx, by);
+        else ctx.lineTo(bx, by);
+      }
+      ctx.strokeStyle = 'rgba(46, 41, 110, 0.85)';
+      ctx.lineWidth = 8 + prog * 3;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#c06cff';
+      ctx.lineWidth = 4.5 + prog * 2;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#f3e8ff';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // 3 spirit orbs rushing along the tether toward the target mecha
+      for (let k = 0; k < 3; k++) {
+        const ot = (time * (1.2 + prog * 0.8) + k * 0.33) % 1;
+        const ox = x1 + (x2 - x1) * ot;
+        const oy = y1 + (y2 - y1) * ot + Math.sin(ot * Math.PI * 3 - time * 12 + e.uid) * (8 + prog * 6) * Math.sin(ot * Math.PI);
+        ctx.fillStyle = k === 0 ? '#fde047' : '#e9d5ff';
+        ctx.strokeStyle = '#2e296e';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 4.5 + prog * 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Pulsing violet target-lock seal around the targeted ally mecha
+      const sealR = 32 + Math.sin(time * 16) * 3.5;
+      ctx.strokeStyle = '#c06cff';
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(x2, y2, sealR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Inner filling curse progress ring around target ally
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x2, y2, sealR - 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   drawChainArcs(ctx, toX, arcs) {
     ctx.save();
     ctx.lineCap = 'round';
@@ -1388,10 +1469,23 @@ export class BattleRenderer {
 
     if (!e.flying) {
       const shadowScale = Math.max(0.35, 1 - kbZ / 72);
-      ctx.fillStyle = isDemon ? 'rgba(59, 7, 100, 0.42)' : 'rgba(15, 23, 42, 0.28)';
+      ctx.fillStyle = e.isPossessedMecha
+        ? 'rgba(76, 29, 149, 0.45)'
+        : isDemon
+          ? 'rgba(59, 7, 100, 0.42)'
+          : 'rgba(15, 23, 42, 0.28)';
       ctx.beginPath();
       ctx.ellipse(x, y + 2, 28 * s * shadowScale, 7.5 * s * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Possessed Mecha pulsing dark-violet ground curse ring
+      if (e.isPossessedMecha && kbZ <= 0) {
+        ctx.strokeStyle = '#c06cff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(x, y + 2, 34 * s, 9.5 * s, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       // Demon-King Ground Magic Circle (dual rotating crimson-violet rune ring)
       if (isDemon && kbZ <= 0) {
@@ -1488,6 +1582,35 @@ export class BattleRenderer {
       ctx.restore();
     }
 
+    // Menreiki 3-second Possession Chant Magic Circle & Countdown Ring!
+    if (e.possessing) {
+      const ratio = Math.max(0, Math.min(1, (e.possessTimer || 0) / (e.possessCastDuration || 3.0)));
+      const pulseR = drawSize * 0.5 + Math.sin(time * 16) * 4;
+      ctx.save();
+      ctx.fillStyle = 'rgba(192, 108, 255, 0.22)';
+      ctx.beginPath();
+      ctx.arc(0, centerY, pulseR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#c06cff';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, centerY, pulseR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(0, centerY, pulseR + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+      for (let i = 0; i < 4; i++) {
+        const ang = time * 4.2 + (i * Math.PI) / 2;
+        ctx.fillStyle = i % 2 === 0 ? '#fde047' : '#e9d5ff';
+        ctx.beginPath();
+        ctx.arc(Math.cos(ang) * (pulseR + 5), centerY + Math.sin(ang) * (pulseR + 5), 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // Subtle highlight glow behind locked enemy
     if (isLocked) {
       ctx.fillStyle = 'rgba(250, 204, 21, 0.24)';
@@ -1496,13 +1619,73 @@ export class BattleRenderer {
       ctx.fill();
     }
 
-    const sprite = getSprite(`enemy:${e.typeId}`);
-    if (sprite) {
-      ctx.drawImage(sprite, -drawSize / 2, spriteOffsetY, drawSize, drawSize);
-    } else {
-      ctx.fillStyle = e.color;
-      this.roundRect(ctx, -20 * s, -48 * s, 40 * s, 48 * s, 10);
+    if (e.isPossessedMecha) {
+      // Possessed Allied Mecha: draw the exact mecha sprite FLIPPED horizontally (facing LEFT!)
+      // wrapped in an unmistakable spectral violet aura & orbiting spirit wisps.
+      ctx.fillStyle = 'rgba(192, 108, 255, 0.26)';
+      ctx.beginPath();
+      ctx.arc(0, centerY, drawSize * 0.44 + Math.sin(time * 10 + e.uid) * 3, 0, Math.PI * 2);
       ctx.fill();
+
+      const mechaSprite = getMechaSprite(e.possessedMechaId, e.possessedEvoStage || 0, e.possessedForm || null);
+      ctx.save();
+      ctx.scale(-1, 1);
+      if (mechaSprite) {
+        ctx.drawImage(mechaSprite, -drawSize / 2, spriteOffsetY, drawSize, drawSize);
+      } else {
+        ctx.fillStyle = '#7c3aed';
+        this.roundRect(ctx, -20 * s, -48 * s, 40 * s, 48 * s, 10);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Spectral violet spirit wisps + floating mini mask seal above possessed mecha
+      ctx.strokeStyle = '#c06cff';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, centerY, drawSize * 0.42, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let i = 0; i < 2; i++) {
+        const ang = time * 4.5 + i * Math.PI + e.uid;
+        const wx = Math.cos(ang) * (drawSize * 0.44);
+        const wy = centerY + Math.sin(ang) * (drawSize * 0.24);
+        ctx.fillStyle = '#c06cff';
+        ctx.strokeStyle = '#1c1917';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(wx, wy, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f3e8ff';
+        ctx.beginPath();
+        ctx.arc(wx, wy, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Floating ivory-violet spirit mask emblem over forehead
+      const my = spriteOffsetY + 8 + Math.sin(time * 7 + e.uid) * 2.5;
+      ctx.fillStyle = '#f5f0e1';
+      ctx.strokeStyle = '#1c1917';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, my, 9.5, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#c06cff';
+      ctx.beginPath();
+      ctx.arc(-3.2, my - 1, 2.1, 0, Math.PI * 2);
+      ctx.arc(3.2, my - 1, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const sprite = getSprite(`enemy:${e.typeId}`);
+      if (sprite) {
+        ctx.drawImage(sprite, -drawSize / 2, spriteOffsetY, drawSize, drawSize);
+      } else {
+        ctx.fillStyle = e.color;
+        this.roundRect(ctx, -20 * s, -48 * s, 40 * s, 48 * s, 10);
+        ctx.fill();
+      }
     }
 
     // Demon Hexagonal Shield Dome around shielded mobs & bosses
@@ -1644,8 +1827,9 @@ export class BattleRenderer {
     const hpBarY = spriteOffsetY - 8;
     let topBarY = hpBarY;
     const bw = e.isBoss ? 78 : 44;
-    if (e.hp < e.maxHp || e.isBoss || (e.demonShieldHp || 0) > 0) {
-      this.drawHpBar(ctx, 0, hpBarY, bw, e.isBoss ? 8 : 5.5, e.hp, e.maxHp, e.enraged ? '#f43f5e' : '#ef4444');
+    if (e.hp < e.maxHp || e.isBoss || e.isPossessedMecha || (e.demonShieldHp || 0) > 0) {
+      const barCol = e.isPossessedMecha ? '#c026d3' : e.enraged ? '#f43f5e' : '#ef4444';
+      this.drawHpBar(ctx, 0, hpBarY, bw, e.isBoss ? 8 : 5.5, e.hp, e.maxHp, barCol);
     }
     if ((e.demonShieldHp || 0) > 0 && (e.demonShieldMaxHp || 0) > 0) {
       topBarY = hpBarY - 6;
@@ -1728,20 +1912,26 @@ export class BattleRenderer {
 
     const isLocked = pd.isLocked;
     const isBoss = pd.isBossCharging;
+    const isPossessing = Boolean(pd.isPossessing);
+    const isPossessedMecha = Boolean(pd.isPossessedMecha);
     const keyCount = p.keys.length;
     const chipW = isLocked ? 30 : 27;
     const chipH = isLocked ? 30 : 27;
     const chipGap = 4;
     const keysRowW = keyCount * chipW + (keyCount - 1) * chipGap;
 
-    const hasHeader = Boolean(p.wordLabel || isBoss || pd.isAirdrop || pd.isBaseTarget);
+    const hasHeader = Boolean(p.wordLabel || isBoss || isPossessing || isPossessedMecha || pd.isAirdrop || pd.isBaseTarget);
     const headerText = isBoss
       ? (p.wordLabel ? `💥 ${pd.chargeSec}秒・${p.wordLabel}` : `💥 破盾 ${pd.chargeSec}秒`)
-      : pd.isAirdrop
-        ? (p.wordLabel ? `${pd.chipBadge}・${p.wordLabel}` : `${pd.chipBadge}`)
-        : pd.isBaseTarget
-          ? `🎯 基地${p.wordLabel ? `・${p.wordLabel}` : ''}`
-          : p.wordLabel;
+      : isPossessing
+        ? (p.wordLabel ? `🔮 ${pd.possessSec}秒・${p.wordLabel}` : `🔮 附身 ${pd.possessSec}秒`)
+        : isPossessedMecha
+          ? (p.wordLabel ? `👻 附身・${p.wordLabel}` : '👻 附身機甲')
+          : pd.isAirdrop
+            ? (p.wordLabel ? `${pd.chipBadge}・${p.wordLabel}` : `${pd.chipBadge}`)
+            : pd.isBaseTarget
+              ? `🎯 基地${p.wordLabel ? `・${p.wordLabel}` : ''}`
+              : p.wordLabel;
 
     ctx.save();
     ctx.font = '900 13px "Noto Sans TC", sans-serif';
@@ -1758,9 +1948,13 @@ export class BattleRenderer {
     const bx = cx - boxW / 2;
 
     // Background plate
-    ctx.fillStyle = isBoss ? 'rgba(69, 10, 10, 0.94)' : 'rgba(15, 23, 42, 0.92)';
-    ctx.strokeStyle = isLocked ? '#facc15' : isBoss ? '#ef4444' : pd.tagColor || '#38bdf8';
-    ctx.lineWidth = isLocked || isBoss ? 3.2 : 2.2;
+    ctx.fillStyle = isBoss
+      ? 'rgba(69, 10, 10, 0.94)'
+      : isPossessing || isPossessedMecha
+        ? 'rgba(46, 16, 101, 0.94)'
+        : 'rgba(15, 23, 42, 0.92)';
+    ctx.strokeStyle = isLocked ? '#facc15' : isBoss ? '#ef4444' : isPossessing ? '#c06cff' : pd.tagColor || '#38bdf8';
+    ctx.lineWidth = isLocked || isBoss || isPossessing ? 3.2 : 2.2;
     this.roundRect(ctx, bx, topY, boxW, boxH, 10);
     ctx.fill();
     ctx.stroke();
@@ -1774,10 +1968,10 @@ export class BattleRenderer {
     ctx.closePath();
     ctx.fill();
 
-    // Optional Chinese character / Boss / Airdrop header
+    // Optional Chinese character / Boss / Possession / Airdrop header
     if (hasHeader) {
       ctx.textAlign = 'center';
-      ctx.fillStyle = isBoss ? '#fde047' : pd.isAirdrop ? '#fde047' : '#f8fafc';
+      ctx.fillStyle = isBoss || isPossessing || pd.isAirdrop ? '#fde047' : isPossessedMecha ? '#e9d5ff' : '#f8fafc';
       ctx.font = '900 13px "Noto Sans TC", sans-serif';
       ctx.fillText(headerText, cx, topY + 15);
     }
@@ -2137,6 +2331,33 @@ export class BattleRenderer {
       ctx.fillStyle = '#e0f2fe';
       ctx.beginPath();
       ctx.arc(r * 0.4, -r * 0.2, r * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'spirit_orb') {
+      // Menreiki spectral orchid-violet spirit orb
+      ctx.rotate(-time * 9);
+      ctx.fillStyle = 'rgba(192, 108, 255, 0.32)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = p.color || '#2e296e';
+      ctx.strokeStyle = '#1c1917';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = p.accent || '#c06cff';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.68, 0, Math.PI * 1.45);
+      ctx.stroke();
+      ctx.fillStyle = '#f5f0e1';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       return;

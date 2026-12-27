@@ -1051,6 +1051,26 @@ export class SoundEngine {
     this.playTone(260, 0.12, 'triangle', 0.12, 520);
   }
 
+  possessChant() {
+    // Eerie rising Japanese-scale spirit chime signaling 3-second possession chant
+    this.playTone(440, 0.18, 'sine', 0.11, 587);
+    setTimeout(() => this.playTone(622, 0.22, 'triangle', 0.11, 466), 95);
+    setTimeout(() => this.playTone(330, 0.28, 'sine', 0.09, 494), 210);
+  }
+
+  possessInterrupt() {
+    // Crisp bright dispel chime when player interrupts the 3-second chant
+    this.playTone(587, 0.1, 'triangle', 0.14, 988);
+    setTimeout(() => this.playTone(880, 0.16, 'sine', 0.13, 1318), 70);
+  }
+
+  possessSuccess() {
+    // Dramatic eerie takeover chord when an allied mecha turns around!
+    this.playTone(466, 0.24, 'sawtooth', 0.13, 196);
+    setTimeout(() => this.playTone(311, 0.28, 'square', 0.11, 138), 75);
+    setTimeout(() => this.playTone(207, 0.36, 'sawtooth', 0.12, 92), 165);
+  }
+
   airdrop() {
     this.playTone(587, 0.1, 'triangle', 0.13, 880);
     setTimeout(() => this.playTone(880, 0.16, 'sine', 0.14, 1175), 90);
