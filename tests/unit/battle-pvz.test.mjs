@@ -121,25 +121,30 @@ function simulateBattle(stage, save, opts = {}) {
   return { engine, result };
 }
 
-test('default save starts with virtual keyboard hidden and progressive initial unlocks', () => {
+test('default save starts with virtual keyboard hidden, mechas require gold purchase, and turrets unlock by stage', () => {
   const save = createDefaultSave();
   assert.equal(save.settings.kbCollapsed, true);
   assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
   assert.deepEqual(save.unlockedTurrets, ['knockback']);
 
   const u1 = syncStageUnlocks(save, 1);
-  assert.equal(u1.newUnits.length, 1);
-  assert.equal(u1.newUnits[0].id, 'missile');
-  assert.ok(isUnitUnlocked(save, 'missile'));
+  assert.deepEqual(u1.newUnits, []);
+  assert.equal(isUnitUnlocked(save, 'missile'), false);
 
   const u2 = syncStageUnlocks(save, 2);
-  assert.ok(u2.newUnits.some((u) => u.id === 'saber'));
+  assert.deepEqual(u2.newUnits, []);
+  assert.equal(isUnitUnlocked(save, 'saber'), false);
   assert.ok(u2.newTurrets.some((t) => t.id === 'freeze'));
   assert.ok(isTurretUnlocked(save, 'freeze'));
 
-  save.gold = 500;
   const funnelDef = MECHA_UNITS.find((u) => u.id === 'funnel');
+  save.gold = 100;
+  assert.equal(unlockUnitWithGold(save, funnelDef), false);
+  assert.equal(isUnitUnlocked(save, 'funnel'), false);
+
+  save.gold = 500;
   assert.equal(unlockUnitWithGold(save, funnelDef), true);
+  assert.equal(save.gold, 500 - funnelDef.unlockGold);
   assert.ok(isUnitUnlocked(save, 'funnel'));
 });
 

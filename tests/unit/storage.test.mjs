@@ -151,6 +151,22 @@ test('save import sanitizes out-of-range numbers, unknown talents, excess ranks,
   assert.equal(clean.equippedBadge, '', 'Unearned badge must be stripped on import');
   assert.equal(clean.settings.lang, 'zh');
   assert.equal(clean.settings.difficulty, 'starter');
+  assert.deepEqual(
+    clean.unlockedUnits,
+    ['shield', 'beam'],
+    'Cleared stages in imported save must NOT auto-grant locked mechas'
+  );
+  assert.deepEqual(clean.unlockedTurrets, ['knockback']);
+
+  // Existing owned mechas in unlockedUnits are preserved on import without auto-granting others
+  const withBought = importSaveCode(exportSaveCode({
+    level: 5,
+    gold: 200,
+    stageStars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 },
+    unlockedUnits: ['shield', 'beam', 'saber'],
+  }));
+  assert.deepEqual(withBought.unlockedUnits, ['shield', 'beam', 'saber']);
+  assert.deepEqual(withBought.unlockedTurrets, ['knockback', 'freeze', 'pierce']);
 });
 
 test('Demon-King unlock, 12 achievements evaluation, idempotent gold claim, and title badge equip work end-to-end', () => {

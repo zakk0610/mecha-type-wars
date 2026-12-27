@@ -610,4 +610,14 @@
 - **自動化回歸守門（`tests/unit/copy-guard.test.mjs`）**：
   - 新增單元測試驗證三態游標 SVG Data URI 編碼正確（無未轉義 `#`）、附帶標準 fallback，且嚴格限定於 `body:not(.in-battle)`。
 
+---
 
+## 2026-12-27｜v4.6.2 機甲全面改為金幣購買制（移除過關免費解鎖）
+
+- **經典與守城雙模式機甲資料與解鎖規則調整（`src/data/gameData.js`、`src/pvz/gameDataPvz.js`、`src/engine/storage.js`、`src/pvz/storagePvz.js`）**：
+  - 保留新手初始 2 台機甲（`鐵衛機`、`脈衝遊俠`），其餘所有機甲移除 `unlockStage`，改為純金幣購買解鎖（經典：`音速戰鷹` 100、`爆炎砲手` 120、`疾風光刃` 180、`銀翼空騎` 240、`銀河戰皇` 360；守城：`爆炎砲手` 120、`疾風光刃` 180、`銀翼空騎` 240、`銀河戰皇` 360），過關不再免費贈送任何機甲。
+  - `syncStageUnlocks()` 與 `normalizeSave()` 皆移除依過關進度自動贈送機甲的邏輯（完整保留既有存檔已擁有的 `unlockedUnits` 確保向後相容）；基地大砲（`急凍砲`、`滅星砲`）維持既有過關解鎖與金幣搶先購買機制。
+- **大廳關卡預告與機甲分頁購買介面更新（`src/main.js`、`src/pvz/mainPvz.js`）**：
+  - 清除雙模式關卡副標與 `getStageUnlocks()` 中的機甲解鎖標籤；機甲分頁未擁有卡片移除「第 X 關解鎖／搶先買」，統一改為全寬金幣「購買」按鈕，並更新「？」詳情彈窗說明文案。
+- **回歸測試與文件同步（`tests/unit/battle-v2.test.mjs`、`tests/unit/battle-pvz.test.mjs`、`tests/unit/storage.test.mjs`、`tests/unit/gamedata.test.mjs`、`docs/skills/tug-of-war-td-design.md`）**：
+  - 補齊雙模式過關零贈機甲、金幣不足擋購、匯入高進度存檔不自動補送未購機甲，以及資料檔零 `unlockStage` 的回歸測試，並同步更新 `tug-of-war-td-design.md`。

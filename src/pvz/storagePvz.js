@@ -64,16 +64,13 @@ function normalizeSave(parsed) {
     0
   );
 
-  // Derive unlocked units/turrets safely (supports v1 save migration)
+  // Derive unlocked units/turrets safely (non-starter mechas are purchased with gold only)
   const unlockedUnitsSet = new Set(
     Array.isArray(safeParsed.unlockedUnits) && safeParsed.unlockedUnits.length > 0
       ? safeParsed.unlockedUnits
       : INITIAL_UNITS
   );
   INITIAL_UNITS.forEach((id) => unlockedUnitsSet.add(id));
-  MECHA_UNITS.forEach((u) => {
-    if (u.unlockStage <= maxClearedStage) unlockedUnitsSet.add(u.id);
-  });
   const unlockedUnits = MECHA_UNITS.map((u) => u.id).filter((id) => unlockedUnitsSet.has(id));
 
   const unlockedTurretsSet = new Set(
@@ -213,16 +210,6 @@ export function isTurretUnlocked(save, turretId) {
 export function syncStageUnlocks(save, clearedStageId) {
   const newUnits = [];
   const newTurrets = [];
-
-  for (const u of MECHA_UNITS) {
-    if (u.unlockStage <= clearedStageId && !save.unlockedUnits.includes(u.id)) {
-      save.unlockedUnits.push(u.id);
-      newUnits.push(u);
-      if (save.deck.length < 5 && !save.deck.includes(u.id)) {
-        save.deck.push(u.id);
-      }
-    }
-  }
 
   for (const t of BASE_TURRETS) {
     if (t.unlockStage <= clearedStageId && !save.unlockedTurrets.includes(t.id)) {

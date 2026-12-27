@@ -27,25 +27,56 @@ function createStubCallbacks() {
   };
 }
 
-test('progressive unlock starts with 2 mechas & 1 cannon and unlocks on stage clear or gold', () => {
+function unlockAllUnits(save, unitIds = MECHA_UNITS.map((u) => u.id)) {
+  save.unlockedUnits = [...unitIds];
+  save.deck = unitIds.slice(0, 5);
+  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+}
+
+test('mechas start with 2 starters, never unlock from stage clears, and require gold purchase while turrets still unlock by stage', () => {
   const save = createDefaultSave();
   assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
   assert.deepEqual(save.unlockedTurrets, ['knockback']);
   assert.deepEqual(save.deck, ['shield', 'beam']);
 
+  // Clearing stages 1..5 must NOT grant any mechas, only stage-gated base turrets
   const u1 = syncStageUnlocks(save, 1);
-  assert.equal(u1.newUnits.length, 2);
-  assert.deepEqual(u1.newUnits.map((u) => u.id), ['falcon', 'missile']);
-  assert.ok(save.deck.includes('falcon'));
-  assert.ok(save.deck.includes('missile'));
+  assert.deepEqual(u1.newUnits, []);
+  assert.deepEqual(u1.newTurrets, []);
+  assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
+
+  const u2 = syncStageUnlocks(save, 2);
+  assert.deepEqual(u2.newUnits, []);
+  assert.deepEqual(u2.newTurrets.map((t) => t.id), ['freeze']);
+  assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
+
+  const u4 = syncStageUnlocks(save, 4);
+  assert.deepEqual(u4.newUnits, []);
+  assert.deepEqual(u4.newTurrets.map((t) => t.id), ['pierce']);
+  assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
+
+  // Buying a mecha requires enough gold
+  const falcon = MECHA_UNITS.find((u) => u.id === 'falcon');
+  const saber = MECHA_UNITS.find((u) => u.id === 'saber');
+  save.gold = 50;
+  assert.equal(unlockUnitWithGold(save, falcon), false);
+  assert.equal(save.unlockedUnits.includes('falcon'), false);
 
   save.gold = 500;
-  const saber = MECHA_UNITS.find((u) => u.id === 'saber');
-  const freeze = BASE_TURRETS.find((t) => t.id === 'freeze');
+  assert.equal(unlockUnitWithGold(save, falcon), true);
   assert.equal(unlockUnitWithGold(save, saber), true);
-  assert.equal(unlockTurretWithGold(save, freeze), true);
+  assert.equal(save.gold, 500 - falcon.unlockGold - saber.unlockGold);
+  assert.ok(save.unlockedUnits.includes('falcon'));
   assert.ok(save.unlockedUnits.includes('saber'));
-  assert.ok(save.unlockedTurrets.includes('freeze'));
+  assert.ok(save.deck.includes('falcon'));
+  assert.ok(save.deck.includes('saber'));
+
+  // Turrets can still be bought with gold if not yet unlocked
+  const freshSave = createDefaultSave();
+  freshSave.gold = 300;
+  const freeze = BASE_TURRETS.find((t) => t.id === 'freeze');
+  assert.equal(unlockTurretWithGold(freshSave, freeze), true);
+  assert.ok(freshSave.unlockedTurrets.includes('freeze'));
 });
 
 test('target-typing assigns zero-collision enemy prompts and enemy-base fallback when field is empty', () => {
@@ -148,7 +179,11 @@ test('balance guard: zero correct keystrokes (even Lv10 + all talents + clicks) 
     for (let i = 0; i < STAGES.length; i++) {
       const save = createDefaultSave();
       save.settings.autoDeploy = true;
-      for (let s = 1; s <= (maxed ? 5 : i); s++) syncStageUnlocks(save, s);
+      if (maxed) {
+        unlockAllUnits(save);
+      } else {
+        unlockAllUnits(save, MECHA_UNITS.slice(0, Math.min(MECHA_UNITS.length, 2 + i)).map((u) => u.id));
+      }
       if (maxed) {
         for (const id of Object.keys(save.unitLevels)) save.unitLevels[id] = 10;
         save.statPointsSpent = { atk: 8, def: 8, spd: 8, eco: 8 };
@@ -183,7 +218,7 @@ test('balance guard: zero correct keystrokes (even Lv10 + all talents + clicks) 
 test('balance guard: hit-and-AFK (3 keys then stop) at Lv10 + all talents still loses Stage 1', () => {
   const save = createDefaultSave();
   save.settings.autoDeploy = true;
-  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+  unlockAllUnits(save);
   for (const id of Object.keys(save.unitLevels)) save.unitLevels[id] = 10;
   save.statPointsSpent = { atk: 8, def: 8, spd: 8, eco: 8 };
   save.talents = ['a1', 'a2', 'a3', 'b1', 'b2', 'b3', 'c1', 'c2', 'c3'];
@@ -335,7 +370,7 @@ test('cannon guard: charges strictly on 3+ combo streaks, knockback does not one
 
 test('anti-swarm enemy fortress ultimates accelerate on later stages and super-ult leaves exactly 1 survivor', () => {
   const save = createDefaultSave();
-  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+  unlockAllUnits(save);
   save.deck = ['shield', 'beam', 'missile', 'ace'];
   save.talents = ['b1']; // even with Iron Shield survival talent, super-ult must leave exactly 1 survivor
 
@@ -380,7 +415,7 @@ test('anti-swarm enemy fortress ultimates accelerate on later stages and super-u
 
 test('mouse mecha selection saves energy for chosen unit, auto-upgrades furnace for Ace, falls back at cap, and supports manual reservation', () => {
   const save = createDefaultSave();
-  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+  unlockAllUnits(save);
   save.deck = ['shield', 'beam', 'missile', 'ace'];
   save.settings.autoDeploy = true;
 
@@ -453,7 +488,7 @@ test('mouse mecha selection saves energy for chosen unit, auto-upgrades furnace 
 
 test('all 6 classic mechas fire distinct signature bullet/slash kinds and Ace star_nova resolves AoE impact', () => {
   const save = createDefaultSave();
-  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+  unlockAllUnits(save);
   const { callbacks } = createStubCallbacks();
   const engine = new BattleEngine(STAGES[0], save, createStubRenderer(), callbacks);
   engine.running = true;
@@ -499,7 +534,7 @@ test('all 6 classic mechas fire distinct signature bullet/slash kinds and Ace st
 
 test('mecha forms: funnel hovers above ground melee + chain lightning, saber blinks to backline, missile leaves fire zone, beam marks, shield guards', () => {
   const save = createDefaultSave();
-  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+  unlockAllUnits(save);
   save.deck = ['shield', 'beam', 'missile', 'saber', 'funnel'];
 
   const engine = new BattleEngine(STAGES[3], save, createStubRenderer(), createStubCallbacks().callbacks);
@@ -611,7 +646,7 @@ test('Diablo milestones and exclusive Tier 4 Keystones trigger distinct combat p
 
   // 4. Maxed Diablo build with 0 typing STILL loses Stage 1 (Anti-AFK invariant preserved!)
   const afkSave = createDefaultSave();
-  for (let s = 1; s <= 5; s++) syncStageUnlocks(afkSave, s);
+  unlockAllUnits(afkSave);
   for (const id of Object.keys(afkSave.unitLevels)) afkSave.unitLevels[id] = 10;
   afkSave.statPointsSpent = { atk: 12, spd: 12, def: 12, eco: 12 };
   afkSave.talentRanks = { b1: 3, b1b: 3, b2: 3, b3: 2, b4: 1 };
@@ -651,7 +686,7 @@ test('classic typing hits and kills emit muzzle flashes and flying energy orbs t
 
 test('classic Option B balance: scaled mobs survive weak finishers, boss resists normal-word stunlock and brings escorts, barrage is rate-limited, and Ace base shots do not AoE spawn-camp', () => {
   const save = createDefaultSave();
-  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+  unlockAllUnits(save);
   save.deck = ['shield', 'beam', 'missile', 'ace'];
   save.settings.difficulty = 'starter';
   const { callbacks } = createStubCallbacks();
@@ -705,7 +740,7 @@ test('classic Option B balance: scaled mobs survive weak finishers, boss resists
 
   // 6. Lv1 unupgraded casual player (1.2 kps starter) cannot sweep Stage 5
   const freshSave = createDefaultSave();
-  for (let s = 1; s <= 4; s++) syncStageUnlocks(freshSave, s);
+  unlockAllUnits(freshSave);
   freshSave.settings.difficulty = 'starter';
   const res = createStubCallbacks();
   const sim = new BattleEngine(STAGES[4], freshSave, createStubRenderer(), res.callbacks);

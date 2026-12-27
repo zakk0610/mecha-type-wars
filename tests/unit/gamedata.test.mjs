@@ -28,6 +28,20 @@ test('all mecha units have 3 evolution tiers with perks, signature skills, posit
     }
     assert.ok(u.signatureName && u.signatureDesc, `Unit ${u.id} must define signature skill`);
     assert.ok(u.cost > 0 && u.baseHp > 0 && u.baseAtk > 0);
+    assert.equal(u.unlockStage, undefined, `Unit ${u.id} must not unlock by stage clear`);
+    if (u.id === 'shield' || u.id === 'beam') {
+      assert.equal(u.unlockGold, 0, `Starter unit ${u.id} must be free`);
+    } else {
+      assert.ok(u.unlockGold > 0, `Non-starter unit ${u.id} must require gold purchase`);
+    }
+  }
+  for (const pvzUnit of PVZ_MECHA_UNITS) {
+    assert.equal(pvzUnit.unlockStage, undefined, `PvZ unit ${pvzUnit.id} must not unlock by stage clear`);
+    if (pvzUnit.id === 'shield' || pvzUnit.id === 'beam') {
+      assert.equal(pvzUnit.unlockGold, 0, `PvZ starter unit ${pvzUnit.id} must be free`);
+    } else {
+      assert.ok(pvzUnit.unlockGold > 0, `PvZ non-starter unit ${pvzUnit.id} must require gold purchase`);
+    }
   }
   const funnel = MECHA_UNITS.find((u) => u.id === 'funnel');
   const falcon = MECHA_UNITS.find((u) => u.id === 'falcon');

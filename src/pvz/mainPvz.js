@@ -153,11 +153,6 @@ function renderHome() {
 
 function getStageUnlocks(stageId) {
   const rewards = [];
-  for (const u of MECHA_UNITS) {
-    if (u.unlockStage === stageId) {
-      rewards.push({ name: u.name, unlocked: isUnitUnlocked(save, u.id) });
-    }
-  }
   for (const t of BASE_TURRETS) {
     if (t.unlockStage === stageId) {
       rewards.push({ name: t.name, unlocked: isTurretUnlocked(save, t.id) });
@@ -563,10 +558,9 @@ function renderHangarTab(container) {
                   </button>
                 </div>
               ` : `
-                <div class="unlock-row-light">
-                  <span style="font-size:13px;font-weight:800;color:#94a3b8;">第 ${u.unlockStage} 關解鎖</span>
-                  <button class="btn-gold btn-sm ui-inline" data-unlock-unit="${u.id}" ${save.gold < u.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                    ${uiIcon('gold', { size: 14 })}<span>${u.unlockGold} 搶先買</span>
+                <div style="display:flex;gap:8px;margin-top:2px;">
+                  <button class="btn-gold ui-inline ui-inline-center" data-unlock-unit="${u.id}" ${save.gold < u.unlockGold ? 'disabled' : ''} style="flex:1;${save.gold < u.unlockGold ? 'opacity:0.45;cursor:not-allowed;' : ''}">
+                    ${uiIcon('gold', { size: 15 })}<span>${u.unlockGold} 購買</span>
                   </button>
                 </div>
               `}
@@ -619,7 +613,7 @@ function renderHangarTab(container) {
         })),
         note: unlocked
           ? '每升 1 級血量與攻擊 +16%，達 5 級與 10 級外觀進化！'
-          : `過第 ${u.unlockStage} 關免費解鎖，或花 ${u.unlockGold} 金幣搶先買。`,
+          : `花 ${u.unlockGold} 金幣購買後即可編入陣容出戰。`,
       });
     };
   });
