@@ -457,3 +457,80 @@ test('1-star starter difficulty reduces EXP multiplier to 0.5x while keeping gol
   }
 });
 
+import { getUnitUpgradeCost } from '../../src/engine/storage.js';
+import { MECHA_UNITS } from '../../src/data/gameData.js';
+import { getUnitUpgradeCost as getPvzUnitUpgradeCost } from '../../src/pvz/storagePvz.js';
+import { MECHA_UNITS as PVZ_MECHA_UNITS } from '../../src/pvz/gameDataPvz.js';
+
+test('unit upgrade cost scales cumulatively with level and increases for higher base-price mechas across both modes', () => {
+  const shield = MECHA_UNITS.find((u) => u.id === 'shield');
+  const ace = MECHA_UNITS.find((u) => u.id === 'ace');
+
+  // Starter free units and omitted unitDef preserve baseline 60 + (lv - 1) * 55
+  for (let lv = 1; lv < 20; lv++) {
+    const baseline = 60 + (lv - 1) * 55;
+    assert.equal(getUnitUpgradeCost(lv), baseline);
+    assert.equal(getUnitUpgradeCost(lv, shield), baseline);
+    assert.equal(getUnitUpgradeCost(lv, 'beam'), baseline);
+  }
+
+  // Exact spot checks: higher base unlockGold scales both starting cost and per-level step
+  assert.equal(getUnitUpgradeCost(1, 'falcon'), 75);
+  assert.equal(getUnitUpgradeCost(1, 'missile'), 80);
+  assert.equal(getUnitUpgradeCost(1, 'saber'), 90);
+  assert.equal(getUnitUpgradeCost(1, 'funnel'), 100);
+  assert.equal(getUnitUpgradeCost(1, ace), 120);
+  assert.equal(getUnitUpgradeCost(19, shield), 1050);
+  assert.equal(getUnitUpgradeCost(19, ace), 2100);
+
+  // UnitDef object and unitId string must produce identical results
+  for (const u of MECHA_UNITS) {
+    for (let lv = 1; lv < 20; lv++) {
+      assert.equal(getUnitUpgradeCost(lv, u), getUnitUpgradeCost(lv, u.id));
+    }
+  }
+
+  // Strictly increases with level AND with base unlockGold; gap widens at higher levels
+  const sortedByBase = [...MECHA_UNITS].sort((a, b) => a.unlockGold - b.unlockGold);
+  for (let lv = 1; lv < 20; lv++) {
+    for (let i = 1; i < sortedByBase.length; i++) {
+      const prev = sortedByBase[i - 1];
+      const curr = sortedByBase[i];
+      const prevCost = getUnitUpgradeCost(lv, prev);
+      const currCost = getUnitUpgradeCost(lv, curr);
+      if (curr.unlockGold > prev.unlockGold) {
+        assert.ok(
+          currCost > prevCost,
+          `Lv.${lv}: ${curr.id} (${currCost}) must cost more than ${prev.id} (${prevCost})`
+        );
+      } else {
+        assert.equal(currCost, prevCost);
+      }
+    }
+    if (lv > 1) {
+      for (const u of MECHA_UNITS) {
+        assert.ok(
+          getUnitUpgradeCost(lv, u) > getUnitUpgradeCost(lv - 1, u),
+          `${u.id} Lv.${lv} must cost more than Lv.${lv - 1}`
+        );
+      }
+      const prevGap = getUnitUpgradeCost(lv - 1, ace) - getUnitUpgradeCost(lv - 1, shield);
+      const currGap = getUnitUpgradeCost(lv, ace) - getUnitUpgradeCost(lv, shield);
+      assert.ok(currGap > prevGap, `Ace-vs-shield upgrade cost gap must widen at Lv.${lv}`);
+    }
+  }
+
+  // PvZ mode shares identical scaling for every shared unit
+  for (const pvzUnit of PVZ_MECHA_UNITS) {
+    for (let lv = 1; lv < 20; lv++) {
+      assert.equal(
+        getPvzUnitUpgradeCost(lv, pvzUnit),
+        getUnitUpgradeCost(lv, pvzUnit.id),
+        `PvZ ${pvzUnit.id} Lv.${lv} upgrade cost must stay synced with classic mode`
+      );
+      assert.equal(getPvzUnitUpgradeCost(lv, pvzUnit), getPvzUnitUpgradeCost(lv, pvzUnit.id));
+    }
+  }
+});
+
+

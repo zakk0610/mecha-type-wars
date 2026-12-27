@@ -1138,7 +1138,7 @@ function renderHangarTab(container) {
           const lv = save.unitLevels[u.id] || 1;
           const evo = getEvolutionStage(lv);
           const evoTitle = u.evolutions[evo].title;
-          const upCost = getUnitUpgradeCost(lv);
+          const upCost = getUnitUpgradeCost(lv, u);
           const buyCost = getUnitUnlockCost(save, u);
           const isMaxLv = lv >= 20;
           const inDeck = save.deck.includes(u.id);
@@ -1361,7 +1361,7 @@ function renderHangarTab(container) {
       const id = b.dataset.upgrade;
       const lv = save.unitLevels[id] || 1;
       if (lv >= 20) return;
-      const cost = getUnitUpgradeCost(lv);
+      const cost = getUnitUpgradeCost(lv, id);
       if (save.gold < cost) return;
       save.gold -= cost;
       save.unitLevels[id] = lv + 1;

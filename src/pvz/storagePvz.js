@@ -329,8 +329,20 @@ export function getAvailableTalentPoints(save) {
   return Math.max(0, getTotalTalentPoints(save) - save.talents.length);
 }
 
-export function getUnitUpgradeCost(currentLevel) {
-  return 60 + (currentLevel - 1) * 55;
+export const UNIT_UPGRADE_BASE_COST = 60;
+export const UNIT_UPGRADE_STEP_COST = 55;
+export const UNIT_UPGRADE_PRICE_REF = 360;
+
+export function getUnitUpgradeCost(currentLevel, unitDef = null) {
+  const lv = Math.max(1, Math.floor(Number(currentLevel) || 1));
+  const base = UNIT_UPGRADE_BASE_COST + (lv - 1) * UNIT_UPGRADE_STEP_COST;
+  const resolvedDef = typeof unitDef === 'string'
+    ? MECHA_UNITS.find((u) => u.id === unitDef)
+    : unitDef;
+  const unlockGold = Math.max(0, Number(resolvedDef?.unlockGold) || 0);
+  if (unlockGold <= 0) return base;
+  const mult = 1 + unlockGold / UNIT_UPGRADE_PRICE_REF;
+  return Math.round((base * mult) / 5) * 5;
 }
 
 export function getEvolutionStage(level) {
