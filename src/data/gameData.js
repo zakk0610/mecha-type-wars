@@ -823,7 +823,7 @@ export const DEMON_STAGES = [
     endlessInterval: 1.95,
     bossDamageCapRatio: 0.026,
     affixPool: ['flame', 'shield'],
-    rewardGold: 420,
+    rewardGold: 340,
     bossTriggerRatio: 0.72,
     bossType: 'runner',
     doubleBoss: true,
@@ -854,7 +854,7 @@ export const DEMON_STAGES = [
     endlessInterval: 1.82,
     bossDamageCapRatio: 0.024,
     affixPool: ['shield', 'flame'],
-    rewardGold: 560,
+    rewardGold: 420,
     bossTriggerRatio: 0.74,
     bossType: 'tank',
     doubleBoss: false,
@@ -885,7 +885,7 @@ export const DEMON_STAGES = [
     endlessInterval: 1.72,
     bossDamageCapRatio: 0.022,
     affixPool: ['shock', 'shield'],
-    rewardGold: 700,
+    rewardGold: 510,
     bossTriggerRatio: 0.76,
     bossType: 'bat',
     doubleBoss: true,
@@ -918,7 +918,7 @@ export const DEMON_STAGES = [
     endlessInterval: 1.62,
     bossDamageCapRatio: 0.019,
     affixPool: ['flame', 'shock', 'shield'],
-    rewardGold: 880,
+    rewardGold: 610,
     bossTriggerRatio: 0.78,
     bossType: 'artillery',
     doubleBoss: true,
@@ -951,7 +951,7 @@ export const DEMON_STAGES = [
     endlessInterval: 1.52,
     bossDamageCapRatio: 0.017,
     affixPool: ['flame', 'shield', 'shock'],
-    rewardGold: 1250,
+    rewardGold: 740,
     bossTriggerRatio: 0.8,
     bossType: 'boss',
     doubleBoss: false,
@@ -988,33 +988,49 @@ export const KB_MODES = {
     id: 'fade',
     icon: '🫥',
     label: '半盲',
-    rewardMult: 1.35,
+    rewardMult: 1.15,
     critBonus: 0.15,
     dmgBonus: 0.1,
-    desc: '隱藏按鍵文字只留鍵位與定位點（按錯才閃亮），獎勵 ×1.35、暴擊 +15%，可點亮金鍵！',
+    desc: '隱藏按鍵文字只留鍵位與定位點（按錯才閃亮），獎勵 +15%、暴擊 +15%，可點亮金鍵！',
   },
   blind: {
     id: 'blind',
     icon: '🕶️',
     label: '盲打',
-    rewardMult: 1.7,
+    rewardMult: 1.3,
     critBonus: 0.2,
     dmgBonus: 0.2,
-    desc: '收起螢幕鍵盤、戰場最大化！獎勵 ×1.70、打字傷害 +20%，加速點亮金鍵！',
+    desc: '收起螢幕鍵盤、戰場最大化！獎勵 +30%、打字傷害 +20%，加速點亮金鍵！',
   },
 };
 
 export const DIFFICULTY_REWARD_MULT = {
   starter: 1.0,
-  combo: 1.35,
-  word: 1.75,
+  combo: 1.2,
+  word: 1.4,
 };
 
 export const DIFFICULTY_EXP_MULT = {
   starter: 0.5,
-  combo: 1.35,
-  word: 1.75,
+  combo: 1.2,
+  word: 1.4,
 };
+
+/**
+ * Tiered accuracy reward multiplier shared by Classic and PvZ modes.
+ * Protects 6-8yo learners (~75% accuracy) while rewarding high precision and
+ * strongly curbing low-accuracy key-mashing farms.
+ */
+export function getAccuracyRewardMult(accuracyPct) {
+  const acc = Number.isFinite(accuracyPct) ? accuracyPct : 100;
+  if (acc >= 98) return 1.15;
+  if (acc >= 93) return 1.08;
+  if (acc >= 85) return 1.0;
+  if (acc >= 75) return 0.92;
+  if (acc >= 65) return 0.72;
+  if (acc >= 50) return 0.45;
+  return 0.25;
+}
 
 export const SPRINT_RANKS = [
   { minHits: 220, icon: '👑', name: '盲打戰神', color: '#facc15' },

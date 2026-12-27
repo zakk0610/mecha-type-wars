@@ -8,6 +8,7 @@
 // - Structural Anti-AFK (Zero punitive power outage!) + Per-lane Orbital Sweepers + Shootable/Clickable Airdrops.
 
 import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, AIRDROP_CHIPS, GRID_COLS } from './gameDataPvz.js';
+import { DIFFICULTY_REWARD_MULT, getAccuracyRewardMult } from '../data/gameData.js';
 import { generateUniquePrompt, CODE_TO_KEY } from '../data/keyboardMap.js';
 import { getEvolutionStage, getBaseEvolutionStage } from './storagePvz.js';
 import { sound } from '../engine/audio.js';
@@ -142,6 +143,10 @@ export class BattleEngine {
     this.earnedExp = 0;
     this._expFrac = 0;
     this.redOverdriveTimer = 0;
+    this.feverTimer = 0;
+    this.feverHits = 0;
+    this.feverBonusGold = 0;
+    this.blindModeEligible = Boolean(save?.settings?.blindMode) && save?.settings?.kbCollapsed !== false;
     this.enlargeHint = false;
     this.pinchActive = false;
     this.missShieldLeft = this.hasTalent('c1') ? 1 : 0;
@@ -698,6 +703,7 @@ export class BattleEngine {
 
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     if (this.redOverdriveTimer > 0) this.redOverdriveTimer = Math.max(0, this.redOverdriveTimer - dt);
+    if (this.feverTimer > 0) this.feverTimer = Math.max(0, this.feverTimer - dt);
     if (this.railFireFlash > 0) this.railFireFlash = Math.max(0, this.railFireFlash - dt);
     if (this.overheatTimer > 0) {
       this.overheatTimer = Math.max(0, this.overheatTimer - dt);
@@ -1612,9 +1618,10 @@ export class BattleEngine {
       this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + chargeStep);
     }
 
-    // Talent a1: 5-combo overdrive + Fever Mode every 15 combo (10 when blind)
-    const feverStep = this.save.settings?.kbCollapsed ? 10 : 15;
+    // Talent a1: 5-combo overdrive + Fever Mode every 15 combo (10 when blindMode active)
+    const feverStep = this.blindModeEligible ? 10 : 15;
     if (this.combo > 0 && this.combo % feverStep === 0) {
+      this.feverTimer = Math.max(this.feverTimer, 8.0);
       this.redOverdriveTimer = Math.max(this.redOverdriveTimer, 8.0);
       sound.overdrive();
       this.addFloatingText(this.cols * 0.45, Math.floor(this.lanes / 2), '🔥 狂熱光能！', '#fde047', 22);
@@ -1622,8 +1629,11 @@ export class BattleEngine {
       this.redOverdriveTimer = Math.max(this.redOverdriveTimer, 5.0);
       sound.overdrive();
     }
-    if (this.redOverdriveTimer > 0) {
-      this.feverBonusGold = Math.min(100, (this.feverBonusGold || 0) + 2);
+    if (this.feverTimer > 0) {
+      this.feverHits += 1;
+      if (this.feverBonusGold < 50) {
+        this.feverBonusGold += 1;
+      }
     }
 
     // Dynamically resolve best target on every keystroke (never locked to a dead/stale monster!)
@@ -2130,6 +2140,10 @@ export class BattleEngine {
     });
   }
 
+  notifyKeyboardShown() {
+    this.blindModeEligible = false;
+  }
+
   finishBattle(victory) {
     if (!this.running) return;
     this.stop();
@@ -2144,15 +2158,38 @@ export class BattleEngine {
 
     const totalKeys = this.hits + this.misses;
     const accuracy = totalKeys > 0 ? Math.round((this.hits / totalKeys) * 100) : 100;
+    const accMult = getAccuracyRewardMult(accuracy);
     const diff = this.save.settings?.difficulty || 'starter';
-    const diffMult = diff === 'word' ? 1.75 : diff === 'combo' ? 1.35 : 1.0;
-    const expDiffMult = diff === 'word' ? 1.75 : diff === 'combo' ? 1.35 : 0.5;
-    const blindMult = this.save.settings?.kbCollapsed ? 1.35 : 1.0;
-    const rewardMult = Number((diffMult * blindMult).toFixed(2));
-    const expMult = Number((expDiffMult * blindMult).toFixed(2));
-    const baseGold = victory ? this.stage.rewardGold + stars * 25 : Math.round(this.stage.rewardGold * 0.25);
+    const diffMult = DIFFICULTY_REWARD_MULT[diff] || 1.0;
+    const expDiffMult = diff === 'word' ? 1.4 : diff === 'combo' ? 1.2 : 0.5;
+    const diffBonus = Number((diffMult - 1).toFixed(2));
+    const kbBonus = this.blindModeEligible ? 0.25 : 0;
+    const rewardMult = Number((1 + diffBonus + kbBonus).toFixed(2));
+    const expMult = Number((expDiffMult * (1 + kbBonus)).toFixed(2));
+
+    const prevStars = this.save.stageStars?.[this.stage.id] || 0;
+    const isRepeat = prevStars > 0;
+    const repeatMult = isRepeat ? 0.55 : 1.0;
+
+    let rawBaseGold;
+    let feverGold = 0;
+    let extraStarGold = 0;
+    let goldReward;
+
+    if (victory) {
+      rawBaseGold = this.stage.rewardGold + stars * 15;
+      feverGold = Math.round(Math.min(50, this.feverHits) * accMult);
+      if (isRepeat && stars > prevStars) {
+        extraStarGold = Math.round(rawBaseGold * 0.25 * (stars - prevStars));
+      }
+      goldReward = Math.round(rawBaseGold * repeatMult * rewardMult * accMult) + feverGold + extraStarGold;
+    } else {
+      rawBaseGold = this.stage.rewardGold;
+      const participation = Math.min(1, this.hits / 25);
+      goldReward = Math.round(rawBaseGold * 0.2 * participation * accMult * repeatMult);
+    }
+
     const baseBonusExp = victory ? 35 + this.stage.id * 15 : 10;
-    const goldReward = Math.round(baseGold * rewardMult) + (this.feverBonusGold || 0);
     const bonusExp = Math.round(baseBonusExp * expMult);
 
     this.callbacks.onBattleEnd?.({
@@ -2160,9 +2197,16 @@ export class BattleEngine {
       stars,
       intactSweepers,
       goldReward,
-      feverBonusGold: this.feverBonusGold || 0,
+      rawBaseGold,
+      feverBonusGold: feverGold,
+      extraStarGold,
       rewardMult,
       expMult,
+      diffBonus,
+      kbBonus,
+      accMult,
+      repeatMult,
+      isRepeat,
       earnedExp: this.earnedExp + bonusExp,
       bonusExp,
       accuracy,

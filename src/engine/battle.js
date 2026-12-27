@@ -6,7 +6,14 @@
 // - Mechas deploy automatically from your deck (or anytime by clicking a card), pushing the
 //   frontline with real parabolic missiles, melee slash arcs, shield shockwaves, and KB bounces.
 
-import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, AIRDROP_CHIPS, KB_MODES } from '../data/gameData.js';
+import {
+  MECHA_UNITS,
+  BASE_TURRETS,
+  ENEMY_TYPES,
+  AIRDROP_CHIPS,
+  KB_MODES,
+  getAccuracyRewardMult,
+} from '../data/gameData.js';
 import { CODE_TO_KEY, FINGER_LABELS, generateUniquePrompt } from '../data/keyboardMap.js';
 import {
   getEvolutionStage,
@@ -23,6 +30,7 @@ const MAX_PARTICLES = 160;
 const MAX_FLOATING_TEXTS = 48;
 const MAX_FIRE_ZONES = 10;
 const REACTOR_ACTIVE_WINDOW = 6.5;
+const KB_MODE_STRICTNESS = { guide: 0, fade: 1, blind: 2 };
 const OVERHEAT_MAX = 100;
 const OVERHEAT_MISS_GAIN = 35;
 const OVERHEAT_RAPID_GAIN = 50;
@@ -58,6 +66,8 @@ export class BattleEngine {
 
     // 4 Attributes + 5/10 Point Milestones + Blind-Typing Bonus
     this.kbMode = getEffectiveKbMode(save);
+    this.worstKbModeUsed = this.kbMode;
+    this.feverHits = 0;
     const kbDef = KB_MODES[this.kbMode] || KB_MODES.guide;
     this.typingDmgBonus = 1 + (kbDef.dmgBonus || 0);
 
@@ -775,9 +785,12 @@ export class BattleEngine {
       this.spawnText(480, 114, '🔥 狂熱光能！', '#fde047', 24);
     }
 
-    // Bonus gold shower during Fever Mode!
-    if (this.feverTimer > 0 && this.feverBonusGold < 120) {
-      this.feverBonusGold += 2;
+    // Bonus gold shower during Fever Mode (+1 per hit, capped and scaled by accuracy at battle finish)
+    if (this.feverTimer > 0) {
+      this.feverHits += 1;
+      if (this.feverBonusGold < 60) {
+        this.feverBonusGold += 1;
+      }
     }
 
     const energyBonus = 14 + this.talentRank('c1b') * 4;
@@ -1761,14 +1774,17 @@ export class BattleEngine {
 
   spawnEnemy(typeKey, scaleBoost = 1.0, isStageBoss = false) {
     const def = ENEMY_TYPES[typeKey] || ENEMY_TYPES.cube;
-    const endlessScale = this.trainingKind === 'endless' ? 1 + (this.endlessWave - 1) * 0.16 : 1.0;
+    const endlessScale =
+      this.trainingKind === 'endless'
+        ? 1 + (this.endlessWave - 1) * 0.22 + Math.pow(Math.max(0, this.endlessWave - 6), 1.45) * 0.14
+        : 1.0;
     const stageScale = (this.stage.enemyStatScale || 1.0) * endlessScale;
     const frenzyBoost =
       !isStageBoss && !this.isTraining && this.stageTier >= 2 && this.time > 85
         ? 1 + Math.min(0.85, (this.time - 85) * 0.02)
         : 1;
     const hpScale = isStageBoss
-      ? scaleBoost * (def.isBoss ? 1 : 2.6 * stageScale)
+      ? scaleBoost * (def.isBoss ? (this.trainingKind === 'endless' ? stageScale : 1) : 2.6 * stageScale)
       : scaleBoost * stageScale;
     const demonAtkBoost = this.isDemon ? (isStageBoss ? 2.15 : 1.8) : 1;
     const atkScale = (isStageBoss
@@ -3407,6 +3423,17 @@ export class BattleEngine {
     }
   }
 
+  setKbMode(nextMode) {
+    if (!KB_MODES[nextMode]) return;
+    this.kbMode = nextMode;
+    const nextDef = KB_MODES[nextMode] || KB_MODES.guide;
+    this.typingDmgBonus = 1 + (nextDef.dmgBonus || 0);
+    // Track the most lenient keyboard mode used during battle to prevent last-second blind toggling
+    if ((KB_MODE_STRICTNESS[nextMode] ?? 0) < (KB_MODE_STRICTNESS[this.worstKbModeUsed] ?? 0)) {
+      this.worstKbModeUsed = nextMode;
+    }
+  }
+
   finishBattle(victory) {
     this.stop();
     sound.setBgmMode('lobby');
@@ -3416,6 +3443,7 @@ export class BattleEngine {
     else sound.defeat();
 
     const accuracy = this.hits + this.misses > 0 ? Math.round((this.hits / (this.hits + this.misses)) * 100) : 100;
+    const accMult = getAccuracyRewardMult(accuracy);
     let stars = 0;
     if (victory) {
       stars = 1;
@@ -3423,31 +3451,69 @@ export class BattleEngine {
       if (accuracy >= 75) stars += 1;
     }
 
-    const multInfo = getRewardMultiplier(this.save);
-    let baseGold;
+    const multInfo = getRewardMultiplier(this.save, this.worstKbModeUsed);
+    const prevStars = this.save.stageStars?.[this.stage.id] || 0;
+    const isRepeat = !this.isTraining && prevStars > 0;
+    const repeatMult = isRepeat ? 0.55 : 1.0;
+
+    let rawBaseGold;
     let baseBonusExp;
+    let feverGold = 0;
+    let extraStarGold = 0;
+    let goldReward;
+
     if (this.trainingKind === 'sprint') {
-      baseGold = Math.round(40 + this.hits * 1.4);
-      baseBonusExp = Math.round(15 + this.hits * 0.35);
+      rawBaseGold = Math.round(25 + Math.min(this.hits, 160) * 0.85);
+      baseBonusExp = Math.round(15 + Math.min(this.hits, 200) * 0.35);
+      feverGold = Math.round(Math.min(40, this.feverHits) * accMult);
+      goldReward = Math.round(rawBaseGold * multInfo.totalMult * accMult) + feverGold;
     } else if (this.trainingKind === 'endless') {
-      baseGold = Math.round(60 + this.endlessWave * 75 + this.kills * 2);
-      baseBonusExp = Math.round(15 + this.endlessWave * 16);
+      const w = Math.max(1, this.endlessWave);
+      const w1 = Math.min(w, 5);
+      const w2 = Math.max(0, Math.min(w, 12) - 5);
+      const w3 = Math.max(0, Math.min(w, 20) - 12);
+      const w4 = Math.max(0, w - 20);
+      rawBaseGold = Math.min(
+        420,
+        Math.round(20 + w1 * 24 + w2 * 14 + w3 * 7 + w4 * 2 + Math.min(this.kills, 150) * 0.4)
+      );
+      baseBonusExp = Math.round(15 + Math.min(w, 20) * 14);
+      feverGold = Math.round(Math.min(60, this.feverHits) * accMult);
+      goldReward = Math.round(rawBaseGold * multInfo.totalMult * accMult) + feverGold;
     } else {
-      baseGold = victory ? this.stage.rewardGold : Math.round(this.stage.rewardGold * 0.3);
+      rawBaseGold = this.stage.rewardGold;
       baseBonusExp = victory ? 20 + this.stageTier * 8 + (this.isDemon ? 45 : 0) : 5;
+      if (victory) {
+        const starMult = stars === 3 ? 1.05 : 1.0;
+        feverGold = Math.round(Math.min(60, this.feverHits) * accMult);
+        if (isRepeat && stars > prevStars) {
+          extraStarGold = Math.round(rawBaseGold * 0.25 * (stars - prevStars));
+        }
+        goldReward = Math.round(rawBaseGold * repeatMult * multInfo.totalMult * accMult * starMult) + feverGold + extraStarGold;
+      } else {
+        // Defeat consolation scales with typing participation (0 hits = 0 gold) and never multiplies by skillMult
+        const participation = Math.min(1, this.hits / 25);
+        goldReward = Math.round(rawBaseGold * 0.2 * participation * accMult * repeatMult);
+      }
     }
 
-    const goldReward = Math.round(baseGold * multInfo.totalMult) + this.feverBonusGold;
     const bonusExp = Math.round(baseBonusExp * multInfo.expTotalMult);
 
     this.callbacks.onBattleEnd({
       victory: this.trainingKind === 'sprint' ? true : victory,
       stars,
       goldReward,
-      feverBonusGold: this.feverBonusGold,
+      rawBaseGold,
+      feverBonusGold: feverGold,
+      extraStarGold,
       rewardMult: multInfo.totalMult,
       expMult: multInfo.expTotalMult,
-      kbMode: this.kbMode,
+      diffBonus: multInfo.diffBonus,
+      kbBonus: multInfo.kbBonus,
+      accMult,
+      repeatMult,
+      isRepeat,
+      kbMode: this.worstKbModeUsed,
       earnedExp: this.earnedExp + bonusExp,
       bonusExp,
       hits: this.hits,

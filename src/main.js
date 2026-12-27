@@ -424,13 +424,13 @@ function renderStagesTab(container) {
     showInfoModal({
       title: '🕶️ 盲打超頻與金鍵圖鑑',
       accent: '#facc15',
-      summary: '慢慢關掉鍵盤提示，獎勵越拿越多，還能把整張鍵盤點亮成閃亮金鍵！',
+      summary: '關掉鍵盤提示加上打得準，金幣獎勵更高，還能點亮閃亮金鍵！',
       items: [
-        { label: '👀 提示（×1.0）', text: KB_MODES.guide.desc, state: 'accent' },
-        { label: '🫥 半盲（×1.35）', text: KB_MODES.fade.desc, state: 'active' },
-        { label: '🕶️ 盲打（×1.70）', text: KB_MODES.blind.desc, state: 'active' },
+        { label: '👀 提示（標準）', text: KB_MODES.guide.desc, state: 'accent' },
+        { label: '🫥 半盲（+15%）', text: KB_MODES.fade.desc, state: 'active' },
+        { label: '🕶️ 盲打（+30%）', text: KB_MODES.blind.desc, state: 'active' },
       ],
-      note: '難度（⭐/⭐⭐/⭐⭐⭐）與盲打倍率會相乘疊加，最高可達近 3 倍金幣與經驗！',
+      note: '難度（+0% / +20% / +40%）與盲打（+0% / +15% / +30%）會累加，最高 ×1.70；再依準確率（最高 ×1.15）結算！',
     });
   };
 
@@ -1724,8 +1724,7 @@ function startBattle(stage) {
     kbToggleBtn.classList.toggle('is-on', next !== 'guide');
     kbToggleBtn.blur();
     if (activeBattle) {
-      activeBattle.kbMode = next;
-      activeBattle.typingDmgBonus = 1 + (nextDef.dmgBonus || 0);
+      activeBattle.setKbMode(next);
     }
     persistSave(save);
     if (activeRenderer) activeRenderer.resize();
@@ -1801,8 +1800,11 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
   ];
 
   // Variable Reward (RPE): 1-click mystery crate on victory or training completion (1/3 chance of 0!)
+  // Uses unmultiplied rawBaseGold * repeatMult * accMult to avoid double-multiplying difficulty/blind bonuses.
   const showChest = res.victory || isSprint || (isEndless && (res.endlessWave || 1) >= 2);
-  const chestPool = buildMysteryChestPool(res.goldReward, res.earnedExp);
+  const rawBase = res.rawBaseGold ?? stage.rewardGold ?? 120;
+  const crateBaseGold = Math.round(rawBase * (res.repeatMult ?? 1) * (res.accMult ?? 1));
+  const chestPool = buildMysteryChestPool(crateBaseGold, res.earnedExp);
 
   const titleIcon = isSprint
     ? 'timer'
@@ -1819,9 +1821,28 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
         ? (stage.isDemon ? '魔王討伐！' : '任務勝利！')
         : '再試一次！';
 
-  const bonusMultHtml = res.rewardMult > 1
-    ? `<div class="bonus-mult-line ui-inline ui-inline-center">${uiIcon('sparkle', { size: 14 })}<span>難度＋盲打獎勵 ×${res.rewardMult.toFixed(2).replace(/\.00$/, '')}</span>${res.feverBonusGold > 0 ? `<span>｜</span>${uiIcon('flame', { size: 14 })}<span>狂熱 +${res.feverBonusGold} 金幣</span>` : ''}</div>`
-    : (res.feverBonusGold > 0 ? `<div class="bonus-mult-line ui-inline ui-inline-center">${uiIcon('flame', { size: 14 })}<span>狂熱額外 +${res.feverBonusGold} 金幣</span></div>` : '');
+  const multParts = [];
+  if (res.rewardMult > 1) {
+    multParts.push(`${uiIcon('sparkle', { size: 14 })}<span>難度盲打 ×${res.rewardMult.toFixed(2).replace(/\.00$/, '')}</span>`);
+  }
+  const accMultVal = res.accMult ?? 1;
+  if (accMultVal >= 1.08) {
+    multParts.push(`${uiIcon('target', { size: 14 })}<span>精準 ×${accMultVal.toFixed(2)}</span>`);
+  } else if (accMultVal < 0.85) {
+    multParts.push(`${uiIcon('target', { size: 14 })}<span>準度 ×${accMultVal.toFixed(2)}（放慢打更賺）</span>`);
+  }
+  if (res.isRepeat && res.victory) {
+    multParts.push(`<span>重刷 ×0.55</span>`);
+  }
+  if ((res.extraStarGold || 0) > 0) {
+    multParts.push(`${uiIcon('star', { size: 14 })}<span>升星 +${res.extraStarGold}</span>`);
+  }
+  if ((res.feverBonusGold || 0) > 0) {
+    multParts.push(`${uiIcon('flame', { size: 14 })}<span>狂熱 +${res.feverBonusGold}</span>`);
+  }
+  const bonusMultHtml = multParts.length > 0
+    ? `<div class="bonus-mult-line ui-inline ui-inline-center">${multParts.join('<span>｜</span>')}</div>`
+    : '';
 
   modal.innerHTML = `
     <div class="modal-card ${stage.isDemon ? 'modal-demon' : ''}">

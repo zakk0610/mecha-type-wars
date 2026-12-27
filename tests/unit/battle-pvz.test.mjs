@@ -679,6 +679,7 @@ test('setSkipPrep(true) during prep phase immediately transitions into combat an
 test('10-combo Fever Mode triggers overdrive and emits floating text without throwing', () => {
   const save = createDefaultSave();
   save.settings.skipPrep = true;
+  save.settings.blindMode = true;
   const engine = new BattleEngine(STAGES[0], save, null, {});
   engine.running = true;
 
@@ -693,6 +694,7 @@ test('10-combo Fever Mode triggers overdrive and emits floating text without thr
   assert.doesNotThrow(() => engine.handleKeyCode(code));
   assert.equal(engine.combo, 10);
   assert.ok(engine.redOverdriveTimer >= 8.0, '10-combo fever must trigger 8s overdrive');
+  assert.ok(engine.feverTimer >= 8.0, '10-combo fever must activate separate feverTimer');
   assert.ok(
     engine.floatingTexts.some((ft) => ft.text === '🔥 狂熱光能！'),
     'Fever trigger must emit 🔥 狂熱光能！ floating text'
@@ -729,6 +731,88 @@ test('PvZ 1-star starter difficulty halves keystroke EXP and victory bonus EXP c
   assert.equal(twoStar.keyExp, 10, 'PvZ 2-star must award 1.0 EXP per keystroke (10 for 10 hits)');
   assert.equal(oneStar.bonusExp, Math.round(50 * 0.5), 'PvZ 1-star Stage 1 bonusExp must use 0.5x multiplier');
   assert.ok(oneStar.totalExp < twoStar.totalExp);
+});
+
+test('PvZ economy calibration: accuracy scaling, repeat decay, anti-cheese keyboard revocation, zero-hit defeat, and a1 fever separation', () => {
+  // 1. Default save (kbCollapsed true, blindMode false) does NOT grant free blind bonus
+  const baseSave = createDefaultSave();
+  let baseRes = null;
+  const baseEng = new BattleEngine(STAGES[4], baseSave, null, { onBattleEnd: (r) => { baseRes = r; } });
+  baseEng.running = true;
+  baseEng.hits = 90;
+  baseEng.misses = 10; // 90% accuracy -> 1.0x
+  baseEng.finishBattle(true);
+  assert.equal(baseRes.kbBonus, 0, 'Default kbCollapsed without explicit blindMode must not grant blind bonus');
+  assert.equal(baseRes.rewardMult, 1.0);
+
+  // 2. Explicit blindMode + word grants additive 1.65x; opening keyboard mid-battle revokes kbBonus
+  const cheeseSave = createDefaultSave();
+  cheeseSave.settings.difficulty = 'word';
+  cheeseSave.settings.blindMode = true;
+  let cheeseRes = null;
+  const cheeseEng = new BattleEngine(STAGES[4], cheeseSave, null, { onBattleEnd: (r) => { cheeseRes = r; } });
+  cheeseEng.running = true;
+  cheeseEng.hits = 90;
+  cheeseEng.misses = 10;
+  cheeseEng.notifyKeyboardShown();
+  cheeseEng.finishBattle(true);
+  assert.equal(cheeseRes.kbBonus, 0, 'Showing keyboard mid-battle must revoke blind bonus');
+  assert.equal(cheeseRes.rewardMult, 1.4, 'Word difficulty without blind bonus must be 1.4x');
+
+  // 3. Low accuracy (50%) strongly reduces reward compared to high accuracy (98%)
+  const highAccSave = createDefaultSave();
+  highAccSave.settings.difficulty = 'word';
+  highAccSave.settings.blindMode = true;
+  let highRes = null;
+  const highEng = new BattleEngine(STAGES[4], highAccSave, null, { onBattleEnd: (r) => { highRes = r; } });
+  highEng.running = true;
+  highEng.hits = 98;
+  highEng.misses = 2; // 98% -> 1.15x
+  highEng.finishBattle(true);
+
+  let mashRes = null;
+  const mashEng = new BattleEngine(STAGES[4], highAccSave, null, { onBattleEnd: (r) => { mashRes = r; } });
+  mashEng.running = true;
+  mashEng.hits = 50;
+  mashEng.misses = 50; // 50% -> 0.45x
+  mashEng.finishBattle(true);
+  assert.ok(mashRes.goldReward < highRes.goldReward * 0.45, '50% key-mashing must earn less than 45% of 98% accuracy');
+
+  // 4. Repeat clear decays to 0.55x; 0-hit defeat yields 0 gold
+  const repeatSave = createDefaultSave();
+  repeatSave.stageStars[5] = 3;
+  let repeatRes = null;
+  const repeatEng = new BattleEngine(STAGES[4], repeatSave, null, { onBattleEnd: (r) => { repeatRes = r; } });
+  repeatEng.running = true;
+  repeatEng.hits = 90;
+  repeatEng.misses = 10;
+  repeatEng.finishBattle(true);
+  assert.equal(repeatRes.repeatMult, 0.55);
+  assert.ok(repeatRes.goldReward < baseRes.goldReward * 0.6);
+
+  let afkRes = null;
+  const afkEng = new BattleEngine(STAGES[4], highAccSave, null, { onBattleEnd: (r) => { afkRes = r; } });
+  afkEng.running = true;
+  afkEng.hits = 0;
+  afkEng.finishBattle(false);
+  assert.equal(afkRes.goldReward, 0, '0-hit defeat must yield 0 gold');
+
+  // 5. Talent a1 5-combo overdrive does NOT grant Fever gold
+  const a1Save = createDefaultSave();
+  a1Save.talents = ['a1'];
+  a1Save.settings.skipPrep = true;
+  const a1Eng = new BattleEngine(STAGES[0], a1Save, null, {});
+  a1Eng.running = true;
+  const tank = a1Eng.spawnEnemy('tank', 1, false);
+  tank.x = 6.0;
+  tank.hp = 99999;
+  a1Eng.syncTargetPrompts();
+  a1Eng.combo = 4;
+  const code = a1Eng.getHudSnapshot().primaryCode;
+  a1Eng.handleKeyCode(code);
+  assert.ok(a1Eng.redOverdriveTimer >= 5.0, 'Talent a1 must still trigger redOverdriveTimer');
+  assert.equal(a1Eng.feverTimer, 0, 'Talent a1 must not trigger feverTimer');
+  assert.equal(a1Eng.feverBonusGold, 0, 'Talent a1 must not accumulate Fever gold');
 });
 
 

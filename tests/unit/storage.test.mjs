@@ -326,16 +326,20 @@ test('daily missions, streak grace shield, turret upgrades, and difficulty x bli
   s.settings.difficulty = 'word';
   s.settings.kbMode = 'blind';
   const mult = getRewardMultiplier(s);
-  assert.ok(mult.totalMult > 2.5, `Expected word+blind multiplier > 2.5x, got ${mult.totalMult}`);
+  assert.equal(mult.totalMult, 1.7, `Expected additive word+blind multiplier 1.7x, got ${mult.totalMult}`);
 
   ensureDailyState(s, '2026-12-26');
-  recordBattleDailyProgress(s, { hits: 85, maxCombo: 20, kbMode: 'blind' }, '2026-12-26');
+  // Low accuracy (<75%) should not satisfy daily_blind
+  recordBattleDailyProgress(s, { hits: 20, maxCombo: 5, kbMode: 'blind', accuracy: 50 }, '2026-12-26');
+  assert.equal(claimDailyMission(s, 'daily_blind', '2026-12-26'), false);
+
+  recordBattleDailyProgress(s, { hits: 85, maxCombo: 20, kbMode: 'blind', accuracy: 92 }, '2026-12-26');
   assert.equal(s.daily.streak, 1);
   assert.equal(claimDailyMission(s, 'daily_keys', '2026-12-26'), true);
   assert.equal(claimDailyMission(s, 'daily_combo', '2026-12-26'), true);
   assert.equal(claimDailyMission(s, 'daily_blind', '2026-12-26'), true);
   const chest = claimDailyBonusChest(s, '2026-12-26');
-  assert.ok(chest && chest.bonusGold >= 240, 'Completing all 3 daily missions must unlock daily chest');
+  assert.ok(chest && chest.bonusGold >= 150, 'Completing all 3 daily missions must unlock daily chest');
 
   // Missing 1 day uses grace shield and preserves streak!
   ensureDailyState(s, '2026-12-28');
@@ -356,13 +360,13 @@ test('1-star starter difficulty reduces EXP multiplier to 0.5x while keeping gol
 
   s.settings.difficulty = 'combo';
   const comboMult = getRewardMultiplier(s);
-  assert.equal(comboMult.expDiffMult, 1.35);
-  assert.equal(comboMult.expTotalMult, 1.35);
+  assert.equal(comboMult.expDiffMult, 1.2);
+  assert.equal(comboMult.expTotalMult, 1.2);
 
   s.settings.difficulty = 'word';
   const wordMult = getRewardMultiplier(s);
-  assert.equal(wordMult.expDiffMult, 1.75);
-  assert.equal(wordMult.expTotalMult, 1.75);
+  assert.equal(wordMult.expDiffMult, 1.4);
+  assert.equal(wordMult.expTotalMult, 1.4);
 
   // Mystery chest pool always contains 3 crates with exactly 1 empty (0 gold, 0 exp) -> 1/3 chance of 0
   const emptySlotCounts = [0, 0, 0];

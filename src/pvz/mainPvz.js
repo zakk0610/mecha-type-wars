@@ -22,6 +22,7 @@ import {
   getUnitUnlockCost,
   unlockUnitWithGold,
   unlockTurretWithGold,
+  MAX_UNIT_LEVEL,
 } from './storagePvz.js';
 import { sound } from '../engine/audio.js';
 import { MECHA_SPRITE_URLS, preloadAllSprites } from '../engine/sprites.js';
@@ -180,6 +181,7 @@ function renderStagesTab(container) {
         <button type="button" class="help-btn help-btn-sm" id="btn-typing-help" title="打字難度說明" aria-label="打字難度說明">?</button>
       </div>
       <div class="seg-group">
+        <button type="button" class="seg-btn ui-inline ${save.settings.blindMode ? 'active' : ''}" id="btn-pvz-blind" aria-pressed="${save.settings.blindMode ? 'true' : 'false'}" title="開啟後全程不開觸控鍵盤，獎勵 +25% 並加速狂熱">${uiIcon('blind', { size: 15 })}<span>盲打</span></button>
         <button type="button" class="seg-btn skip-prep-seg ui-inline ${save.settings.skipPrep ? 'active' : ''}" id="btn-skip-prep" aria-pressed="${save.settings.skipPrep ? 'true' : 'false'}" title="開啟後直接開戰，跳過整備倒數">${uiIcon('fast_forward', { size: 15 })}<span>免等待</span></button>
       </div>
     </div>
@@ -213,6 +215,16 @@ function renderStagesTab(container) {
   document.getElementById('btn-typing-help').onclick = () => {
     openStarHelpModal({ mode: 'pvz', focus: 'difficulty' });
   };
+
+  const blindBtn = document.getElementById('btn-pvz-blind');
+  if (blindBtn) {
+    blindBtn.onclick = () => {
+      save.settings.blindMode = !save.settings.blindMode;
+      if (save.settings.blindMode) save.settings.kbCollapsed = true;
+      sound.keyHit(save.settings.blindMode ? 6 : 2);
+      saveAndRender();
+    };
+  }
 
   const skipPrepSegBtn = document.getElementById('btn-skip-prep');
   if (skipPrepSegBtn) {
@@ -553,9 +565,12 @@ function renderHangarTab(container) {
               </div>
               ${unlocked ? `
                 <div style="display:flex;gap:8px;margin-top:2px;">
-                  <button class="btn-gold ui-inline ui-inline-center" style="flex:1;" data-upgrade="${u.id}" ${save.gold < upCost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                    ${uiIcon('upgrade', { size: 15 })}${uiIcon('gold', { size: 15 })}<span>${upCost}</span>
-                  </button>
+                  ${lv >= MAX_UNIT_LEVEL
+                    ? `<button class="btn-gold ui-inline ui-inline-center" style="flex:1;opacity:0.55;cursor:not-allowed;" disabled>${uiIcon('check', { size: 15 })}<span>已滿級</span></button>`
+                    : `<button class="btn-gold ui-inline ui-inline-center" style="flex:1;" data-upgrade="${u.id}" ${save.gold < upCost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
+                        ${uiIcon('upgrade', { size: 15 })}${uiIcon('gold', { size: 15 })}<span>${upCost}</span>
+                      </button>`
+                  }
                   <button class="btn-ghost ui-inline ui-inline-center" data-toggle-deck="${u.id}" style="background:${inDeck ? '#2563eb' : '#334155'};border-color:${inDeck ? '#93c5fd' : '#475569'};color:#fff;">
                     ${inDeck ? `${uiIcon('check', { size: 15 })}<span>已上場</span>` : '<span>上場</span>'}
                   </button>
@@ -660,6 +675,7 @@ function renderHangarTab(container) {
     b.onclick = () => {
       const id = b.dataset.upgrade;
       const lv = save.unitLevels[id] || 1;
+      if (lv >= MAX_UNIT_LEVEL) return;
       const cost = getUnitUpgradeCost(lv);
       if (save.gold < cost) return;
       save.gold -= cost;
@@ -1186,6 +1202,7 @@ function startBattle(stage) {
     persistSave(save);
     if (activeRenderer) activeRenderer.resize();
     if (!save.settings.kbCollapsed && activeBattle) {
+      activeBattle.notifyKeyboardShown();
       activeBattle.emitHud();
     }
   };
@@ -1255,6 +1272,29 @@ function showResultModal(stage, res, leveledUp, unlocks) {
     ...(unlocks?.newTurrets || []).map((t) => t.name),
   ];
 
+  const multParts = [];
+  if (res.rewardMult > 1) {
+    multParts.push(`${uiIcon('sparkle', { size: 14 })}<span>難度盲打 ×${res.rewardMult.toFixed(2).replace(/\.00$/, '')}</span>`);
+  }
+  const accMultVal = res.accMult ?? 1;
+  if (accMultVal >= 1.08) {
+    multParts.push(`${uiIcon('target', { size: 14 })}<span>精準 ×${accMultVal.toFixed(2)}</span>`);
+  } else if (accMultVal < 0.85) {
+    multParts.push(`${uiIcon('target', { size: 14 })}<span>準度 ×${accMultVal.toFixed(2)}（放慢打更賺）</span>`);
+  }
+  if (res.isRepeat && res.victory) {
+    multParts.push(`<span>重刷 ×0.55</span>`);
+  }
+  if ((res.extraStarGold || 0) > 0) {
+    multParts.push(`${uiIcon('star', { size: 14 })}<span>升星 +${res.extraStarGold}</span>`);
+  }
+  if ((res.feverBonusGold || 0) > 0) {
+    multParts.push(`${uiIcon('flame', { size: 14 })}<span>狂熱 +${res.feverBonusGold}</span>`);
+  }
+  const bonusMultHtml = multParts.length > 0
+    ? `<div class="bonus-mult-line ui-inline ui-inline-center">${multParts.join('<span>｜</span>')}</div>`
+    : '';
+
   modal.innerHTML = `
     <div class="modal-card">
       <h2 class="ui-inline ui-inline-center" style="color:${res.victory ? '#fde047' : '#f87171'}">
@@ -1264,6 +1304,7 @@ function showResultModal(stage, res, leveledUp, unlocks) {
         }
       </h2>
       <div class="result-stars-row">${starHtml}</div>
+      ${bonusMultHtml}
       ${unlockedNames.length > 0 ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('unlock', { size: 16 })}<span>解鎖：${unlockedNames.join('、')}</span></div>` : ''}
       ${leveledUp > 0 ? `<div class="ui-inline ui-inline-center" style="font-size:15px;color:#4ade80;font-weight:900;margin-bottom:6px;">${uiIcon('levelup', { size: 18 })}<span>機師升到 ${save.level} 級！</span></div>` : ''}
       <div class="modal-stats">

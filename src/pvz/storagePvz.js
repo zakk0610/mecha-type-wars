@@ -14,6 +14,8 @@ function clampInt(val, min, max, fallback) {
   return Math.max(min, Math.min(max, Math.floor(n)));
 }
 
+export const MAX_UNIT_LEVEL = 20;
+
 export function createDefaultSave() {
   return {
     pilotName: '小王牌',
@@ -42,6 +44,7 @@ export function createDefaultSave() {
       bgm: true,
       tts: true,
       kbCollapsed: true,
+      blindMode: false,
       skipPrep: false,
     },
     keyStats: {},
@@ -106,7 +109,7 @@ function normalizeSave(parsed) {
   const rawUnitLvs = safeParsed.unitLevels && typeof safeParsed.unitLevels === 'object' ? safeParsed.unitLevels : {};
   const unitLevels = {};
   MECHA_UNITS.forEach((u) => {
-    unitLevels[u.id] = clampInt(rawUnitLvs[u.id], 1, 99, 1);
+    unitLevels[u.id] = clampInt(rawUnitLvs[u.id], 1, MAX_UNIT_LEVEL, 1);
   });
 
   const rawSettings = safeParsed.settings && typeof safeParsed.settings === 'object' ? safeParsed.settings : {};
@@ -117,6 +120,7 @@ function normalizeSave(parsed) {
     bgm: rawSettings.bgm === undefined ? true : Boolean(rawSettings.bgm),
     tts: rawSettings.tts === undefined ? true : Boolean(rawSettings.tts),
     kbCollapsed: rawSettings.kbCollapsed === undefined ? true : Boolean(rawSettings.kbCollapsed),
+    blindMode: Boolean(rawSettings.blindMode),
     skipPrep: Boolean(rawSettings.skipPrep),
   };
 

@@ -1032,8 +1032,8 @@ test('v4.4 touch-typing upgrades: blind+word boosts rewards, Fever triggers at 1
   bEng.finishBattle(true);
 
   assert.ok(
-    bCb.events.end.goldReward > gCb.events.end.goldReward * 2.5,
-    `Word+Blind gold (${bCb.events.end.goldReward}) must vastly exceed Starter+Guide (${gCb.events.end.goldReward})`
+    bCb.events.end.goldReward >= Math.round(gCb.events.end.goldReward * 1.65),
+    `Word+Blind gold (${bCb.events.end.goldReward}) must significantly exceed Starter+Guide (${gCb.events.end.goldReward})`
   );
 
   // 2. Fever Mode triggers at 10 combo in blind mode and grants bonus gold
@@ -1097,7 +1097,12 @@ test('1-star starter difficulty reduces both keystroke EXP and victory bonus EXP
     }
     const keyExp = eng.earnedExp;
     eng.finishBattle(true);
-    return { keyExp, bonusExp: cb.events.end.bonusExp, totalExp: cb.events.end.earnedExp, gold: cb.events.end.goldReward };
+    return {
+      keyExp,
+      bonusExp: cb.events.end.bonusExp,
+      totalExp: cb.events.end.earnedExp,
+      rewardMult: cb.events.end.rewardMult,
+    };
   };
 
   const oneStar = runTenHitsAndWin('starter');
@@ -1106,6 +1111,70 @@ test('1-star starter difficulty reduces both keystroke EXP and victory bonus EXP
   assert.equal(twoStar.keyExp, 10, '2-star combo must award 1.0 EXP per keystroke (10 for 10 hits)');
   assert.ok(oneStar.bonusExp < twoStar.bonusExp, `1-star bonusExp (${oneStar.bonusExp}) must be lower than 2-star (${twoStar.bonusExp})`);
   assert.equal(oneStar.bonusExp, Math.round((20 + 8) * 0.5), '1-star Stage 1 bonusExp must use 0.5x multiplier');
-  assert.equal(oneStar.gold, STAGES[0].rewardGold, '1-star gold multiplier remains 1.0x');
+  assert.equal(oneStar.rewardMult, 1.0, '1-star gold skill multiplier remains 1.0x');
+});
+
+test('v4.7 economy calibration: accuracy tiers, repeat decay + star-up bonus, anti-cheese kbMode, zero-hit defeat, and Endless cap + boss scaling', () => {
+  const highSave = createDefaultSave();
+  highSave.settings.difficulty = 'word';
+  highSave.settings.kbMode = 'blind';
+
+  const runFinish = (save, stage, { hits, misses, victory = true, midKbMode = null, endlessWave = 1, kills = 0 }) => {
+    const cb = createStubCallbacks();
+    const eng = new BattleEngine(stage, save, createStubRenderer(), cb.callbacks);
+    eng.running = true;
+    eng.hits = hits;
+    eng.misses = misses;
+    eng.kills = kills;
+    eng.endlessWave = endlessWave;
+    if (midKbMode) {
+      eng.setKbMode(midKbMode);
+      eng.setKbMode('blind'); // Attempt last-second switch back to blind
+    }
+    eng.finishBattle(victory);
+    return cb.events.end;
+  };
+
+  // 1. Accuracy tiers: 98% > 75% > 50%
+  const r98 = runFinish(highSave, DEMON_STAGES[4], { hits: 98, misses: 2 });
+  const r50 = runFinish(highSave, DEMON_STAGES[4], { hits: 50, misses: 50 });
+  assert.equal(r98.accMult, 1.15);
+  assert.equal(r50.accMult, 0.45);
+  assert.ok(r50.goldReward < r98.goldReward * 0.45, '50% accuracy must be heavily penalized vs 98%');
+
+  // 2. Last-second blind toggle is blocked by worstKbModeUsed
+  const rCheese = runFinish(highSave, DEMON_STAGES[4], { hits: 90, misses: 10, midKbMode: 'guide' });
+  assert.equal(rCheese.kbMode, 'guide');
+  assert.equal(rCheese.kbBonus, 0);
+  assert.equal(rCheese.rewardMult, 1.4, 'Opening guide mid-battle must lock out blind bonus');
+
+  // 3. Repeat clear applies 0.55x decay; improving star rating grants one-time star-up bonus
+  const repeatSave = createDefaultSave();
+  repeatSave.stageStars[105] = 3;
+  const rFirst = runFinish(createDefaultSave(), DEMON_STAGES[4], { hits: 90, misses: 10 });
+  const rRepeat = runFinish(repeatSave, DEMON_STAGES[4], { hits: 90, misses: 10 });
+  assert.equal(rRepeat.repeatMult, 0.55);
+  assert.ok(rRepeat.goldReward < rFirst.goldReward * 0.6);
+
+  const starUpSave = createDefaultSave();
+  starUpSave.stageStars[105] = 1;
+  const rStarUp = runFinish(starUpSave, DEMON_STAGES[4], { hits: 90, misses: 10 });
+  assert.ok(rStarUp.extraStarGold > 0, 'Improving star count on repeat must grant one-time star-up gold');
+
+  // 4. 0-hit AFK defeat yields 0 gold (blocks E5 suicide farming)
+  const rAfk = runFinish(highSave, DEMON_STAGES[4], { hits: 0, misses: 0, victory: false });
+  assert.equal(rAfk.goldReward, 0, '0-hit defeat must yield 0 gold');
+
+  // 5. Endless mode caps rawBaseGold at 420 even at Wave 80, and scales endless boss HP with wave
+  const rEnd80 = runFinish(highSave, TRAINING_MODES[1], { hits: 200, misses: 2, victory: false, endlessWave: 80, kills: 800 });
+  assert.equal(rEnd80.rawBaseGold, 420, 'Endless rawBaseGold must hard-cap at 420');
+  assert.ok(rEnd80.goldReward <= 900, `Endless W80 gold (${rEnd80.goldReward}) must stay bounded`);
+
+  const bossEng = new BattleEngine(TRAINING_MODES[1], highSave, createStubRenderer(), createStubCallbacks().callbacks);
+  bossEng.endlessWave = 9;
+  const bossW9 = bossEng.spawnEnemy('boss', 1.25, true);
+  bossEng.endlessWave = 18;
+  const bossW18 = bossEng.spawnEnemy('boss', 1.25, true);
+  assert.ok(bossW18.maxHp > bossW9.maxHp * 2, 'Endless boss HP must scale strongly with higher waves');
 });
 

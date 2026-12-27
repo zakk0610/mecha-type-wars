@@ -66,7 +66,7 @@ function buildDailyMissions(dateStr) {
       title: '熱身打字 80 鍵',
       target: 80,
       progress: 0,
-      rewardGold: 120,
+      rewardGold: 80,
       claimed: false,
       date: dateStr,
     },
@@ -76,7 +76,7 @@ function buildDailyMissions(dateStr) {
       title: '單場達 15 連擊',
       target: 15,
       progress: 0,
-      rewardGold: 140,
+      rewardGold: 100,
       claimed: false,
       date: dateStr,
     },
@@ -86,7 +86,7 @@ function buildDailyMissions(dateStr) {
       title: '半盲或盲打完賽 1 場',
       target: 1,
       progress: 0,
-      rewardGold: 180,
+      rewardGold: 120,
       claimed: false,
       date: dateStr,
     },
@@ -450,31 +450,39 @@ export function getEffectiveKbMode(save) {
   return save?.settings?.kbCollapsed ? 'blind' : 'guide';
 }
 
-export function getRewardMultiplier(save) {
+export function getRewardMultiplier(save, kbModeOverride = null) {
   const diff = save?.settings?.difficulty || 'starter';
+  const effectiveKbMode = VALID_KB_MODES.has(kbModeOverride) ? kbModeOverride : getEffectiveKbMode(save);
   const diffMult = DIFFICULTY_REWARD_MULT[diff] || 1.0;
   const expDiffMult = DIFFICULTY_EXP_MULT[diff] ?? diffMult;
-  const kbDef = KB_MODES[getEffectiveKbMode(save)] || KB_MODES.guide;
+  const kbDef = KB_MODES[effectiveKbMode] || KB_MODES.guide;
+  const diffBonus = Number((diffMult - 1).toFixed(2));
+  const kbBonus = Number(((kbDef.rewardMult || 1.0) - 1).toFixed(2));
+  const totalMult = Number((1 + diffBonus + kbBonus).toFixed(2));
   return {
     diffMult,
     expDiffMult,
     kbMult: kbDef.rewardMult,
-    totalMult: Number((diffMult * kbDef.rewardMult).toFixed(2)),
+    diffBonus,
+    kbBonus,
+    kbMode: effectiveKbMode,
+    totalMult,
     expTotalMult: Number((expDiffMult * kbDef.rewardMult).toFixed(2)),
   };
 }
 
 /**
  * Builds the 3-crate post-battle mystery chest pool with an exact 1/3 chance of 0 reward.
- * @param {number} goldReward
+ * Callers should pass unmultiplied baseGold scaled by repeatMult * accMult to avoid double-multiplying.
+ * @param {number} baseGold
  * @param {number} earnedExp
  * @param {() => number} [rng]
  */
-export function buildMysteryChestPool(goldReward, earnedExp, rng = Math.random) {
-  const safeGold = Math.max(0, Number(goldReward) || 0);
+export function buildMysteryChestPool(baseGold, earnedExp, rng = Math.random) {
+  const safeGold = Math.max(0, Number(baseGold) || 0);
   const safeExp = Math.max(0, Number(earnedExp) || 0);
-  const bonusGold = Math.round(50 + safeGold * 0.45);
-  const jackpotGold = Math.round(90 + safeGold * 0.7);
+  const bonusGold = Math.max(10, Math.round(25 + safeGold * 0.16));
+  const jackpotGold = Math.max(20, Math.round(45 + safeGold * 0.28));
   const jackpotExp = Math.max(20, Math.round(safeExp * 0.5));
 
   const pool = [
@@ -577,7 +585,8 @@ export function recordBattleDailyProgress(save, res, todayStr = getLocalDateStri
       m.progress = Math.min(m.target, Math.max(m.progress, res.maxCombo || 0));
     } else if (m.id === 'daily_blind') {
       const kbMode = res.kbMode || getEffectiveKbMode(save);
-      if ((kbMode === 'fade' || kbMode === 'blind') && (res.hits || 0) >= 10) {
+      const acc = res.accuracy === undefined ? 100 : res.accuracy;
+      if ((kbMode === 'fade' || kbMode === 'blind') && (res.hits || 0) >= 10 && acc >= 75) {
         m.progress = Math.min(m.target, m.progress + 1);
       }
     }
@@ -598,7 +607,7 @@ export function claimDailyBonusChest(save, todayStr = getLocalDateString()) {
   if (!daily || daily.bonusClaimed) return null;
   if (!daily.missions.every((m) => m.progress >= m.target)) return null;
   daily.bonusClaimed = true;
-  const bonusGold = 240 + Math.min(200, (daily.streak || 1) * 20);
+  const bonusGold = 150 + Math.min(100, (daily.streak || 1) * 10);
   save.gold += bonusGold;
   return { bonusGold, streak: daily.streak };
 }
