@@ -1,4 +1,8 @@
 import './style.css';
+import brandLogoUrl from './assets/brand_logo.webp';
+
+const faviconEl = typeof document !== 'undefined' ? document.getElementById('app-favicon') : null;
+if (faviconEl) faviconEl.href = brandLogoUrl;
 import {
   MECHA_UNITS,
   BASE_TURRETS,
@@ -202,7 +206,7 @@ function renderHome() {
   appEl.innerHTML = `
     <header class="topbar">
       <div class="brand">
-        <span class="brand-logo">${uiIcon('brand', { size: 30 })}</span>
+        <span class="brand-logo"><img class="brand-logo-img" src="${brandLogoUrl}" alt="鍵盤機甲戰" /></span>
         <h1>鍵盤機甲戰</h1>
       </div>
       <div class="pilot-pill-row">

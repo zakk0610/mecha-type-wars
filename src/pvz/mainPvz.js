@@ -1,5 +1,9 @@
 import '../style.css';
 import './stylePvz.css';
+import brandLogoUrl from '../assets/brand_logo.webp';
+
+const faviconEl = typeof document !== 'undefined' ? document.getElementById('app-favicon') : null;
+if (faviconEl) faviconEl.href = brandLogoUrl;
 import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, YOKAI_GATTAI_RECIPE, STAGES, PILOT_STATS, TALENT_TREES } from './gameDataPvz.js';
 import { CODE_TO_KEY } from '../data/keyboardMap.js';
 import {
@@ -93,7 +97,7 @@ function renderHome() {
   appEl.innerHTML = `
     <header class="topbar">
       <div class="brand">
-        <span class="brand-logo">${uiIcon('brand', { size: 30 })}</span>
+        <span class="brand-logo"><img class="brand-logo-img" src="${brandLogoUrl}" alt="鍵盤機甲戰" /></span>
         <h1>鍵盤機甲戰</h1>
         <span class="mode-tag">守城模式</span>
       </div>

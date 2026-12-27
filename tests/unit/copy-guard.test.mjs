@@ -178,8 +178,12 @@ test('both Classic and PvZ lobbies wire the command hangar backdrop without back
     assert.ok(fs.statSync(fp).size > 5000, `Talent background asset ${name} appears unexpectedly empty`);
     assert.ok(styleCss.includes(name), `src/style.css must wire ${name} onto talent branch cards`);
   }
+  const logoPath = path.resolve('src/assets/brand_logo.webp');
+  assert.ok(fs.existsSync(logoPath), 'src/assets/brand_logo.webp must exist');
+  assert.ok(fs.statSync(logoPath).size > 2000, 'brand_logo.webp appears unexpectedly empty');
   for (const rel of ['src/main.js', 'src/pvz/mainPvz.js']) {
     const src = fs.readFileSync(path.resolve(rel), 'utf8');
+    assert.ok(src.includes('brand_logo.webp'), `${rel} must use brand_logo.webp for title emblem`);
     assert.ok(src.includes("classList.remove('in-battle')"), `${rel} must remove in-battle in lobby`);
     assert.ok(src.includes("classList.add('in-battle')"), `${rel} must add in-battle when starting battle`);
     assert.ok(src.includes('dataset.lobbyTab'), `${rel} must sync body.dataset.lobbyTab for lobby ambient tint`);
