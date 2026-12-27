@@ -5,10 +5,16 @@ import {
   MECHA_COMBINERS,
   COMBINE_UNLOCK_LEVEL,
   BASE_TURRETS,
+  TURRET_UPGRADE_COSTS,
   STAGES,
   DEMON_STAGES,
   TALENT_TREES,
   TALENT_TIER_REQ,
+  TALENT_POINT_CAP,
+  PARAGON_UNLOCK_LEVEL,
+  PARAGON_MAX_RANK,
+  PARAGON_TRACKS,
+  KEYSTONE_RUNES,
   BUILD_PRESETS,
   ACHIEVEMENTS,
   KB_MODES,
@@ -108,8 +114,14 @@ export function createDefaultSave() {
     exp: 0,
     gold: 120,
     statPointsSpent: { atk: 0, def: 0, spd: 0, eco: 0 },
+    paragonPointsSpent: { might: 0, bastion: 0, tempo: 0, fortune: 0 },
     talentRanks: {},
     talents: [],
+    keystoneRunes: {
+      a4: KEYSTONE_RUNES.a4[0].id,
+      b4: KEYSTONE_RUNES.b4[0].id,
+      c4: KEYSTONE_RUNES.c4[0].id,
+    },
     unitLevels: {
       shield: 1,
       beam: 1,
@@ -313,6 +325,23 @@ function normalizeSave(parsed) {
     eco: clampInt(rawStats.eco, 0, 999, 0),
   };
 
+  const rawParagon = safeParsed.paragonPointsSpent && typeof safeParsed.paragonPointsSpent === 'object'
+    ? safeParsed.paragonPointsSpent
+    : {};
+  const paragonPointsSpent = {};
+  for (const track of PARAGON_TRACKS) {
+    paragonPointsSpent[track.id] = clampInt(rawParagon[track.id], 0, PARAGON_MAX_RANK, 0);
+  }
+
+  const rawRunes = safeParsed.keystoneRunes && typeof safeParsed.keystoneRunes === 'object'
+    ? safeParsed.keystoneRunes
+    : {};
+  const keystoneRunes = {};
+  for (const [ksId, list] of Object.entries(KEYSTONE_RUNES)) {
+    const validIds = new Set(list.map((r) => r.id));
+    keystoneRunes[ksId] = validIds.has(rawRunes[ksId]) ? rawRunes[ksId] : list[0].id;
+  }
+
   const rawUnitLvs = safeParsed.unitLevels && typeof safeParsed.unitLevels === 'object' ? safeParsed.unitLevels : {};
   const unitLevels = {};
   MECHA_UNITS.forEach((u) => {
@@ -394,6 +423,7 @@ function normalizeSave(parsed) {
     exp: clampInt(safeParsed.exp, 0, 999999, 0),
     gold: clampInt(safeParsed.gold, 0, 9999999, def.gold),
     statPointsSpent,
+    paragonPointsSpent,
     unitLevels,
     unitForms,
     turretLevels,
@@ -423,6 +453,7 @@ function normalizeSave(parsed) {
     selectedTurret,
     talentRanks,
     talents,
+    keystoneRunes,
   };
 }
 
@@ -786,7 +817,69 @@ export function getTotalStars(save) {
 }
 
 export function getTotalTalentPoints(save) {
-  return 2 + (save.level - 1) + Math.floor((getTotalStars(save) + getTotalDemonStars(save)) / 2);
+  const lv = Math.max(1, Number(save?.level) || 1);
+  return Math.min(TALENT_POINT_CAP, lv);
+}
+
+export function isParagonUnlocked(save) {
+  return (Number(save?.level) || 1) >= PARAGON_UNLOCK_LEVEL;
+}
+
+export function getTotalParagonPoints(save) {
+  const lv = Math.max(1, Number(save?.level) || 1);
+  return Math.max(0, lv - (PARAGON_UNLOCK_LEVEL - 1));
+}
+
+export function getSpentParagonPoints(save) {
+  if (!save?.paragonPointsSpent || typeof save.paragonPointsSpent !== 'object') return 0;
+  return PARAGON_TRACKS.reduce(
+    (sum, t) => sum + clampInt(save.paragonPointsSpent[t.id], 0, PARAGON_MAX_RANK, 0),
+    0
+  );
+}
+
+export function getAvailableParagonPoints(save) {
+  return Math.max(0, getTotalParagonPoints(save) - getSpentParagonPoints(save));
+}
+
+export function allocateParagon(save, trackId, amount = 1) {
+  if (!save || !PARAGON_TRACKS.some((t) => t.id === trackId)) return false;
+  if (!save.paragonPointsSpent || typeof save.paragonPointsSpent !== 'object') {
+    save.paragonPointsSpent = { might: 0, bastion: 0, tempo: 0, fortune: 0 };
+  }
+  const avail = getAvailableParagonPoints(save);
+  const current = clampInt(save.paragonPointsSpent[trackId], 0, PARAGON_MAX_RANK, 0);
+  const room = Math.max(0, PARAGON_MAX_RANK - current);
+  const add = Math.min(avail, room, Math.max(1, Math.floor(Number(amount) || 1)));
+  if (add <= 0) return false;
+  save.paragonPointsSpent[trackId] = current + add;
+  return true;
+}
+
+export function resetParagon(save) {
+  if (!save) return;
+  save.paragonPointsSpent = { might: 0, bastion: 0, tempo: 0, fortune: 0 };
+}
+
+export function getKeystoneRune(save, keystoneId) {
+  const list = KEYSTONE_RUNES[keystoneId];
+  if (!list || list.length === 0) return null;
+  const saved = save?.keystoneRunes?.[keystoneId];
+  return list.some((r) => r.id === saved) ? saved : list[0].id;
+}
+
+export function setKeystoneRune(save, keystoneId, runeId) {
+  const list = KEYSTONE_RUNES[keystoneId];
+  if (!save || !list || !list.some((r) => r.id === runeId)) return false;
+  if (!save.keystoneRunes || typeof save.keystoneRunes !== 'object') {
+    save.keystoneRunes = {
+      a4: KEYSTONE_RUNES.a4[0].id,
+      b4: KEYSTONE_RUNES.b4[0].id,
+      c4: KEYSTONE_RUNES.c4[0].id,
+    };
+  }
+  save.keystoneRunes[keystoneId] = runeId;
+  return true;
 }
 
 export function getTalentNode(id) {
@@ -915,13 +1008,17 @@ export function applyBuildPreset(save, presetId) {
     if (getAvailableTalentPoints(save) <= 0 || safety++ > 100) break;
     allocateTalent(save, id);
   }
-  // If extra talent points remain, fill any legal nodes in preset branch first
+  // If extra talent points remain, fill preset branch first, then secondary branches (up to cap, never double-keystone)
   if (getAvailableTalentPoints(save) > 0) {
-    const branchTree = TALENT_TREES.find((t) => t.branch === preset.id);
-    const fallbackIds = branchTree ? branchTree.nodes.map((n) => n.id) : [];
-    for (const id of fallbackIds) {
-      while (getAvailableTalentPoints(save) > 0 && allocateTalent(save, id)) {
-        // allocate up to maxRank
+    const orderedTrees = [
+      ...TALENT_TREES.filter((t) => t.branch === preset.id),
+      ...TALENT_TREES.filter((t) => t.branch !== preset.id),
+    ];
+    for (const tree of orderedTrees) {
+      for (const node of tree.nodes) {
+        while (getAvailableTalentPoints(save) > 0 && allocateTalent(save, node.id)) {
+          // allocate up to maxRank while respecting tier & single-keystone rules
+        }
       }
     }
   }
@@ -945,7 +1042,15 @@ export function getUnitUpgradeCost(currentLevel, unitDef = null) {
 }
 
 export function getTurretUpgradeCost(currentLevel) {
-  return 100 + (currentLevel - 1) * 90;
+  const idx = clampInt(currentLevel, 1, TURRET_UPGRADE_COSTS.length, 1) - 1;
+  return TURRET_UPGRADE_COSTS[idx] ?? (100 + (currentLevel - 1) * 90);
+}
+
+export function getTurretEvolutionStage(level) {
+  const lv = Number(level) || 1;
+  if (lv >= 10) return 2;
+  if (lv >= 5) return 1;
+  return 0;
 }
 
 export function upgradeTurretLevel(save, turretId) {

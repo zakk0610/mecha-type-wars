@@ -4,11 +4,16 @@ import {
   MECHA_UNITS,
   MECHA_COMBINERS,
   BASE_TURRETS,
+  TURRET_UPGRADE_COSTS,
   ENEMY_TYPES,
   STAGES,
   PILOT_STATS,
   TALENT_TREES,
   TALENT_TIER_REQ,
+  TALENT_POINT_CAP,
+  PARAGON_UNLOCK_LEVEL,
+  PARAGON_TRACKS,
+  KEYSTONE_RUNES,
   BUILD_PRESETS,
   DEMON_AFFIXES,
   DEMON_STAGES,
@@ -149,18 +154,26 @@ test('all stages reference valid enemy types, boss types, and monotonic scaling'
   }
 });
 
-test('base turrets, Diablo milestone stats, 3x4-tier talent trees, and presets are well-formed', () => {
+test('base turrets, Diablo milestone stats, 3x4-tier talent trees, runes, paragon, and presets are well-formed', () => {
   assert.equal(BASE_TURRETS.length, 4);
+  assert.equal(TURRET_UPGRADE_COSTS.length, 9, 'TURRET_UPGRADE_COSTS must cover Lv.1->10');
+  for (let i = 1; i < TURRET_UPGRADE_COSTS.length; i++) {
+    assert.ok(TURRET_UPGRADE_COSTS[i] > TURRET_UPGRADE_COSTS[i - 1], 'Turret upgrade cost must strictly increase');
+  }
   for (const t of BASE_TURRETS) {
     assert.equal(t.unlockStage, undefined, `turret ${t.id} must be gold-only purchase (no free stage unlock)`);
     assert.ok(t.unlockGold > 0, `turret ${t.id} must define positive unlockGold`);
+    assert.equal(t.evolutions?.length, 3, `Turret ${t.id} must define 1/5/10 evolutions`);
   }
   const burnTurret = BASE_TURRETS.find((t) => t.id === 'burn');
   assert.ok(burnTurret, 'BASE_TURRETS must include burn turret (烈焰砲)');
   assert.equal(PILOT_STATS.length, 4);
   for (const st of PILOT_STATS) {
-    assert.equal(st.milestones.length, 2, `Stat ${st.id} must define 5-pt and 10-pt milestones`);
+    assert.equal(st.milestones.length, 3, `Stat ${st.id} must define 5-pt, 10-pt, and 20-pt milestones`);
   }
+  assert.equal(TALENT_POINT_CAP, 30);
+  assert.equal(PARAGON_UNLOCK_LEVEL, 31);
+  assert.equal(PARAGON_TRACKS.length, 4);
   assert.equal(TALENT_TREES.length, 3);
   assert.deepEqual(TALENT_TIER_REQ, { 1: 0, 2: 3, 3: 6, 4: 9 });
   for (const branch of TALENT_TREES) {
@@ -169,6 +182,7 @@ test('base turrets, Diablo milestone stats, 3x4-tier talent trees, and presets a
     assert.equal(keystones.length, 1, `Branch ${branch.branch} must have exactly 1 Tier 4 Keystone`);
     assert.equal(keystones[0].tier, 4);
     assert.equal(keystones[0].maxRank, 1);
+    assert.equal(KEYSTONE_RUNES[keystones[0].id]?.length, 2, `Keystone ${keystones[0].id} must define 2 selectable runes`);
   }
   assert.equal(BUILD_PRESETS.length, 3);
 });

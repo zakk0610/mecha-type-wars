@@ -265,6 +265,40 @@ test('PvZ BattleEngine executes yokai row-lightning, blink-step over 1 cell, deb
   assert.equal(engFus.gattaiAnims.length, 1, 'PvZ tri-fusion must start when all 3 members are live');
   for (let i = 0; i < 25; i++) engFus.updateEnemies(0.05);
   assert.ok(engFus.enemies.some((e) => e.def.id === 'yokai_gattai'), 'PvZ tri-fusion must produce yokai_gattai');
+
+  // Elemental immunities & air cannon dodge in PvZ
+  const engImm = new PvzBattleEngine(PVZ_STAGES[3], createDefaultPvzSave(), createStubRenderer(), createCallbacks());
+  engImm.running = true;
+  engImm.phase = 'combat';
+  engImm.cannonDodgeRng = () => 0.99;
+  const yuki = engImm.spawnEnemy('yukionna', 0, false);
+  const wany = engImm.spawnEnemy('wanyudo', 1, false);
+  const gasha = engImm.spawnEnemy('gashadokuro', 2, false);
+  const rai = engImm.spawnEnemy('raijin', 3, false);
+  yuki.x = 5;
+  wany.x = 5;
+  gasha.x = 5;
+  rai.x = 5;
+  assert.equal(engImm.applyEnemyFreeze(yuki, 4.0), false, 'PvZ Yukionna must be immune to freeze');
+  assert.equal(engImm.applyEnemyBurn(wany, 5.0, 20), false, 'PvZ Wanyudo must be immune to burn');
+  assert.equal(engImm.applyEnemySlow(rai, 3.0), false, 'PvZ Raijin must be immune to slow');
+  const gashaX0 = gasha.x;
+  engImm.damageEnemyDirect(gasha, 30, '#38bdf8', { kbCols: 1.5 });
+  assert.equal(gasha.x, gashaX0, 'PvZ Gashadokuro must resist knockback while still taking damage');
+
+  // PvZ air cannon dodge + zero-whiff safeguard
+  const engDodge = new PvzBattleEngine(PVZ_STAGES[2], createDefaultPvzSave(), createStubRenderer(), createCallbacks());
+  engDodge.running = true;
+  engDodge.phase = 'combat';
+  engDodge.cannonDodgeRng = () => 0.01;
+  const air1 = engDodge.spawnEnemy('ufo', 0, false);
+  const air2 = engDodge.spawnEnemy('chochin', 1, false);
+  air1.x = 3.0;
+  air2.x = 6.0;
+  const hits = engDodge.resolveEnemyCannonDodges([air1, air2], 'freeze');
+  assert.equal(hits.length, 1, 'PvZ zero-whiff safeguard must guarantee frontmost air enemy is hit');
+  assert.equal(hits[0].uid, air1.uid);
+  assert.equal(air2.lastCannonDodged, true);
 });
 
 test('classic-only Menreiki (附身面靈機) has valid WebP sprite, 3-second chant takeover with reversed mecha, and full interrupt counterplay', () => {

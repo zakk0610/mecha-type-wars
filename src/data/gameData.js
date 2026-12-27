@@ -344,6 +344,17 @@ export const MECHA_COMBINERS = [
   },
 ];
 
+export const TURRET_UPGRADE_COSTS = [100, 180, 280, 420, 620, 880, 1200, 1600, 2100];
+
+// Air-unit cannon evasion probabilities (Super-Ultimate is strictly 0% undodgeable)
+export const AIR_CANNON_DODGE_RATES = {
+  allyNormal: 0.35,
+  allySuper: 0,
+  enemyArea: 0.25,
+  enemyPierce: 0.1,
+  enemyBoss: 0.1,
+};
+
 export const BASE_TURRETS = [
   {
     id: 'knockback',
@@ -354,6 +365,11 @@ export const BASE_TURRETS = [
     chargeTime: 18,
     baseDmg: 30,
     unlockGold: 80,
+    evolutions: [
+      { lv: 1, title: '震波砲', perk: '震飛全場逼近的敵人' },
+      { lv: 5, title: '重震波砲', perk: '震退更遠並短暫震暈敵人' },
+      { lv: 10, title: '超震波砲', perk: '開砲同時替基地緊急補血' },
+    ],
   },
   {
     id: 'freeze',
@@ -364,6 +380,11 @@ export const BASE_TURRETS = [
     chargeTime: 20,
     baseDmg: 20,
     unlockGold: 150,
+    evolutions: [
+      { lv: 1, title: '急凍砲', perk: '冰凍全場敵人並打斷進攻' },
+      { lv: 5, title: '極寒急凍砲', perk: '冰凍時間拉長並讓敵人更怕打' },
+      { lv: 10, title: '絕對零度砲', perk: '冰封同時引爆冰晶追加重擊' },
+    ],
   },
   {
     id: 'burn',
@@ -376,6 +397,11 @@ export const BASE_TURRETS = [
     burnDuration: 5,
     burnDps: 14,
     unlockGold: 220,
+    evolutions: [
+      { lv: 1, title: '烈焰砲', perk: '降下烈焰火柱與地面火海' },
+      { lv: 5, title: '煉獄烈焰砲', perk: '火海範圍擴大且燃燒更持久' },
+      { lv: 10, title: '太陽烈焰砲', perk: '全場鋪滿烈焰並熔破敵人防禦' },
+    ],
   },
   {
     id: 'pierce',
@@ -389,6 +415,11 @@ export const BASE_TURRETS = [
     bossPercentDmg: 0.045,
     maxTargets: 4,
     unlockGold: 260,
+    evolutions: [
+      { lv: 1, title: '滅星砲', perk: '重裝光束專剋重甲怪與魔王' },
+      { lv: 5, title: '超新星砲', perk: '貫穿更多敵人並大幅加強破甲' },
+      { lv: 10, title: '創世滅星砲', perk: '貫穿命中引爆能量衝擊波及周圍' },
+    ],
   },
 ];
 
@@ -857,6 +888,7 @@ export const ENEMY_TYPES = {
     kbCount: 2,
     burnDuration: 4.0,
     burnDps: 14,
+    immuneBurn: true,
     gattaiGroup: 'hyakki_trio',
     color: '#e69b1a',
     accent: '#25a8f5',
@@ -882,6 +914,7 @@ export const ENEMY_TYPES = {
     blinkStepPx: 105,
     blinkCooldown: 5.2,
     pctHpDmg: 0.07,
+    immuneSlow: true,
     color: '#14919b',
     accent: '#9ae62e',
     scale: 1.1,
@@ -907,6 +940,7 @@ export const ENEMY_TYPES = {
     kbCount: 2,
     burnDuration: 5.0,
     burnDps: 20,
+    immuneBurn: true,
     color: '#f25c19',
     accent: '#e6c47a',
     scale: 1.26,
@@ -929,6 +963,7 @@ export const ENEMY_TYPES = {
     weight: 2,
     kbCount: 2,
     freezeDuration: 2.6,
+    immuneFreeze: true,
     color: '#26408b',
     accent: '#7cd4fd',
     scale: 1.2,
@@ -953,6 +988,7 @@ export const ENEMY_TYPES = {
     chainRowMax: 4,
     chainRowSpan: 240,
     shockDuration: 2.0,
+    immuneSlow: true,
     color: '#7436b8',
     accent: '#f5d936',
     scale: 1.24,
@@ -1030,6 +1066,7 @@ export const ENEMY_TYPES = {
     kbCount: 3,
     pctHpDmg: 0.15,
     defBreakDuration: 3.0,
+    immuneKnockback: true,
     color: '#e4e0d5',
     accent: '#14c98e',
     scale: 1.54,
@@ -1059,6 +1096,8 @@ export const ENEMY_TYPES = {
     pctHpDmg: 0.1,
     burnDuration: 4.0,
     burnDps: 22,
+    immuneBurn: true,
+    immuneKnockback: true,
     color: '#4a1c40',
     accent: '#d4af37',
     scale: 1.72,
@@ -1142,8 +1181,8 @@ export const STAGES = [
     subtitle: '重甲鐵犀率軍壓境',
     theme: 'canyon',
     gimmick: 'geothermal',
-    enemyBaseHp: 2400,
-    enemyStatScale: 1.26,
+    enemyBaseHp: 2150,
+    enemyStatScale: 1.18,
     swarmThreshold: 6,
     enemyUltCooldown: 19,
     superUltThreshold: 9,
@@ -1151,7 +1190,7 @@ export const STAGES = [
     rewardGold: 190,
     bossTriggerRatio: 0.64,
     bossType: 'tank',
-    bossScaleBoost: 1.48,
+    bossScaleBoost: 1.15,
     bossEscorts: ['runner', 'chochin'],
     counterPushSquad: ['runner', 'karakasa'],
     waves: [
@@ -1306,6 +1345,7 @@ export const PILOT_STATS = [
     milestones: [
       { pts: 5, label: '打完詞附帶爆破' },
       { pts: 10, label: '打重甲與魔王更痛' },
+      { pts: 20, label: '打完詞點燃敵人持續灼燒' },
     ],
   },
   {
@@ -1317,6 +1357,7 @@ export const PILOT_STATS = [
     milestones: [
       { pts: 5, label: '暴擊時回復能量' },
       { pts: 10, label: '連擊補射雷射' },
+      { pts: 20, label: '打字暴擊追加追蹤電光' },
     ],
   },
   {
@@ -1328,6 +1369,7 @@ export const PILOT_STATS = [
     milestones: [
       { pts: 5, label: '機甲登場帶護盾' },
       { pts: 10, label: '打字時基地緩慢回血' },
+      { pts: 20, label: '積極打字時全軍緩慢修復' },
     ],
   },
   {
@@ -1339,9 +1381,92 @@ export const PILOT_STATS = [
     milestones: [
       { pts: 5, label: '開局多拿額外能量' },
       { pts: 10, label: '開砲後全軍短暫狂暴' },
+      { pts: 20, label: '發射大砲立刻補滿大量能量' },
     ],
   },
 ];
+
+// Diablo-style pure-level talent cap & post-cap Paragon specialization
+export const TALENT_POINT_CAP = 30;
+export const PARAGON_UNLOCK_LEVEL = 31;
+export const PARAGON_MAX_RANK = 50;
+
+export const PARAGON_TRACKS = [
+  {
+    id: 'might',
+    name: '戰力巔峰',
+    icon: '🔥',
+    color: '#ef4444',
+    desc: '持續強化所有機甲與打字的攻擊威力',
+  },
+  {
+    id: 'bastion',
+    name: '堡壘巔峰',
+    icon: '🛡️',
+    color: '#38bdf8',
+    desc: '持續增加基地與全軍機甲的生命值',
+  },
+  {
+    id: 'tempo',
+    name: '節奏巔峰',
+    icon: '⚡',
+    color: '#facc15',
+    desc: '持續加快全軍攻速與基地大砲集能速度',
+  },
+  {
+    id: 'fortune',
+    name: '財富巔峰',
+    icon: '💰',
+    color: '#4ade80',
+    desc: '每次打贏關卡多拿額外金幣獎勵',
+  },
+];
+
+// Diablo 3-style 2-choice Runes for each Tier 4 Keystone (free to switch anytime)
+export const KEYSTONE_RUNES = {
+  a4: [
+    {
+      id: 'storm_wide',
+      icon: '⚡',
+      name: '廣域轟炸',
+      desc: '落雷同時轟炸前線多名敵人並加速全軍',
+    },
+    {
+      id: 'storm_boss',
+      icon: '🎯',
+      name: '破王天雷',
+      desc: '集中高能天雷鎖定最強敵人或魔王，威力大增並重創護盾',
+    },
+  ],
+  b4: [
+    {
+      id: 'fortress_guard',
+      icon: '🛡️',
+      name: '鐵衛空降',
+      desc: '基地危急時震飛全場並空降鐵衛機援軍',
+    },
+    {
+      id: 'fortress_heal',
+      icon: '💚',
+      name: '要塞急救',
+      desc: '基地危急時震飛全場、大幅搶修基地並幫全軍補血加盾',
+    },
+  ],
+  c4: [
+    {
+      id: 'overclock_swarm',
+      icon: '✨',
+      name: '特技狂潮',
+      desc: '能量滿溢時自動發動場上機甲的專屬特技',
+    },
+    {
+      id: 'overclock_cannon',
+      icon: '💥',
+      name: '大砲連發',
+      desc: '能量滿溢時直接為基地大砲大幅充能並釋放震波',
+    },
+  ],
+};
 
 // Branch points required to unlock each talent tier (Diablo ladder unlock)
 export const TALENT_TIER_REQ = {
@@ -1585,19 +1710,19 @@ export const DEMON_STAGES = [
     subtitle: '雙狂風機豹首領高速突襲',
     theme: 'demon_meadow',
     gimmick: 'supply_boost',
-    enemyBaseHp: 15000,
+    enemyBaseHp: 16500,
     enemyStatScale: 2.8,
     swarmThreshold: 5,
-    enemyUltCooldown: 14,
+    enemyUltCooldown: 13.5,
     superUltThreshold: 9,
     endlessInterval: 1.95,
-    bossDamageCapRatio: 0.026,
+    bossDamageCapRatio: 0.024,
     affixPool: ['flame', 'shield'],
     rewardGold: 340,
     bossTriggerRatio: 0.72,
     bossType: 'runner',
     doubleBoss: true,
-    bossScaleBoost: 3.4,
+    bossScaleBoost: 5.2,
     bossEscorts: ['runner', 'kamaitachi', 'kappa'],
     counterPushSquad: ['tank', 'karakasa'],
     waves: [
@@ -1617,19 +1742,19 @@ export const DEMON_STAGES = [
     subtitle: '黑鐵重甲鐵犀王正面壓境',
     theme: 'demon_canyon',
     gimmick: 'geothermal',
-    enemyBaseHp: 24000,
-    enemyStatScale: 3.5,
+    enemyBaseHp: 27000,
+    enemyStatScale: 3.7,
     swarmThreshold: 5,
-    enemyUltCooldown: 13.2,
+    enemyUltCooldown: 12.2,
     superUltThreshold: 9,
-    endlessInterval: 1.82,
-    bossDamageCapRatio: 0.024,
+    endlessInterval: 1.75,
+    bossDamageCapRatio: 0.021,
     affixPool: ['shield', 'flame'],
     rewardGold: 420,
     bossTriggerRatio: 0.74,
     bossType: 'tank',
     doubleBoss: false,
-    bossScaleBoost: 4.0,
+    bossScaleBoost: 4.3,
     bossEscorts: ['wanyudo', 'oni', 'chochin', 'karakasa'],
     counterPushSquad: ['wanyudo', 'artillery', 'runner'],
     waves: [
@@ -1651,19 +1776,19 @@ export const DEMON_STAGES = [
     subtitle: '雙赤翼機蝠王猛烈俯衝',
     theme: 'demon_skybridge',
     gimmick: 'sky_wind',
-    enemyBaseHp: 34000,
-    enemyStatScale: 4.3,
+    enemyBaseHp: 40000,
+    enemyStatScale: 4.7,
     swarmThreshold: 5,
-    enemyUltCooldown: 12.5,
+    enemyUltCooldown: 11.4,
     superUltThreshold: 8,
-    endlessInterval: 1.72,
-    bossDamageCapRatio: 0.022,
+    endlessInterval: 1.62,
+    bossDamageCapRatio: 0.018,
     affixPool: ['shock', 'shield'],
     rewardGold: 510,
     bossTriggerRatio: 0.76,
     bossType: 'bat',
     doubleBoss: true,
-    bossScaleBoost: 4.2,
+    bossScaleBoost: 4.8,
     bossEscorts: ['yukionna', 'raijin', 'oni', 'bat'],
     counterPushSquad: ['raijin', 'yukionna', 'ufo'],
     waves: [
@@ -1686,19 +1811,19 @@ export const DEMON_STAGES = [
     subtitle: '雙巨砲機蠍王遠距猛轟',
     theme: 'demon_port',
     gimmick: 'naval_core',
-    enemyBaseHp: 46000,
-    enemyStatScale: 5.2,
+    enemyBaseHp: 58000,
+    enemyStatScale: 5.9,
     swarmThreshold: 4,
-    enemyUltCooldown: 12,
-    superUltThreshold: 8,
-    endlessInterval: 1.62,
-    bossDamageCapRatio: 0.019,
+    enemyUltCooldown: 10.6,
+    superUltThreshold: 7,
+    endlessInterval: 1.5,
+    bossDamageCapRatio: 0.015,
     affixPool: ['flame', 'shock', 'shield'],
     rewardGold: 610,
     bossTriggerRatio: 0.78,
     bossType: 'artillery',
     doubleBoss: true,
-    bossScaleBoost: 4.8,
+    bossScaleBoost: 5.8,
     bossEscorts: ['kitsune', 'gashadokuro', 'wanyudo', 'bat'],
     counterPushSquad: ['gashadokuro', 'kitsune', 'wanyudo'],
     waves: [
@@ -1721,19 +1846,19 @@ export const DEMON_STAGES = [
     subtitle: '覺醒黑曜機龍皇降臨！',
     theme: 'demon_fortress',
     gimmick: 'shadow_crystal',
-    enemyBaseHp: 64000,
-    enemyStatScale: 6.2,
+    enemyBaseHp: 85000,
+    enemyStatScale: 7.4,
     swarmThreshold: 4,
-    enemyUltCooldown: 11.2,
-    superUltThreshold: 8,
-    endlessInterval: 1.52,
-    bossDamageCapRatio: 0.017,
+    enemyUltCooldown: 9.8,
+    superUltThreshold: 7,
+    endlessInterval: 1.38,
+    bossDamageCapRatio: 0.013,
     affixPool: ['flame', 'shield', 'shock'],
     rewardGold: 740,
     bossTriggerRatio: 0.8,
     bossType: 'boss',
     doubleBoss: false,
-    bossScaleBoost: 7.6,
+    bossScaleBoost: 11.5,
     bossEscorts: ['gashadokuro', 'kitsune', 'raijin', 'yukionna', 'oni'],
     counterPushSquad: ['gashadokuro', 'raijin', 'kitsune'],
     waves: [
@@ -1758,19 +1883,19 @@ export const DEMON_STAGES = [
     subtitle: '雙骸骨機武將王率領妖怪大軍！',
     theme: 'demon_shrine',
     gimmick: 'yokai_lantern',
-    enemyBaseHp: 78000,
-    enemyStatScale: 6.9,
+    enemyBaseHp: 105000,
+    enemyStatScale: 8.4,
     swarmThreshold: 4,
-    enemyUltCooldown: 10.8,
+    enemyUltCooldown: 9.2,
     superUltThreshold: 7,
-    endlessInterval: 1.45,
-    bossDamageCapRatio: 0.016,
+    endlessInterval: 1.32,
+    bossDamageCapRatio: 0.012,
     affixPool: ['flame', 'shield', 'shock'],
     rewardGold: 840,
     bossTriggerRatio: 0.8,
     bossType: 'gashadokuro',
     doubleBoss: true,
-    bossScaleBoost: 6.2,
+    bossScaleBoost: 7.8,
     bossEscorts: ['kitsune', 'raijin', 'yukionna', 'oni', 'wanyudo'],
     counterPushSquad: ['gashadokuro', 'kitsune', 'raijin'],
     waves: [

@@ -690,6 +690,8 @@ test('Diablo milestones and exclusive Tier 4 Keystones trigger distinct combat p
 
   // 3. Navigator Keystone (c4 Quantum Overclock triggers signature overdrive on energy overflow)
   const cSave = createDefaultSave();
+  cSave.unlockedTurrets.push('knockback');
+  cSave.selectedTurret = 'knockback';
   cSave.talentRanks = { c1b: 3, c2: 3, c3: 2, c4: 1 };
   cSave.talents = Object.keys(cSave.talentRanks);
   const cEng = new BattleEngine(STAGES[0], cSave, createStubRenderer(), createStubCallbacks().callbacks);
@@ -909,6 +911,9 @@ test('Demon-King stages enforce hex shields, burst cap, shock/flame affixes, bos
   flameMob.demonAffix = 'flame';
   flameMob.demonShieldHp = 0;
   flameMob.x = 570;
+  ally.x = 560;
+  ally.shieldHp = 0;
+  ally.invulnTimer = 0;
   const allyHpBeforeNova = ally.hp;
   d5.damageEnemy(flameMob, flameMob.maxHp + 50);
   assert.ok(ally.hp < allyHpBeforeNova, 'Flame affix death nova must damage nearby ground allies');
@@ -1181,14 +1186,14 @@ test('v4.7 economy calibration: accuracy tiers, repeat decay + star-up bonus, an
 
   // 3. Repeat clear applies 0.55x decay; improving star rating grants one-time star-up bonus
   const repeatSave = createDefaultSave();
-  repeatSave.stageStars[105] = 3;
+  repeatSave.demonStageStars[5] = 3;
   const rFirst = runFinish(createDefaultSave(), DEMON_STAGES[4], { hits: 90, misses: 10 });
   const rRepeat = runFinish(repeatSave, DEMON_STAGES[4], { hits: 90, misses: 10 });
   assert.equal(rRepeat.repeatMult, 0.55);
   assert.ok(rRepeat.goldReward < rFirst.goldReward * 0.6);
 
   const starUpSave = createDefaultSave();
-  starUpSave.stageStars[105] = 1;
+  starUpSave.demonStageStars[5] = 1;
   const rStarUp = runFinish(starUpSave, DEMON_STAGES[4], { hits: 90, misses: 10 });
   assert.ok(rStarUp.extraStarGold > 0, 'Improving star count on repeat must grant one-time star-up gold');
 
@@ -1345,6 +1350,7 @@ test('burn cannon requires separate gold purchase and deals full-field hit + 5s 
   save.talentRanks = { a1: 2 };
   const engine = new BattleEngine(STAGES[0], save, createStubRenderer(), createStubCallbacks().callbacks);
   engine.running = true;
+  engine.cannonDodgeRng = () => 0.99; // Deterministic hit on airMob to verify burn DoT
   const groundMob = engine.spawnEnemy('tank');
   groundMob.x = 560;
   const airMob = engine.spawnEnemy('ufo');
@@ -1562,5 +1568,313 @@ test('post-battle mystery chest eligibility blocks defeat and 0-hit AFK training
   assert.equal(endlessPass.chestEligible, true, 'Endless Wave 2+ with 15+ hits must be chest-eligible');
 });
 
+test('keystone runes, 20-pt stat milestones, Paragon bonuses, Lv.5/10 turret evolutions, and Demon repeat penalty work properly', () => {
+  // 1. Keystone Runes (storm_boss, fortress_heal, overclock_cannon)
+  const aSave = createDefaultSave();
+  aSave.talentRanks = { a1: 3, a1b: 3, a2: 3, a4: 1 };
+  aSave.talents = Object.keys(aSave.talentRanks);
+  aSave.keystoneRunes.a4 = 'storm_boss';
+  const aEng = new BattleEngine(STAGES[0], aSave, createStubRenderer(), createStubCallbacks().callbacks);
+  aEng.running = true;
+  const small = aEng.spawnEnemy('cube');
+  const big = aEng.spawnEnemy('tank');
+  big.x = 700;
+  small.x = 500;
+  const bigHpBefore = big.hp;
+  aEng.triggerLaserStorm();
+  assert.ok(big.hp < bigHpBefore && big.armorBreakTimer > 0, 'storm_boss rune must focus highest-HP target and break armor');
+  assert.equal(small.hp, small.maxHp, 'storm_boss rune must single-target the strongest enemy instead of AoE');
+
+  const bSave = createDefaultSave();
+  bSave.talentRanks = { b1: 3, b1b: 3, b2: 3, b4: 1 };
+  bSave.talents = Object.keys(bSave.talentRanks);
+  bSave.keystoneRunes.b4 = 'fortress_heal';
+  const bEng = new BattleEngine(STAGES[0], bSave, createStubRenderer(), createStubCallbacks().callbacks);
+  bEng.running = true;
+  bEng.reactorTimer = 5;
+  const ally = bEng.spawnAlly(bEng.cards[0]);
+  ally.hp = Math.round(ally.maxHp * 0.4);
+  const dmgAmt = Math.round(bEng.playerBaseMaxHp * 0.6);
+  const expectedPostDmg = bEng.playerBaseMaxHp - dmgAmt;
+  bEng.damagePlayerBase(dmgAmt);
+  assert.ok(bEng.playerBaseHp > expectedPostDmg, 'fortress_heal rune must immediately heal player base');
+  assert.ok(ally.hp > Math.round(ally.maxHp * 0.4), 'fortress_heal rune must heal living allies');
+
+  const cSave = createDefaultSave();
+  cSave.unlockedTurrets.push('knockback');
+  cSave.selectedTurret = 'knockback';
+  cSave.talentRanks = { c1b: 3, c2: 3, c3: 2, c4: 1 };
+  cSave.talents = Object.keys(cSave.talentRanks);
+  cSave.keystoneRunes.c4 = 'overclock_cannon';
+  const cEng = new BattleEngine(STAGES[0], cSave, createStubRenderer(), createStubCallbacks().callbacks);
+  cEng.running = true;
+  cEng.reactorTimer = 5;
+  cEng.cannonCharge = 0;
+  cEng.energy = cEng.getMaxEnergy();
+  cEng.addEnergy(25);
+  assert.ok(cEng.cannonCharge > 0, 'overclock_cannon rune must surge base cannon charge on energy overflow');
+
+  // 2. 20-pt milestones & Paragon scaling
+  const pSave = createDefaultSave();
+  pSave.unlockedTurrets.push('knockback');
+  pSave.selectedTurret = 'knockback';
+  pSave.level = 36;
+  pSave.statPointsSpent = { atk: 20, spd: 20, def: 20, eco: 20 };
+  pSave.paragonPointsSpent = { might: 5, bastion: 5, tempo: 5, fortune: 5 };
+  const pEng = new BattleEngine(STAGES[0], pSave, createStubRenderer(), createStubCallbacks().callbacks);
+  pEng.running = true;
+  assert.ok(pEng.atkM20 && pEng.spdM20 && pEng.defM20 && pEng.ecoM20);
+  assert.ok(pEng.paragonAtkMult > 1 && pEng.paragonHpMult > 1 && pEng.paragonTempoMult > 1 && pEng.paragonFortuneMult > 1);
+  pEng.energy = 0;
+  pEng.cannonCharge = pEng.turretDef.chargeTime;
+  pEng.fireBaseCannon();
+  pEng.update(1.55);
+  assert.ok(pEng.energy >= 100, 'Eco 20-pt milestone must refill energy when firing base cannon');
+
+  // 3. Lv.10 Turret Evolutions (knockback Lv.10 heals base + stuns; burn Lv.10 breaks armor + 4 zones)
+  const kbSave = createDefaultSave();
+  kbSave.unlockedTurrets.push('knockback');
+  kbSave.selectedTurret = 'knockback';
+  kbSave.turretLevels.knockback = 10;
+  const kbEng = new BattleEngine(STAGES[0], kbSave, createStubRenderer(), createStubCallbacks().callbacks);
+  kbEng.running = true;
+  kbEng.playerBaseHp = Math.round(kbEng.playerBaseMaxHp * 0.5);
+  const eKb = kbEng.spawnEnemy('tank');
+  eKb.x = 400;
+  kbEng.cannonCharge = kbEng.turretDef.chargeTime;
+  kbEng.fireBaseCannon();
+  kbEng.update(1.55);
+  assert.ok(eKb.freezeTimer >= 1.0, 'Lv.5+ Knockback turret must briefly stun enemies');
+  assert.ok(kbEng.playerBaseHp > Math.round(kbEng.playerBaseMaxHp * 0.5), 'Lv.10 Knockback turret must heal player base');
+
+  const burnSave = createDefaultSave();
+  burnSave.unlockedTurrets.push('burn');
+  burnSave.selectedTurret = 'burn';
+  burnSave.turretLevels.burn = 10;
+  const burnEng = new BattleEngine(STAGES[0], burnSave, createStubRenderer(), createStubCallbacks().callbacks);
+  burnEng.running = true;
+  const eBurn = burnEng.spawnEnemy('tank');
+  eBurn.x = 500;
+  burnEng.cannonCharge = burnEng.turretDef.chargeTime;
+  burnEng.fireBaseCannon();
+  burnEng.update(1.55);
+  assert.ok(burnEng.fireZones.length >= 4, 'Lv.10 Burn turret must blanket 4 fire zones');
+  assert.ok(eBurn.armorBreakTimer > 0, 'Lv.10 Burn turret must melt enemy armor');
+
+  // 4. Demon stage repeat clears must apply 0.55x repeatMult using save.demonStageStars
+  const demonStage = DEMON_STAGES[0];
+  const firstSave = createDefaultSave();
+  const firstCb = createStubCallbacks();
+  const firstEng = new BattleEngine(demonStage, firstSave, createStubRenderer(), firstCb.callbacks);
+  firstEng.running = true;
+  firstEng.hits = 60;
+  firstEng.finishBattle(true);
+
+  const repeatSave = createDefaultSave();
+  repeatSave.demonStageStars[demonStage.demonStageNum] = 3;
+  const repeatCb = createStubCallbacks();
+  const repeatEng = new BattleEngine(demonStage, repeatSave, createStubRenderer(), repeatCb.callbacks);
+  repeatEng.running = true;
+  repeatEng.hits = 60;
+  repeatEng.finishBattle(true);
+
+  assert.equal(firstCb.events.end.isRepeat, false);
+  assert.equal(repeatCb.events.end.isRepeat, true, 'Previously cleared Demon stage must be marked as repeat');
+  assert.equal(repeatCb.events.end.repeatMult, 0.55);
+  assert.ok(
+    repeatCb.events.end.goldReward < firstCb.events.end.goldReward,
+    'Repeat Demon stage victory must yield reduced gold compared to first clear'
+  );
+});
+
+test('balance guardrails: blocks ecoM20 cannon self-loop, caps cannonChargeMult/stunBonus, enforces boss CC resistance + immunity window, knockback heal CD, and Endless high-wave boss scaling', () => {
+  // 1. No ecoM20 -> overclock_cannon self-refill loop & hard-capped cannonChargeMult <= 3.4
+  const loopSave = createDefaultSave();
+  loopSave.unlockedTurrets.push('knockback');
+  loopSave.selectedTurret = 'knockback';
+  loopSave.level = 50;
+  loopSave.statPointsSpent = { atk: 30, spd: 30, def: 30, eco: 40 };
+  loopSave.paragonPointsSpent = { might: 5, bastion: 5, tempo: 10, fortune: 0 };
+  loopSave.talentRanks = { c1b: 3, c2: 3, c3: 2, c4: 1 };
+  loopSave.talents = Object.keys(loopSave.talentRanks);
+  loopSave.keystoneRunes.c4 = 'overclock_cannon';
+  loopSave.turretLevels.knockback = 10;
+  const loopEng = new BattleEngine(STAGES[0], loopSave, createStubRenderer(), createStubCallbacks().callbacks);
+  loopEng.running = true;
+  loopEng.reactorTimer = 5;
+  assert.ok(loopEng.cannonChargeMult <= 2.6, `cannonChargeMult must cap at 2.6, got ${loopEng.cannonChargeMult}`);
+  assert.ok(loopEng.stunBonus <= 2.2, `stunBonus must cap at 2.2s, got ${loopEng.stunBonus}`);
+  assert.ok(loopEng.spdAspdMult <= 2.6, `spdAspdMult must cap at 2.6, got ${loopEng.spdAspdMult}`);
+
+  loopEng.energy = loopEng.getMaxEnergy();
+  loopEng.cannonCharge = loopEng.turretDef.chargeTime;
+  loopEng.fireBaseCannon();
+  loopEng.update(1.55);
+  assert.equal(loopEng.cannonCharge, 0, 'ecoM20 energy refill on cannon fire must NOT self-trigger overclock_cannon charge');
+
+  // 2. Boss CC resistance (<= 3.2s) & post-freeze CC immunity window
+  const ccSave = createDefaultSave();
+  ccSave.unlockedTurrets.push('freeze');
+  ccSave.selectedTurret = 'freeze';
+  ccSave.turretLevels.freeze = 10;
+  ccSave.statPointsSpent = { atk: 0, spd: 30, def: 0, eco: 0 };
+  const ccEng = new BattleEngine(DEMON_STAGES[4], ccSave, createStubRenderer(), createStubCallbacks().callbacks);
+  ccEng.running = true;
+  const boss = ccEng.spawnEnemy('boss', DEMON_STAGES[4].bossScaleBoost, true);
+  boss.x = 600;
+  ccEng.cannonCharge = ccEng.turretDef.chargeTime;
+  ccEng.fireBaseCannon();
+  ccEng.update(1.55);
+  assert.ok(boss.freezeTimer > 0 && boss.freezeTimer <= 3.2, `Boss freeze must be resisted to <= 3.2s, got ${boss.freezeTimer}`);
+
+  // Let boss thaw -> gains 5s CC immunity window; immediate second freeze turns into slow instead of full freeze
+  for (let i = 0; i < 80 && boss.freezeTimer > 0; i++) ccEng.update(0.05);
+  assert.equal(boss.freezeTimer, 0);
+  assert.ok(boss.ccImmuneTimer > 4.0, 'Boss must enter post-freeze CC immunity window upon thawing');
+  ccEng.cannonCharge = ccEng.turretDef.chargeTime;
+  ccEng.fireBaseCannon();
+  ccEng.update(1.55);
+  assert.equal(boss.freezeTimer, 0, 'Freeze during boss CC immunity window must NOT re-freeze boss');
+  assert.ok(boss.slowTimer > 0, 'Blocked freeze during immunity window should downgrade to slow');
+
+  // 3. Knockback Lv.10 base heal has 16s cooldown
+  const kbSave = createDefaultSave();
+  kbSave.unlockedTurrets.push('knockback');
+  kbSave.selectedTurret = 'knockback';
+  kbSave.turretLevels.knockback = 10;
+  const kbEng = new BattleEngine(STAGES[0], kbSave, createStubRenderer(), createStubCallbacks().callbacks);
+  kbEng.running = true;
+  kbEng.playerBaseHp = Math.round(kbEng.playerBaseMaxHp * 0.4);
+  const hpStart = kbEng.playerBaseHp;
+  kbEng.cannonCharge = kbEng.turretDef.chargeTime;
+  kbEng.fireBaseCannon();
+  kbEng.update(1.55);
+  const hpAfterFirst = kbEng.playerBaseHp;
+  assert.ok(hpAfterFirst > hpStart, 'First Lv.10 knockback cannon must heal player base');
+  assert.ok(kbEng.baseHealCd > 0, 'Lv.10 knockback heal must start cooldown');
+  kbEng.cannonCharge = kbEng.turretDef.chargeTime;
+  kbEng.fireBaseCannon();
+  kbEng.update(1.55);
+  assert.equal(kbEng.playerBaseHp, hpAfterFirst, 'Second knockback cannon within 16s cooldown must NOT double-heal base');
+
+  // 4. Endless W20 Boss ATK exceeds mob ATK, carries Demon shield, and respects single-hit burst cap
+  const endEng = new BattleEngine(TRAINING_MODES[1], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
+  endEng.running = true;
+  endEng.endlessWave = 20;
+  const w20Mob = endEng.spawnEnemy('gashadokuro');
+  const w20Boss = endEng.spawnEnemy('boss', 1.25, true);
+  assert.ok(w20Boss.atk > w20Mob.atk, `Endless W20 Boss ATK (${w20Boss.atk}) must exceed mob ATK (${w20Mob.atk})`);
+  assert.ok(w20Boss.demonShieldHp > 0, 'Endless W20 Boss must spawn with a hex shield');
+  w20Boss.demonShieldHp = 0;
+  const hpBeforeCap = w20Boss.hp;
+  endEng.damageEnemy(w20Boss, 999999, '#fff', false, false, false, false);
+  assert.ok(hpBeforeCap - w20Boss.hp <= Math.round(w20Boss.maxHp * 0.04), 'Endless W20 Boss must enforce single-hit burst cap');
+});
+
+test('elemental/skill immunities block status while still taking direct damage, and flying units dodge cannons with zero-whiff and super-ult rules', () => {
+  // 1. Freeze immunity (yukionna), burn immunity (wanyudo), slow immunity (raijin/kamaitachi), knockback immunity (gashadokuro), dual immunity (yokai_gattai)
+  const fSave = createDefaultSave();
+  fSave.unlockedTurrets.push('freeze');
+  fSave.selectedTurret = 'freeze';
+  const fEng = new BattleEngine(STAGES[2], fSave, createStubRenderer(), createStubCallbacks().callbacks);
+  fEng.running = true;
+  fEng.cannonDodgeRng = () => 0.99;
+  const yuki = fEng.spawnEnemy('yukionna');
+  const yukiHp0 = yuki.hp;
+  fEng.cannonCharge = fEng.turretDef.chargeTime;
+  fEng.fireBaseCannon();
+  fEng.update(1.55);
+  assert.equal(yuki.freezeTimer, 0, 'Yukionna must be immune to freeze');
+  assert.ok(yuki.hp < yukiHp0, 'Yukionna must still take direct damage from freeze cannon');
+
+  const bSave = createDefaultSave();
+  bSave.unlockedTurrets.push('burn');
+  bSave.selectedTurret = 'burn';
+  const bEng = new BattleEngine(STAGES[3], bSave, createStubRenderer(), createStubCallbacks().callbacks);
+  bEng.running = true;
+  bEng.cannonDodgeRng = () => 0.99;
+  const wanyudo = bEng.spawnEnemy('wanyudo');
+  const gattai = bEng.spawnEnemy('yokai_gattai');
+  const gasha = bEng.spawnEnemy('gashadokuro');
+  const raijin = bEng.spawnEnemy('raijin');
+  const wHp0 = wanyudo.hp;
+  const gHp0 = gattai.hp;
+  bEng.cannonCharge = bEng.turretDef.chargeTime;
+  bEng.fireBaseCannon();
+  bEng.update(1.55);
+  assert.equal(wanyudo.burnTimer, 0, 'Wanyudo must be immune to burn');
+  assert.equal(gattai.burnTimer, 0, 'Yokai Gattai must be immune to burn');
+  assert.ok(wanyudo.hp < wHp0 && gattai.hp < gHp0, 'Burn-immune yokai must still take direct burn cannon damage');
+
+  bEng.applyKnockback(gasha, 'enemy', 1.5);
+  bEng.applyKnockback(gattai, 'enemy', 1.5);
+  assert.equal(gasha.kbTimer, 0, 'Gashadokuro must be immune to knockback');
+  assert.equal(gattai.kbTimer, 0, 'Yokai Gattai must be immune to knockback');
+
+  bEng.applyEnemySlow(raijin, 3.0);
+  assert.equal(raijin.slowTimer, 0, 'Raijin must be immune to slow');
+
+  // 2. Enemy air cannon dodge: rolls dodge vs normal cannon, respects zero-whiff safeguard, no double-dodge, frozen cannot dodge
+  const dSave = createDefaultSave();
+  dSave.unlockedTurrets.push('freeze');
+  dSave.selectedTurret = 'freeze';
+  const dEng = new BattleEngine(STAGES[2], dSave, createStubRenderer(), createStubCallbacks().callbacks);
+  dEng.running = true;
+  dEng.cannonDodgeRng = () => 0.01; // Always roll below dodge rate
+
+  const frontAir = dEng.spawnEnemy('ufo');
+  frontAir.x = 420;
+  const backAir = dEng.spawnEnemy('bat');
+  backAir.x = 640;
+  const frontHp0 = frontAir.hp;
+  const backHp0 = backAir.hp;
+  dEng.cannonCharge = dEng.turretDef.chargeTime;
+  dEng.fireBaseCannon();
+  dEng.update(1.55);
+  assert.ok(frontAir.hp < frontHp0, 'Zero-whiff safeguard must guarantee frontmost enemy gets hit if all roll dodge');
+  assert.equal(backAir.hp, backHp0, 'Back air enemy should dodge cannon when rolling below dodge rate');
+  assert.equal(backAir.lastCannonDodged, true, 'Dodging air enemy must mark lastCannonDodged');
+
+  // Immediate second cannon must NOT allow backAir to dodge twice in a row
+  dEng.cannonCharge = dEng.turretDef.chargeTime;
+  dEng.fireBaseCannon();
+  dEng.update(1.55);
+  assert.ok(backAir.hp < backHp0, 'Air enemy must not dodge two consecutive cannons');
+
+  // Frozen air enemy cannot dodge cannons even with low RNG
+  const frozenAir = dEng.spawnEnemy('ufo');
+  frozenAir.x = 700;
+  frozenAir.freezeTimer = 2.0;
+  const fzHp0 = frozenAir.hp;
+  dEng.spawnEnemy('cube').x = 400;
+  dEng.cannonCharge = dEng.turretDef.chargeTime;
+  dEng.fireBaseCannon();
+  dEng.update(1.55);
+  assert.ok(frozenAir.hp < fzHp0, 'Frozen air enemy must never dodge cannons');
+
+  // 3. Ally air cannon dodge: 35% vs normal enemy fortress cannon, strictly 0% vs Super-Ultimate
+  const allySave = createDefaultSave();
+  allySave.unlockedUnits.push('falcon', 'funnel');
+  allySave.deck = ['shield', 'falcon', 'funnel'];
+  const allyEng = new BattleEngine(STAGES[4], allySave, createStubRenderer(), createStubCallbacks().callbacks);
+  allyEng.running = true;
+  allyEng.cannonDodgeRng = () => 0.01;
+  const shield = allyEng.spawnAlly(allyEng.cards.find((c) => c.def.id === 'shield'));
+  const falcon = allyEng.spawnAlly(allyEng.cards.find((c) => c.def.id === 'falcon'));
+  const funnel = allyEng.spawnAlly(allyEng.cards.find((c) => c.def.id === 'funnel'));
+  shield.shieldHp = 0;
+  const shieldHp0 = shield.hp;
+  const falconHp0 = falcon.hp;
+  allyEng.executeEnemyFortressUltimate('normal');
+  assert.ok(shield.hp < shieldHp0, 'Ground ally must take normal enemy cannon damage');
+  assert.equal(falcon.hp, falconHp0, 'Flying ally must dodge normal enemy fortress cannon on favorable roll');
+  assert.equal(falcon.lastCannonDodged, true);
+
+  // Enemy Super-Ultimate is strictly undodgeable (must still leave exactly 1 survivor)
+  falcon.lastCannonDodged = false;
+  funnel.lastCannonDodged = false;
+  allyEng.executeEnemyFortressUltimate('super');
+  assert.equal(allyEng.allies.length, 1, 'Enemy Super-Ultimate must remain undodgeable and leave exactly 1 survivor');
+});
 
 

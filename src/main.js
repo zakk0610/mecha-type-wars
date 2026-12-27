@@ -17,6 +17,11 @@ import {
   PILOT_STATS,
   TALENT_TREES,
   TALENT_TIER_REQ,
+  TALENT_POINT_CAP,
+  PARAGON_UNLOCK_LEVEL,
+  PARAGON_MAX_RANK,
+  PARAGON_TRACKS,
+  KEYSTONE_RUNES,
   BUILD_PRESETS,
   ACHIEVEMENTS,
   getStageGimmickDef,
@@ -38,7 +43,14 @@ import {
   expForNextLevel,
   addPilotExp,
   getAvailableStatPoints,
+  getTotalTalentPoints,
   getAvailableTalentPoints,
+  isParagonUnlocked,
+  getAvailableParagonPoints,
+  allocateParagon,
+  resetParagon,
+  getKeystoneRune,
+  setKeystoneRune,
   getTalentRank,
   getBranchPoints,
   getSelectedKeystone,
@@ -58,6 +70,7 @@ import {
   equipTitleBadge,
   getUnitUpgradeCost,
   getTurretUpgradeCost,
+  getTurretEvolutionStage,
   upgradeTurretLevel,
   getEvolutionStage,
   isUnitUnlocked,
@@ -207,6 +220,8 @@ function renderHome() {
   document.body.dataset.lobbyTab = activeTab;
   const availStat = getAvailableStatPoints(save);
   const availTalent = getAvailableTalentPoints(save);
+  const availParagon = getAvailableParagonPoints(save);
+  const totalPilotPts = availStat + availTalent + availParagon;
   const totalStars = getTotalStars(save);
   const demonStars = getTotalDemonStars(save);
   const demonUnlocked = isDemonModeUnlocked(save);
@@ -235,7 +250,7 @@ function renderHome() {
       <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'stages' ? 'active' : ''}" data-tab="stages">${uiIcon('map', { size: 19 })}<span>出擊</span></button>
       <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'pilot' ? 'active' : ''}" data-tab="pilot">
         ${uiIcon('bolt', { size: 19 })}<span>強化</span>
-        ${availStat + availTalent > 0 ? `<span class="badge-dot">+${availStat + availTalent}</span>` : ''}
+        ${totalPilotPts > 0 ? `<span class="badge-dot">+${totalPilotPts}</span>` : ''}
       </button>
       <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar">${uiIcon('mecha', { size: 19 })}<span>整備</span></button>
       <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'achievements' ? 'active' : ''}" data-tab="achievements">
@@ -965,8 +980,10 @@ function renderPilotTab(container) {
   const nextExp = expForNextLevel(save.level);
   const pct = Math.min(100, Math.round((save.exp / nextExp) * 100));
   const availStat = getAvailableStatPoints(save);
+  const totalTalent = getTotalTalentPoints(save);
   const availTalent = getAvailableTalentPoints(save);
-
+  const paragonUnlocked = isParagonUnlocked(save);
+  const availParagon = getAvailableParagonPoints(save);
   const activeKeystone = getSelectedKeystone(save);
 
   container.innerHTML = `
@@ -1031,7 +1048,11 @@ function renderPilotTab(container) {
 
     <div class="panel">
       <div class="panel-header">
-        <h3 class="panel-title ui-inline">${uiIcon('star_burst', { size: 20 })}<span>天賦・剩餘 <span style="color:#facc15">${availTalent}</span> 點</span></h3>
+        <span class="panel-title-wrap">
+          <h3 class="panel-title ui-inline">${uiIcon('star_burst', { size: 20 })}<span>天賦・剩餘 <span style="color:#facc15">${availTalent}</span> 點</span></h3>
+          <span class="talent-cap-pill">${totalTalent}/${TALENT_POINT_CAP}</span>
+          <button type="button" class="help-btn help-btn-sm" id="btn-talent-cap-help" aria-label="天賦上限說明">?</button>
+        </span>
         <button class="btn-ghost ui-inline" id="btn-reset-talents">${uiIcon('retry', { size: 15 })}<span>重配</span></button>
       </div>
       <div class="talent-grid">
@@ -1044,7 +1065,7 @@ function renderPilotTab(container) {
           const isAwakened = Boolean(keystoneNode && getTalentRank(save, keystoneNode.id) > 0);
           const bgStateCls = isAwakened ? 'is-awakened' : branchPts > 0 ? 'is-active' : 'is-idle';
           return `
-            <div class="talent-branch talent-branch-${tree.branch} talent-branch-has-bg ${branchPts > 0 ? 'has-pts' : ''} ${bgStateCls}" data-branch="${tree.branch}" style="--branch-accent:${tree.color};border-color:${branchPts > 0 ? tree.color : '#334155'}">
+            <div class="talent-branch talent-branch-${tree.branch} talent-branch-has-bg ${branchPts > 0 ? 'has-pts' : ''} ${bgStateCls}" data-branch="${tree.branch}" style="--branch-accent:${tree.color};--branch-color:${tree.color};border-color:${branchPts > 0 ? tree.color : '#334155'}">
               ${bgUrl ? `<div class="talent-branch-bg" style="background-image:url('${bgUrl}')"></div>` : ''}
               <div class="talent-branch-head">
                 <h4 class="ui-inline" style="color:${tree.color};margin:0;">${treeHead.iconKey ? uiIcon(treeHead.iconKey, { size: 18 }) : ''}<span>${treeHead.text}</span></h4>
@@ -1054,10 +1075,18 @@ function renderPilotTab(container) {
                 const req = TALENT_TIER_REQ[tier] ?? 0;
                 const tierUnlocked = branchPts >= req;
                 const nodes = tree.nodes.filter((n) => n.tier === tier);
+                const connectorHtml = tier > 1
+                  ? `<div class="talent-tier-connector ${tierUnlocked ? 'is-lit' : ''}" aria-hidden="true">
+                      <span class="connector-stem"></span>
+                      <span class="connector-badge">${tierUnlocked ? '▼' : `🔒 ${req}`}</span>
+                      <span class="connector-stem"></span>
+                    </div>`
+                  : '';
                 const tierLabelHtml = tier === 4
                   ? `${uiIcon('star_burst', { size: 14 })}<span>終極核心</span>${tierUnlocked ? '' : `<span>・</span>${uiIcon('lock', { size: 13 })}<span>需 ${req} 點</span>`}`
-                  : (!tierUnlocked && req > 0 ? `${uiIcon('lock', { size: 13 })}<span>需 ${req} 點</span>` : '');
+                  : '';
                 return `
+                  ${connectorHtml}
                   <div class="talent-tier-group ${tierUnlocked ? '' : 'tier-locked'}">
                     ${tierLabelHtml ? `<div class="talent-tier-label ui-inline">${tierLabelHtml}</div>` : ''}
                     <div class="talent-tier-nodes ${tier === 4 ? 'single-node' : ''}">
@@ -1068,6 +1097,8 @@ function renderPilotTab(container) {
                         const isMaxed = rank >= maxRank;
                         const otherKeystone = Boolean(node.isKeystone && activeKeystone && activeKeystone !== node.id);
                         const nodeTitle = splitLeadingIcon(node.name);
+                        const runes = node.isKeystone ? (KEYSTONE_RUNES[node.id] || []) : [];
+                        const activeRuneId = node.isKeystone ? getKeystoneRune(save, node.id) : null;
                         let badgeHtml = `<span>${rank}/${maxRank}</span>`;
                         if (node.isKeystone) {
                           badgeHtml = isMaxed
@@ -1089,6 +1120,15 @@ function renderPilotTab(container) {
                           isMaxed ? 'maxed' : '',
                           check.ok ? 'can-add' : 'locked',
                         ].filter(Boolean).join(' ');
+                        const runeBarHtml = node.isKeystone && rank > 0 && runes.length > 0
+                          ? `<div class="keystone-rune-row" role="group" aria-label="核心符文切換">
+                              ${runes.map((r) => `
+                                <button type="button" class="rune-pill ui-inline ${activeRuneId === r.id ? 'is-active' : ''}" data-select-rune="${node.id}:${r.id}">
+                                  ${uiIcon(r.icon, { size: 13 })}<span>${r.name}</span>
+                                </button>
+                              `).join('')}
+                            </div>`
+                          : '';
                         return `
                           <div class="${cls}" data-talent="${node.id}">
                             <div class="talent-node-title">
@@ -1098,6 +1138,7 @@ function renderPilotTab(container) {
                             <div class="talent-node-foot">
                               <span class="talent-rank-badge ui-inline">${badgeHtml}</span>
                             </div>
+                            ${runeBarHtml}
                           </div>
                         `;
                       }).join('')}
@@ -1109,6 +1150,43 @@ function renderPilotTab(container) {
           `;
         }).join('')}
       </div>
+    </div>
+
+    <div class="panel paragon-panel ${paragonUnlocked ? '' : 'is-locked'}">
+      <div class="panel-header" style="${paragonUnlocked ? '' : 'margin-bottom:0;'}">
+        <span class="panel-title-wrap">
+          <h3 class="panel-title ui-inline">${uiIcon('crown', { size: 20 })}<span>${paragonUnlocked ? `王牌巔峰・剩餘 <span style="color:#fde047">${availParagon}</span> 點` : `王牌巔峰・${PARAGON_UNLOCK_LEVEL} 級解鎖`}</span></h3>
+          <button type="button" class="help-btn help-btn-sm" id="btn-paragon-help" aria-label="王牌巔峰說明">?</button>
+        </span>
+        ${paragonUnlocked ? `<button class="btn-ghost ui-inline" id="btn-reset-paragon">${uiIcon('retry', { size: 15 })}<span>重配</span></button>` : `<span class="paragon-lock-pill ui-inline">${uiIcon('lock', { size: 13 })}<span>${save.level}/${PARAGON_UNLOCK_LEVEL} 級</span></span>`}
+      </div>
+      ${paragonUnlocked ? `
+        <div class="stat-grid">
+          ${PARAGON_TRACKS.map((tr) => {
+            const val = save.paragonPointsSpent?.[tr.id] || 0;
+            const maxed = val >= PARAGON_MAX_RANK;
+            return `
+              <div class="stat-card paragon-card">
+                <div>
+                  <div class="stat-top">
+                    <span class="stat-name-wrap">
+                      <span class="ui-inline" style="color:${tr.color}">${uiIcon(tr.icon, { size: 19 })}<span>${tr.name}</span></span>
+                      <button type="button" class="help-btn help-btn-sm" data-paragon-info="${tr.id}" aria-label="${tr.name}說明">?</button>
+                    </span>
+                    <span class="stat-val" style="color:#fde047">${val}/${PARAGON_MAX_RANK}</span>
+                  </div>
+                </div>
+                <div class="stat-btns">
+                  <button class="btn-gold btn-sm" data-add-paragon="${tr.id}" data-amt="1" ${availParagon <= 0 || maxed ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
+                    ${maxed ? '滿級' : '＋1'}
+                  </button>
+                  ${availParagon >= 5 && !maxed ? `<button class="btn-ghost btn-sm" data-add-paragon="${tr.id}" data-amt="5">＋5</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : ''}
     </div>
 
     <div class="panel">
@@ -1190,25 +1268,116 @@ function renderPilotTab(container) {
       const badge = targetNode.isKeystone
         ? (rank > 0 ? '🌟 已啟用・終極核心' : '終極核心・三系限選 1 個')
         : `${targetTree.name}・${rank}/${maxRank}`;
+      const runes = targetNode.isKeystone ? (KEYSTONE_RUNES[targetNode.id] || []) : [];
+      const activeRuneId = targetNode.isKeystone ? getKeystoneRune(save, targetNode.id) : null;
+      const runeItems = runes.map((r) => ({
+        label: `${activeRuneId === r.id ? '✅ 啟用符文' : '🔄 可切換'}・${r.icon} ${r.name}`,
+        text: r.desc,
+        state: activeRuneId === r.id ? 'active' : 'neutral',
+      }));
       let note = '';
       if (otherKeystone) {
         note = '🔒 已選擇其他流派的終極核心，按「重配」可隨時更換。';
       } else if (branchPts < req) {
         note = `🔒 要先在「${targetTree.name}」點滿 ${req} 點才能解鎖（目前 ${branchPts}/${req} 點）。`;
       } else if (rank >= maxRank) {
-        note = '✅ 已升到最高等級！';
+        note = targetNode.isKeystone ? '點選卡片下方的符文按鈕可免費切換戰鬥風格！' : '✅ 已升到最高等級！';
       } else if (availTalent <= 0) {
-        note = '機師升級就能拿到更多天賦點數。';
+        note = totalTalent >= TALENT_POINT_CAP
+          ? `天賦點數已達 ${TALENT_POINT_CAP} 點上限，按「重配」可自由嘗試不同流派！`
+          : '機師升級就能拿到更多天賦點數。';
       }
       showInfoModal({
         title: targetNode.name,
         badge,
         accent: targetTree.color,
         summary: targetNode.desc,
+        items: runeItems,
         note,
       });
     };
   });
+
+  const talentCapHelp = document.getElementById('btn-talent-cap-help');
+  if (talentCapHelp) {
+    talentCapHelp.onclick = () => {
+      showInfoModal({
+        title: '🌟 天賦配點規則',
+        badge: `已獲得 ${totalTalent}/${TALENT_POINT_CAP} 點`,
+        accent: '#facc15',
+        summary: '每升 1 級拿到 1 點天賦，最多可拿 30 點，打造專屬流派！',
+        items: [
+          { label: '⚡ 階梯解鎖', text: '同一系往下點滿指定點數，連線就會亮起解鎖下一層與終極核心。', state: 'accent' },
+          { label: '🔄 核心符文', text: '點亮終極核心後，可免費在兩種符文風格之間隨時切換。', state: 'active' },
+          { label: '👑 王牌巔峰', text: `達 ${PARAGON_UNLOCK_LEVEL} 級起每次升級改拿王牌巔峰點數，持續強化全軍！`, state: 'neutral' },
+        ],
+        note: '隨時都能免費按「重配」實驗不同流派，不用怕點錯。',
+      });
+    };
+  }
+
+  const paragonHelp = document.getElementById('btn-paragon-help');
+  if (paragonHelp) {
+    paragonHelp.onclick = () => {
+      showInfoModal({
+        title: '👑 王牌巔峰',
+        badge: paragonUnlocked ? `已解鎖・剩餘 ${availParagon} 點` : `${PARAGON_UNLOCK_LEVEL} 級解鎖`,
+        accent: '#fde047',
+        summary: `機師達 ${PARAGON_UNLOCK_LEVEL} 級後，每次升級都會拿到巔峰點數，自由強化四條專精路線！`,
+        items: PARAGON_TRACKS.map((tr) => ({
+          label: `${tr.icon} ${tr.name}`,
+          text: tr.desc,
+          state: 'accent',
+        })),
+        note: '巔峰點數同樣可以隨時免費重配。',
+      });
+    };
+  }
+
+  container.querySelectorAll('[data-paragon-info]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const tr = PARAGON_TRACKS.find((x) => x.id === b.dataset.paragonInfo);
+      if (!tr) return;
+      const val = save.paragonPointsSpent?.[tr.id] || 0;
+      showInfoModal({
+        title: `${tr.icon} ${tr.name}`,
+        badge: `${val}/${PARAGON_MAX_RANK}`,
+        accent: tr.color,
+        summary: tr.desc,
+        note: `每升 1 級（${PARAGON_UNLOCK_LEVEL} 級起）拿到 1 點巔峰點數，可隨時免費重配。`,
+      });
+    };
+  });
+
+  container.querySelectorAll('[data-select-rune]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const [ksId, runeId] = b.dataset.selectRune.split(':');
+      if (setKeystoneRune(save, ksId, runeId)) {
+        sound.keyHit(6);
+        saveAndRender();
+      }
+    };
+  });
+
+  container.querySelectorAll('[data-add-paragon]').forEach((b) => {
+    b.onclick = () => {
+      const amt = Number(b.dataset.amt) || 1;
+      if (allocateParagon(save, b.dataset.addParagon, amt)) {
+        sound.keyHit(5);
+        saveAndRender();
+      }
+    };
+  });
+
+  const resetParagonBtn = document.getElementById('btn-reset-paragon');
+  if (resetParagonBtn) {
+    resetParagonBtn.onclick = () => {
+      resetParagon(save);
+      saveAndRender();
+    };
+  }
 
   const weakHelpBtn = document.getElementById('btn-weak-help');
   if (weakHelpBtn) {
@@ -1282,25 +1451,27 @@ function renderHangarTab(container) {
           const unlocked = isTurretUnlocked(save, t.id);
           const selected = save.selectedTurret === t.id;
           const tLv = save.turretLevels?.[t.id] || 1;
+          const tEvo = getTurretEvolutionStage(tLv);
+          const tTitle = t.evolutions?.[tEvo]?.title || t.name;
           const tCost = getTurretUpgradeCost(tLv);
           const tMaxed = tLv >= 10;
           const previewUrl = getTurretSpriteUrl(t.id);
           return `
-            <div class="turret-card ${selected ? 'selected' : ''} ${unlocked ? '' : 'locked-card'}" data-turret="${unlocked ? t.id : ''}" style="--turret-accent:${t.color};">
+            <div class="turret-card ${selected ? 'selected' : ''} ${unlocked ? '' : 'locked-card'} ${tEvo >= 2 ? 'evo-max' : tEvo >= 1 ? 'evo-mid' : ''}" data-turret="${unlocked ? t.id : ''}" style="--turret-accent:${t.color};">
               <div class="turret-card-head">
                 <div class="turret-preview-bay" data-turret-preview="${t.id}">
                   ${previewUrl
-                    ? `<img class="turret-preview-img" src="${previewUrl}" alt="${t.name}" />`
+                    ? `<img class="turret-preview-img" src="${previewUrl}" alt="${tTitle}" />`
                     : uiIcon(t.icon, { size: 28 })
                   }
-                  <button type="button" class="hangar-zoom-btn turret-zoom-btn" data-turret-preview-btn="${t.id}" aria-label="放大欣賞${t.name}" title="放大欣賞">
+                  <button type="button" class="hangar-zoom-btn turret-zoom-btn" data-turret-preview-btn="${t.id}" aria-label="放大欣賞${tTitle}" title="放大欣賞">
                     ${uiIcon('zoom', { size: 12 })}
                   </button>
                 </div>
                 <div class="turret-card-main">
                   <div class="turret-card-title-row">
-                    <span class="turret-card-name" style="color:${t.color};">${t.name}</span>
-                    <button type="button" class="help-btn help-btn-sm" data-turret-info="${t.id}" aria-label="${t.name}說明">?</button>
+                    <span class="turret-card-name" style="color:${t.color};">${tTitle}</span>
+                    <button type="button" class="help-btn help-btn-sm" data-turret-info="${t.id}" aria-label="${tTitle}說明">?</button>
                   </div>
                   <div class="turret-card-badges">
                     ${unlocked
@@ -1568,16 +1739,23 @@ function renderHangarTab(container) {
       const unlocked = isTurretUnlocked(save, t.id);
       const selected = save.selectedTurret === t.id;
       const tLv = save.turretLevels?.[t.id] || 1;
+      const tEvo = getTurretEvolutionStage(tLv);
+      const tTitle = t.evolutions?.[tEvo]?.title || t.name;
+      const evoItems = (t.evolutions || []).map((ev, idx) => ({
+        label: `${tEvo >= idx ? '✅' : '🔒'} ${ev.lv} 級・${ev.title}`,
+        text: ev.perk,
+        state: tEvo >= idx ? 'active' : 'locked',
+      }));
       showInfoModal({
-        title: `${t.icon} ${t.name}`,
+        title: `${t.icon} ${tTitle}`,
         badge: selected ? `✅ 使用中・${tLv} 級` : unlocked ? `${tLv} 級` : '🔒 未解鎖',
         accent: t.color,
         summary: t.desc,
         items: [
           { label: '⚡ 充能方式', text: '連續打對字就能集滿，連擊越高越快！', state: 'accent' },
-          { label: '💥 目前威力', text: `${Math.round(t.baseDmg * (1 + (tLv - 1) * 0.12))}（升級會更痛、集能更快）`, state: 'accent' },
+          ...evoItems,
         ],
-        note: unlocked ? '' : `${t.unlockGold} 金幣購買解鎖`,
+        note: unlocked ? '升到 5 級與 10 級都會解鎖全新進化特效！' : `${t.unlockGold} 金幣購買解鎖`,
       });
     };
   });
@@ -1604,6 +1782,13 @@ function renderHangarTab(container) {
       const modalItems = [
         { label: `🛡️ ${formDetail?.label || trackLabel}`, text: `防禦 ${defVal}｜格擋 ${guardPct}%`, state: 'accent' },
       ];
+      if (u.flying) {
+        modalItems.push({
+          label: '💨 空中閃避',
+          text: '飛在空中避開地面近戰，遇上敵堡主砲還有機會閃開砲擊！',
+          state: 'active',
+        });
+      }
       if (formDetail?.passive) {
         modalItems.push({
           label: `✨ 被動・${formDetail.passive.name}`,

@@ -9,7 +9,15 @@ import {
   importSaveCode,
   addPilotExp,
   getAvailableStatPoints,
+  getTotalTalentPoints,
   getAvailableTalentPoints,
+  isParagonUnlocked,
+  getTotalParagonPoints,
+  getAvailableParagonPoints,
+  allocateParagon,
+  resetParagon,
+  getKeystoneRune,
+  setKeystoneRune,
   getTalentRank,
   getBranchPoints,
   getSelectedKeystone,
@@ -17,6 +25,8 @@ import {
   allocateTalent,
   applyBuildPreset,
   getEvolutionStage,
+  getTurretUpgradeCost,
+  getTurretEvolutionStage,
   isDemonModeUnlocked,
   getTotalDemonStars,
   getTotalKeyHits,
@@ -28,23 +38,45 @@ import {
   equipTitleBadge,
 } from '../../src/engine/storage.js';
 
-test('pilot EXP level-up awards Diablo stat (3/lv) and talent points properly', () => {
+test('pilot EXP level-up awards Diablo stat (3/lv) and pure-level capped talent points + post-cap Paragon points', () => {
   const s = createDefaultSave();
   assert.equal(s.level, 1);
   assert.equal(getAvailableStatPoints(s), 0);
-  assert.equal(getAvailableTalentPoints(s), 2);
+  assert.equal(getAvailableTalentPoints(s), 1);
 
   const gained = addPilotExp(s, 30);
   assert.equal(gained, 1);
   assert.equal(s.level, 2);
   assert.equal(getAvailableStatPoints(s), 3);
-  assert.equal(getAvailableTalentPoints(s), 3);
+  assert.equal(getAvailableTalentPoints(s), 2);
+
+  // Normal & Demon stars must NOT grant extra talent points
+  s.stageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 };
+  s.demonStageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 };
+  assert.equal(getTotalTalentPoints(s), 2);
+  assert.equal(getAvailableTalentPoints(s), 2);
+
+  // Talent points cap at 30 (Lv.30), and Lv.31+ grants Paragon points instead
+  s.level = 30;
+  assert.equal(getTotalTalentPoints(s), 30);
+  assert.equal(isParagonUnlocked(s), false);
+  assert.equal(getTotalParagonPoints(s), 0);
+
+  s.level = 35;
+  assert.equal(getTotalTalentPoints(s), 30, 'Total talent points must cap at 30');
+  assert.equal(isParagonUnlocked(s), true);
+  assert.equal(getTotalParagonPoints(s), 5);
+  assert.equal(allocateParagon(s, 'might', 3), true);
+  assert.equal(allocateParagon(s, 'fortune', 2), true);
+  assert.equal(getAvailableParagonPoints(s), 0);
+  assert.equal(allocateParagon(s, 'tempo', 1), false);
+  resetParagon(s);
+  assert.equal(getAvailableParagonPoints(s), 5);
 });
 
 test('Diablo 4-tier talent ladder unlocks at 0/3/6/9 points and enforces exclusive single keystone', () => {
   const s = createDefaultSave();
-  s.level = 18; // plenty of points to test full ladder + cross-branch keystone block
-  s.stageStars = { 1: 3, 2: 3, 3: 3 };
+  s.level = 24; // pure-level points to test full ladder + cross-branch keystone block
 
   // Tier 2 locked until 3 branch points
   assert.equal(canAllocateTalent(s, 'a2').ok, false);
@@ -456,6 +488,12 @@ test('daily missions, streak grace shield, turret upgrades, and difficulty x bli
   assert.equal(upgradeTurretLevel(s, 'knockback'), true);
   assert.equal(s.turretLevels.knockback, 2);
   assert.equal(s.gold, 500 - kbDef.unlockGold - 100);
+  assert.equal(getTurretUpgradeCost(1), 100);
+  assert.equal(getTurretUpgradeCost(2), 180);
+  assert.equal(getTurretUpgradeCost(9), 2100);
+  assert.equal(getTurretEvolutionStage(1), 0);
+  assert.equal(getTurretEvolutionStage(5), 1);
+  assert.equal(getTurretEvolutionStage(10), 2);
 
   s.settings.difficulty = 'word';
   s.settings.kbMode = 'blind';
@@ -667,4 +705,30 @@ test('unit upgrade cost scales cumulatively with level and increases for higher 
   }
 });
 
+test('keystone runes and paragon points sanitize cleanly through save export/import', () => {
+  const s = createDefaultSave();
+  s.level = 36;
+  assert.equal(setKeystoneRune(s, 'a4', 'storm_boss'), true);
+  assert.equal(setKeystoneRune(s, 'b4', 'fortress_heal'), true);
+  assert.equal(setKeystoneRune(s, 'c4', 'overclock_cannon'), true);
+  assert.equal(setKeystoneRune(s, 'a4', 'INVALID_RUNE'), false);
+  allocateParagon(s, 'might', 4);
+  allocateParagon(s, 'bastion', 2);
 
+  const restored = importSaveCode(exportSaveCode(s));
+  assert.equal(getKeystoneRune(restored, 'a4'), 'storm_boss');
+  assert.equal(getKeystoneRune(restored, 'b4'), 'fortress_heal');
+  assert.equal(getKeystoneRune(restored, 'c4'), 'overclock_cannon');
+  assert.equal(restored.paragonPointsSpent.might, 4);
+  assert.equal(restored.paragonPointsSpent.bastion, 2);
+
+  const dirty = importSaveCode(exportSaveCode({
+    level: 40,
+    keystoneRunes: { a4: 'HACKED', b4: 'fortress_heal' },
+    paragonPointsSpent: { might: 999, fortune: -5 },
+  }));
+  assert.equal(getKeystoneRune(dirty, 'a4'), 'storm_wide', 'Invalid rune must fallback to default');
+  assert.equal(getKeystoneRune(dirty, 'b4'), 'fortress_heal');
+  assert.equal(dirty.paragonPointsSpent.might, 50, 'Paragon rank must clamp to max 50');
+  assert.equal(dirty.paragonPointsSpent.fortune, 0, 'Negative paragon rank must clamp to 0');
+});
