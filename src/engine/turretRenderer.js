@@ -306,6 +306,39 @@ export function drawPlayerBaseTurret(ctx, tx, ty, opts = {}) {
   ctx.restore();
 }
 
+const turretPreviewCache = new Map();
+
+/**
+ * Render a crisp cached HiDPI PNG data URL of a player base cannon turret
+ * for lobby hangar cards, reusing the exact battle cel-shaded silhouette.
+ * Safe in headless Node environments (returns '').
+ */
+export function getPlayerBaseTurretPreviewUrl(turretId = 'knockback', color = '#38bdf8') {
+  const key = `${turretId}:${color}`;
+  if (turretPreviewCache.has(key)) return turretPreviewCache.get(key);
+  if (typeof document === 'undefined') return '';
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  ctx.scale(1.75, 1.75);
+  drawPlayerBaseTurret(ctx, 27, 27.5, {
+    turretId,
+    color,
+    time: 0.45,
+    ready: true,
+    chargeRatio: 1,
+    isOverheated: false,
+    isWarm: false,
+  });
+
+  const url = canvas.toDataURL('image/png');
+  turretPreviewCache.set(key, url);
+  return url;
+}
+
 export function drawEnemyFortressTurret(ctx, etx, ety, opts = {}) {
   const {
     cannonId = 'shock',

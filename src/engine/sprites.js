@@ -62,6 +62,9 @@ import bgSkybridgeUrl from '../assets/backgrounds/bg_skybridge.webp';
 import bgPortUrl from '../assets/backgrounds/bg_port.webp';
 import bgFortressUrl from '../assets/backgrounds/bg_fortress.webp';
 import bgShrineUrl from '../assets/backgrounds/bg_shrine.webp';
+import bgTalentAssaultUrl from '../assets/backgrounds/bg_talent_assault.webp';
+import bgTalentIronwallUrl from '../assets/backgrounds/bg_talent_ironwall.webp';
+import bgTalentNavigatorUrl from '../assets/backgrounds/bg_talent_navigator.webp';
 
 import cutinDefaultUrl from '../assets/cutins/cutin_default.webp';
 import cutinAssaultUrl from '../assets/cutins/cutin_assault.webp';
@@ -175,6 +178,12 @@ export const STAGE_BG_URLS = {
   shrine: bgShrineUrl,
 };
 
+export const TALENT_BG_URLS = {
+  assault: bgTalentAssaultUrl,
+  ironwall: bgTalentIronwallUrl,
+  navigator: bgTalentNavigatorUrl,
+};
+
 export const CUTIN_SPRITE_URLS = {
   default: cutinDefaultUrl,
   assault: cutinAssaultUrl,
@@ -188,6 +197,10 @@ export function getStageBgUrl(theme) {
   if (!theme) return STAGE_BG_URLS.meadow;
   const baseKey = theme.startsWith('demon_') ? theme.slice(6) : theme;
   return STAGE_BG_URLS[baseKey] || STAGE_BG_URLS.meadow;
+}
+
+export function getTalentBgUrl(branch) {
+  return TALENT_BG_URLS[branch] || '';
 }
 
 const imageCache = new Map();
@@ -209,6 +222,7 @@ export function preloadAllSprites() {
   Object.entries(ENEMY_SPRITE_URLS).forEach(([k, url]) => loadImg(`enemy:${k}`, url));
   Object.entries(BASE_SPRITE_URLS).forEach(([k, url]) => loadImg(`base:${k}`, url));
   Object.entries(STAGE_BG_URLS).forEach(([k, url]) => loadImg(`bg:${k}`, url));
+  Object.entries(TALENT_BG_URLS).forEach(([k, url]) => loadImg(`talent_bg:${k}`, url));
   Object.entries(CUTIN_SPRITE_URLS).forEach(([k, url]) => loadImg(`cutin:${k}`, url));
 }
 

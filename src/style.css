@@ -2685,6 +2685,12 @@ body {
   background: linear-gradient(180deg, #162442 0%, #0e182e 100%);
   border: 2px solid #2e4a79;
   box-shadow: 0 3px 0 #050a14;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.turret-card:not(.locked-card):hover {
+  transform: translateY(-2px);
+  border-color: var(--turret-accent, #38bdf8);
 }
 
 .turret-card.selected {
@@ -2693,11 +2699,113 @@ body {
   box-shadow: 0 3px 0 #78350f, 0 0 16px rgba(250, 204, 21, 0.22);
 }
 
+.turret-card-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.turret-preview-bay {
+  position: relative;
+  width: 78px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background:
+    radial-gradient(ellipse at 50% 80%, color-mix(in srgb, var(--turret-accent, #38bdf8) 34%, transparent), transparent 72%),
+    linear-gradient(180deg, #091326 0%, #152546 72%, #0a1224 100%);
+  border: 1.5px solid color-mix(in srgb, var(--turret-accent, #38bdf8) 55%, #335080);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: inset 0 -6px 12px rgba(2, 6, 23, 0.65);
+}
+
+.turret-card.selected .turret-preview-bay {
+  border-color: #facc15;
+  box-shadow: inset 0 0 12px rgba(250, 204, 21, 0.28);
+}
+
+.turret-card.locked-card {
+  opacity: 0.92;
+  filter: none;
+}
+
+.turret-card.locked-card .turret-preview-bay {
+  filter: grayscale(0.55) brightness(0.76);
+}
+
+.turret-preview-img {
+  width: 74px;
+  height: 44px;
+  object-fit: contain;
+  display: block;
+}
+
+.turret-card-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.turret-card-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.turret-card-name {
+  font-size: 16.5px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.turret-card-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+}
+
 /* Pilot Stats & Diablo Talent Tree (強化頁) */
 .stat-card {
+  position: relative;
+  overflow: hidden;
   background: linear-gradient(180deg, #162442 0%, #0e182e 100%);
   border: 2px solid #2e4a79;
   box-shadow: 0 4px 0 #050a14;
+}
+
+.stat-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--stat-accent, #38bdf8), color-mix(in srgb, var(--stat-accent, #38bdf8) 35%, transparent));
+  pointer-events: none;
+  z-index: 2;
+}
+
+.stat-card-watermark {
+  position: absolute;
+  right: 2px;
+  bottom: -6px;
+  opacity: 0.14;
+  pointer-events: none;
+  z-index: 0;
+  transform: rotate(-10deg);
+}
+
+.stat-card > :not(.stat-card-watermark) {
+  position: relative;
+  z-index: 1;
 }
 
 .talent-branch {
@@ -2705,56 +2813,111 @@ body {
   overflow: hidden;
   background-color: #0e182e;
   background-image: linear-gradient(180deg, rgba(16, 28, 52, 0.95), rgba(10, 18, 36, 0.98));
-  background-size: cover;
-  background-position: center 22%;
-  background-repeat: no-repeat;
   border: 2px solid #2a436d;
   box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.14);
 }
 
-.talent-branch-assault {
-  background-image:
-    linear-gradient(180deg, rgba(24, 10, 16, 0.62) 0%, rgba(20, 9, 14, 0.72) 48%, rgba(12, 8, 16, 0.86) 100%),
-    url('./assets/backgrounds/bg_talent_assault.webp');
+.talent-branch.talent-branch-has-bg {
+  background: #090e1d;
 }
 
-.talent-branch-assault.has-pts {
-  background-image:
-    linear-gradient(180deg, rgba(28, 10, 14, 0.44) 0%, rgba(22, 9, 14, 0.6) 48%, rgba(12, 8, 16, 0.78) 100%),
-    url('./assets/backgrounds/bg_talent_assault.webp');
-  box-shadow: inset 0 1px 0 rgba(248, 113, 113, 0.28), 0 0 18px rgba(239, 68, 68, 0.16);
+.talent-branch-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-size: cover;
+  background-position: center top;
+  background-repeat: no-repeat;
+  transition: opacity 0.25s ease, filter 0.25s ease;
 }
 
-.talent-branch-ironwall {
-  background-image:
-    linear-gradient(180deg, rgba(10, 19, 38, 0.62) 0%, rgba(10, 19, 36, 0.72) 48%, rgba(8, 14, 28, 0.86) 100%),
-    url('./assets/backgrounds/bg_talent_ironwall.webp');
+.talent-branch-assault .talent-branch-bg {
+  background-image: url('./assets/backgrounds/bg_talent_assault.webp');
 }
 
-.talent-branch-ironwall.has-pts {
-  background-image:
-    linear-gradient(180deg, rgba(10, 22, 44, 0.44) 0%, rgba(10, 19, 36, 0.6) 48%, rgba(8, 14, 28, 0.78) 100%),
-    url('./assets/backgrounds/bg_talent_ironwall.webp');
-  box-shadow: inset 0 1px 0 rgba(96, 165, 250, 0.28), 0 0 18px rgba(59, 130, 246, 0.16);
+.talent-branch-ironwall .talent-branch-bg {
+  background-image: url('./assets/backgrounds/bg_talent_ironwall.webp');
 }
 
-.talent-branch-navigator {
-  background-image:
-    linear-gradient(180deg, rgba(18, 15, 32, 0.62) 0%, rgba(16, 14, 28, 0.72) 48%, rgba(10, 11, 22, 0.86) 100%),
-    url('./assets/backgrounds/bg_talent_navigator.webp');
+.talent-branch-navigator .talent-branch-bg {
+  background-image: url('./assets/backgrounds/bg_talent_navigator.webp');
 }
 
-.talent-branch-navigator.has-pts {
-  background-image:
-    linear-gradient(180deg, rgba(24, 19, 28, 0.44) 0%, rgba(18, 15, 28, 0.6) 48%, rgba(10, 11, 22, 0.78) 100%),
-    url('./assets/backgrounds/bg_talent_navigator.webp');
-  box-shadow: inset 0 1px 0 rgba(250, 204, 21, 0.28), 0 0 18px rgba(245, 158, 11, 0.16);
+.talent-branch-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(7, 12, 26, 0.34) 0%,
+    rgba(7, 12, 26, 0.08) 26%,
+    rgba(7, 12, 26, 0.52) 50%,
+    rgba(7, 12, 26, 0.88) 76%,
+    rgba(7, 12, 26, 0.96) 100%
+  );
+}
+
+.talent-branch.is-idle .talent-branch-bg {
+  opacity: 0.58;
+  filter: saturate(0.76) brightness(0.86);
+}
+
+.talent-branch.is-active .talent-branch-bg,
+.talent-branch.has-pts .talent-branch-bg {
+  opacity: 0.78;
+  filter: saturate(0.98) brightness(0.95);
+}
+
+.talent-branch.is-awakened {
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.3),
+    0 0 20px color-mix(in srgb, var(--branch-accent, #facc15) 28%, transparent);
+}
+
+.talent-branch.is-awakened .talent-branch-bg {
+  opacity: 0.94;
+  filter: saturate(1.1) brightness(1.04);
+}
+
+.talent-branch > :not(.talent-branch-bg) {
+  position: relative;
+  z-index: 1;
+}
+
+.talent-branch.talent-branch-has-bg .talent-branch-head {
+  min-height: 112px;
+  align-items: flex-start;
+  padding-bottom: 10px;
+  border-bottom-color: rgba(148, 163, 184, 0.28);
+}
+
+.talent-branch.talent-branch-has-bg .talent-branch-head h4 {
+  background: rgba(8, 14, 30, 0.72);
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--branch-accent, #38bdf8) 45%, transparent);
+  text-shadow: 0 2px 6px rgba(2, 6, 23, 0.95);
+}
+
+.talent-branch.talent-branch-has-bg .branch-pts-pill {
+  background: rgba(8, 14, 30, 0.78);
 }
 
 .talent-node {
-  background: linear-gradient(180deg, rgba(20, 34, 62, 0.86) 0%, rgba(13, 23, 44, 0.9) 100%);
+  background: linear-gradient(180deg, rgba(22, 37, 68, 0.92) 0%, rgba(13, 23, 45, 0.96) 100%);
   border-color: #334e7d;
   box-shadow: 0 3px 0 #050a14;
+}
+
+.talent-node.unlocked {
+  border-color: #facc15;
+  background: linear-gradient(180deg, rgba(58, 46, 20, 0.92) 0%, rgba(28, 25, 36, 0.96) 100%);
+}
+
+.talent-node.maxed {
+  border-color: #4ade80;
+  background: linear-gradient(180deg, rgba(19, 54, 42, 0.92) 0%, rgba(13, 32, 34, 0.96) 100%);
 }
 
 .talent-node.owned {
@@ -2762,9 +2925,17 @@ body {
   background: linear-gradient(180deg, rgba(26, 54, 96, 0.9) 0%, rgba(17, 34, 66, 0.92) 100%);
 }
 
+.talent-node.keystone-node {
+  border-style: dashed;
+  border-color: #f59e0b;
+  background: linear-gradient(135deg, rgba(58, 36, 16, 0.92), rgba(44, 18, 28, 0.95));
+}
+
+.talent-node.keystone-node.unlocked,
 .talent-node.keystone-node.owned {
+  border-style: solid;
   border-color: #facc15;
-  background: linear-gradient(180deg, #3b2a14 0%, #1f1629 100%);
+  background: linear-gradient(180deg, rgba(74, 48, 18, 0.94) 0%, rgba(36, 22, 42, 0.97) 100%);
   box-shadow: 0 3px 0 #78350f, 0 0 18px rgba(250, 204, 21, 0.28);
 }
 

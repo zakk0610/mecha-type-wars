@@ -938,24 +938,28 @@ export const PILOT_STATS = [
     id: 'atk',
     name: '攻擊力',
     icon: '⚔️',
+    color: '#ef4444',
     desc: '打字和機甲共鳴攻擊更痛',
   },
   {
     id: 'def',
     name: '機甲裝甲',
     icon: '🛡️',
+    color: '#38bdf8',
     desc: '增加機甲血量和大砲威力',
   },
   {
     id: 'spd',
     name: '反應速度',
     icon: '⚡',
+    color: '#facc15',
     desc: '機甲冷卻更快，敵人暈眩更久',
   },
   {
     id: 'eco',
     name: '能量核心',
     icon: '🔋',
+    color: '#4ade80',
     desc: '打字和過波拿到的能量變多',
   },
 ];

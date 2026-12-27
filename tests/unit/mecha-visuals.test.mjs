@@ -15,6 +15,7 @@ import { createDefaultSave } from '../../src/engine/storage.js';
 import { resolveMechaVisualVariant } from '../../src/engine/mechaForms.js';
 import { buildMechaPreviewVariants, showMechaPreviewModal, closeMechaPreviewModal } from '../../src/ui/mechaPreviewModal.js';
 import { uiIcon } from '../../src/ui/icons.js';
+import { getPlayerBaseTurretPreviewUrl } from '../../src/engine/turretRenderer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../..');
@@ -272,5 +273,50 @@ describe('Hangar Mecha Zoom Preview Lightbox', () => {
       assert.ok(src.includes('showMechaPreviewModal('), `${label} must open showMechaPreviewModal on click`);
       assert.ok(src.includes('closeMechaPreviewModal()'), `${label} must close preview modal on lobby/battle transitions`);
     }
+  });
+});
+
+describe('Lobby Talent Branch Backgrounds, Stat Watermarks & Base Turret Previews', () => {
+  const BRANCHES = ['assault', 'ironwall', 'navigator'];
+
+  it('all 3 vertical talent branch WebP backgrounds exist, are valid WEBP, and stay under 100KB inline limit', () => {
+    for (const branch of BRANCHES) {
+      const fp = path.join(ROOT, 'src/assets/backgrounds', `bg_talent_${branch}.webp`);
+      assert.ok(fs.existsSync(fp), `Missing talent background: ${fp}`);
+      const buf = fs.readFileSync(fp);
+      assert.ok(buf.length > 4096, `Talent background unexpectedly small: ${fp}`);
+      assert.ok(buf.length < 100_000, `Talent background exceeds 100KB inline limit: ${fp} (${buf.length}B)`);
+      assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF', `Invalid RIFF header: ${fp}`);
+      assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP', `Invalid WEBP header: ${fp}`);
+    }
+  });
+
+  it('sprites.js registers and preloads all 3 talent branch backgrounds', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'src/engine/sprites.js'), 'utf8');
+    for (const branch of BRANCHES) {
+      assert.ok(src.includes(`bg_talent_${branch}.webp`), `sprites.js missing import for bg_talent_${branch}.webp`);
+    }
+    assert.ok(src.includes('export const TALENT_BG_URLS'), 'Missing TALENT_BG_URLS export');
+    assert.ok(src.includes('export function getTalentBgUrl('), 'Missing getTalentBgUrl export');
+    assert.ok(src.includes('`talent_bg:${k}`'), 'preloadAllSprites must preload talent_bg keys');
+  });
+
+  it('Classic and PvZ lobbies wire talent branch backgrounds, stat watermarks, and turret previews', () => {
+    for (const rel of ['src/main.js', 'src/pvz/mainPvz.js']) {
+      const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.ok(src.includes('getTalentBgUrl(tree.branch)'), `${rel} must load talent branch background`);
+      assert.ok(src.includes('talent-branch-has-bg'), `${rel} must apply talent-branch-has-bg class`);
+      assert.ok(src.includes('stat-card-watermark'), `${rel} must render stat-card-watermark`);
+      assert.ok(src.includes('getPlayerBaseTurretPreviewUrl(t.id, t.color)'), `${rel} must render base turret preview`);
+      assert.ok(src.includes('turret-preview-bay'), `${rel} must wrap base turret preview in turret-preview-bay`);
+    }
+  });
+
+  it('getPlayerBaseTurretPreviewUrl is headless-safe in Node and turretRenderer stays shadowBlur-free', () => {
+    for (const id of ['knockback', 'freeze', 'burn', 'pierce']) {
+      assert.equal(getPlayerBaseTurretPreviewUrl(id, '#38bdf8'), '');
+    }
+    const turretSrc = fs.readFileSync(path.join(ROOT, 'src/engine/turretRenderer.js'), 'utf8');
+    assert.ok(!/shadowBlur\s*=/.test(turretSrc), 'turretRenderer must never assign shadowBlur');
   });
 });

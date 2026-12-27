@@ -88,7 +88,8 @@ import {
   resolveEffectiveMechaStats,
 } from './engine/mechaForms.js';
 import { sound } from './engine/audio.js';
-import { getMechaSpriteUrl, getStageBgUrl, preloadAllSprites } from './engine/sprites.js';
+import { getMechaSpriteUrl, getStageBgUrl, getTalentBgUrl, preloadAllSprites } from './engine/sprites.js';
+import { getPlayerBaseTurretPreviewUrl } from './engine/turretRenderer.js';
 import { BattleRenderer } from './engine/renderer.js';
 import { BattleEngine } from './engine/battle.js';
 import { VirtualKeyboardUI } from './ui/keyboard.js';
@@ -965,12 +966,14 @@ function renderPilotTab(container) {
       <div class="stat-grid">
         ${PILOT_STATS.map((st) => {
           const val = save.statPointsSpent[st.id] || 0;
+          const statAccent = st.color || '#38bdf8';
           return `
-            <div class="stat-card">
-              <div>
+            <div class="stat-card" style="--stat-accent:${statAccent};">
+              <span class="stat-card-watermark" aria-hidden="true">${uiIcon(st.icon, { size: 76 })}</span>
+              <div class="stat-card-body">
                 <div class="stat-top">
                   <span class="stat-name-wrap">
-                    <span class="ui-inline" style="color:${st.color || '#f8fafc'}">${uiIcon(st.icon, { size: 19 })}<span>${st.name}</span></span>
+                    <span class="ui-inline" style="color:${statAccent}">${uiIcon(st.icon, { size: 19 })}<span>${st.name}</span></span>
                     <button type="button" class="help-btn help-btn-sm" data-stat-info="${st.id}" aria-label="${st.name}說明">?</button>
                   </span>
                   <span class="stat-val">+${val}</span>
@@ -1004,8 +1007,13 @@ function renderPilotTab(container) {
           const branchPts = getBranchPoints(save, tree.branch);
           const tiers = [1, 2, 3, 4];
           const treeHead = splitLeadingIcon(tree.name);
+          const bgUrl = getTalentBgUrl(tree.branch);
+          const keystoneNode = tree.nodes.find((n) => n.isKeystone);
+          const isAwakened = Boolean(keystoneNode && getTalentRank(save, keystoneNode.id) > 0);
+          const bgStateCls = isAwakened ? 'is-awakened' : branchPts > 0 ? 'is-active' : 'is-idle';
           return `
-            <div class="talent-branch talent-branch-${tree.branch} ${branchPts > 0 ? 'has-pts' : ''}" style="border-color:${branchPts > 0 ? tree.color : '#334155'}">
+            <div class="talent-branch talent-branch-${tree.branch} talent-branch-has-bg ${branchPts > 0 ? 'has-pts' : ''} ${bgStateCls}" data-branch="${tree.branch}" style="--branch-accent:${tree.color};border-color:${branchPts > 0 ? tree.color : '#334155'}">
+              ${bgUrl ? `<div class="talent-branch-bg" style="background-image:url('${bgUrl}')"></div>` : ''}
               <div class="talent-branch-head">
                 <h4 class="ui-inline" style="color:${tree.color};margin:0;">${treeHead.iconKey ? uiIcon(treeHead.iconKey, { size: 18 }) : ''}<span>${treeHead.text}</span></h4>
                 <span class="branch-pts-pill" style="border-color:${tree.color};color:${tree.color};">${branchPts} 點</span>
@@ -1244,15 +1252,29 @@ function renderHangarTab(container) {
           const tLv = save.turretLevels?.[t.id] || 1;
           const tCost = getTurretUpgradeCost(tLv);
           const tMaxed = tLv >= 10;
+          const previewUrl = getPlayerBaseTurretPreviewUrl(t.id, t.color);
           return `
-            <div class="turret-card ${selected ? 'selected' : ''} ${unlocked ? '' : 'locked-card'}" data-turret="${unlocked ? t.id : ''}">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <span class="ui-inline" style="font-size:17px;font-weight:900;color:${t.color};">${uiIcon(t.icon, { size: 20 })}<span>${t.name}</span></span>
-                <span class="talent-node-actions">
-                  ${unlocked ? `<span class="hangar-lv-pill" style="background:${t.color};">${tLv} 級</span>` : ''}
-                  <span class="ui-inline">${selected ? uiIcon('check', { size: 17 }) : unlocked ? '' : uiIcon('lock', { size: 16 })}</span>
-                  <button type="button" class="help-btn help-btn-sm" data-turret-info="${t.id}" aria-label="${t.name}說明">?</button>
-                </span>
+            <div class="turret-card ${selected ? 'selected' : ''} ${unlocked ? '' : 'locked-card'}" data-turret="${unlocked ? t.id : ''}" style="--turret-accent:${t.color};">
+              <div class="turret-card-head">
+                <div class="turret-preview-bay">
+                  ${previewUrl
+                    ? `<img class="turret-preview-img" src="${previewUrl}" alt="${t.name}" />`
+                    : uiIcon(t.icon, { size: 28 })
+                  }
+                </div>
+                <div class="turret-card-main">
+                  <div class="turret-card-title-row">
+                    <span class="turret-card-name" style="color:${t.color};">${t.name}</span>
+                    <button type="button" class="help-btn help-btn-sm" data-turret-info="${t.id}" aria-label="${t.name}說明">?</button>
+                  </div>
+                  <div class="turret-card-badges">
+                    ${unlocked
+                      ? `<span class="hangar-lv-pill" style="background:${t.color};">${tLv} 級</span>`
+                      : `<span class="ui-inline" aria-label="未解鎖">${uiIcon('lock', { size: 15 })}</span>`
+                    }
+                    ${selected ? `<span class="ui-inline" aria-label="使用中">${uiIcon('check', { size: 16 })}</span>` : ''}
+                  </div>
+                </div>
               </div>
               ${unlocked ? `
                 <div class="unlock-row" style="margin-top:8px;">
@@ -1263,7 +1285,7 @@ function renderHangarTab(container) {
                   }
                 </div>
               ` : `
-                <div class="unlock-row">
+                <div class="unlock-row" style="margin-top:8px;">
                   <button class="btn-gold btn-sm ui-inline" style="width:100%;justify-content:center;" data-unlock-turret="${t.id}" ${save.gold < t.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
                     ${uiIcon('gold', { size: 14 })}<span>${t.unlockGold} 購買</span>
                   </button>
