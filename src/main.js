@@ -305,6 +305,8 @@ function renderStagesTab(container) {
   const kbMode = getEffectiveKbMode(save);
   const typingZone = save.settings.typingZone || 'all';
   const multInfo = getRewardMultiplier(save);
+  const multLabel = multInfo.totalMult.toFixed(2).replace(/\.00$/, '');
+  const rewardMultTip = '目前金幣獎勵倍率：提高打字難度，或開啟半盲／盲打可賺更多金幣（點擊查看說明）';
   const demonUnlocked = isDemonModeUnlocked(save);
   const isDemonTab = stageMode === 'demon';
   const isTrainingTab = stageMode === 'training';
@@ -350,7 +352,7 @@ function renderStagesTab(container) {
       </div>
       <div class="zone-meta">
         <button type="button" class="zone-pill ui-inline ${save.settings.cannonCutin !== false ? 'active' : ''}" id="btn-cannon-cutin" aria-pressed="${save.settings.cannonCutin !== false ? 'true' : 'false'}" title="切換大砲 1.5 秒全版大招動畫">${uiIcon('sparkle', { size: 14 })}<span>大招動畫</span></button>
-        <span class="reward-mult-pill ui-inline ${multInfo.totalMult > 1 ? 'is-boosted' : ''}">${uiIcon('gold', { size: 14 })}<span>×${multInfo.totalMult.toFixed(2).replace(/\.00$/, '')}</span></span>
+        <button type="button" class="reward-mult-pill ui-inline ${multInfo.totalMult > 1 ? 'is-boosted' : ''}" id="btn-reward-mult" title="${rewardMultTip}" aria-label="${rewardMultTip}">${uiIcon('gold', { size: 14 })}<span>獎勵 ×${multLabel}</span></button>
         <button type="button" class="gold-key-pill ui-inline" id="btn-open-atlas" title="查看鍵盤金鍵圖鑑">${uiIcon('medal_gold', { size: 14 })}<span>${mastery.gold}/${mastery.total}</span></button>
       </div>
     </div>
@@ -466,6 +468,31 @@ function renderStagesTab(container) {
     activeTab = 'achievements';
     renderHome();
   };
+
+  const rewardMultBtn = document.getElementById('btn-reward-mult');
+  if (rewardMultBtn) {
+    rewardMultBtn.onclick = () => {
+      showInfoModal({
+        title: '💰 金幣獎勵倍率',
+        badge: `目前 ×${multLabel}`,
+        accent: '#facc15',
+        summary: '過關結算的金幣會依目前的打字難度與鍵盤模式放大。',
+        items: [
+          {
+            label: '⭐ 打字難度',
+            text: '從單鍵入門升級到短詞練習或詞語挑戰，每場能賺更多金幣。',
+            state: multInfo.diffBonus > 0 ? 'active' : 'accent',
+          },
+          {
+            label: '🕶️ 鍵盤模式',
+            text: '切換成半盲或盲打模式，不只金幣變多，也更容易點亮金鍵。',
+            state: multInfo.kbBonus > 0 ? 'active' : 'accent',
+          },
+        ],
+        note: '下方關卡卡顯示的金幣，已經先幫你算好目前的倍率囉！',
+      });
+    };
+  }
 
   const cutinToggleBtn = document.getElementById('btn-cannon-cutin');
   if (cutinToggleBtn) {

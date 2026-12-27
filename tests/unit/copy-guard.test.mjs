@@ -268,5 +268,16 @@ test('stage info modal hides monster skill list behind a collapsed ? toggle by d
   }
 });
 
+test('classic lobby reward multiplier pill clearly labels gold rewards and exposes hover tooltip + modal', () => {
+  const mainSrc = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
+  assert.ok(
+    mainSrc.includes('id="btn-reward-mult"') && mainSrc.includes('獎勵 ×${multLabel}'),
+    'src/main.js must clearly label the reward multiplier pill as 獎勵 ×...'
+  );
+  assert.ok(
+    mainSrc.includes('目前金幣獎勵倍率：') && mainSrc.includes('title="${rewardMultTip}"'),
+    'src/main.js must provide a hover title tooltip explaining the gold reward multiplier'
+  );
+});
 
 

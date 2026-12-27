@@ -3272,6 +3272,13 @@ body {
   border: 1.5px solid #475569;
   background: #0f172a;
   color: #cbd5e1;
+  cursor: pointer;
+}
+
+.reward-mult-pill:hover,
+.reward-mult-pill:focus-visible {
+  border-color: #facc15;
+  color: #fef08a;
 }
 
 .reward-mult-pill.is-boosted {
@@ -3283,7 +3290,6 @@ body {
 .gold-key-pill {
   border-color: #f59e0b;
   color: #fde047;
-  cursor: pointer;
 }
 
 .daily-strip {
