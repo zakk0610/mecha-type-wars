@@ -448,6 +448,12 @@ const ICON_BODY = {
     <rect x="2.8" y="6.2" width="18.4" height="11.6" rx="3" fill="#0ea5e9" stroke="${INK}" stroke-width="1.6"/>
     <polygon points="12,8.4 13.3,11 16.2,11.4 14.1,13.4 14.6,16.2 12,14.8 9.4,16.2 9.9,13.4 7.8,11.4 10.7,11" fill="#fef08a" stroke="${INK}" stroke-width="0.9"/>
   `,
+
+  fast_forward: `
+    <polygon points="3.2,5.6 12.2,12 3.2,18.4" fill="#fde047" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
+    <polygon points="11.6,5.6 20.8,12 11.6,18.4" fill="#f59e0b" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
+    <polygon points="12.6,7.4 18.6,12 12.6,12" fill="#fef08a"/>
+  `,
 };
 
 export const EMOJI_TO_ICON_NAME = {
@@ -518,6 +524,7 @@ export const EMOJI_TO_ICON_NAME = {
   '🥉': 'medal_bronze',
   '🌠': 'shooting_star',
   '🆕': 'new_badge',
+  '⏩': 'fast_forward',
 };
 
 export const ICON_NAMES = Object.freeze(Object.keys(ICON_BODY));

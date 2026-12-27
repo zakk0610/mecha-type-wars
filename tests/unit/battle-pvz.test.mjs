@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { STAGES, MECHA_UNITS, BASE_TURRETS, AIRDROP_CHIPS } from '../../src/pvz/gameDataPvz.js';
 import {
   createDefaultSave,
+  exportSaveCode,
+  importSaveCode,
   syncStageUnlocks,
   unlockUnitWithGold,
   isUnitUnlocked,
@@ -521,4 +523,153 @@ test('airdrop can be claimed both by direct click and automatically on pure-keyb
   assert.equal(engine.cannonCharge, engine.turretDef.chargeTime, 'Cannon airdrop must fill base cannon');
 });
 
+test('skipPrep defaults to false and persists across exportSaveCode / importSaveCode normalization', () => {
+  const def = createDefaultSave();
+  assert.equal(def.settings.skipPrep, false);
+
+  // Legacy save missing skipPrep normalizes cleanly to false
+  const legacy = createDefaultSave();
+  delete legacy.settings.skipPrep;
+  const legacyRestored = importSaveCode(exportSaveCode(legacy));
+  assert.equal(legacyRestored.settings.skipPrep, false);
+
+  // Save with skipPrep: true preserves true through export/import normalization
+  const enabled = createDefaultSave();
+  enabled.settings.skipPrep = true;
+  const restored = importSaveCode(exportSaveCode(enabled));
+  assert.equal(restored.settings.skipPrep, true);
+});
+
+test('BattleEngine with skipPrep=true starts Wave 1 directly in combat with spawns and prompts ready', () => {
+  const save = createDefaultSave();
+  save.settings.skipPrep = true;
+  let lastHud = null;
+  const engine = new BattleEngine(STAGES[0], save, null, {
+    onHudUpdate: (hud) => {
+      lastHud = hud;
+    },
+  });
+
+  assert.equal(engine.phase, 'combat');
+  assert.equal(engine.prepTimer, 0);
+  assert.ok(engine.waveSpawns.length > 0, 'Wave 1 spawns must be initialized immediately');
+  assert.ok(engine.currentPrompt, 'Central prompt must be populated immediately');
+  assert.ok(engine.nextPrompt, 'Next prompt preview must be preloaded immediately');
+
+  const hud = engine.getHudSnapshot();
+  assert.equal(hud.skipPrep, true);
+  assert.equal(hud.phase, 'combat');
+  assert.equal(hud.prepSec, 0);
+
+  engine.start();
+  assert.ok(
+    engine.floatingTexts.some((ft) => ft.text === '⚔️ 第1波！'),
+    'start() must announce Wave 1 when starting directly in combat'
+  );
+  assert.equal(lastHud.skipPrep, true);
+  engine.stop();
+});
+
+test('clearing Wave 1 with skipPrep=true advances directly to Wave 2 combat with reset cooldowns and b3 heal', () => {
+  const save = createDefaultSave();
+  save.settings.skipPrep = true;
+  save.talents.push('b3');
+
+  const phasesObserved = [];
+  const engine = new BattleEngine(STAGES[0], save, null, {
+    onHudUpdate: (hud) => {
+      phasesObserved.push(`${hud.waveIndex}:${hud.phase}`);
+    },
+  });
+  engine.running = true;
+
+  // Place a damaged mecha and set card cooldowns to verify reset + b3 wave-start heal
+  assert.equal(engine.placeMechaAt(1, 3, 0), true);
+  const shield = engine.grid[1][3];
+  shield.hp = Math.round(shield.maxHp * 0.5);
+  const hpBeforeWave2 = shield.hp;
+  engine.cards.forEach((c) => {
+    c.cooldown = 4.5;
+  });
+
+  // Mark all Wave 1 spawns as spawned and ensure no enemies remain so update() clears Wave 1
+  engine.waveSpawns.forEach((sp) => {
+    sp.spawned = true;
+  });
+  engine.enemies = [];
+
+  engine.update(0.05);
+
+  assert.equal(engine.waveIndex, 1, 'Must advance to Wave 2 (index 1)');
+  assert.equal(engine.phase, 'combat', 'Must enter Wave 2 combat directly without prep wait');
+  assert.equal(engine.prepTimer, 0);
+  assert.ok(engine.waveSpawns.length > 0, 'Wave 2 spawns must be populated');
+  assert.ok(engine.currentPrompt, 'Wave 2 prompt must be synced');
+  assert.ok(
+    engine.cards.every((c) => c.cooldown === 0),
+    'All card cooldowns must reset between waves even in skipPrep mode'
+  );
+  assert.ok(shield.hp > hpBeforeWave2, 'Talent b3 wave-start heal must still apply on Wave 2');
+  assert.ok(
+    !phasesObserved.includes('1:prep'),
+    'HUD must never emit a prep phase for Wave 2 when skipPrep is enabled'
+  );
+});
+
+test('setSkipPrep(true) during prep phase immediately transitions into combat and updates save setting', () => {
+  const save = createDefaultSave();
+  assert.equal(save.settings.skipPrep, false);
+
+  let lastHud = null;
+  const engine = new BattleEngine(STAGES[0], save, null, {
+    onHudUpdate: (hud) => {
+      lastHud = hud;
+    },
+  });
+  engine.running = true;
+
+  assert.equal(engine.phase, 'prep');
+  assert.ok(engine.prepTimer > 0);
+  assert.equal(engine.getHudSnapshot().skipPrep, false);
+
+  engine.setSkipPrep(true);
+
+  assert.equal(engine.skipPrep, true);
+  assert.equal(save.settings.skipPrep, true);
+  assert.equal(engine.phase, 'combat');
+  assert.equal(engine.prepTimer, 0);
+  assert.ok(engine.waveSpawns.length > 0);
+  assert.ok(engine.currentPrompt);
+  assert.equal(lastHud.skipPrep, true);
+  assert.equal(lastHud.phase, 'combat');
+
+  // Toggling back to false updates engine, save, and HUD cleanly
+  engine.setSkipPrep(false);
+  assert.equal(engine.skipPrep, false);
+  assert.equal(save.settings.skipPrep, false);
+  assert.equal(lastHud.skipPrep, false);
+});
+
+test('10-combo Fever Mode triggers overdrive and emits floating text without throwing', () => {
+  const save = createDefaultSave();
+  save.settings.skipPrep = true;
+  const engine = new BattleEngine(STAGES[0], save, null, {});
+  engine.running = true;
+
+  const tank = engine.spawnEnemy('tank', 1, false);
+  tank.x = 6.0;
+  tank.hp = 99999;
+  engine.syncTargetPrompts();
+  engine.combo = 9;
+
+  const code = engine.getHudSnapshot().primaryCode;
+  assert.ok(code);
+  assert.doesNotThrow(() => engine.handleKeyCode(code));
+  assert.equal(engine.combo, 10);
+  assert.ok(engine.redOverdriveTimer >= 8.0, '10-combo fever must trigger 8s overdrive');
+  assert.ok(
+    engine.floatingTexts.some((ft) => ft.text === '🔥 狂熱光能！'),
+    'Fever trigger must emit 🔥 狂熱光能！ floating text'
+  );
+});
 

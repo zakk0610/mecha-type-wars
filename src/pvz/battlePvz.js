@@ -121,6 +121,7 @@ export class BattleEngine {
     this.nextAirdropAt = 13;
 
     // Wave & Two-Phase State
+    this.skipPrep = Boolean(save?.settings?.skipPrep);
     this.waves = stage.waves || [];
     this.waveIndex = 0;
     this.phase = 'prep'; // 'prep' | 'combat'
@@ -154,6 +155,16 @@ export class BattleEngine {
     this.currentPrompt = null;
     this.nextPrompt = null;
     this.focusLane = null; // null = auto-aim highest threat; 0..lanes-1 = manual lane priority
+
+    if (this.skipPrep && this.waves[0]) {
+      const wave = this.waves[0];
+      this.phase = 'combat';
+      this.prepTimer = 0;
+      this.waveElapsed = 0;
+      this.waveBossSpawned = false;
+      this.waveSpawns = (wave.spawns || []).map((sp) => ({ ...sp, spawned: false }));
+      this.syncTargetPrompts();
+    }
 
     this.updateRecommendedCell();
   }
@@ -530,10 +541,24 @@ export class BattleEngine {
     return true;
   }
 
+  setSkipPrep(enabled) {
+    this.skipPrep = Boolean(enabled);
+    if (this.save?.settings) {
+      this.save.settings.skipPrep = this.skipPrep;
+    }
+    if (this.skipPrep && this.phase === 'prep') {
+      if (!this.startWaveNow(false)) {
+        this.emitHud();
+      }
+    } else {
+      this.emitHud();
+    }
+  }
+
   enterPrepPhase(nextWaveIdx) {
     this.waveIndex = nextWaveIdx;
     this.phase = 'prep';
-    this.prepTimer = this.waves[nextWaveIdx]?.prepSec || 8;
+    this.prepTimer = this.skipPrep ? 0 : (this.waves[nextWaveIdx]?.prepSec || 8);
     this.currentPrompt = null;
     this.nextPrompt = null;
     this.focusLane = null;
@@ -545,8 +570,12 @@ export class BattleEngine {
     for (const c of this.cards) {
       c.cooldown = 0;
     }
-    sound.setBgmMode('lobby');
     this.updateRecommendedCell();
+    if (this.skipPrep) {
+      this.startWaveNow(false);
+      return;
+    }
+    sound.setBgmMode('lobby');
     this.emitHud();
   }
 
@@ -621,7 +650,11 @@ export class BattleEngine {
     this.lastTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
     sound.unlockAudio();
     sound.setBgmCombo(0);
-    sound.startStageBgm(this.stage, 'lobby');
+    sound.startStageBgm(this.stage, this.phase === 'prep' ? 'lobby' : 'battle');
+    if (this.phase === 'combat') {
+      this.addFloatingText(this.cols * 0.5, this.lanes * 0.45, `⚔️ 第${this.waveIndex + 1}波！`, '#fde047', 20);
+      this.syncTargetPrompts();
+    }
     this.emitHud();
     if (typeof requestAnimationFrame !== 'undefined') {
       const loop = (now) => {
@@ -1577,7 +1610,7 @@ export class BattleEngine {
     if (this.combo > 0 && this.combo % feverStep === 0) {
       this.redOverdriveTimer = Math.max(this.redOverdriveTimer, 8.0);
       sound.overdrive();
-      this.spawnText(this.cols * 0.45, Math.floor(this.lanes / 2), '🔥 狂熱光能！', '#fde047', 22);
+      this.addFloatingText(this.cols * 0.45, Math.floor(this.lanes / 2), '🔥 狂熱光能！', '#fde047', 22);
     } else if (this.hasTalent('a1') && this.combo > 0 && this.combo % 5 === 0) {
       this.redOverdriveTimer = Math.max(this.redOverdriveTimer, 5.0);
       sound.overdrive();
@@ -2154,6 +2187,7 @@ export class BattleEngine {
     return {
       phase: this.phase,
       prepSec: Math.ceil(Math.max(0, this.prepTimer)),
+      skipPrep: this.skipPrep,
       waveIndex: this.waveIndex,
       totalWaves: this.waves.length,
       lanes: this.lanes,

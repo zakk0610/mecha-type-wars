@@ -181,6 +181,9 @@ function renderStagesTab(container) {
         <button class="seg-btn seg-btn-stars ${difficulty === 'word' ? 'active' : ''}" data-diff="word" title="詞語挑戰" aria-label="詞語挑戰">${uiStars(3, 3, 15)}</button>
         <button type="button" class="help-btn help-btn-sm" id="btn-typing-help" title="打字難度說明" aria-label="打字難度說明">?</button>
       </div>
+      <div class="seg-group">
+        <button type="button" class="seg-btn skip-prep-seg ui-inline ${save.settings.skipPrep ? 'active' : ''}" id="btn-skip-prep" aria-pressed="${save.settings.skipPrep ? 'true' : 'false'}" title="開啟後直接開戰，跳過整備倒數">${uiIcon('fast_forward', { size: 15 })}<span>免等待</span></button>
+      </div>
     </div>
 
     <div class="stage-grid">
@@ -212,6 +215,14 @@ function renderStagesTab(container) {
   document.getElementById('btn-typing-help').onclick = () => {
     openStarHelpModal({ mode: 'pvz', focus: 'difficulty' });
   };
+
+  const skipPrepSegBtn = document.getElementById('btn-skip-prep');
+  if (skipPrepSegBtn) {
+    skipPrepSegBtn.onclick = () => {
+      save.settings.skipPrep = !save.settings.skipPrep;
+      saveAndRender();
+    };
+  }
 
   container.querySelectorAll('[data-star-help]').forEach((b) => {
     b.onclick = (e) => {
@@ -817,6 +828,7 @@ function startBattle(stage) {
         <div class="battle-cards" id="battle-cards"></div>
 
         <div class="pvz-top-right">
+          <button type="button" class="skip-prep-btn ui-inline ${save.settings.skipPrep ? 'active' : ''}" id="btn-battle-skip-prep" aria-pressed="${save.settings.skipPrep ? 'true' : 'false'}" title="開啟後直接開戰，跳過整備倒數">${uiIcon('fast_forward', { size: 15 })}<span>免等待</span></button>
           <button class="shovel-btn ui-inline" id="btn-shovel" title="回收退還能量">${uiIcon('wrench', { size: 15 })}<span>回收</span></button>
           <span class="wave-pill ui-inline" id="hud-wave">${uiIcon('wave', { size: 15 })}<span id="hud-wave-val">1/${stage.waves.length}</span></span>
           <button class="icon-btn icon-btn-sq ${save.settings.bgm ? '' : 'is-off'}" id="btn-battle-bgm" title="背景音樂" aria-label="背景音樂">${uiIcon('bgm', { size: 17 })}</button>
@@ -859,6 +871,7 @@ function startBattle(stage) {
   const sweepersValEl = document.getElementById('hud-sweepers-val');
   const centerSlotEl = document.getElementById('pvz-center-slot');
   const shovelBtn = document.getElementById('btn-shovel');
+  const skipPrepBtn = document.getElementById('btn-battle-skip-prep');
   const cannonBtn = document.getElementById('btn-cannon');
   const cannonIconEl = document.getElementById('btn-cannon-icon');
   const cannonValEl = document.getElementById('btn-cannon-val');
@@ -879,6 +892,7 @@ function startBattle(stage) {
   let lastCannonTurretId = '';
   let lastCannonLabel = '';
   let lastCenterSig = '';
+  let lastSkipPrep = Boolean(save.settings.skipPrep);
 
   const initCardRefs = (cards) => {
     cardsEl.innerHTML = '';
@@ -964,10 +978,12 @@ function startBattle(stage) {
         ? `<span class="typing-next" title="下一題">➜ ${nextPreviewText}</span>`
         : '';
       const leadIconHtml = isOverheated
-        ? `<span class="typing-lead-icon ui-inline">${uiIcon('eye', { size: 18 })}</span>`
+        ? `<span class="typing-lead-icon ui-inline" aria-hidden="true">${uiIcon('eye', { size: 20 })}</span>`
         : hud.isBossCharging
-          ? `<span class="typing-lead-icon ui-inline">${uiIcon('boom', { size: 18 })}</span>`
-          : '';
+          ? `<span class="typing-lead-icon ui-inline" aria-hidden="true">${uiIcon('boom', { size: 20 })}</span>`
+          : hud.isManualFocus
+            ? ''
+            : `<span class="typing-lead-icon ui-inline" aria-hidden="true">${uiIcon('target', { size: 20 })}</span>`;
       const alertCls = hud.isBossCharging ? ' boss-alert' : '';
       dockHtml = `
         <div class="typing-dock${alertCls}${heatCls}">
@@ -1040,6 +1056,14 @@ function startBattle(stage) {
       }
 
       shovelBtn.classList.toggle('active', hud.shovelMode);
+      if (hud.skipPrep !== undefined) {
+        const nextSkipPrep = Boolean(hud.skipPrep);
+        if (nextSkipPrep !== lastSkipPrep) {
+          lastSkipPrep = nextSkipPrep;
+          skipPrepBtn.classList.toggle('active', nextSkipPrep);
+          skipPrepBtn.setAttribute('aria-pressed', nextSkipPrep ? 'true' : 'false');
+        }
+      }
 
       if (hud.turretDef.id !== lastCannonTurretId) {
         cannonIconEl.innerHTML = uiIcon(hud.turretDef.icon, { size: 16 });
@@ -1131,6 +1155,18 @@ function startBattle(stage) {
     if (activeBattle) activeBattle.setHoverCell(null);
   });
 
+  skipPrepBtn.onclick = () => {
+    save.settings.skipPrep = !save.settings.skipPrep;
+    const enabled = Boolean(save.settings.skipPrep);
+    lastSkipPrep = enabled;
+    skipPrepBtn.classList.toggle('active', enabled);
+    skipPrepBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    skipPrepBtn.blur();
+    persistSave(save);
+    if (activeBattle && typeof activeBattle.setSkipPrep === 'function') {
+      activeBattle.setSkipPrep(enabled);
+    }
+  };
   shovelBtn.onclick = () => {
     if (activeBattle) activeBattle.toggleShovel();
     shovelBtn.blur();

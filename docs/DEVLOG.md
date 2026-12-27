@@ -568,3 +568,19 @@
   - 守城戰鬥頂欄／底欄 HUD（能量、波次、連擊、清道輪、大砲鈕）同步改為靜態 SVG 圖示搭配快取數值 `textContent` 更新，維持零每幀 `innerHTML` 重排。
 - **回歸測試與實機瀏覽器 QA（`tests/unit/icons.test.mjs`）**：
   - 擴充 `icons.test.mjs` 納入 `src/pvz/gameDataPvz.js` 全部基地大砲、機師能力、天賦樹與守城專屬圖示（`🌊`/`🔧`/`🛞`）自動化對映檢核；於 `1280×800` 實機檢視 `出擊`、`強化`、`機甲`、整備畫面與開戰打字座皆清晰無誤，Rebase 後重跑全套 `lint`、單元測試與雙模式打包綠燈。
+
+---
+
+## 2026-12-27｜v4.5.2 守城模式三大體驗升級：雙視線打字焦點、一鍵免等待模式、五關實景地圖重製
+
+- **目標字詞雙焦點高對比強化（`src/pvz/rendererPvz.js`、`src/pvz/mainPvz.js`、`src/pvz/stylePvz.css`）**：
+  - **戰場即時字牌（單一焦點）**：於鎖定敵人正上方（無敵時於戰場上方中央）繪製高對比賽璐珞膠囊 `drawActivePromptBadge()`（脈動金／青／紅外框、深藍底、大號國字與進度鍵塊＋向下指向箭頭），嚴格夾限畫布邊界並自動閃避魔王蓄力警告徽章，全程零 `shadowBlur`。
+  - **底部打字中控台聚光升級**：放大 `.typing-dock`（`32px` 目標字、`42×42px` 鍵塊、金色靜態光環外框與專屬 `target` SVG 引導圖示），並避免手動鎖路時重複顯示準星圖示。
+- **一鍵「免等待」模式（`src/pvz/storagePvz.js`、`src/pvz/battlePvz.js`、`src/pvz/mainPvz.js`、`src/pvz/stylePvz.css`、`src/ui/icons.js`）**：
+  - 於存檔新增 `settings.skipPrep`（預設 `false` 保持相容），大廳出擊頁與戰鬥頂欄同步提供一鍵 `免等待` 切換按鈕（搭配新增賽璐珞快轉圖示 `fast_forward` 區隔能量閃電）。
+  - 開啟後第 1 波進場直接開戰、每波清完直接進入下一波（仍重置卡片冷卻、過熱並觸發 `b3` 戰波回血）；若於整備倒數中點選開啟，立即結束等待開戰。
+- **五關卡實景地圖背景重製與離屏快取（`src/pvz/rendererPvz.js`）**：
+  - 啟用已預載的 5 張賽璐珞關卡背景圖（`bg:meadow`／`canyon`／`skybridge`／`port`／`fortress`）搭配加高天際線頂帶、半透明分區微紋理戰道、裝甲左側城牆堡壘（含警示斜紋與防禦槽位）、右側入侵邊界指示，以及每關專屬輕量動態環境特效（雲朵、光塵、星空、火星）。
+  - 靜態背景與格線紋理採無頭安全離屏快取（`_bgCache`），僅於尺寸／關卡／圖片載入變化時重建，維持 60/120Hz 零卡頓與雙解析度（`1280×712`、`1024×660`）零捲軸一屏佈局。
+- **順帶修復與自動化回歸**：
+  - 修正守城模式 10 連擊狂熱光能浮字誤呼叫 `this.spawnText` 導致的執行期例外（改為 `this.addFloatingText`），並補齊 `skipPrep` 與 10 連擊狂熱模式共 5 項單元測試；通過 `professional-copy-reader` 唯讀文案減法審閱、瀏覽器實機截圖驗收與 Rebase 後全套 `lint`／`test:unit:dot`／`build`／`build:single` 全綠燈。

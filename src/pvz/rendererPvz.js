@@ -1,6 +1,7 @@
-// HiDPI Canvas 2D Multi-Lane PvZ Grid Renderer (v4.0)
+// HiDPI Canvas 2D Multi-Lane PvZ Grid Renderer (v4.5)
 // - Cached ResizeObserver sizing (zero per-frame resize/getBoundingClientRect in render())
-// - Supports progressive 3x8, 4x8, and 5x8 boards with crisp cel-shaded sprites
+// - Offscreen-cached scenic WebP battlefield maps, armored bastion, textured semi-transparent lanes
+// - Batched zero-shadowBlur ambient atmosphere & single-focus on-canvas active target prompt callout
 // - Rail Command Cannon, Per-Lane Orbital Sweepers, Terrain Bonus Tiles, Prep Wave Previews,
 //   Hover/Recommended Placement Guides, Mark Indicators, and Zero-ShadowBlur Hot Loops.
 
@@ -8,56 +9,123 @@ import { preloadAllSprites, getSprite } from '../engine/sprites.js';
 
 const STAGE_THEMES = {
   meadow: {
-    bgTop: '#0ea5e9',
-    bgBot: '#bae6fd',
-    tileA: '#86efac',
-    tileB: '#4ade80',
-    tileBorder: 'rgba(21, 128, 61, 0.25)',
-    gateBg: '#1e3a8a',
+    skyTop: '#0284c7',
+    skyMid: '#38bdf8',
+    skyBot: '#bae6fd',
+    horizonFar: '#60a5fa',
+    horizonNear: '#22c55e',
+    groundFallback: '#15803d',
+    boardWash: 'rgba(15, 23, 42, 0.14)',
+    tileA: 'rgba(134, 239, 172, 0.56)',
+    tileB: 'rgba(74, 222, 128, 0.52)',
+    tileBorder: 'rgba(20, 83, 45, 0.3)',
+    laneRail: 'rgba(254, 249, 195, 0.44)',
+    gateDark: '#172554',
+    gateMid: '#1e3a8a',
+    gateLight: '#2563eb',
     railColor: '#38bdf8',
-    rightZone: 'rgba(22, 101, 52, 0.22)',
+    hazardA: '#facc15',
+    hazardB: '#0f172a',
+    rightTint: 'rgba(15, 68, 36, 0.58)',
+    rightChevron: 'rgba(254, 240, 138, 0.58)',
+    frameAccent: '#bae6fd',
   },
   canyon: {
-    bgTop: '#ea580c',
-    bgBot: '#fed7aa',
-    tileA: '#fdba74',
-    tileB: '#fb923c',
-    tileBorder: 'rgba(154, 52, 18, 0.24)',
-    gateBg: '#431407',
+    skyTop: '#c2410c',
+    skyMid: '#f97316',
+    skyBot: '#fed7aa',
+    horizonFar: '#9a3412',
+    horizonNear: '#7c2d12',
+    groundFallback: '#9a3412',
+    boardWash: 'rgba(28, 12, 4, 0.16)',
+    tileA: 'rgba(253, 186, 116, 0.58)',
+    tileB: 'rgba(251, 146, 60, 0.52)',
+    tileBorder: 'rgba(124, 45, 18, 0.3)',
+    laneRail: 'rgba(254, 240, 138, 0.48)',
+    gateDark: '#2a0d05',
+    gateMid: '#431407',
+    gateLight: '#7c2d12',
     railColor: '#facc15',
-    rightZone: 'rgba(124, 45, 18, 0.22)',
+    hazardA: '#fbbf24',
+    hazardB: '#1c1917',
+    rightTint: 'rgba(67, 20, 7, 0.6)',
+    rightChevron: 'rgba(253, 224, 71, 0.58)',
+    frameAccent: '#fed7aa',
   },
   skybridge: {
-    bgTop: '#4338ca',
-    bgBot: '#bfdbfe',
-    tileA: '#e2e8f0',
-    tileB: '#cbd5e1',
-    tileBorder: 'rgba(51, 65, 85, 0.24)',
-    gateBg: '#1e1b4b',
-    railColor: '#60a5fa',
-    rightZone: 'rgba(30, 58, 138, 0.2)',
+    skyTop: '#1d4ed8',
+    skyMid: '#60a5fa',
+    skyBot: '#dbeafe',
+    horizonFar: '#4338ca',
+    horizonNear: '#334155',
+    groundFallback: '#334155',
+    boardWash: 'rgba(15, 23, 42, 0.16)',
+    tileA: 'rgba(226, 232, 240, 0.6)',
+    tileB: 'rgba(191, 211, 230, 0.54)',
+    tileBorder: 'rgba(30, 41, 59, 0.28)',
+    laneRail: 'rgba(56, 189, 248, 0.64)',
+    gateDark: '#0f172a',
+    gateMid: '#1e1b4b',
+    gateLight: '#312e81',
+    railColor: '#38bdf8',
+    hazardA: '#38bdf8',
+    hazardB: '#0f172a',
+    rightTint: 'rgba(15, 23, 62, 0.56)',
+    rightChevron: 'rgba(103, 232, 249, 0.62)',
+    frameAccent: '#7dd3fc',
   },
   port: {
-    bgTop: '#0369a1',
-    bgBot: '#bae6fd',
-    tileA: '#cbd5e1',
-    tileB: '#94a3b8',
-    tileBorder: 'rgba(15, 23, 42, 0.24)',
-    gateBg: '#0f172a',
+    skyTop: '#0c4a6e',
+    skyMid: '#0284c7',
+    skyBot: '#bae6fd',
+    horizonFar: '#1e3a5f',
+    horizonNear: '#0f172a',
+    groundFallback: '#334155',
+    boardWash: 'rgba(15, 23, 42, 0.16)',
+    tileA: 'rgba(203, 213, 225, 0.6)',
+    tileB: 'rgba(148, 163, 184, 0.54)',
+    tileBorder: 'rgba(15, 23, 42, 0.3)',
+    laneRail: 'rgba(226, 232, 240, 0.45)',
+    gateDark: '#090f1d',
+    gateMid: '#0f172a',
+    gateLight: '#1e293b',
     railColor: '#38bdf8',
-    rightZone: 'rgba(15, 23, 42, 0.24)',
+    hazardA: '#facc15',
+    hazardB: '#0f172a',
+    rightTint: 'rgba(9, 18, 34, 0.6)',
+    rightChevron: 'rgba(250, 204, 21, 0.58)',
+    frameAccent: '#94a3b8',
   },
   fortress: {
-    bgTop: '#312e81',
-    bgBot: '#5b21b6',
-    tileA: '#94a3b8',
-    tileB: '#64748b',
-    tileBorder: 'rgba(15, 23, 42, 0.35)',
-    gateBg: '#1e1b4b',
+    skyTop: '#1e1b4b',
+    skyMid: '#4c1d95',
+    skyBot: '#6d28d9',
+    horizonFar: '#312e81',
+    horizonNear: '#1e1b4b',
+    groundFallback: '#1e1b4b',
+    boardWash: 'rgba(15, 10, 30, 0.2)',
+    tileA: 'rgba(148, 163, 184, 0.58)',
+    tileB: 'rgba(100, 116, 139, 0.6)',
+    tileBorder: 'rgba(15, 23, 42, 0.38)',
+    laneRail: 'rgba(192, 132, 252, 0.5)',
+    gateDark: '#130f2d',
+    gateMid: '#1e1b4b',
+    gateLight: '#3b0764',
     railColor: '#f43f5e',
-    rightZone: 'rgba(88, 28, 135, 0.35)',
+    hazardA: '#f43f5e',
+    hazardB: '#0f172a',
+    rightTint: 'rgba(46, 16, 101, 0.64)',
+    rightChevron: 'rgba(244, 63, 94, 0.66)',
+    frameAccent: '#c084fc',
   },
 };
+
+// Deterministic tile micro-texture hash (zero flicker, zero allocation)
+function cellHash(l, c, salt = 0) {
+  let n = (l * 73 + c * 151 + salt * 37 + 17) | 0;
+  n = ((n ^ (n >> 13)) * 1274126177) | 0;
+  return ((n ^ (n >> 16)) >>> 0) / 4294967295;
+}
 
 export class BattleRenderer {
   constructor(canvas) {
@@ -66,6 +134,8 @@ export class BattleRenderer {
     this.width = 1040;
     this.height = 520;
     this.dpr = 1;
+    this._bgCache = null;
+    this._bgCacheKey = '';
     preloadAllSprites();
 
     this._onWindowResize = () => this.resize();
@@ -89,6 +159,8 @@ export class BattleRenderer {
       this._ro.disconnect();
       this._ro = null;
     }
+    this._bgCache = null;
+    this._bgCacheKey = '';
   }
 
   resize() {
@@ -118,8 +190,8 @@ export class BattleRenderer {
     const H = this.height;
     const leftPad = Math.max(66, Math.min(98, Math.round(W * 0.085)));
     const rightPad = Math.max(48, Math.min(78, Math.round(W * 0.068)));
-    const topPad = Math.max(20, Math.min(34, Math.round(H * 0.06)));
-    const bottomPad = 8;
+    const topPad = Math.max(36, Math.min(54, Math.round(H * 0.095)));
+    const bottomPad = 10;
 
     const boardX = leftPad;
     const boardY = topPad;
@@ -151,7 +223,10 @@ export class BattleRenderer {
     this._lastState = state;
     const ctx = this.ctx;
     const m = this.getBoardMetrics(state.lanes, state.cols);
-    const theme = STAGE_THEMES[state.stage.theme] || STAGE_THEMES.meadow;
+    const rawTheme = state.stage?.theme || 'meadow';
+    const baseTheme = rawTheme.startsWith('demon_') ? rawTheme.slice(6) : rawTheme;
+    const themeKey = STAGE_THEMES[baseTheme] ? baseTheme : 'meadow';
+    const theme = STAGE_THEMES[themeKey];
 
     const toX = (gx) => m.boardX + gx * m.cellW;
     const toLaneCenterY = (lane) => m.boardY + (lane + 0.5) * m.cellH;
@@ -164,26 +239,19 @@ export class BattleRenderer {
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
     }
 
-    // 1. Backdrop sky / top header strip
-    const bg = ctx.createLinearGradient(0, 0, 0, m.H);
-    bg.addColorStop(0, theme.bgTop);
-    bg.addColorStop(1, theme.bgBot);
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, m.W, m.H);
+    // 1. Offscreen-Cached Scenic Backdrop, Bastion, Frontier & Textured Tactical Grid
+    this.drawStaticBackdropCached(ctx, m, themeKey, theme, state);
 
-    // 2. Left Defense Wall & Right Enemy Spawn Strip
-    ctx.fillStyle = theme.gateBg;
-    ctx.fillRect(0, m.boardY - 4, m.boardX, m.boardH + 8);
-    ctx.fillStyle = theme.rightZone;
-    ctx.fillRect(m.boardX + m.boardW, m.boardY, m.rightPad, m.boardH);
+    // 2. Lightweight Batched Ambient Atmosphere (clouds, motes, stars, embers)
+    this.drawAmbientAtmosphere(ctx, m, themeKey, state.time || 0);
 
-    // 3. Multi-Lane PvZ Checkerboard Grid
-    this.drawGrid(ctx, m, theme, state);
+    // 3. Dynamic Grid Overlays (special terrain bonus pads & consumed-sweeper danger strips)
+    this.drawGridDynamic(ctx, m, theme, state);
 
     // 3.5 Optional Manual Focus Lane Band
     if (state.phase === 'combat' && state.focusLane !== null && state.focusLane >= 0 && state.focusLane < m.lanes) {
       const fy = m.boardY + state.focusLane * m.cellH;
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.14)';
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.16)';
       ctx.fillRect(m.boardX, fy, m.boardW, m.cellH);
       ctx.fillStyle = '#22d3ee';
       ctx.fillRect(m.boardX, fy, 6, m.cellH);
@@ -227,6 +295,7 @@ export class BattleRenderer {
 
     // 9. Draw Mechas & Enemies Lane-by-Lane (Y-sorted cleanly!)
     const bossChargeBadges = [];
+    let aimBadgePos = null;
     for (let l = 0; l < state.lanes; l++) {
       // Allies on lane l
       for (let c = 0; c < state.cols; c++) {
@@ -243,11 +312,19 @@ export class BattleRenderer {
       for (const e of laneEnemies) {
         const isAimed = Boolean(aimTarget && aimTarget.uid === e.uid);
         const badgePos = this.drawEnemy(ctx, m, e, toX, toLaneFootY, toLaneCenterY, state.time, isAimed, isManualFocus);
+        if (isAimed) {
+          aimBadgePos = {
+            x: badgePos.x,
+            y: badgePos.y,
+            isBossCharging: Boolean(e.isBoss && e.charging),
+          };
+        }
         if (e.isBoss && e.charging) {
           bossChargeBadges.push({
             x: badgePos.x,
             y: badgePos.y,
             sec: Math.ceil(Math.max(0, e.chargeRemaining)),
+            isAimed,
           });
         }
       }
@@ -294,9 +371,23 @@ export class BattleRenderer {
       ctx.restore();
     }
 
-    // 13. Boss Charging Shield Alert Badges (clean & unobstructed)
+    // 13. Pre-compute Single-Focus Active Target Prompt Callout layout so Boss Charge Badges never collide
+    const showActivePrompt =
+      state.phase === 'combat' &&
+      (state.overheatTimer || 0) <= 0 &&
+      Boolean(state.currentPrompt?.keys?.length);
+    const promptLayout = showActivePrompt
+      ? this.computeActivePromptLayout(ctx, m, state, aimBadgePos, isManualFocus)
+      : null;
+
+    // 13.5 Boss Charging Shield Alert Badges (clean & guaranteed non-overlapping with active prompt)
     for (const bc of bossChargeBadges) {
-      this.drawBossChargeBadge(ctx, m.W, m.H, bc.x, bc.y, bc.sec);
+      this.drawBossChargeBadge(ctx, m.W, m.H, bc.x, bc.y, bc.sec, promptLayout);
+    }
+
+    // 13.8 Unmistakable Single-Focus On-Canvas Active Target Prompt Callout (high Z-order)
+    if (promptLayout) {
+      this.drawActivePromptBadge(ctx, promptLayout, state);
     }
 
     // 14. Floating Combat Texts (single save/restore outside hot loop)
@@ -320,7 +411,7 @@ export class BattleRenderer {
     // 15. Compact Top Banner (Overheat, Overdrive, or Prep Banner inside top margin)
     if (state.overheatTimer > 0) {
       const sec = Math.max(1, Math.ceil(state.overheatTimer));
-      this.drawTopPill(ctx, m.W, `🔥 過熱冷卻 ${sec}秒`, 'rgba(194, 65, 12, 0.94)', '#fff');
+      this.drawTopPill(ctx, m.W, `🔥 過熱冷卻 ${sec} 秒`, 'rgba(194, 65, 12, 0.94)', '#fff');
     } else if (state.redOverdriveTimer > 0) {
       this.drawTopPill(ctx, m.W, '🔥 連擊加速中！', 'rgba(239, 68, 68, 0.94)', '#fff');
     } else if (state.phase === 'prep') {
@@ -342,58 +433,679 @@ export class BattleRenderer {
     ctx.font = '800 13px "Noto Sans TC", sans-serif';
     const w = Math.max(170, ctx.measureText(text).width + 28);
     ctx.fillStyle = bgColor;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.lineWidth = 2;
     this.roundRect(ctx, W / 2 - w / 2, 4, w, 22, 11);
     ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = fgColor;
     ctx.textAlign = 'center';
     ctx.fillText(text, W / 2, 19);
     ctx.restore();
   }
 
-  drawGrid(ctx, m, theme, state) {
+  // ============================================================
+  // Part A: Offscreen-Cached Scenic Battlefield Map & Atmosphere
+  // ============================================================
+  drawStaticBackdropCached(ctx, m, themeKey, theme, state) {
+    const bgImg = getSprite(`bg:${themeKey}`);
+    const bgLoaded = Boolean(bgImg);
+    const specialCells = state.stage?.specialCells || [];
+    const baseEvo = state.baseEvoStage || 0;
+    const specialSig = specialCells.map((sc) => `${sc.lane},${sc.col},${sc.type}`).join('|');
+    const cacheKey = `${m.W}x${m.H}:${this.dpr}:${themeKey}:${m.lanes}x${m.cols}:${bgLoaded ? 1 : 0}:${baseEvo}:${specialSig}`;
+
+    if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+      if (!this._bgCache) {
+        this._bgCache = document.createElement('canvas');
+      }
+      if (this._bgCacheKey !== cacheKey) {
+        const pw = Math.max(1, Math.round(m.W * this.dpr));
+        const ph = Math.max(1, Math.round(m.H * this.dpr));
+        if (this._bgCache.width !== pw || this._bgCache.height !== ph) {
+          this._bgCache.width = pw;
+          this._bgCache.height = ph;
+        }
+        const bctx = this._bgCache.getContext('2d');
+        if (bctx) {
+          bctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+          bctx.clearRect(0, 0, m.W, m.H);
+          this.paintStaticBattlefield(bctx, m, themeKey, theme, bgImg, baseEvo, specialCells);
+          this._bgCacheKey = cacheKey;
+        }
+      }
+      if (this._bgCacheKey === cacheKey) {
+        ctx.drawImage(this._bgCache, 0, 0, m.W, m.H);
+        return;
+      }
+    }
+
+    this.paintStaticBattlefield(ctx, m, themeKey, theme, bgImg, baseEvo, specialCells);
+  }
+
+  paintStaticBattlefield(ctx, m, themeKey, theme, bgImg, baseEvo, specialCells) {
+    // (a) Full-canvas Stage WebP Backdrop (aspect-cover) or Rich Procedural Horizon Fallback
+    if (bgImg) {
+      const imgAspect = bgImg.naturalWidth / bgImg.naturalHeight;
+      const canvasAspect = m.W / m.H;
+      let dw = m.W;
+      let dh = m.H;
+      let dx = 0;
+      let dy = 0;
+      if (canvasAspect > imgAspect) {
+        dw = m.W;
+        dh = m.W / imgAspect;
+        dy = (m.H - dh) * 0.35;
+      } else {
+        dh = m.H;
+        dw = m.H * imgAspect;
+        dx = (m.W - dw) * 0.5;
+      }
+      ctx.drawImage(bgImg, dx, dy, dw, dh);
+    } else {
+      this.drawProceduralBackdrop(ctx, m, themeKey, theme);
+    }
+
+    // Subtle top readability vignette so horizon pills & floating callouts always pop
+    const topVignetteH = Math.max(54, m.boardY + 14);
+    const topShade = ctx.createLinearGradient(0, 0, 0, topVignetteH);
+    topShade.addColorStop(0, 'rgba(15, 23, 42, 0.22)');
+    topShade.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = topShade;
+    ctx.fillRect(0, 0, m.W, topVignetteH);
+
+    // Subtle board-area atmospheric wash so sprites/projectiles/HP bars pop cleanly
+    ctx.fillStyle = theme.boardWash;
+    ctx.fillRect(m.boardX, m.boardY, m.boardW, m.boardH);
+
+    // (b) Armored Left Fortress Bastion
+    this.drawLeftBastion(ctx, m, themeKey, theme, baseEvo);
+
+    // (c) Themed Right Invasion Frontier
+    this.drawRightFrontier(ctx, m, themeKey, theme);
+
+    // (d) Semi-Transparent Textured Tactical Grid Lanes & Outer Tactical Frame
+    this.drawStaticTacticalGrid(ctx, m, themeKey, theme, specialCells);
+  }
+
+  drawProceduralBackdrop(ctx, m, themeKey, theme) {
+    // 3-stop scenic sky gradient
+    const sky = ctx.createLinearGradient(0, 0, 0, m.H);
+    sky.addColorStop(0, theme.skyTop);
+    sky.addColorStop(0.28, theme.skyMid);
+    sky.addColorStop(0.62, theme.skyBot);
+    sky.addColorStop(1, theme.groundFallback);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, m.W, m.H);
+
+    // Celestial horizon glow disc (positioned off-center so it sits clear of top pill)
+    const sunX = themeKey === 'fortress' ? m.W * 0.78 : m.W * 0.24;
+    const sunY = Math.max(16, m.boardY * 0.48);
+    ctx.fillStyle = themeKey === 'fortress' ? 'rgba(216, 180, 254, 0.2)' : 'rgba(254, 249, 195, 0.28)';
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = themeKey === 'fortress' ? 'rgba(243, 232, 255, 0.42)' : 'rgba(254, 240, 138, 0.52)';
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    const horizonY = m.boardY + 6;
+    // Far layered silhouettes
+    ctx.fillStyle = theme.horizonFar;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY);
+    if (themeKey === 'canyon') {
+      // Stepped mesas
+      for (let x = 0; x <= m.W; x += 90) {
+        const h = 14 + (Math.floor(x / 90) % 3) * 8;
+        ctx.lineTo(x + 12, horizonY - h);
+        ctx.lineTo(x + 68, horizonY - h);
+        ctx.lineTo(x + 82, horizonY - 4);
+      }
+    } else if (themeKey === 'skybridge' || themeKey === 'port') {
+      // Distant skyline towers / harbor cranes
+      for (let x = 0; x <= m.W; x += 64) {
+        const idx = Math.floor(x / 64);
+        const h = 10 + ((idx * 19) % 22);
+        ctx.lineTo(x + 6, horizonY - h);
+        ctx.lineTo(x + 42, horizonY - h);
+        ctx.lineTo(x + 46, horizonY - 5);
+      }
+    } else if (themeKey === 'fortress') {
+      // Jagged citadel spires
+      for (let x = 0; x <= m.W; x += 56) {
+        const idx = Math.floor(x / 56);
+        const h = 14 + ((idx * 17) % 20);
+        ctx.lineTo(x + 28, horizonY - h);
+        ctx.lineTo(x + 56, horizonY - 4);
+      }
+    } else {
+      // Rolling meadow mountain ridges
+      for (let x = 0; x <= m.W; x += 48) {
+        const y = horizonY - 14 - Math.sin(x * 0.015 + 0.8) * 10 - Math.cos(x * 0.032) * 5;
+        ctx.lineTo(x, y);
+      }
+    }
+    ctx.lineTo(m.W, horizonY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Near horizon ridge
+    ctx.fillStyle = theme.horizonNear;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 4);
+    for (let x = 0; x <= m.W; x += 44) {
+      const y = horizonY - 5 - Math.sin(x * 0.022 + 2.1) * 6;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(m.W, horizonY + 4);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  drawLeftBastion(ctx, m, themeKey, theme, baseEvo) {
+    const bx = 0;
+    const by = m.boardY - 6;
+    const bw = m.boardX;
+    const bh = m.boardH + 12;
+
+    // Metallic dark armor bulkhead gradient
+    const wallGrad = ctx.createLinearGradient(0, 0, bw, 0);
+    wallGrad.addColorStop(0, theme.gateDark);
+    wallGrad.addColorStop(0.68, theme.gateMid);
+    wallGrad.addColorStop(1, theme.gateLight);
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(bx, by, bw, bh);
+
+    // Subtle metallic vertical sheen & bevel highlight strip
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(4, by + 2, 3, bh - 4);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.fillRect(bx, by, bw, 3);
+
+    // Evolved Base Emblem / Turret Cornice Motif along top-left bastion
+    const corniceH = Math.min(24, Math.max(16, m.boardY - 12));
+    const corniceY = Math.max(4, by - corniceH + 2);
+    const corniceW = Math.max(44, bw - 2);
+    ctx.fillStyle = theme.gateDark;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(2, by + 1);
+    ctx.lineTo(2, corniceY + 5);
+    ctx.lineTo(10, corniceY);
+    ctx.lineTo(corniceW - 8, corniceY);
+    ctx.lineTo(corniceW, corniceY + 7);
+    ctx.lineTo(corniceW, by + 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cornice bevel highlight & evolution crest chevrons
+    const crestColor = baseEvo >= 2 ? '#facc15' : baseEvo >= 1 ? '#38bdf8' : theme.railColor;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.fillRect(10, corniceY + 2, Math.max(12, corniceW - 22), 2);
+    const emblemCx = corniceW * 0.46;
+    const emblemCy = corniceY + corniceH * 0.56;
+    ctx.fillStyle = crestColor;
+    ctx.beginPath();
+    ctx.moveTo(emblemCx, emblemCy - 6);
+    ctx.lineTo(emblemCx + 9, emblemCy);
+    ctx.lineTo(emblemCx, emblemCy + 5);
+    ctx.lineTo(emblemCx - 9, emblemCy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(emblemCx, emblemCy - 0.5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    if (baseEvo >= 1) {
+      // Twin armored flanking glow vents for evolved fortress
+      ctx.fillStyle = crestColor;
+      ctx.fillRect(emblemCx - 18, emblemCy - 2, 6, 3.5);
+      ctx.fillRect(emblemCx + 12, emblemCy - 2, 6, 3.5);
+    }
+
+    // Per-lane horizontal armored rib plates & glowing sweeper launch bay portals
+    const hazardW = 7;
+    const bayRight = bw - hazardW - 2;
+    for (let l = 0; l < m.lanes; l++) {
+      const ly = m.boardY + l * m.cellH;
+      // Recessed bay plate
+      ctx.fillStyle = 'rgba(9, 13, 26, 0.36)';
+      this.roundRect(ctx, 8, ly + 5, Math.max(16, bayRight - 10), m.cellH - 10, 6);
+      ctx.fill();
+
+      // Subtle glowing lane launch portal strip on inner edge
+      ctx.fillStyle = theme.railColor;
+      ctx.globalAlpha = 0.28;
+      ctx.fillRect(bayRight - 4, ly + 10, 3.5, Math.max(10, m.cellH - 20));
+      ctx.globalAlpha = 1;
+
+      // Armored horizontal rib divider between lanes
+      if (l > 0) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+        ctx.fillRect(0, ly - 2.5, bw - hazardW, 5);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        ctx.fillRect(2, ly - 1.5, bw - hazardW - 4, 1.5);
+      }
+    }
+
+    // Vertical hazard chevron trim along bastion wall edge (x = m.boardX - hazardW .. m.boardX)
+    const hx = m.boardX - hazardW;
     ctx.save();
+    ctx.beginPath();
+    ctx.rect(hx, m.boardY, hazardW, m.boardH);
+    ctx.clip();
+    ctx.fillStyle = theme.hazardB;
+    ctx.fillRect(hx, m.boardY, hazardW, m.boardH);
+    ctx.fillStyle = theme.hazardA;
+    for (let sy = m.boardY - hazardW; sy < m.boardY + m.boardH + hazardW; sy += 14) {
+      ctx.beginPath();
+      ctx.moveTo(hx, sy);
+      ctx.lineTo(hx + hazardW, sy + 6);
+      ctx.lineTo(hx + hazardW, sy + 12);
+      ctx.lineTo(hx, sy + 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Crisp outer armor seam separating bastion from board
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(hx, m.boardY, hazardW, m.boardH);
+  }
+
+  drawRightFrontier(ctx, m, themeKey, theme) {
+    const rx = m.boardX + m.boardW;
+    const rw = m.rightPad;
+
+    // Atmospheric dark gradient fade along right invasion frontier
+    const grad = ctx.createLinearGradient(rx, 0, m.W, 0);
+    grad.addColorStop(0, 'rgba(15, 23, 42, 0.14)');
+    grad.addColorStop(0.55, theme.rightTint);
+    grad.addColorStop(1, 'rgba(10, 14, 28, 0.74)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(rx, m.boardY - 2, rw, m.boardH + 4);
+
+    // Subtle vertical frontier boundary seam
+    ctx.fillStyle = theme.rightChevron;
+    ctx.globalAlpha = 0.35;
+    ctx.fillRect(rx + 2, m.boardY, 2, m.boardH);
+    ctx.globalAlpha = 1;
+
+    // Per-lane enemy entry glow markers + directional warning double-chevrons («)
+    const cx = rx + rw * 0.54;
+    ctx.strokeStyle = theme.rightChevron;
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    for (let l = 0; l < m.lanes; l++) {
+      const cy = m.boardY + (l + 0.5) * m.cellH;
+      // Glowing lane entry node bar right at the right edge of the lane
+      ctx.fillStyle = theme.rightChevron;
+      ctx.globalAlpha = 0.24;
+      ctx.beginPath();
+      ctx.ellipse(rx + 6, cy, 8, Math.min(20, m.cellH * 0.28), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Crisp left-pointing double warning chevrons
+      const ch = Math.min(9, m.cellH * 0.14);
+      for (const ox of [-5, 5]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + ox + 4, cy - ch);
+        ctx.lineTo(cx + ox - 3, cy);
+        ctx.lineTo(cx + ox + 4, cy + ch);
+        ctx.stroke();
+      }
+    }
+  }
+
+  drawStaticTacticalGrid(ctx, m, themeKey, theme, specialCells) {
+    // 1. Meadow top/bottom warm stone walkway edging (outside board frame)
+    if (themeKey === 'meadow') {
+      ctx.fillStyle = 'rgba(214, 211, 209, 0.72)';
+      ctx.fillRect(m.boardX, m.boardY - 5, m.boardW, 5);
+      ctx.fillRect(m.boardX, m.boardY + m.boardH, m.boardW, 5);
+      ctx.fillStyle = 'rgba(120, 113, 108, 0.45)';
+      for (let x = m.boardX + 24; x < m.boardX + m.boardW; x += 28) {
+        ctx.fillRect(x, m.boardY - 5, 2, 5);
+        ctx.fillRect(x, m.boardY + m.boardH, 2, 5);
+      }
+    }
+
+    // 2. Semi-transparent themed tiles + deterministic micro-textures
     for (let l = 0; l < m.lanes; l++) {
       const y = m.boardY + l * m.cellH;
-      const sweeperUsed = state.sweepers[l]?.state === 'used';
       for (let c = 0; c < m.cols; c++) {
         const x = m.boardX + c * m.cellW;
         ctx.fillStyle = (l + c) % 2 === 0 ? theme.tileA : theme.tileB;
         ctx.fillRect(x, y, m.cellW, m.cellH);
 
-        // Special terrain bonus cell highlight
-        const sc = state.getSpecialCell(l, c);
-        if (sc) {
-          ctx.fillStyle = sc.type === 'amplify' ? 'rgba(250, 204, 21, 0.28)' : 'rgba(56, 189, 248, 0.28)';
-          ctx.fillRect(x + 3, y + 3, m.cellW - 6, m.cellH - 6);
-          ctx.strokeStyle = sc.type === 'amplify' ? '#f59e0b' : '#0284c7';
-          ctx.lineWidth = 2;
+        // Subtle sunlit top inner bevel on every tile
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.fillRect(x + 1, y + 1, m.cellW - 2, 2);
+
+        // Theme-specific deterministic micro-textures
+        const h1 = cellHash(l, c, 1);
+        const h2 = cellHash(l, c, 2);
+        const h3 = cellHash(l, c, 3);
+
+        if (themeKey === 'meadow') {
+          // Soft emerald turf strip & tiny grass blade tufts
+          if (l % 2 === 0) {
+            ctx.fillStyle = 'rgba(254, 249, 195, 0.08)';
+            ctx.fillRect(x, y, m.cellW, m.cellH * 0.46);
+          }
+          ctx.strokeStyle = 'rgba(20, 83, 45, 0.34)';
+          ctx.lineWidth = 1.4;
+          for (let t = 0; t < 2; t++) {
+            const gx = x + 10 + cellHash(l, c, 10 + t) * Math.max(8, m.cellW - 20);
+            const gy = y + 14 + cellHash(l, c, 20 + t) * Math.max(8, m.cellH - 22);
+            ctx.beginPath();
+            ctx.moveTo(gx - 3, gy);
+            ctx.lineTo(gx - 5, gy - 5);
+            ctx.moveTo(gx, gy);
+            ctx.lineTo(gx + 1, gy - 6);
+            ctx.moveTo(gx + 3, gy);
+            ctx.lineTo(gx + 5, gy - 4);
+            ctx.stroke();
+          }
+        } else if (themeKey === 'canyon') {
+          // Warm sandstone bevel seams & tiny mesa pebbles
+          ctx.strokeStyle = 'rgba(124, 45, 18, 0.22)';
+          ctx.lineWidth = 1.2;
           ctx.strokeRect(x + 4, y + 4, m.cellW - 8, m.cellH - 8);
-          if (!state.grid[l][c] && sc.label) {
-            ctx.fillStyle = sc.type === 'amplify' ? '#92400e' : '#0c4a6e';
-            ctx.font = '900 11px "Noto Sans TC", sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText(sc.label, x + m.cellW / 2, y + m.cellH - 8);
+          ctx.fillStyle = 'rgba(124, 45, 18, 0.32)';
+          const px = x + 10 + h1 * Math.max(8, m.cellW - 20);
+          const py = y + 10 + h2 * Math.max(8, m.cellH - 20);
+          ctx.beginPath();
+          ctx.ellipse(px, py, 3.2, 1.8, h3 * 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(x + 12 + h2 * Math.max(8, m.cellW - 24), y + 12 + h3 * Math.max(8, m.cellH - 24), 1.6, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (themeKey === 'skybridge') {
+          // Sleek alloy deck plates with corner rivets & diagonal metal sheen
+          if ((l + c) % 2 === 0) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+            ctx.beginPath();
+            ctx.moveTo(x + 2, y + 2);
+            ctx.lineTo(x + m.cellW * 0.45, y + 2);
+            ctx.lineTo(x + 2, y + m.cellH * 0.45);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.fillStyle = 'rgba(30, 41, 59, 0.42)';
+          const inset = 6;
+          ctx.fillRect(x + inset, y + inset, 2.2, 2.2);
+          ctx.fillRect(x + m.cellW - inset - 2.2, y + inset, 2.2, 2.2);
+          ctx.fillRect(x + inset, y + m.cellH - inset - 2.2, 2.2, 2.2);
+          ctx.fillRect(x + m.cellW - inset - 2.2, y + m.cellH - inset - 2.2, 2.2, 2.2);
+        } else if (themeKey === 'port') {
+          // Weathered harbor concrete seam & subtle stipple + maritime left/right edge trim
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.16)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x + 6, y + m.cellH * (0.35 + h1 * 0.3));
+          ctx.lineTo(x + m.cellW - 6, y + m.cellH * (0.35 + h1 * 0.3));
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+          ctx.fillRect(x + 8 + h2 * Math.max(8, m.cellW - 16), y + 8 + h3 * Math.max(8, m.cellH - 16), 2.5, 2.5);
+          if (c === 0 || c === m.cols - 1) {
+            const ex = c === 0 ? x + 2 : x + m.cellW - 6;
+            ctx.fillStyle = 'rgba(250, 204, 21, 0.65)';
+            ctx.fillRect(ex, y + 4, 4, m.cellH * 0.38);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+            ctx.fillRect(ex, y + m.cellH * 0.52, 4, m.cellH * 0.38);
+          }
+        } else if (themeKey === 'fortress') {
+          // Medium-slate armored obsidian deck plates with recessed corner brackets
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.34)';
+          ctx.lineWidth = 1.5;
+          const bLen = 8;
+          ctx.beginPath();
+          ctx.moveTo(x + 5, y + 5 + bLen);
+          ctx.lineTo(x + 5, y + 5);
+          ctx.lineTo(x + 5 + bLen, y + 5);
+          ctx.moveTo(x + m.cellW - 5 - bLen, y + m.cellH - 5);
+          ctx.lineTo(x + m.cellW - 5, y + m.cellH - 5);
+          ctx.lineTo(x + m.cellW - 5, y + m.cellH - 5 - bLen);
+          ctx.stroke();
+          if (h1 > 0.55) {
+            ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
+            ctx.fillRect(x + m.cellW * 0.5 - 6, y + m.cellH - 5, 12, 2);
           }
         }
 
+        // Crisp cell border
         ctx.strokeStyle = theme.tileBorder;
         ctx.lineWidth = 1;
         ctx.strokeRect(x, y, m.cellW, m.cellH);
       }
+    }
+
+    // 3. Static recessed energy socket beneath special terrain cells
+    for (const sc of specialCells) {
+      if (sc.lane < 0 || sc.lane >= m.lanes || sc.col < 0 || sc.col >= m.cols) continue;
+      const sx = m.boardX + sc.col * m.cellW;
+      const sy = m.boardY + sc.lane * m.cellH;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+      this.roundRect(ctx, sx + 4, sy + 4, m.cellW - 8, m.cellH - 8, 7);
+      ctx.fill();
+    }
+
+    // 4. Crisp Lane Separator Rails with subtle depth bevels
+    for (let l = 1; l < m.lanes; l++) {
+      const ly = m.boardY + l * m.cellH;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.38)';
+      ctx.fillRect(m.boardX, ly - 1.5, m.boardW, 3);
+      ctx.fillStyle = theme.laneRail;
+      ctx.fillRect(m.boardX, ly - 0.5, m.boardW, 1.5);
+    }
+
+    // 5. Polished Outer Tactical Frame (#0f172a outer + metallic accent inner rim + corner brackets)
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(m.boardX, m.boardY, m.boardW, m.boardH);
+
+    ctx.strokeStyle = theme.frameAccent;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(m.boardX + 2, m.boardY + 2, m.boardW - 4, m.boardH - 4);
+    ctx.globalAlpha = 1;
+
+    // Corner armored bracket accents
+    ctx.strokeStyle = theme.frameAccent;
+    ctx.lineWidth = 2.5;
+    const cb = 12;
+    const x0 = m.boardX;
+    const y0 = m.boardY;
+    const x1 = m.boardX + m.boardW;
+    const y1 = m.boardY + m.boardH;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0 + cb);
+    ctx.lineTo(x0, y0);
+    ctx.lineTo(x0 + cb, y0);
+    ctx.moveTo(x1 - cb, y0);
+    ctx.lineTo(x1, y0);
+    ctx.lineTo(x1, y0 + cb);
+    ctx.moveTo(x0, y1 - cb);
+    ctx.lineTo(x0, y1);
+    ctx.lineTo(x0 + cb, y1);
+    ctx.moveTo(x1 - cb, y1);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x1, y1 - cb);
+    ctx.stroke();
+  }
+
+  drawAmbientAtmosphere(ctx, m, themeKey, time) {
+    // Single save/restore, zero shadowBlur, deterministic motion from state.time
+    ctx.save();
+    const skyH = Math.max(24, m.boardY - 4);
+
+    if (themeKey === 'meadow') {
+      // 3 slow drifting cel-shaded clouds in upper skyline
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.44)';
+      for (let i = 0; i < 3; i++) {
+        const cx = ((i * 340 + time * (7 + i * 2.4)) % (m.W + 140)) - 70;
+        const cy = 12 + (i % 2) * 11;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+        ctx.arc(cx + 12, cy - 3, 14, 0, Math.PI * 2);
+        ctx.arc(cx + 25, cy, 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 6 soft drifting golden sunlit motes
+      ctx.fillStyle = '#fef08a';
+      for (let i = 0; i < 6; i++) {
+        const mx = m.boardX + (((i * 173 + time * (12 + (i % 3) * 4)) % m.boardW) + m.boardW) % m.boardW;
+        const my = m.boardY + ((i * 67 + Math.sin(time * 1.4 + i * 1.9) * 18) % m.boardH + m.boardH) % m.boardH;
+        ctx.globalAlpha = 0.24 + (Math.sin(time * 2.5 + i * 1.7) * 0.5 + 0.5) * 0.24;
+        ctx.beginPath();
+        ctx.arc(mx, my, 2.2 + (i % 2) * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (themeKey === 'canyon') {
+      // 3 warm sunset clouds
+      ctx.fillStyle = 'rgba(255, 237, 213, 0.42)';
+      for (let i = 0; i < 3; i++) {
+        const cx = ((i * 360 + time * (6 + i * 2.2)) % (m.W + 160)) - 80;
+        const cy = 13 + (i % 2) * 10;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+        ctx.arc(cx + 14, cy - 2, 13, 0, Math.PI * 2);
+        ctx.arc(cx + 28, cy + 1, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 6 drifting amber dust specks
+      ctx.fillStyle = '#fdba74';
+      for (let i = 0; i < 6; i++) {
+        const dx = m.boardX + (((i * 191 + time * (22 + (i % 3) * 6)) % m.boardW) + m.boardW) % m.boardW;
+        const dy = m.boardY + ((i * 79 + Math.sin(time * 1.9 + i * 2.1) * 12) % m.boardH + m.boardH) % m.boardH;
+        ctx.globalAlpha = 0.26 + (Math.sin(time * 3 + i) * 0.5 + 0.5) * 0.22;
+        ctx.beginPath();
+        ctx.arc(dx, dy, 2 + (i % 2) * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (themeKey === 'skybridge') {
+      // 4 drifting high-altitude clouds
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.44)';
+      for (let i = 0; i < 4; i++) {
+        const cx = ((i * 270 + time * (10 + i * 2.5)) % (m.W + 150)) - 75;
+        const cy = 11 + (i % 2) * 12;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+        ctx.arc(cx + 13, cy - 3, 12, 0, Math.PI * 2);
+        ctx.arc(cx + 26, cy, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Subtle pulsing cyan deck node dots along top/bottom bridge frame
+      ctx.fillStyle = '#38bdf8';
+      for (let c = 0; c <= m.cols; c++) {
+        const nx = m.boardX + c * m.cellW;
+        const a = 0.24 + (Math.sin(time * 3.6 - c * 0.6) * 0.5 + 0.5) * 0.3;
+        ctx.globalAlpha = a;
+        ctx.beginPath();
+        ctx.arc(nx, m.boardY, 2.8, 0, Math.PI * 2);
+        ctx.arc(nx, m.boardY + m.boardH, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (themeKey === 'port') {
+      // Twinkling starlight dots in top sky
+      ctx.fillStyle = '#e0f2fe';
+      for (let i = 0; i < 12; i++) {
+        const sx = (i * 97 + 41) % m.W;
+        const sy = 6 + ((i * 23) % Math.max(12, skyH - 6));
+        ctx.globalAlpha = 0.22 + (Math.sin(time * 2.6 + i * 1.4) * 0.5 + 0.5) * 0.32;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.3 + (i % 2) * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Gentle harbor beacon glints in upper skyline
+      const beaconPulse = 0.22 + (Math.sin(time * 3.2) * 0.5 + 0.5) * 0.32;
+      ctx.globalAlpha = beaconPulse;
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(m.W * 0.86, Math.max(12, skyH * 0.52), 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.22 + (Math.cos(time * 2.4) * 0.5 + 0.5) * 0.3;
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(m.W * 0.17, Math.max(12, skyH * 0.58), 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (themeKey === 'fortress') {
+      // Twinkling violet stars in top sky
+      ctx.fillStyle = '#e9d5ff';
+      for (let i = 0; i < 14; i++) {
+        const sx = (i * 89 + 29) % m.W;
+        const sy = 5 + ((i * 19) % Math.max(12, skyH - 5));
+        ctx.globalAlpha = 0.24 + (Math.sin(time * 3.1 + i * 1.3) * 0.5 + 0.5) * 0.3;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.4 + (i % 2) * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 6 slow-rising glowing ember specks near the right invasion edge
+      const emberStartX = m.boardX + m.boardW * 0.82;
+      const emberSpanW = Math.max(24, m.W - emberStartX - 6);
+      for (let i = 0; i < 6; i++) {
+        const ex = emberStartX + ((i * 29 + Math.sin(time * 1.8 + i * 1.5) * 10) % emberSpanW + emberSpanW) % emberSpanW;
+        const travel = (time * (16 + (i % 3) * 6) + i * 54) % (m.boardH + 16);
+        const ey = m.boardY + m.boardH - travel;
+        ctx.fillStyle = i % 2 === 0 ? '#fb923c' : '#e879f9';
+        ctx.globalAlpha = 0.28 + (1 - travel / (m.boardH + 16)) * 0.26;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 2.2 + (i % 2) * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  drawGridDynamic(ctx, m, theme, state) {
+    ctx.save();
+    for (let l = 0; l < m.lanes; l++) {
+      const y = m.boardY + l * m.cellH;
+      const sweeperUsed = state.sweepers?.[l]?.state === 'used';
+      for (let c = 0; c < m.cols; c++) {
+        const sc = state.getSpecialCell(l, c);
+        if (!sc) continue;
+        const x = m.boardX + c * m.cellW;
+        const isAmp = sc.type === 'amplify';
+        ctx.fillStyle = isAmp ? 'rgba(250, 204, 21, 0.24)' : 'rgba(56, 189, 248, 0.24)';
+        this.roundRect(ctx, x + 4, y + 4, m.cellW - 8, m.cellH - 8, 7);
+        ctx.fill();
+        ctx.strokeStyle = isAmp ? '#facc15' : '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        if (!state.grid[l][c] && sc.label) {
+          ctx.font = '900 11px "Noto Sans TC", sans-serif';
+          const lw = Math.min(m.cellW - 10, Math.max(44, ctx.measureText(sc.label).width + 10));
+          const lx = x + m.cellW / 2;
+          const ly = y + m.cellH - 19;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+          this.roundRect(ctx, lx - lw / 2, ly, lw, 15, 6);
+          ctx.fill();
+          ctx.fillStyle = isAmp ? '#fde047' : '#7dd3fc';
+          ctx.textAlign = 'center';
+          ctx.fillText(sc.label, lx, ly + 11.5);
+        }
+      }
 
       // Red danger strip on left edge if this lane's sweeper was already consumed
       if (sweeperUsed) {
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.24)';
         ctx.fillRect(m.boardX, y, m.cellW * 0.25, m.cellH);
         ctx.fillStyle = '#ef4444';
         ctx.fillRect(m.boardX, y, 4, m.cellH);
       }
     }
-
-    // Crisp outer border around board
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(m.boardX, m.boardY, m.boardW, m.boardH);
     ctx.restore();
   }
 
@@ -1355,14 +2067,248 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawBossChargeBadge(ctx, W, H, x, y, sec) {
-    const label = `⚠️ 快破盾 ${sec}秒`;
+  computeActivePromptLayout(ctx, m, state, aimBadgePos, isManualFocus) {
+    const prompt = state.currentPrompt;
+    if (!prompt || !prompt.keys || prompt.keys.length === 0) return null;
+
+    const keys = prompt.keys;
+    const progress = Math.max(0, Math.min(keys.length, prompt.progress || 0));
+    const hasWordLabel = Boolean(prompt.wordLabel);
+    const chipGap = 5;
+
+    ctx.save();
+    let wordW = 0;
+    if (hasWordLabel) {
+      ctx.font = '900 22px "Noto Sans TC", sans-serif';
+      wordW = Math.ceil(ctx.measureText(prompt.wordLabel).width);
+    }
+
+    const chips = [];
+    let keysRowW = 0;
+    for (let i = 0; i < keys.length; i++) {
+      const isNext = i === progress;
+      const label = keys[i].label || '';
+      ctx.font = isNext ? '900 20px "Noto Sans TC", sans-serif' : '900 16px "Noto Sans TC", sans-serif';
+      const tw = ctx.measureText(label).width;
+      const cw = isNext ? Math.max(32, Math.ceil(tw) + 14) : Math.max(28, Math.ceil(tw) + 12);
+      const ch = isNext ? 32 : 28;
+      chips.push({ label, cw, ch, isDone: i < progress, isNext });
+      keysRowW += cw + (i > 0 ? chipGap : 0);
+    }
+    ctx.restore();
+
+    const padX = 12;
+    const padY = 8;
+    const wordH = hasWordLabel ? 26 : 0;
+    const wordGap = hasWordLabel ? 5 : 0;
+    const rowH = 32;
+    const w = Math.max(keysRowW, wordW) + padX * 2;
+    const h = padY * 2 + wordH + wordGap + rowH;
+    const hasTarget = Boolean(aimBadgePos);
+    const pointerH = hasTarget ? 9 : 0;
+
+    // Anchor cleanly above locked-on enemy (shifting above boss charge badge if charging)
+    // or near upper-center of the board when no enemy is on screen yet.
+    const rawCenterX = hasTarget ? aimBadgePos.x : m.boardX + m.boardW * 0.5;
+    const rawTopY = hasTarget
+      ? (aimBadgePos.isBossCharging ? aimBadgePos.y - 30 - h - pointerH : aimBadgePos.y - h - pointerH - 2)
+      : m.boardY + 34 - h * 0.5;
+
+    const minCenterX = m.boardX + w / 2 + 6;
+    const maxCenterX = m.W - w / 2 - 6;
+    const badgeX = minCenterX <= maxCenterX
+      ? Math.max(minCenterX, Math.min(maxCenterX, rawCenterX))
+      : m.boardX + (m.W - m.boardX) * 0.5;
+    const minTopY = 32;
+    const maxTopY = Math.max(minTopY, m.H - h - 8 - pointerH);
+    const badgeY = Math.max(minTopY, Math.min(maxTopY, rawTopY));
+
+    const bx = badgeX - w / 2;
+    const borderColor = aimBadgePos?.isBossCharging
+      ? '#ef4444'
+      : isManualFocus
+        ? '#22d3ee'
+        : '#facc15';
+
+    return {
+      prompt,
+      chips,
+      keysRowW,
+      chipGap,
+      hasWordLabel,
+      wordH,
+      wordGap,
+      rowH,
+      padY,
+      w,
+      h,
+      bx,
+      badgeX,
+      badgeY,
+      left: bx,
+      right: bx + w,
+      top: badgeY,
+      bottom: badgeY + h + pointerH,
+      hasTarget,
+      pointerH,
+      pointerTipX: hasTarget ? Math.max(bx + 16, Math.min(bx + w - 16, aimBadgePos.x)) : badgeX,
+      borderColor,
+    };
+  }
+
+  drawActivePromptBadge(ctx, layout, state) {
+    const {
+      prompt,
+      chips,
+      keysRowW,
+      chipGap,
+      hasWordLabel,
+      wordH,
+      wordGap,
+      rowH,
+      padY,
+      w,
+      h,
+      bx,
+      badgeX,
+      badgeY,
+      hasTarget,
+      pointerH,
+      pointerTipX,
+      borderColor,
+    } = layout;
+
+    const pulseA = 0.24 + (Math.sin((state.time || 0) * 7) * 0.5 + 0.5) * 0.34;
+    const r = 12;
+
+    ctx.save();
+
+    // Subtle pulsing outer attention ring (zero shadowBlur!)
+    ctx.globalAlpha = pulseA;
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 5;
+    this.roundRect(ctx, bx - 4, badgeY - 4, w + 8, h + 8, r + 4);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Downward pointer triangle (drawn with crisp dark outer outline + bright rim)
+    if (hasTarget) {
+      const py = badgeY + h;
+      ctx.fillStyle = borderColor;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pointerTipX - 8, py - 2);
+      ctx.lineTo(pointerTipX + 8, py - 2);
+      ctx.lineTo(pointerTipX, py + pointerH);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fill();
+    }
+
+    // Main capsule: dark outer outline + deep high-contrast navy fill + bright status border
+    ctx.fillStyle = 'rgba(11, 18, 36, 0.94)';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 6.5;
+    this.roundRect(ctx, bx, badgeY, w, h, r);
+    ctx.stroke();
+    ctx.fill();
+
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 2.8;
+    this.roundRect(ctx, bx, badgeY, w, h, r);
+    ctx.stroke();
+
+    // Seamless pointer inner fill over bottom border edge
+    if (hasTarget) {
+      const py = badgeY + h;
+      ctx.fillStyle = 'rgba(11, 18, 36, 0.94)';
+      ctx.beginPath();
+      ctx.moveTo(pointerTipX - 5.5, py - 2.5);
+      ctx.lineTo(pointerTipX + 5.5, py - 2.5);
+      ctx.lineTo(pointerTipX, py + pointerH - 3.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Bold radiant word label (e.g., 火箭 / 飛)
+    if (hasWordLabel) {
+      ctx.font = '900 22px "Noto Sans TC", sans-serif';
+      const wy = badgeY + padY + wordH * 0.5;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(prompt.wordLabel, badgeX, wy);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText(prompt.wordLabel, badgeX, wy);
+    }
+
+    // Individual key chips
+    let curX = badgeX - keysRowW * 0.5;
+    const rowCenterY = badgeY + padY + wordH + wordGap + rowH * 0.5;
+
+    for (let i = 0; i < chips.length; i++) {
+      const chip = chips[i];
+      const cy = rowCenterY - chip.ch * 0.5;
+
+      if (chip.isDone) {
+        ctx.fillStyle = '#22c55e';
+        this.roundRect(ctx, curX, cy, chip.cw, chip.ch, 7);
+        ctx.fill();
+        ctx.font = '900 16px "Noto Sans TC", sans-serif';
+        ctx.fillStyle = '#052e16';
+        ctx.fillText(chip.label, curX + chip.cw * 0.5, rowCenterY + 0.5);
+      } else if (chip.isNext) {
+        const enlarge = Boolean(state.enlargeHint);
+        ctx.fillStyle = enlarge ? '#ef4444' : '#facc15';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        this.roundRect(ctx, curX, cy, chip.cw, chip.ch, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '900 20px "Noto Sans TC", sans-serif';
+        ctx.fillStyle = enlarge ? '#ffffff' : '#0f172a';
+        ctx.fillText(chip.label, curX + chip.cw * 0.5, rowCenterY + 0.5);
+      } else {
+        ctx.fillStyle = '#334155';
+        this.roundRect(ctx, curX, cy, chip.cw, chip.ch, 7);
+        ctx.fill();
+        ctx.font = '900 16px "Noto Sans TC", sans-serif';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(chip.label, curX + chip.cw * 0.5, rowCenterY + 0.5);
+      }
+
+      curX += chip.cw + chipGap;
+    }
+
+    ctx.restore();
+  }
+
+  drawBossChargeBadge(ctx, W, H, x, y, sec, avoidRect = null) {
+    const label = `⚠️ 快破盾 ${sec} 秒`;
     ctx.save();
     ctx.font = '900 13px "Noto Sans TC", sans-serif';
     const w = Math.max(88, ctx.measureText(label).width + 18);
     const h = 24;
     const bx = Math.max(w / 2 + 8, Math.min(W - w / 2 - 8, x));
-    const by = Math.max(h + 26, Math.min(H - 8, y));
+    let by = Math.max(h + 26, Math.min(H - 8, y));
+
+    if (avoidRect) {
+      const overlapsX = bx + w / 2 > avoidRect.left - 4 && bx - w / 2 < avoidRect.right + 4;
+      const overlapsY = by > avoidRect.top - 4 && by - h < avoidRect.bottom + 4;
+      if (overlapsX && overlapsY) {
+        if (avoidRect.bottom + h + 6 <= H - 6) {
+          by = avoidRect.bottom + h + 6;
+        } else if (avoidRect.top - 6 >= h + 28) {
+          by = avoidRect.top - 6;
+        }
+      }
+    }
+
     ctx.fillStyle = 'rgba(153, 27, 27, 0.96)';
     ctx.strokeStyle = '#fde047';
     ctx.lineWidth = 2.5;
