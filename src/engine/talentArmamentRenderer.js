@@ -195,10 +195,13 @@ export function drawTalentArmamentFront(ctx, branch, opts) {
     ctx.lineTo(bx + hr * 0.45, by + hr * 0.76);
     ctx.stroke();
 
-    ctx.fillStyle = `rgba(224, 242, 254, ${pulse.toFixed(2)})`;
+    const prevAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = prevAlpha * pulse;
+    ctx.fillStyle = '#e0f2fe';
     ctx.beginPath();
     ctx.arc(bx, by, hr * 0.22, 0, Math.PI * 2);
     ctx.fill();
+    ctx.globalAlpha = prevAlpha;
     return;
   }
 

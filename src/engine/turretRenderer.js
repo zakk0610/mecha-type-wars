@@ -3,16 +3,10 @@
 // - Enemy Fortress: 5 unique mechanical-beast silhouettes (shock, lava, frost, pierce, super) facing LEFT
 // Performance invariants: zero ctx.shadowBlur, single ctx.save()/restore() per turret.
 
-function roundRectPath(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rad);
-  ctx.arcTo(x + w, y + h, x, y + h, rad);
-  ctx.arcTo(x, y + h, x, y, rad);
-  ctx.arcTo(x, y, x + w, y, rad);
-  ctx.closePath();
-}
+import { roundRect as roundRectPath } from './vfxRenderer.js';
+
+const PLAYER_PIERCE_COILS = [16, 29, 42];
+const ENEMY_PIERCE_COILS = [-22, -34, -46];
 
 export function drawPlayerBaseTurret(ctx, tx, ty, opts = {}) {
   const {
@@ -237,8 +231,8 @@ export function drawPlayerBaseTurret(ctx, tx, ty, opts = {}) {
 
     // 3 Accelerator coil rings
     ctx.fillStyle = bodyTone;
-    for (const rx of [16, 29, 42]) {
-      roundRectPath(ctx, rx, -12, 6, 24, 2.5);
+    for (let i = 0; i < PLAYER_PIERCE_COILS.length; i++) {
+      roundRectPath(ctx, PLAYER_PIERCE_COILS[i], -12, 6, 24, 2.5);
       ctx.fill();
       ctx.stroke();
     }
@@ -577,8 +571,8 @@ export function drawEnemyFortressTurret(ctx, etx, ety, opts = {}) {
     ctx.fillRect(-49, -2.5, 40, 5);
 
     ctx.fillStyle = '#ea580c';
-    for (const rx of [-22, -34, -46]) {
-      roundRectPath(ctx, rx, -11.5, 5.5, 23, 2);
+    for (let i = 0; i < ENEMY_PIERCE_COILS.length; i++) {
+      roundRectPath(ctx, ENEMY_PIERCE_COILS[i], -11.5, 5.5, 23, 2);
       ctx.fill();
       ctx.stroke();
     }

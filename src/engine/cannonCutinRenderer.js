@@ -8,6 +8,73 @@ function easeOutCubic(t) {
   return 1 - inv * inv * inv;
 }
 
+export function hexToRgba(color, alpha) {
+  if (typeof color !== 'string') return `rgba(56, 189, 248, ${alpha})`;
+  const c = color.trim();
+  if (c.startsWith('#')) {
+    let hex = c.slice(1);
+    if (hex.length === 3 || hex.length === 4) {
+      hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+    }
+    if (hex.length === 6 || hex.length === 8) {
+      const r = parseInt(hex.slice(0, 2), 16);
+      const g = parseInt(hex.slice(2, 4), 16);
+      const b = parseInt(hex.slice(4, 6), 16);
+      if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+    }
+  }
+  return c;
+}
+
+const _playerGradCache = { ctx: null, key: '', washGrad: null, textScrim: null };
+const _enemyGradCache = { ctx: null, key: '', washGrad: null, textScrim: null };
+
+function getPlayerCutinGradients(ctx, W, H, beamColor) {
+  const key = `${W}x${H}:${beamColor}`;
+  if (_playerGradCache.ctx === ctx && _playerGradCache.key === key) {
+    return _playerGradCache;
+  }
+  const washGrad = ctx.createLinearGradient(W * 0.48, 0, W, 0);
+  washGrad.addColorStop(0, 'rgba(0,0,0,0)');
+  washGrad.addColorStop(0.65, hexToRgba(beamColor, 0.22));
+  washGrad.addColorStop(1, hexToRgba(beamColor, 0.53));
+
+  const textScrim = ctx.createLinearGradient(0, H * 0.56, W * 0.58, H * 0.92);
+  textScrim.addColorStop(0, 'rgba(5, 8, 18, 0.86)');
+  textScrim.addColorStop(0.7, 'rgba(5, 8, 18, 0.48)');
+  textScrim.addColorStop(1, 'rgba(5, 8, 18, 0)');
+
+  _playerGradCache.ctx = ctx;
+  _playerGradCache.key = key;
+  _playerGradCache.washGrad = washGrad;
+  _playerGradCache.textScrim = textScrim;
+  return _playerGradCache;
+}
+
+function getEnemyCutinGradients(ctx, W, beamColor) {
+  const key = `${W}:${beamColor}`;
+  if (_enemyGradCache.ctx === ctx && _enemyGradCache.key === key) {
+    return _enemyGradCache;
+  }
+  const washGrad = ctx.createLinearGradient(0, 0, W * 0.54, 0);
+  washGrad.addColorStop(0, hexToRgba(beamColor, 0.55));
+  washGrad.addColorStop(0.5, hexToRgba(beamColor, 0.22));
+  washGrad.addColorStop(1, 'rgba(0,0,0,0)');
+
+  const textScrim = ctx.createLinearGradient(W * 0.42, 0, W, 0);
+  textScrim.addColorStop(0, 'rgba(8, 5, 16, 0)');
+  textScrim.addColorStop(0.45, 'rgba(8, 5, 16, 0.52)');
+  textScrim.addColorStop(1, 'rgba(8, 5, 16, 0.88)');
+
+  _enemyGradCache.ctx = ctx;
+  _enemyGradCache.key = key;
+  _enemyGradCache.washGrad = washGrad;
+  _enemyGradCache.textScrim = textScrim;
+  return _enemyGradCache;
+}
+
 export function drawCannonCutin(ctx, W, H, cutin) {
   if (!cutin || cutin.timer <= 0 || cutin.duration <= 0) return;
 
@@ -25,8 +92,10 @@ export function drawCannonCutin(ctx, W, H, cutin) {
   ctx.save();
 
   // 1. Full-canvas freeze backdrop dim
-  ctx.fillStyle = `rgba(6, 10, 22, ${(0.82 * enterEase).toFixed(3)})`;
+  ctx.globalAlpha = 0.82 * enterEase;
+  ctx.fillStyle = '#060a16';
   ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 1;
 
   // 2. Diagonal anime cut-in band geometry (full width, ~74% height with sharp slant)
   const bandTopL = H * 0.16;
@@ -72,19 +141,11 @@ export function drawCannonCutin(ctx, W, H, cutin) {
     ctx.drawImage(img, drawX, drawY, drawW, drawH);
   }
 
-  // Turret-element color wash along right muzzle side so knockback/freeze/pierce feel distinct
-  const washGrad = ctx.createLinearGradient(W * 0.48, 0, W, 0);
-  washGrad.addColorStop(0, 'rgba(0,0,0,0)');
-  washGrad.addColorStop(0.65, `${beamColor}38`);
-  washGrad.addColorStop(1, `${beamColor}88`);
+  // Cached turret-element color wash & bottom-left readability scrim
+  const { washGrad, textScrim } = getPlayerCutinGradients(ctx, W, H, beamColor);
   ctx.fillStyle = washGrad;
   ctx.fillRect(0, 0, W, H);
 
-  // Dark readability scrim on bottom-left for ultimate callout text
-  const textScrim = ctx.createLinearGradient(0, H * 0.56, W * 0.58, H * 0.92);
-  textScrim.addColorStop(0, 'rgba(5, 8, 18, 0.86)');
-  textScrim.addColorStop(0.7, 'rgba(5, 8, 18, 0.48)');
-  textScrim.addColorStop(1, 'rgba(5, 8, 18, 0)');
   ctx.fillStyle = textScrim;
   ctx.fillRect(0, H * 0.48, W * 0.65, H * 0.52);
 
@@ -205,8 +266,10 @@ export function drawCannonCutin(ctx, W, H, cutin) {
 
   // 5. Final 0.10s white-out flash seamlessly transitioning into cannon beam impact
   if (flashT > 0) {
-    ctx.fillStyle = `rgba(255, 255, 255, ${(flashT * 0.88).toFixed(3)})`;
+    ctx.globalAlpha = flashT * 0.88;
+    ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
   }
 
   ctx.restore();
@@ -276,19 +339,11 @@ export function drawEnemyCannonCutin(ctx, W, H, cutin) {
     ctx.drawImage(img, drawX, drawY, drawW, drawH);
   }
 
-  // Element-colored wash along left muzzle side so shock/lava/frost/pierce/super look distinct
-  const washGrad = ctx.createLinearGradient(0, 0, W * 0.54, 0);
-  washGrad.addColorStop(0, `${beamColor}8c`);
-  washGrad.addColorStop(0.5, `${beamColor}38`);
-  washGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  // Cached element-colored wash & right-side readability scrim
+  const { washGrad, textScrim } = getEnemyCutinGradients(ctx, W, beamColor);
   ctx.fillStyle = washGrad;
   ctx.fillRect(0, bandTopL - 10, W, bandH + H * 0.16);
 
-  // Dark readability scrim on right side for enemy callout text
-  const textScrim = ctx.createLinearGradient(W * 0.42, 0, W, 0);
-  textScrim.addColorStop(0, 'rgba(8, 5, 16, 0)');
-  textScrim.addColorStop(0.45, 'rgba(8, 5, 16, 0.52)');
-  textScrim.addColorStop(1, 'rgba(8, 5, 16, 0.88)');
   ctx.fillStyle = textScrim;
   ctx.fillRect(W * 0.36, bandTopL - 10, W * 0.66, bandH + H * 0.16);
 

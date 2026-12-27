@@ -274,19 +274,11 @@ export function getTurretSprite(turretId) {
   return getSprite(`turret:${turretId}`);
 }
 
-export function getMechaSprite(unitId, evoStage = 0, form = null) {
-  if (MECHA_COMBINER_SPRITE_URLS[unitId]) {
-    return getSprite(`ally:${unitId}`);
-  }
-  const variant = resolveMechaVisualVariant(unitId, evoStage, form);
-  if (variant === 'humanoid_evo' && MECHA_HUMANOID_EVO_SPRITE_URLS[unitId]) {
-    return getSprite(`ally:${unitId}:humanoid_evo`) || getSprite(`ally:${unitId}:humanoid`) || getSprite(`ally:${unitId}`);
-  }
-  if (variant === 'humanoid' && MECHA_HUMANOID_SPRITE_URLS[unitId]) {
-    return getSprite(`ally:${unitId}:humanoid`) || getSprite(`ally:${unitId}`);
-  }
-  if (variant === 'evo' && MECHA_EVO_SPRITE_URLS[unitId]) {
-    return getSprite(`ally:${unitId}:evo`) || getSprite(`ally:${unitId}`);
-  }
-  return getSprite(`ally:${unitId}`);
+export function getMechaSprite(unitId, evoStage = 0, form = null, cachedKey = null) {
+  const key = cachedKey || getMechaSpriteKey(unitId, evoStage, form);
+  return (
+    getSprite(key) ||
+    (key.endsWith(':humanoid_evo') ? getSprite(`ally:${unitId}:humanoid`) : null) ||
+    getSprite(`ally:${unitId}`)
+  );
 }
