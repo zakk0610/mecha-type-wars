@@ -19,10 +19,17 @@
 
 body {
   margin: 0;
-  font-family: "Noto Sans TC", system-ui, -apple-system, sans-serif;
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
   background: linear-gradient(160deg, #0f172a 0%, #1e293b 55%, #172554 100%);
   color: #f8fafc;
   min-height: 100vh;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 #app {
@@ -1494,10 +1501,19 @@ textarea.save-box {
   box-shadow: 0 0 0 3px #facc15, 0 0 16px rgba(250, 204, 21, 0.75);
 }
 
-.locked-card,
-.locked-unit {
+.stage-card.locked-card {
   opacity: 0.76;
   filter: saturate(0.45);
+}
+
+.turret-card.locked-card,
+.locked-unit {
+  opacity: 0.9;
+  border-color: #334155;
+}
+
+.locked-unit .hangar-bay {
+  filter: saturate(0.35) brightness(0.86);
 }
 
 .unlock-row {
@@ -1519,14 +1535,16 @@ textarea.save-box {
 }
 
 .unlock-cond {
-  font-size: 12px;
-  font-weight: 800;
-  color: #94a3b8;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #cbd5e1;
 }
 
 .btn-sm {
   padding: 5px 10px;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 700;
   border-radius: 9px;
 }
 
@@ -2193,8 +2211,10 @@ body {
 }
 
 .hangar-unit-title {
-  font-weight: 900;
+  font-weight: 700;
   font-size: 17px;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
   color: #f8fafc;
 }
 
@@ -2202,22 +2222,29 @@ body {
   color: #ffffff;
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 13px;
-  font-weight: 900;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
   border: 1.5px solid rgba(255, 255, 255, 0.35);
+  text-shadow: 0 1px 0 rgba(15, 23, 42, 0.55);
 }
 
 .hangar-unit-role {
   font-size: 13px;
-  font-weight: 800;
-  color: #7dd3fc;
-  margin-top: 4px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: #bae6fd;
+  margin-top: 2px;
 }
 
 .hangar-unit-stats {
-  font-size: 13px;
-  font-weight: 800;
-  color: #e2e8f0;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  color: #f1f5f9;
   margin-top: 6px;
 }
 
@@ -2227,74 +2254,80 @@ body {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .form-toggle-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
   border: 1.5px solid #38bdf8;
-  background: rgba(15, 23, 42, 0.9);
-  color: #94a3b8;
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1.4;
+  background: #0f172a;
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
   cursor: var(--cursor-mecha-pointer);
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .form-toggle-pill.is-beast {
   border-color: #fb923c;
-  background: rgba(67, 20, 7, 0.85);
+  background: #3b1307;
 }
 
 .form-toggle-pill .is-active {
   color: #f8fafc;
+  font-weight: 700;
 }
 
 .form-toggle-pill.is-humanoid .is-active {
-  color: #38bdf8;
+  color: #7dd3fc;
 }
 
 .form-toggle-pill.is-beast .is-active {
-  color: #fdba74;
+  color: #fed7aa;
 }
 
 .form-toggle-sep {
-  opacity: 0.45;
+  opacity: 0.5;
 }
 
 .form-track-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  gap: 3px;
+  padding: 3px 9px;
   border-radius: 999px;
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1.4;
-  border: 1px solid #334155;
-  background: rgba(15, 23, 42, 0.78);
-  color: #cbd5e1;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  border: 1px solid #475569;
+  background: #0f172a;
+  color: #e2e8f0;
 }
 
 .form-track-pill.is-native-beast {
   border-color: #f97316;
-  color: #fed7aa;
-  background: rgba(67, 20, 7, 0.72);
+  color: #ffedd5;
+  background: #3b1307;
 }
 
 .form-track-pill.is-pure-humanoid {
   border-color: #60a5fa;
-  color: #bfdbfe;
-  background: rgba(23, 37, 84, 0.72);
+  color: #dbeafe;
+  background: #172554;
 }
 
 .form-track-pill.is-locked {
-  border-color: #475569;
-  color: #94a3b8;
+  border-color: #64748b;
+  color: #cbd5e1;
+  background: #1e293b;
 }
 
 .info-star-grid {
@@ -2313,9 +2346,9 @@ body {
   grid-template-columns: 44px 1fr 44px;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
-  font-weight: 800;
-  color: #e2e8f0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #f1f5f9;
 }
 
 .info-star-label {
