@@ -906,7 +906,7 @@ export const ENEMY_TYPES = {
     kbCount: 2,
     possessCastDuration: 3.0,
     possessRange: 255,
-    possessCooldown: 4.0,
+    possessCooldown: 2.0,
     color: '#2e296e',
     accent: '#c06cff',
     scale: 1.22,

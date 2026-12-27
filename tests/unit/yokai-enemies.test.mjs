@@ -279,6 +279,7 @@ test('classic-only Menreiki (附身面靈機) has valid WebP sprite, 3-second ch
 
   assert.ok(ENEMY_TYPES.menreiki?.isYokai && ENEMY_TYPES.menreiki?.classicOnly, 'Classic ENEMY_TYPES must define classicOnly yokai menreiki');
   assert.equal(ENEMY_TYPES.menreiki.possessCastDuration, 3.0, 'Menreiki chant duration must be 3.0 seconds');
+  assert.equal(ENEMY_TYPES.menreiki.possessCooldown, 2.0, 'Menreiki interrupt cooldown must be 2.0 seconds');
   assert.equal(PVZ_ENEMY_TYPES.menreiki, undefined, 'Menreiki must remain Classic-only (not in PvZ)');
 
   const classicNormalSet = new Set(STAGES.flatMap((s) => s.waves.map((w) => w.type)));
@@ -359,7 +360,7 @@ test('classic-only Menreiki (附身面靈機) has valid WebP sprite, 3-second ch
   engKb.applyKnockback(mKb, 'enemy', 1.0);
   assert.equal(mKb.possessing, false, 'Knockback must interrupt Menreiki chant');
   assert.equal(mKb.possessTargetUid, null);
-  assert.ok(mKb.possessCd >= 3.5, 'Interrupted chant must enter cooldown');
+  assert.equal(mKb.possessCd, 2.0, 'Interrupted chant must enter 2s cooldown');
 
   // 3. Interrupt via Freeze Base Cannon & Burn Base Cannon
   for (const turretId of ['freeze', 'burn', 'pierce', 'knockback']) {

@@ -2086,7 +2086,7 @@ export class BattleEngine {
       blinkCd: def.blinkStepPx ? 0.65 : 0,
       possessCastDuration: def.possessCastDuration || 0,
       possessRange: def.possessRange || 0,
-      possessCooldown: def.possessCooldown || 4.0,
+      possessCooldown: def.possessCooldown || 2.0,
       possessCd: def.possessCastDuration ? 0.8 : 0,
       possessing: false,
       possessTargetUid: null,
@@ -2298,7 +2298,7 @@ export class BattleEngine {
     e.possessing = false;
     e.possessTargetUid = null;
     e.possessTimer = 0;
-    e.possessCd = e.possessCooldown || 4.0;
+    e.possessCd = e.possessCooldown || 2.0;
     const gy = this.renderer?.groundY || 320;
     const ay = this.renderer?.airY || 145;
     const ey = (e.flying ? ay : gy) - 34;
