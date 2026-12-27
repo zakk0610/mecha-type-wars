@@ -27,6 +27,9 @@ import {
   getEffectiveKbMode,
   getRewardMultiplier,
   recordKeyStat,
+  MYSTERY_CHEST_SPRINT_MIN_HITS,
+  MYSTERY_CHEST_ENDLESS_MIN_HITS,
+  canClaimMysteryChest,
 } from './storage.js';
 import { sound } from './audio.js';
 import { resolveMechaDefenseDamage } from './defense.js';
@@ -4248,8 +4251,14 @@ export class BattleEngine {
     this.stop();
     sound.setBgmMode('lobby');
     sound.duckBgmForSpeech(1400);
-    const isTrainingSuccess = this.trainingKind === 'sprint' || (this.trainingKind === 'endless' && this.endlessWave >= 2);
-    if (victory || isTrainingSuccess) sound.victory();
+    const resultVictory = this.trainingKind === 'sprint' ? true : Boolean(victory);
+    const chestEligible = canClaimMysteryChest({
+      victory: resultVictory,
+      trainingKind: this.trainingKind,
+      hits: this.hits,
+      endlessWave: this.endlessWave,
+    });
+    if (chestEligible) sound.victory();
     else sound.defeat();
 
     const accuracy = this.hits + this.misses > 0 ? Math.round((this.hits / (this.hits + this.misses)) * 100) : 100;
@@ -4273,23 +4282,37 @@ export class BattleEngine {
     let goldReward;
 
     if (this.trainingKind === 'sprint') {
-      rawBaseGold = Math.round(25 + Math.min(this.hits, 160) * 0.85);
-      baseBonusExp = Math.round(15 + Math.min(this.hits, 200) * 0.35);
-      feverGold = Math.round(Math.min(40, this.feverHits) * accMult);
-      goldReward = Math.round(rawBaseGold * multInfo.totalMult * accMult) + feverGold;
+      if (this.hits <= 0) {
+        rawBaseGold = 0;
+        baseBonusExp = 0;
+        goldReward = 0;
+      } else {
+        const participation = Math.min(1, this.hits / MYSTERY_CHEST_SPRINT_MIN_HITS);
+        rawBaseGold = Math.round(25 * participation + Math.min(this.hits, 160) * 0.85);
+        baseBonusExp = Math.round(15 * participation + Math.min(this.hits, 200) * 0.35);
+        feverGold = Math.round(Math.min(40, this.feverHits) * accMult);
+        goldReward = Math.round(rawBaseGold * multInfo.totalMult * accMult) + feverGold;
+      }
     } else if (this.trainingKind === 'endless') {
-      const w = Math.max(1, this.endlessWave);
-      const w1 = Math.min(w, 5);
-      const w2 = Math.max(0, Math.min(w, 12) - 5);
-      const w3 = Math.max(0, Math.min(w, 20) - 12);
-      const w4 = Math.max(0, w - 20);
-      rawBaseGold = Math.min(
-        420,
-        Math.round(20 + w1 * 24 + w2 * 14 + w3 * 7 + w4 * 2 + Math.min(this.kills, 150) * 0.4)
-      );
-      baseBonusExp = Math.round(15 + Math.min(w, 20) * 14);
-      feverGold = Math.round(Math.min(60, this.feverHits) * accMult);
-      goldReward = Math.round(rawBaseGold * multInfo.totalMult * accMult) + feverGold;
+      if (this.hits <= 0) {
+        rawBaseGold = 0;
+        baseBonusExp = 0;
+        goldReward = 0;
+      } else {
+        const w = Math.max(1, this.endlessWave);
+        const w1 = Math.min(w, 5);
+        const w2 = Math.max(0, Math.min(w, 12) - 5);
+        const w3 = Math.max(0, Math.min(w, 20) - 12);
+        const w4 = Math.max(0, w - 20);
+        const participation = Math.min(1, this.hits / MYSTERY_CHEST_ENDLESS_MIN_HITS);
+        rawBaseGold = Math.min(
+          420,
+          Math.round((20 + w1 * 24 + w2 * 14 + w3 * 7 + w4 * 2 + Math.min(this.kills, 150) * 0.4) * participation)
+        );
+        baseBonusExp = Math.round((15 + Math.min(w, 20) * 14) * participation);
+        feverGold = Math.round(Math.min(60, this.feverHits) * accMult);
+        goldReward = Math.round(rawBaseGold * multInfo.totalMult * accMult) + feverGold;
+      }
     } else {
       rawBaseGold = this.stage.rewardGold;
       baseBonusExp = victory ? 20 + this.stageTier * 8 + (this.isDemon ? 45 : 0) : 5;
@@ -4310,7 +4333,8 @@ export class BattleEngine {
     const bonusExp = Math.round(baseBonusExp * multInfo.expTotalMult);
 
     this.callbacks.onBattleEnd({
-      victory: this.trainingKind === 'sprint' ? true : victory,
+      victory: resultVictory,
+      chestEligible,
       stars,
       goldReward,
       rawBaseGold,

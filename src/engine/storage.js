@@ -501,6 +501,28 @@ export function getRewardMultiplier(save, kbModeOverride = null) {
   };
 }
 
+export const MYSTERY_CHEST_SPRINT_MIN_HITS = 25;
+export const MYSTERY_CHEST_ENDLESS_MIN_WAVE = 2;
+export const MYSTERY_CHEST_ENDLESS_MIN_HITS = 15;
+
+/**
+ * Determines whether a finished battle qualifies for the post-battle 3-crate mystery chest.
+ * Standard and Demon stages require victory; training modes require reaching their target with real typing.
+ * @param {{ victory?: boolean, trainingKind?: string | null, hits?: number, endlessWave?: number } | null | undefined} res
+ */
+export function canClaimMysteryChest(res) {
+  if (!res) return false;
+  const hits = Number(res.hits) || 0;
+  if (res.trainingKind === 'sprint') {
+    return Boolean(res.victory) && hits >= MYSTERY_CHEST_SPRINT_MIN_HITS;
+  }
+  if (res.trainingKind === 'endless') {
+    const wave = Number(res.endlessWave) || 1;
+    return wave >= MYSTERY_CHEST_ENDLESS_MIN_WAVE && hits >= MYSTERY_CHEST_ENDLESS_MIN_HITS;
+  }
+  return Boolean(res.victory);
+}
+
 /**
  * Builds the 3-crate post-battle mystery chest pool with an exact 1/3 chance of 0 reward.
  * Callers should pass unmultiplied baseGold scaled by repeatMult * accMult to avoid double-multiplying.

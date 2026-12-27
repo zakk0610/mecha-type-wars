@@ -63,6 +63,9 @@ import {
   recordBattleDailyProgress,
   claimDailyMission,
   claimDailyBonusChest,
+  MYSTERY_CHEST_SPRINT_MIN_HITS,
+  MYSTERY_CHEST_ENDLESS_MIN_WAVE,
+  canClaimMysteryChest,
   buildMysteryChestPool,
   toggleUnitForm,
 } from './engine/storage.js';
@@ -541,6 +544,11 @@ function renderStagesTab(container) {
       const hasGattaiTrio = (YOKAI_GATTAI_RECIPE.members || []).every((m) => stageEnemyIds.includes(m));
       const items = [
         { label: '💰 基礎獎勵', text: `${st.rewardGold} 金幣起（難度越高、開盲打獎越多）`, state: 'accent' },
+        ...(st.trainingKind === 'sprint'
+          ? [{ label: '🎁 寶箱條件', text: `打滿 ${MYSTERY_CHEST_SPRINT_MIN_HITS} 鍵即可開戰利品寶箱`, state: 'accent' }]
+          : st.trainingKind === 'endless'
+            ? [{ label: '🎁 寶箱條件', text: `守住第 ${MYSTERY_CHEST_ENDLESS_MIN_WAVE} 波以上即可開戰利品寶箱`, state: 'accent' }]
+            : []),
         ...(stageYokais.length > 0
           ? stageYokais.map((yk) => ({
             label: `👹 ${yk.name}（${yk.skillName}）`,
@@ -1909,27 +1917,32 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
     ...(unlocks?.newTurrets || []).map((t) => t.name),
   ];
 
-  // Variable Reward (RPE): 1-click mystery crate on victory or training completion (1/3 chance of 0!)
+  // Variable Reward (RPE): 1-click mystery crate only on stage clear or qualified training run (1/3 chance of 0!)
   // Uses unmultiplied rawBaseGold * repeatMult * accMult to avoid double-multiplying difficulty/blind bonuses.
-  const showChest = res.victory || isSprint || (isEndless && (res.endlessWave || 1) >= 2);
+  const showChest = canClaimMysteryChest(res);
   const rawBase = res.rawBaseGold ?? stage.rewardGold ?? 120;
   const crateBaseGold = Math.round(rawBase * (res.repeatMult ?? 1) * (res.accMult ?? 1));
-  const chestPool = buildMysteryChestPool(crateBaseGold, res.earnedExp);
+  const chestPool = showChest ? buildMysteryChestPool(crateBaseGold, res.earnedExp) : [];
 
+  const sprintQualified = isSprint && showChest;
+  const endlessQualified = isEndless && showChest;
   const titleIcon = isSprint
-    ? 'timer'
+    ? (sprintQualified ? 'timer' : 'shield')
     : isEndless
       ? 'infinity'
       : res.victory
         ? (stage.isDemon ? 'crown' : 'celebrate')
         : 'shield';
   const titleLabel = isSprint
-    ? '極速挑戰完成！'
+    ? (sprintQualified ? '極速挑戰完成！' : '再試一次！')
     : isEndless
       ? '防線結算！'
       : res.victory
         ? (stage.isDemon ? '魔王討伐！' : '任務勝利！')
         : '再試一次！';
+  const titleColor = (isSprint ? sprintQualified : isEndless ? endlessQualified : res.victory)
+    ? '#fde047'
+    : '#f87171';
 
   const multParts = [];
   if (res.rewardMult > 1) {
@@ -1956,7 +1969,7 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
 
   modal.innerHTML = `
     <div class="modal-card ${stage.isDemon ? 'modal-demon' : ''}">
-      <h2 class="ui-inline ui-inline-center" style="color:${res.victory || isSprint ? '#fde047' : '#f87171'}">
+      <h2 class="ui-inline ui-inline-center" style="color:${titleColor}">
         ${uiIcon(titleIcon, { size: 24 })}<span>${titleLabel}</span>
       </h2>
       <div class="result-stars-row">${starHtml}</div>

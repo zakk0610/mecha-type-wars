@@ -1505,5 +1505,49 @@ test('ultimate base cannons emit >= 80% screen-height mega beams covering both s
   assert.equal(shadowBlurTouched, false, 'Mega-cannon beam renderer must never use shadowBlur');
 });
 
+test('post-battle mystery chest eligibility blocks defeat and 0-hit AFK training runs', () => {
+  const runEnd = (stage, { hits = 0, misses = 0, victory = false, endlessWave = 1, kills = 0 }) => {
+    const cb = createStubCallbacks();
+    const eng = new BattleEngine(stage, createDefaultSave(), createStubRenderer(), cb.callbacks);
+    eng.running = true;
+    eng.hits = hits;
+    eng.misses = misses;
+    eng.kills = kills;
+    eng.endlessWave = endlessWave;
+    eng.finishBattle(victory);
+    return cb.events.end;
+  };
+
+  // Standard & Demon defeat never grants chest
+  const normalLoss = runEnd(STAGES[0], { hits: 40, victory: false });
+  assert.equal(normalLoss.chestEligible, false, 'Standard stage defeat must not be chest-eligible');
+  const demonLoss = runEnd(DEMON_STAGES[0], { hits: 60, victory: false });
+  assert.equal(demonLoss.chestEligible, false, 'Demon stage defeat must not be chest-eligible');
+  const normalWin = runEnd(STAGES[0], { hits: 30, victory: true });
+  assert.equal(normalWin.chestEligible, true, 'Standard stage victory must be chest-eligible');
+
+  // 60s Sprint blocks 0-hit AFK gold/exp/chest and unlocks chest at 25+ hits
+  const sprintAfk = runEnd(TRAINING_MODES[0], { hits: 0, victory: true });
+  assert.equal(sprintAfk.goldReward, 0, '0-hit AFK Sprint must yield 0 gold');
+  assert.equal(sprintAfk.bonusExp, 0, '0-hit AFK Sprint must yield 0 bonus exp');
+  assert.equal(sprintAfk.chestEligible, false, '0-hit AFK Sprint must not be chest-eligible');
+
+  const sprintPass = runEnd(TRAINING_MODES[0], { hits: 25, victory: true });
+  assert.ok(sprintPass.goldReward > 0, 'Qualified Sprint must grant gold');
+  assert.equal(sprintPass.chestEligible, true, '25+ hit Sprint must be chest-eligible');
+
+  // Endless blocks 0-hit AFK gold/chest and requires Wave 2+ with real typing
+  const endlessAfk = runEnd(TRAINING_MODES[1], { hits: 0, victory: false, endlessWave: 2 });
+  assert.equal(endlessAfk.goldReward, 0, '0-hit AFK Endless must yield 0 gold');
+  assert.equal(endlessAfk.chestEligible, false, '0-hit AFK Endless must not be chest-eligible');
+
+  const endlessWave1 = runEnd(TRAINING_MODES[1], { hits: 30, victory: false, endlessWave: 1 });
+  assert.equal(endlessWave1.chestEligible, false, 'Endless Wave 1 must not be chest-eligible');
+
+  const endlessPass = runEnd(TRAINING_MODES[1], { hits: 15, victory: false, endlessWave: 2, kills: 12 });
+  assert.ok(endlessPass.goldReward > 0, 'Qualified Endless run must grant gold');
+  assert.equal(endlessPass.chestEligible, true, 'Endless Wave 2+ with 15+ hits must be chest-eligible');
+});
+
 
 

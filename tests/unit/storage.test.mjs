@@ -347,7 +347,64 @@ test('daily missions, streak grace shield, turret upgrades, and difficulty x bli
   assert.equal(s.daily.shieldAvailable, false);
 });
 
-import { buildMysteryChestPool } from '../../src/engine/storage.js';
+import {
+  buildMysteryChestPool,
+  canClaimMysteryChest,
+  MYSTERY_CHEST_SPRINT_MIN_HITS,
+  MYSTERY_CHEST_ENDLESS_MIN_WAVE,
+  MYSTERY_CHEST_ENDLESS_MIN_HITS,
+} from '../../src/engine/storage.js';
+
+test('canClaimMysteryChest requires victory on standard/demon stages and real typing milestones in training modes', () => {
+  assert.equal(canClaimMysteryChest(null), false);
+  assert.equal(canClaimMysteryChest({ victory: false, hits: 50 }), false, 'Defeat on normal stage must never grant chest');
+  assert.equal(canClaimMysteryChest({ victory: false, isDemon: true, hits: 100 }), false, 'Defeat on demon stage must never grant chest');
+  assert.equal(canClaimMysteryChest({ victory: true, hits: 10 }), true, 'Victory on normal stage grants chest');
+
+  // 60s Sprint requires hitting at least MYSTERY_CHEST_SPRINT_MIN_HITS keys
+  assert.equal(
+    canClaimMysteryChest({ victory: true, trainingKind: 'sprint', hits: 0 }),
+    false,
+    '0-hit AFK sprint must not grant chest'
+  );
+  assert.equal(
+    canClaimMysteryChest({ victory: true, trainingKind: 'sprint', hits: MYSTERY_CHEST_SPRINT_MIN_HITS - 1 }),
+    false,
+    'Sprint below hit threshold must not grant chest'
+  );
+  assert.equal(
+    canClaimMysteryChest({ victory: true, trainingKind: 'sprint', hits: MYSTERY_CHEST_SPRINT_MIN_HITS }),
+    true,
+    'Sprint reaching hit threshold grants chest'
+  );
+
+  // Endless mode requires both wave >= 2 and real typing participation
+  assert.equal(
+    canClaimMysteryChest({ victory: false, trainingKind: 'endless', endlessWave: 1, hits: 50 }),
+    false,
+    'Endless Wave 1 defeat must not grant chest'
+  );
+  assert.equal(
+    canClaimMysteryChest({
+      victory: false,
+      trainingKind: 'endless',
+      endlessWave: MYSTERY_CHEST_ENDLESS_MIN_WAVE,
+      hits: MYSTERY_CHEST_ENDLESS_MIN_HITS - 1,
+    }),
+    false,
+    'Endless Wave 2+ with insufficient typing hits must not grant chest'
+  );
+  assert.equal(
+    canClaimMysteryChest({
+      victory: false,
+      trainingKind: 'endless',
+      endlessWave: MYSTERY_CHEST_ENDLESS_MIN_WAVE,
+      hits: MYSTERY_CHEST_ENDLESS_MIN_HITS,
+    }),
+    true,
+    'Endless Wave 2+ with sufficient typing hits grants chest'
+  );
+});
 
 test('1-star starter difficulty reduces EXP multiplier to 0.5x while keeping gold 1.0x, and mystery chest has exact 1/3 chance of 0 reward', () => {
   const s = createDefaultSave();
