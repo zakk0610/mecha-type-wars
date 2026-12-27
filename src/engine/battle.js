@@ -8,6 +8,10 @@
 
 import {
   MECHA_UNITS,
+  MECHA_COMBINERS,
+  COMBINE_ANIM_DURATION,
+  COMBINE_COOLDOWN,
+  COMBINE_FIELD_CAP,
   BASE_TURRETS,
   ENEMY_TYPES,
   YOKAI_GATTAI_RECIPE,
@@ -27,6 +31,7 @@ import {
   getDominantTalentBranch,
   getEffectiveKbMode,
   getRewardMultiplier,
+  getCombinerReadiness,
   recordKeyStat,
   MYSTERY_CHEST_SPRINT_MIN_HITS,
   MYSTERY_CHEST_ENDLESS_MIN_HITS,
@@ -192,6 +197,14 @@ export class BattleEngine {
     this.airdropsCollected = 0;
     this.cannonsFired = 0;
     this.gattaiKills = 0;
+    this.combinesTriggered = 0;
+    this.combineTitanKills = 0;
+
+    // Allied Mecha Combiner system (Golden typing prompt -> 1.1s star-circle fusion)
+    this.combineOffer = null; // { uid, def, memberUids, x, y, prompt }
+    this.allyCombineAnims = []; // active allied fusion animations
+    this.combineCooldown = 0;
+    this.combineBanner = null; // { def, timer, duration } non-blocking arrival banner
 
     // Entities & Combat Juice VFX
     this.allies = [];
@@ -327,6 +340,14 @@ export class BattleEngine {
     ) {
       used.add(this.airdrop.prompt.keys[0].code);
     }
+    if (
+      this.combineOffer &&
+      this.combineOffer.prompt &&
+      this.combineOffer.prompt.keys[0] &&
+      !(excludeTarget?.kind === 'combine' && excludeTarget.uid === this.combineOffer.uid)
+    ) {
+      used.add(this.combineOffer.prompt.keys[0].code);
+    }
     for (const gt of this.gimmickTargets) {
       if (!gt.prompt || !gt.prompt.keys[0]) continue;
       if (excludeTarget?.kind === 'gimmick' && excludeTarget.uid === gt.uid) continue;
@@ -353,6 +374,8 @@ export class BattleEngine {
         if (!stillAlive || !stillAlive.prompt) this.lockedTarget = null;
       } else if (this.lockedTarget.kind === 'airdrop') {
         if (!this.airdrop || this.airdrop.uid !== this.lockedTarget.uid) this.lockedTarget = null;
+      } else if (this.lockedTarget.kind === 'combine') {
+        if (!this.combineOffer || this.combineOffer.uid !== this.lockedTarget.uid) this.lockedTarget = null;
       } else if (this.lockedTarget.kind === 'gimmick') {
         const aliveGt = this.gimmickTargets.find((g) => g.uid === this.lockedTarget.uid);
         if (!aliveGt || !aliveGt.prompt) this.lockedTarget = null;
@@ -434,6 +457,9 @@ export class BattleEngine {
     if (this.lockedTarget.kind === 'airdrop') {
       return this.airdrop && this.airdrop.uid === this.lockedTarget.uid ? this.airdrop.prompt : null;
     }
+    if (this.lockedTarget.kind === 'combine') {
+      return this.combineOffer && this.combineOffer.uid === this.lockedTarget.uid ? this.combineOffer.prompt : null;
+    }
     if (this.lockedTarget.kind === 'gimmick') {
       const gt = this.gimmickTargets.find((g) => g.uid === this.lockedTarget.uid);
       return gt ? gt.prompt : null;
@@ -457,6 +483,9 @@ export class BattleEngine {
     }
     if (target.kind === 'airdrop' && this.airdrop) {
       return { x: this.airdrop.x, y: this.airdrop.y };
+    }
+    if (target.kind === 'combine' && this.combineOffer) {
+      return { x: this.combineOffer.x, y: this.combineOffer.y };
     }
     if (target.kind === 'gimmick') {
       const gt = this.gimmickTargets.find((g) => g.uid === target.uid);
@@ -509,6 +538,9 @@ export class BattleEngine {
     this.cannonCutin = null;
     this.enemyCannonCutin = null;
     this.gattaiAnims = [];
+    this.combineOffer = null;
+    this.allyCombineAnims = [];
+    this.combineBanner = null;
     this.geysers = [];
     this.gimmickTargets = [];
     this.windLightnings = [];
@@ -1002,7 +1034,15 @@ export class BattleEngine {
       }
     }
 
-    // 2. Match Airdrop & Shootable Stage Gimmick Targets first if player aims at them
+    // 2. Match Allied Combiner, Airdrop & Shootable Stage Gimmick Targets first if player aims at them
+    if (this.combineOffer && this.combineOffer.prompt) {
+      const cp = this.combineOffer.prompt;
+      if (cp.keys[cp.progress]?.code === code) {
+        this.lockedTarget = { kind: 'combine', uid: this.combineOffer.uid };
+        this.onCorrectKeystroke(code, cp, fromVirtual);
+        return;
+      }
+    }
     if (this.airdrop && this.airdrop.prompt) {
       const ap = this.airdrop.prompt;
       if (ap.keys[ap.progress]?.code === code) {
@@ -1396,6 +1436,14 @@ export class BattleEngine {
       if ((this.save?.totalAirdrops || 0) >= 10) {
         this.callbacks.onAchievementCheck?.({ maxCombo: this.maxCombo, bossBreaks: this.bossBreaks, kbMode: this.kbMode });
       }
+      return;
+    }
+
+    // 1.2 Allied Mecha Combiner Prompt Completed!
+    if (target.kind === 'combine' && this.combineOffer && this.combineOffer.uid === target.uid) {
+      const offer = this.combineOffer;
+      this.combineOffer = null;
+      this.startAllyCombine(offer);
       return;
     }
 
@@ -2741,7 +2789,7 @@ export class BattleEngine {
         .map((other) => other.possessTargetUid)
     );
     const candidates = this.allies.filter((a) => {
-      if (a.hp <= 0 || a.kbTimer > 0) return false;
+      if (a.hp <= 0 || a.kbTimer > 0 || a.isCombiner || a.merging) return false;
       if (alreadyTargeted.has(a.uid)) return false;
       const dist = caster.x - a.x;
       return dist >= -40 && dist <= range;
@@ -3031,6 +3079,11 @@ export class BattleEngine {
     if (this.enemyBaseHitFlash > 0) this.enemyBaseHitFlash = Math.max(0, this.enemyBaseHitFlash - dt);
     if (this.playerBaseHitFlash > 0) this.playerBaseHitFlash = Math.max(0, this.playerBaseHitFlash - dt);
     if (this.reactorTimer > 0) this.reactorTimer = Math.max(0, this.reactorTimer - dt);
+    if (this.combineCooldown > 0) this.combineCooldown = Math.max(0, this.combineCooldown - dt);
+    if (this.combineBanner) {
+      this.combineBanner.timer = Math.max(0, this.combineBanner.timer - dt);
+      if (this.combineBanner.timer <= 0) this.combineBanner = null;
+    }
 
     // 60s Speed Sprint countdown timer!
     if (this.trainingKind === 'sprint') {
@@ -3174,6 +3227,7 @@ export class BattleEngine {
     const ay = this.renderer?.airY || 145;
 
     for (const a of this.allies) {
+      if (a.merging) continue;
       if (a.attackAnim > 0) a.attackAnim = Math.max(0, a.attackAnim - dt * 3.4);
       if (a.hitFlash > 0) a.hitFlash = Math.max(0, a.hitFlash - dt);
       if (a.overdriveTimer > 0) a.overdriveTimer = Math.max(0, a.overdriveTimer - dt);
@@ -3248,6 +3302,19 @@ export class BattleEngine {
       if (a.attackCd > 0) a.attackCd -= dt * unitAspdMult * allyPowerMult;
       if (a.diveCd > 0) a.diveCd = Math.max(0, a.diveCd - dt * allyPowerMult);
       if (a.diveAnim > 0) a.diveAnim = Math.max(0, a.diveAnim - dt * 2.8);
+      if (a.isCombiner && a.signatureCd > 0) {
+        a.signatureCd = Math.max(0, a.signatureCd - dt * allyPowerMult);
+      }
+
+      // Allied Combiner periodic signature burst (gated by active typing reactor!)
+      if (reactorActive && a.isCombiner && a.signatureCd <= 0) {
+        const sigTarget = this.findNearestEnemy(a.x, Math.max(a.range + 90, 240), a.antiAir || a.typeId === 'combine_aegisblade', false);
+        if (sigTarget) {
+          a.signatureCd = 5.6;
+          a.attackAnim = 1;
+          this.triggerCombinerSignature(a, sigTarget);
+        }
+      }
 
       // Saber Signature Form: Blink-Dash past frontline straight to backline artillery / boss!
       if (reactorActive && a.typeId === 'saber' && a.dashCd <= 0) {
@@ -3283,9 +3350,9 @@ export class BattleEngine {
         }
       }
 
-      // Beam Mecha prioritizes flying targets first!
+      // Beam & Railcannon Combiner prioritize flying targets first!
       let target = null;
-      if (a.typeId === 'beam') {
+      if (a.typeId === 'beam' || a.typeId === 'combine_railcannon') {
         target = this.findNearestEnemy(a.x, a.range, true, true) || this.findNearestEnemy(a.x, a.range, true, false);
       } else {
         target = this.findNearestEnemy(a.x, a.range, a.antiAir, false);
@@ -3519,9 +3586,11 @@ export class BattleEngine {
       }
     }
 
-    // Check & advance Yokai Tri-Fusion (百鬼合體) animations!
+    // Check & advance Yokai Tri-Fusion (百鬼合體) and Allied Mecha Combiner animations!
     this.checkYokaiGattai();
     this.updateYokaiGattai(dt);
+    this.updateAllyCombineAnims(dt);
+    this.updateAllyCombineOffer();
 
     // Enemy Fortress anti-swarm ultimates & super-ultimate
     this.stepEnemyFortressUltimate(dt);
@@ -3626,8 +3695,403 @@ export class BattleEngine {
   }
 
   getAllyVisualScale(a) {
-    const evoScale = a.evoStage >= 2 ? 1.16 : a.evoStage >= 1 ? 1.08 : 1.0;
+    const evoScale = a.isCombiner ? (a.evoStage >= 2 ? 1.06 : 1.0) : (a.evoStage >= 2 ? 1.16 : a.evoStage >= 1 ? 1.08 : 1.0);
     return (a.scale || 1) * evoScale;
+  }
+
+  // ============================================================
+  // Allied Pure-Blood Dual-Mecha Combiner System (v5.5)
+  // ============================================================
+  updateAllyCombineOffer() {
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
+    const activeCombiners = this.allies.filter((a) => a.hp > 0 && a.isCombiner).length;
+
+    // Clear offer if cap reached, fusion in progress, or on cooldown
+    if (activeCombiners >= COMBINE_FIELD_CAP || this.allyCombineAnims.length > 0 || this.combineCooldown > 0) {
+      if (this.combineOffer) {
+        if (this.lockedTarget?.kind === 'combine') this.lockedTarget = null;
+        this.combineOffer = null;
+      }
+      return;
+    }
+
+    // Validate existing offer & update anchor position cleanly
+    if (this.combineOffer) {
+      const m1 = this.allies.find((a) => a.uid === this.combineOffer.memberUids[0] && a.hp > 0 && !a.merging);
+      const m2 = this.allies.find((a) => a.uid === this.combineOffer.memberUids[1] && a.hp > 0 && !a.merging);
+      if (!m1 || !m2) {
+        if (this.lockedTarget?.kind === 'combine') this.lockedTarget = null;
+        this.combineOffer = null;
+        this.emitHud();
+      } else {
+        this.combineOffer.x = Math.max(120, Math.min(840, Math.round((m1.x + m2.x) * 0.5)));
+        const topBase = m1.flying && m2.flying ? ay - 62 : gy - 118;
+        this.combineOffer.y = Math.max(54, topBase);
+        return;
+      }
+    }
+
+    // Scan MECHA_COMBINERS for an unlocked pair currently alive on the battlefield
+    for (const def of MECHA_COMBINERS) {
+      const readiness = getCombinerReadiness(this.save, def);
+      if (!readiness.unlocked) continue;
+      const picked = [];
+      for (const unitId of def.members) {
+        const cand = this.allies.find(
+          (a) => a.hp > 0 && !a.merging && !a.isCombiner && a.typeId === unitId
+        );
+        if (!cand) break;
+        picked.push(cand);
+      }
+      if (picked.length === def.members.length) {
+        const { lang, difficulty } = this.save.settings;
+        const used = this.getUsedFirstCodes();
+        const prompt = generateUniquePrompt(lang, difficulty, 1, used, false, {
+          keyStats: this.save.keyStats,
+          zone: this.save.settings?.typingZone || 'all',
+        });
+        const midX = Math.max(120, Math.min(840, Math.round((picked[0].x + picked[1].x) * 0.5)));
+        const midY = Math.max(54, def.flying ? ay - 62 : gy - 118);
+        this.combineOffer = {
+          uid: this.uidCounter++,
+          def,
+          memberUids: picked.map((m) => m.uid),
+          x: midX,
+          y: midY,
+          prompt,
+        };
+        sound.airdrop();
+        this.spawnText(midX, midY - 12, `✨ ${def.name}可合體！`, '#fde047', 16);
+        this.emitHud();
+        return;
+      }
+    }
+  }
+
+  startAllyCombine(offer) {
+    if (!offer || !offer.def) return false;
+    const liveMembers = offer.memberUids
+      .map((uid) => this.allies.find((a) => a.uid === uid && a.hp > 0 && !a.merging))
+      .filter(Boolean);
+    if (liveMembers.length < offer.def.members.length) return false;
+
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
+    const animId = this.uidCounter++;
+    const targetX = Math.max(140, Math.min(840, Math.round(liveMembers.reduce((s, m) => s + m.x, 0) / liveMembers.length)));
+    const targetY = offer.def.flying ? ay - 14 : gy - 54;
+    const startPositions = {};
+    for (const m of liveMembers) {
+      m.merging = true;
+      m.invulnTimer = Math.max(m.invulnTimer || 0, COMBINE_ANIM_DURATION + 0.3);
+      m.kbTimer = 0;
+      m.kbZ = 0;
+      m.kbRot = 0;
+      startPositions[m.uid] = { x: m.x, y: (m.flying ? ay : gy) - 36 };
+    }
+    this.allyCombineAnims.push({
+      id: animId,
+      def: offer.def,
+      memberUids: liveMembers.map((m) => m.uid),
+      memberStats: liveMembers.map((m) => ({
+        lv: m.lv || 5,
+        maxHp: m.maxHp || 150,
+        atk: m.atk || 24,
+      })),
+      startPositions,
+      targetX,
+      targetY,
+      elapsed: 0,
+      duration: COMBINE_ANIM_DURATION,
+    });
+    sound.combineStart();
+    this.triggerShake(8, 0.22);
+    this.spawnShockwave(targetX, targetY, '#facc15', 105);
+    this.spawnText(targetX, targetY - 68, '✨ 機甲合體！', '#fde047', 21);
+    return true;
+  }
+
+  updateAllyCombineAnims(dt) {
+    if (this.allyCombineAnims.length === 0) return;
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
+    const remaining = [];
+    for (const anim of this.allyCombineAnims) {
+      anim.elapsed += dt;
+      const p = Math.min(1, anim.elapsed / Math.max(0.05, anim.duration));
+      const ease = p * p * (3 - 2 * p);
+      const liveMembers = anim.memberUids
+        .map((uid) => this.allies.find((a) => a.uid === uid && a.hp > 0))
+        .filter(Boolean);
+      for (const m of liveMembers) {
+        const sp = anim.startPositions[m.uid];
+        if (sp) m.x = sp.x + (anim.targetX - sp.x) * ease;
+      }
+
+      if (anim.elapsed >= anim.duration) {
+        // Consume component units (immediately freeing their per-type unit caps!)
+        const memberSet = new Set(anim.memberUids);
+        this.allies = this.allies.filter((a) => !memberSet.has(a.uid));
+        const def = anim.def;
+        const sumHp = anim.memberStats.reduce((s, st) => s + st.maxHp, 0);
+        const sumAtk = anim.memberStats.reduce((s, st) => s + st.atk, 0);
+        const avgLv = Math.max(
+          5,
+          Math.ceil(anim.memberStats.reduce((s, st) => s + st.lv, 0) / Math.max(1, anim.memberStats.length))
+        );
+        const allMaxEvo = anim.memberStats.every((st) => st.lv >= 10);
+        const maxHp = Math.round(sumHp * (def.hpMult || 1.4));
+        const atk = Math.round(sumAtk * (def.atkMult || 1.42));
+        const initialShield = def.id === 'combine_aegisblade' ? Math.round(maxHp * 0.42) : Math.round(maxHp * 0.18);
+
+        const combiner = {
+          uid: this.uidCounter++,
+          typeId: def.id,
+          isCombiner: true,
+          combinerDef: def,
+          lv: avgLv,
+          evoStage: allMaxEvo ? 2 : 1,
+          form: 'humanoid',
+          track: 'combiner',
+          isBeast: false,
+          passiveId: null,
+          x: anim.targetX,
+          yJitter: 0,
+          hp: maxHp,
+          maxHp,
+          shieldHp: initialShield,
+          atk,
+          def: Math.round((def.baseDef || 8) + (avgLv - 1) * 0.7),
+          guardChance: def.guardChance ?? 0.55,
+          range: def.range,
+          speed: def.speed,
+          attackInterval: def.attackInterval,
+          attackCd: 0.2,
+          signatureCd: 2.2,
+          attackAnim: 1,
+          hitFlash: 0,
+          aoe: Boolean(def.aoe),
+          aoeRadius: def.aoeRadius || 80,
+          antiAir: Boolean(def.antiAir),
+          flying: Boolean(def.flying),
+          slowEffect: def.slowEffect || 0,
+          color: def.color,
+          accent: def.accent,
+          scale: def.scale,
+          kbCount: def.kbCount || 3,
+          kbRemaining: (def.kbCount || 3) - 1,
+          nextKbHp: maxHp * (((def.kbCount || 3) - 1) / (def.kbCount || 3)),
+          kbTimer: 0,
+          kbDuration: 0.4,
+          kbVx: 0,
+          kbHeight: 0,
+          kbZ: 0,
+          kbRot: 0,
+          overdriveTimer: 2.5,
+          invulnTimer: 0.9,
+          dashCd: 0,
+          diveCd: 0,
+          diveAnim: 0,
+          counterCd: 0,
+          guardTextCd: 0,
+          statusTextCd: 0,
+          freezeTimer: 0,
+          burnTimer: 0,
+          burnDps: 0,
+          burnTick: 0,
+          defBreakTimer: 0,
+          shockTimer: 0,
+          scarStacks: 0,
+          beastSoul: 0,
+          beastFrenzyTimer: 0,
+          linkHasteTimer: 0,
+          aceResonanceTick: 0,
+          survivedOnce: false,
+          merging: false,
+        };
+
+        this.allies.push(combiner);
+        this.combinesTriggered += 1;
+        if (this.save) {
+          this.save.totalCombines = (this.save.totalCombines || 0) + 1;
+        }
+        this.callbacks.onAchievementCheck?.({
+          maxCombo: this.maxCombo,
+          bossBreaks: this.bossBreaks,
+          kbMode: this.kbMode,
+          combinesTriggered: this.combinesTriggered,
+        });
+
+        // Heroic arrival shockwave & knockback around fusion point!
+        const arrivalY = def.flying ? ay - 12 : gy - 54;
+        const arrivalDmg = Math.round(atk * 1.15);
+        for (const e of this.enemies) {
+          if (e.hp > 0 && Math.abs(e.x - anim.targetX) <= 185) {
+            this.applyKnockback(e, 'enemy', 1.15);
+            this.damageEnemy(e, arrivalDmg, def.accent, true, false, false, false, true);
+          }
+        }
+
+        sound.combineFinish();
+        this.triggerShake(14, 0.36);
+        this.spawnShockwave(anim.targetX, arrivalY, '#facc15', 155);
+        this.spawnShockwave(anim.targetX, arrivalY, def.accent, 112);
+        this.spawnExplosion(anim.targetX, arrivalY, '#fde047', 20);
+        this.spawnText(anim.targetX, arrivalY - 82, `✨ ${def.name} 降臨！`, '#fde047', 23);
+
+        if (this.save?.settings?.cannonCutin !== false) {
+          this.combineBanner = { def, timer: 0.78, duration: 0.78 };
+        }
+
+        // Rival Clash Easter Egg if Yokai Combiner Boss is on field!
+        if (this.enemies.some((e) => e.hp > 0 && (e.isGattai || e.typeId === 'yokai_gattai'))) {
+          this.spawnShockwave(anim.targetX + 60, arrivalY, '#38e8ff', 135);
+          this.spawnText(anim.targetX + 45, arrivalY - 112, '⚡ 巨神對決！', '#38e8ff', 22);
+        }
+        this.emitHud();
+      } else {
+        remaining.push(anim);
+      }
+    }
+    this.allyCombineAnims = remaining;
+  }
+
+  triggerCombinerSignature(a, target) {
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
+    const vs = this.getAllyVisualScale(a);
+    const mx = a.x + Math.round(20 * vs);
+    const uy = a.flying ? ay - 14 : gy - Math.round(44 * vs);
+    const auraMult = this.getAceAuraMult(a);
+    const sigDmg = Math.round(a.atk * auraMult * 1.55);
+
+    if (a.typeId === 'combine_aegisblade') {
+      // 聖藍斷空斬: restore amber shield + shockwave pushback + giant ice-cyan sword wave!
+      a.shieldHp = Math.min(a.maxHp, (a.shieldHp || 0) + Math.round(a.maxHp * 0.22));
+      sound.slash();
+      sound.shieldHit();
+      this.spawnShockwave(a.x + 24, gy - 48, '#38e8ff', 110);
+      this.slashes.push({
+        kind: 'cross_slash',
+        x: a.x + 68,
+        y: gy - 54,
+        dir: 1,
+        radius: 64,
+        color: '#38e8ff',
+        accent: '#1d4ed8',
+        life: 0.28,
+        maxLife: 0.28,
+      });
+      this.beams.push({
+        x1: mx,
+        y1: uy,
+        x2: Math.min(955, a.x + 215),
+        y2: uy,
+        color: '#38e8ff',
+        width: 18,
+        life: 0.28,
+        maxLife: 0.28,
+      });
+      for (const e of this.enemies) {
+        if (e.hp > 0 && e.x >= a.x - 24 && e.x <= a.x + 215) {
+          if (!e.flying && Math.abs(e.x - a.x) <= 115) this.applyKnockback(e, 'enemy', 0.9);
+          this.damageEnemy(e, sigDmg, '#38e8ff', true, false, false, false, true);
+        }
+      }
+      this.spawnText(a.x, uy - 54, '⚔️ 聖藍斷空斬！', '#38e8ff', 17);
+      return;
+    }
+
+    if (a.typeId === 'combine_railcannon') {
+      // 赤核貫星砲: piercing lime twin-rail laser + dual molten shoulder rockets leaving fire zones!
+      sound.laser();
+      const ty = (target.flying ? ay - 12 : gy - 38) - (target.kbZ || 0);
+      this.spawnMuzzleFlash(mx + 10, uy, '#84cc16', 26, 0.24);
+      this.beams.push({
+        x1: mx,
+        y1: uy,
+        x2: Math.min(955, Math.max(target.x + 120, a.x + 320)),
+        y2: ty,
+        color: '#84cc16',
+        width: 16,
+        life: 0.3,
+        maxLife: 0.3,
+      });
+      const pierced = this.enemies
+        .filter((e) => e.hp > 0 && e.x >= a.x - 10 && e.x <= a.x + 340)
+        .sort((x, y) => x.x - y.x)
+        .slice(0, 4);
+      for (const e of pierced) {
+        e.markedTimer = Math.max(e.markedTimer || 0, 5.0);
+        this.damageEnemy(e, Math.round(sigDmg * 0.85), '#84cc16', true, false, false, false, true);
+      }
+      for (let i = 0; i < 2; i++) {
+        const dropX = Math.min(935, target.x + (i === 0 ? -24 : 36));
+        this.projectiles.push({
+          side: 'ally',
+          kind: 'rocket',
+          x0: mx - 6,
+          y0: uy - 24,
+          x1: dropX,
+          y1: gy - 30,
+          x: mx - 6,
+          y: uy - 24,
+          angle: -0.45,
+          arcHeight: 82 + i * 16,
+          elapsed: 0,
+          duration: 0.34 + i * 0.06,
+          radius: 7.5,
+          color: '#ea580c',
+          accent: '#ff4d1a',
+          smoke: true,
+          dmg: Math.round(sigDmg * 0.55),
+          isCrit: false,
+          aoe: true,
+          aoeRadius: 105,
+          antiAir: false,
+          slowEffect: 0,
+          spawnFire: true,
+          fireRadius: 108,
+          fireArmorBreak: true,
+          fromCombiner: true,
+          targetUid: target.uid,
+          hitBase: false,
+        });
+      }
+      this.spawnText(a.x, uy - 54, '💥 赤核貫星砲！', '#bef264', 17);
+      return;
+    }
+
+    if (a.typeId === 'combine_skywing') {
+      // 輝星電羽雨: triple aurora feathers + magenta-gold starlight chain lightning slowing up to 4 foes!
+      sound.laser();
+      a.diveAnim = 1;
+      this.spawnShockwave(mx, uy, '#f042c8', 82);
+      const targets = this.enemies
+        .filter((e) => e.hp > 0 && e.x >= a.x - 40 && e.x <= a.x + 330)
+        .sort((x, y) => x.x - y.x)
+        .slice(0, 4);
+      let prevX = mx;
+      let prevY = uy;
+      for (const e of targets) {
+        const ey = (e.flying ? ay - 12 : gy - 36) - (e.kbZ || 0);
+        this.chainArcs.push({
+          x1: prevX,
+          y1: prevY,
+          x2: e.x,
+          y2: ey,
+          color: '#f042c8',
+          life: 0.28,
+          maxLife: 0.28,
+        });
+        e.slowTimer = Math.max(e.slowTimer || 0, 3.2);
+        this.damageEnemy(e, Math.round(sigDmg * 0.78), '#f042c8', true, false, false, false, true);
+        prevX = e.x;
+        prevY = ey;
+      }
+      this.spawnText(a.x, uy - 48, '⚡ 輝星電羽雨！', '#f9a8d4', 17);
+    }
   }
 
   resolveProjectileImpact(p) {
@@ -3654,7 +4118,7 @@ export class BattleEngine {
         const primary = this.enemies.find((e) => e.uid === p.targetUid && e.hp > 0);
         this.enemies.forEach((e) => {
           if (e.hp > 0 && Math.abs(e.x - p.x1) <= p.aoeRadius && (p.antiAir || !e.flying)) {
-            this.damageEnemy(e, p.dmg, p.color, Boolean(p.isCrit), Boolean(p.isCrit), false);
+            this.damageEnemy(e, p.dmg, p.color, Boolean(p.isCrit), Boolean(p.isCrit), false, false, Boolean(p.fromCombiner));
             if (p.slowEffect > 0) e.slowTimer = Math.max(e.slowTimer, p.slowEffect);
           }
         });
@@ -3669,7 +4133,7 @@ export class BattleEngine {
         const target = this.enemies.find((e) => e.uid === p.targetUid && e.hp > 0);
         if (target) {
           if (p.applyMark) target.markedTimer = Math.max(target.markedTimer || 0, 4.5);
-          this.damageEnemy(target, p.dmg, p.color, Boolean(p.isCrit), Boolean(p.isCrit), false);
+          this.damageEnemy(target, p.dmg, p.color, Boolean(p.isCrit), Boolean(p.isCrit), false, false, Boolean(p.fromCombiner));
           if (p.slowEffect > 0) target.slowTimer = Math.max(target.slowTimer, p.slowEffect);
           if (p.isCrit) this.triggerCritEffects(target, p.dmg, false);
 
@@ -3684,7 +4148,7 @@ export class BattleEngine {
               const by = (behind.flying ? ay - 12 : gy - 36) - (behind.kbZ || 0);
               this.beams.push({ x1: target.x, y1: p.y1, x2: behind.x, y2: by, color: '#bef264', width: 3.5, life: 0.16, maxLife: 0.16 });
               behind.markedTimer = Math.max(behind.markedTimer || 0, 4.5);
-              this.damageEnemy(behind, Math.round(p.dmg * 0.75), p.color, false);
+              this.damageEnemy(behind, Math.round(p.dmg * 0.75), p.color, false, false, false, false, Boolean(p.fromCombiner));
             }
           }
         } else if (p.hitBase) {
@@ -3804,6 +4268,132 @@ export class BattleEngine {
         });
       }
     };
+
+    if (a.typeId === 'combine_aegisblade') {
+      // Pure melee sword-and-shield titan: wide ice-cyan greatblade slash + warm amber shield shockwave!
+      sound.slash();
+      this.spawnMuzzleFlash(mx + 6, uy, '#38e8ff', 24, 0.2);
+      this.slashes.push({
+        kind: 'cross_slash',
+        x: target.x - 6,
+        y: ty,
+        dir: 1,
+        radius: 52,
+        color: '#38e8ff',
+        accent: '#1d4ed8',
+        life: 0.22,
+        maxLife: 0.22,
+      });
+      for (const e of this.enemies) {
+        if (e.hp > 0 && !e.flying && Math.abs(e.x - target.x) <= a.aoeRadius) {
+          this.damageEnemy(e, effAtk, '#38e8ff', isCrit, isCrit, false, false, true);
+        }
+      }
+      return;
+    }
+
+    if (a.typeId === 'combine_railcannon') {
+      // Pure ranged artillery-sniper titan: lime piercing rail beam + fiery orange rocket!
+      sound.laser();
+      this.spawnMuzzleFlash(mx + 8, uy, '#84cc16', 22, 0.18);
+      target.markedTimer = Math.max(target.markedTimer || 0, 4.5);
+      this.projectiles.push({
+        side: 'ally',
+        kind: 'pulse_bolt',
+        x0: mx + 6,
+        y0: uy,
+        x1: target.x,
+        y1: ty,
+        x: mx + 6,
+        y: uy,
+        angle: 0,
+        arcHeight: 0,
+        elapsed: 0,
+        duration: 0.16,
+        radius: 7,
+        color: '#84cc16',
+        accent: '#bef264',
+        smoke: false,
+        dmg: Math.round(effAtk * 0.62),
+        isCrit,
+        aoe: false,
+        aoeRadius: 0,
+        antiAir: true,
+        slowEffect: 0,
+        applyMark: true,
+        pierceBehind: true,
+        fromCombiner: true,
+        targetUid: target.uid,
+        hitBase: false,
+      });
+      this.projectiles.push({
+        side: 'ally',
+        kind: 'rocket',
+        x0: mx - 4,
+        y0: uy - 22,
+        x1: target.x,
+        y1: ty,
+        x: mx - 4,
+        y: uy - 22,
+        angle: -0.4,
+        arcHeight: 74,
+        elapsed: 0,
+        duration: 0.34,
+        radius: 7,
+        color: '#ea580c',
+        accent: '#ff4d1a',
+        smoke: true,
+        dmg: Math.round(effAtk * 0.52),
+        isCrit: false,
+        aoe: true,
+        aoeRadius: a.aoeRadius || 96,
+        antiAir: target.flying,
+        slowEffect: 0,
+        spawnFire: !target.flying,
+        fireRadius: 96,
+        fireArmorBreak: true,
+        fromCombiner: true,
+        targetUid: target.uid,
+        hitBase: false,
+      });
+      return;
+    }
+
+    if (a.typeId === 'combine_skywing') {
+      // Pure aerial twin-cannon + star-wing chain titan!
+      sound.laser();
+      this.spawnMuzzleFlash(mx + 6, uy - 4, '#f042c8', 20, 0.18);
+      for (let i = 0; i < 2; i++) {
+        this.projectiles.push({
+          side: 'ally',
+          kind: 'sky_feather',
+          x0: mx + 4,
+          y0: uy - 8 + i * 12,
+          x1: target.x,
+          y1: ty,
+          x: mx + 4,
+          y: uy - 8 + i * 12,
+          angle: 0,
+          arcHeight: i === 0 ? 14 : 6,
+          elapsed: 0,
+          duration: 0.18,
+          radius: 6,
+          color: '#facc15',
+          accent: '#f042c8',
+          smoke: false,
+          dmg: Math.round(effAtk * 0.56),
+          isCrit: isCrit && i === 0,
+          aoe: true,
+          aoeRadius: 68,
+          antiAir: true,
+          slowEffect: a.slowEffect || 2.8,
+          fromCombiner: true,
+          targetUid: target.uid,
+          hitBase: false,
+        });
+      }
+      return;
+    }
 
     if (a.typeId === 'missile') {
       // Heavy cel-shaded finned rocket that leaves burning fire zone on impact!
@@ -4084,13 +4674,23 @@ export class BattleEngine {
       ? Math.round(a.atk * auraMult * a3bMult)
       : Math.max(1, Math.round(a.atk * 0.25));
 
-    if (a.typeId === 'missile' || a.typeId === 'funnel' || a.typeId === 'beam' || a.typeId === 'falcon' || a.typeId === 'ace') {
+    if (
+      a.typeId === 'missile' ||
+      a.typeId === 'funnel' ||
+      a.typeId === 'beam' ||
+      a.typeId === 'falcon' ||
+      a.typeId === 'ace' ||
+      a.typeId === 'combine_railcannon' ||
+      a.typeId === 'combine_skywing'
+    ) {
       const kindMap = {
         missile: 'rocket',
         funnel: 'plasma_orb',
         beam: 'pulse_bolt',
         falcon: 'sky_feather',
         ace: 'star_nova',
+        combine_railcannon: 'rocket',
+        combine_skywing: 'sky_feather',
       };
       if (a.typeId !== 'missile') sound.laser();
       this.spawnMuzzleFlash(
@@ -4709,7 +5309,7 @@ export class BattleEngine {
     }
   }
 
-  damageEnemy(e, rawDmg, color = '#ffffff', showNumber = false, isCrit = false, fromTyping = false, bypassBossCap = false) {
+  damageEnemy(e, rawDmg, color = '#ffffff', showNumber = false, isCrit = false, fromTyping = false, bypassBossCap = false, fromCombiner = false) {
     if (e.hp <= 0) return;
     let dmg = rawDmg;
 
@@ -4878,6 +5478,18 @@ export class BattleEngine {
           gattaiKills: this.gattaiKills,
         });
       }
+      if (fromCombiner && (e.isBoss || e.isGattai || e.typeId === 'yokai_gattai')) {
+        this.combineTitanKills += 1;
+        if (this.save) {
+          this.save.totalCombineTitanKills = (this.save.totalCombineTitanKills || 0) + 1;
+        }
+        this.callbacks.onAchievementCheck?.({
+          maxCombo: this.maxCombo,
+          bossBreaks: this.bossBreaks,
+          kbMode: this.kbMode,
+          combineTitanKills: this.combineTitanKills,
+        });
+      }
       const energyGain = fromTyping
         ? e.reward
         : (this.reactorTimer > 0 ? Math.max(4, Math.round(e.reward * 0.25)) : 0);
@@ -4916,13 +5528,20 @@ export class BattleEngine {
   damageAlly(a, rawDmg, attacker = null, guardRoll = Math.random()) {
     if (a.invulnTimer > 0 || a.hp <= 0) return null;
 
-    // Shield Mecha humanoid passive (Tactical Cover): teammates within 120px behind a live humanoid Shield Mecha take 20% less damage
+    // Shield Mecha & Aegis-Blade Combiner cover: teammates behind a live shield guardian take less damage
     let auraMult = 1;
-    if (a.typeId !== 'shield') {
-      const guarded = this.allies.some(
-        (s) => s.hp > 0 && s.typeId === 'shield' && s.form !== 'beast' && s.x >= a.x - 10 && s.x - a.x <= 120
+    if (a.typeId !== 'shield' && a.typeId !== 'combine_aegisblade') {
+      const guardedByCombiner = this.allies.some(
+        (s) => s.hp > 0 && s.typeId === 'combine_aegisblade' && s.x >= a.x - 12 && s.x - a.x <= 150
       );
-      if (guarded) auraMult = 0.8;
+      if (guardedByCombiner) {
+        auraMult = 0.75;
+      } else {
+        const guarded = this.allies.some(
+          (s) => s.hp > 0 && s.typeId === 'shield' && s.form !== 'beast' && s.x >= a.x - 10 && s.x - a.x <= 120
+        );
+        if (guarded) auraMult = 0.8;
+      }
     }
 
     // Pure Humanoid Ace (Lv.2+): Sovereign Resonance grants +8% guard chance to humanoid allies
@@ -5045,6 +5664,9 @@ export class BattleEngine {
         a.invulnTimer = 1.5;
         this.spawnText(a.x, (this.renderer?.groundY || 320) - 68, '🛡️ 撐住了！', '#ff9f1c', 15);
       }
+    }
+    if (a.hp <= 0 && a.isCombiner) {
+      this.combineCooldown = COMBINE_COOLDOWN;
     }
     return res;
   }
@@ -5262,6 +5884,8 @@ export class BattleEngine {
       airdropsCollected: this.airdropsCollected,
       cannonsFired: this.cannonsFired,
       gattaiKills: this.gattaiKills,
+      combinesTriggered: this.combinesTriggered,
+      combineTitanKills: this.combineTitanKills,
       difficulty: this.save?.settings?.difficulty || 'starter',
       lang: this.save?.settings?.lang || 'zh',
       fullBaseHp: this.playerBaseHp >= this.playerBaseMaxHp,
@@ -5341,6 +5965,10 @@ export class BattleEngine {
     if (this.airdrop && this.airdrop.prompt) {
       const ac = this.airdrop.prompt.keys[this.airdrop.prompt.progress]?.code;
       if (ac) candidateCodes.add(ac);
+    }
+    if (this.combineOffer && this.combineOffer.prompt) {
+      const cc = this.combineOffer.prompt.keys[this.combineOffer.prompt.progress]?.code;
+      if (cc) candidateCodes.add(cc);
     }
     for (const e of this.enemies) {
       if (e.hp <= 0 || !e.prompt) continue;

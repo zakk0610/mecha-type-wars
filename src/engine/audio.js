@@ -1084,6 +1084,23 @@ export class SoundEngine {
     setTimeout(() => this.playTone(880, 0.16, 'sine', 0.14, 1175), 90);
   }
 
+  combineStart() {
+    // Crisp metallic mecha latch-lock + rising hero energy surge
+    this.playTone(220, 0.08, 'square', 0.14, 330);
+    setTimeout(() => this.playTone(330, 0.09, 'square', 0.14, 494), 90);
+    setTimeout(() => this.playTone(440, 0.36, 'sawtooth', 0.12, 880), 190);
+    setTimeout(() => this.playTone(659, 0.32, 'triangle', 0.14, 1046), 340);
+  }
+
+  combineFinish() {
+    // Super-robot heroic arrival brass fanfare + impact boom
+    this.playTone(130, 0.28, 'sawtooth', 0.16, 65);
+    this.playTone(523, 0.22, 'triangle', 0.16);
+    setTimeout(() => this.playTone(659, 0.22, 'triangle', 0.16), 70);
+    setTimeout(() => this.playTone(784, 0.26, 'triangle', 0.17), 140);
+    setTimeout(() => this.playTone(1046, 0.42, 'triangle', 0.19), 210);
+  }
+
   victory() {
     const notes = [523, 659, 784, 1046];
     notes.forEach((n, i) => {

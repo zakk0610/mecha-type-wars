@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MECHA_UNITS,
+  MECHA_COMBINERS,
   BASE_TURRETS,
   ENEMY_TYPES,
   STAGES,
@@ -81,6 +82,23 @@ test('all mecha units have 3 evolution tiers with perks, signature skills, posit
     52,
     'All 52 color + accent hex codes across classic MECHA_UNITS (7x2) and ENEMY_TYPES (19x2) must be 100% unique'
   );
+  assert.equal(MECHA_COMBINERS.length, 3, 'Classic roster must define 3 pure-blood dual-mecha combiners');
+  const all58RosterHexes = new Set([
+    ...all52RosterHexes,
+    ...MECHA_COMBINERS.flatMap((c) => [c.color.toLowerCase(), c.accent.toLowerCase()]),
+  ]);
+  assert.equal(
+    all58RosterHexes.size,
+    58,
+    'All 58 color + accent hex codes across MECHA_UNITS (7x2), ENEMY_TYPES (19x2), and MECHA_COMBINERS (3x2) must be 100% unique'
+  );
+  const maxSingleUnitScale = Math.max(...MECHA_UNITS.map((u) => u.scale));
+  for (const c of MECHA_COMBINERS) {
+    assert.ok(
+      c.scale > maxSingleUnitScale,
+      `Combiner ${c.id} (scale ${c.scale}) must be visually larger than every single mecha unit (max ${maxSingleUnitScale})`
+    );
+  }
 
   const sharedEnemyIds = [
     'cube', 'runner', 'tank', 'ufo', 'artillery', 'boss',
@@ -181,7 +199,7 @@ test('Demon-King endgame stages and 16 achievements are well-formed with monoton
     assert.ok(ENEMY_TYPES[st.bossType], `Unknown boss type ${st.bossType} in demon stage ${st.demonStageNum}`);
   }
 
-  assert.equal(ACHIEVEMENTS.length, 36);
+  assert.equal(ACHIEVEMENTS.length, 38);
   const ids = new Set();
   const badges = new Set();
   for (const a of ACHIEVEMENTS) {

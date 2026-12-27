@@ -5,6 +5,8 @@ const faviconEl = typeof document !== 'undefined' ? document.getElementById('app
 if (faviconEl) faviconEl.href = brandLogoUrl;
 import {
   MECHA_UNITS,
+  MECHA_COMBINERS,
+  COMBINE_UNLOCK_LEVEL,
   BASE_TURRETS,
   ENEMY_TYPES,
   STAGES,
@@ -60,6 +62,8 @@ import {
   getEvolutionStage,
   isUnitUnlocked,
   isTurretUnlocked,
+  getCombinerReadiness,
+  getUnitCombiner,
   syncStageUnlocks,
   getUnitUnlockCost,
   unlockUnitWithGold,
@@ -666,6 +670,8 @@ function getAchievementProgressHint(ach) {
     const maxLv = Math.max(1, ...Object.values(save.unitLevels || {}));
     return `${uiIcon('mecha', { size: 14 })}<span>${maxLv}/10 級</span>`;
   }
+  if (ach.id === 'combine_first') return `${uiIcon('sparkle', { size: 14 })}<span>${Math.min(1, save.totalCombines || 0)}/1</span>`;
+  if (ach.id === 'combine_clash') return `${uiIcon('bolt', { size: 14 })}<span>${Math.min(1, save.totalCombineTitanKills || 0)}/1</span>`;
   if (ach.id === 'all_units_unlocked') {
     return `${uiIcon('mecha', { size: 14 })}<span>${(save.unlockedUnits || []).length}/${MECHA_UNITS.length} 台</span>`;
   }
@@ -1413,6 +1419,65 @@ function renderHangarTab(container) {
         }).join('')}
       </div>
     </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title-wrap">
+          <h3 class="panel-title ui-inline">${uiIcon('sparkle', { size: 20 })}<span>機甲合體</span></h3>
+          <button type="button" class="help-btn help-btn-sm" id="btn-combine-help" aria-label="機甲合體說明">?</button>
+        </span>
+        <span style="font-size:14px;color:#fde047;font-weight:800;">${MECHA_COMBINERS.filter((c) => getCombinerReadiness(save, c).unlocked).length}/${MECHA_COMBINERS.length}</span>
+      </div>
+      <div class="combine-grid">
+        ${MECHA_COMBINERS.map((c) => {
+          const info = getCombinerReadiness(save, c);
+          const spriteUrl = getMechaSpriteUrl(c.id, 2, null);
+          const statusCls = info.ready ? 'is-ready' : info.unlocked ? 'is-bench' : 'is-locked';
+          const statusText = info.ready
+            ? '戰場打字召喚'
+            : info.unlocked
+              ? '兩機上場即可合體'
+              : `兩機達 ${info.reqLevel} 級解鎖`;
+          return `
+            <div class="combine-card ${statusCls}" style="--unit-accent:${c.color};">
+              <div class="combine-card-head">
+                <div class="hangar-bay evo-max combine-bay ${info.unlocked ? '' : 'is-locked-bay'}" data-combiner-preview="${c.id}">
+                  <img class="hangar-sprite" src="${spriteUrl}" alt="${c.name}" />
+                  ${c.flying ? `<span class="hangar-air-badge" title="空中機甲" aria-hidden="true">${uiIcon('wing', { size: 13 })}</span>` : ''}
+                  <button type="button" class="hangar-zoom-btn" data-combiner-preview-btn="${c.id}" aria-label="放大欣賞${c.name}" title="放大欣賞">
+                    ${uiIcon('zoom', { size: 13 })}
+                  </button>
+                </div>
+                <div class="combine-card-main">
+                  <div class="combine-card-title-row">
+                    <span class="hangar-unit-title">${c.name}</span>
+                    <button type="button" class="help-btn help-btn-sm" data-combiner-info="${c.id}" aria-label="${c.name}說明">?</button>
+                  </div>
+                  <div class="combine-partners-row">
+                    ${info.members.map((m, idx) => {
+                      const mEvo = getEvolutionStage(Math.max(1, m.lv));
+                      const mForm = getActiveMechaForm(m.id, save.unitForms, Math.max(1, m.lv));
+                      const mUrl = getMechaSpriteUrl(m.id, mEvo, mForm);
+                      return `
+                        ${idx > 0 ? '<span class="combine-plus">+</span>' : ''}
+                        <span class="combine-partner-pill ${m.metLevel ? 'is-met' : ''}" title="${m.name}">
+                          <img class="combine-partner-thumb" src="${mUrl}" alt="${m.name}" />
+                          <span>${m.owned ? `${m.lv}/${info.reqLevel}` : '未購'}</span>
+                        </span>
+                      `;
+                    }).join('')}
+                  </div>
+                  <div class="combine-status-pill ${statusCls} ui-inline">
+                    ${info.ready ? uiIcon('sparkle', { size: 13 }) : info.unlocked ? uiIcon('warn', { size: 13 }) : uiIcon('lock', { size: 13 })}
+                    <span>${statusText}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
   `;
 
   container.querySelectorAll('[data-turret-preview]').forEach((el) => {
@@ -1423,6 +1488,63 @@ function renderHangarTab(container) {
       const unlocked = isTurretUnlocked(save, t.id);
       const tLv = save.turretLevels?.[t.id] || 1;
       showTurretPreviewModal({ turret: t, level: tLv, unlocked, spriteUrl: getTurretSpriteUrl(t.id) });
+    };
+  });
+
+  container.querySelectorAll('[data-combiner-preview]').forEach((el) => {
+    el.onclick = (e) => {
+      e.stopPropagation();
+      const c = MECHA_COMBINERS.find((x) => x.id === el.dataset.combinerPreview);
+      if (!c) return;
+      const info = getCombinerReadiness(save, c);
+      showMechaPreviewModal({
+        unit: { ...c, isCombiner: true },
+        level: info.level,
+        form: null,
+        unlocked: info.unlocked,
+        getSpriteUrl: getMechaSpriteUrl,
+      });
+    };
+  });
+
+  const combineHelpBtn = container.querySelector('#btn-combine-help');
+  if (combineHelpBtn) {
+    combineHelpBtn.onclick = () => {
+      showInfoModal({
+        title: '✨ 機甲合體',
+        accent: '#facc15',
+        summary: `把兩台合體搭檔都升到 ${COMBINE_UNLOCK_LEVEL} 級並編進同一個出戰陣容，就能在戰場上合體！`,
+        items: [
+          { label: '⌨️ 打字召喚', text: '兩台搭檔同時出現在戰場上時，上方會浮出金色合體字牌，打完立刻合體降臨。', state: 'accent' },
+          { label: '🤖 人型獸型不限', text: '不管搭檔切成人型或獸型，都能直接觸發合體。', state: 'active' },
+          { label: '⚡ 持續作戰', text: '合體巨神會一路壓制敵軍直到退場，原來的兩台搭檔也能馬上繼續補兵！', state: 'active' },
+        ],
+      });
+    };
+  }
+
+  container.querySelectorAll('[data-combiner-info]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const c = MECHA_COMBINERS.find((x) => x.id === b.dataset.combinerInfo);
+      if (!c) return;
+      const info = getCombinerReadiness(save, c);
+      const partnerNames = info.members.map((m) => m.name).join(' ＋ ');
+      showInfoModal({
+        title: c.name,
+        badge: info.ready ? '✨ 已就緒' : info.unlocked ? '⚠️ 需同隊上場' : `🔒 需 ${info.reqLevel} 級`,
+        accent: c.color,
+        summary: c.desc,
+        items: [
+          { label: '🤝 合體搭檔', text: `${partnerNames}（兩台皆達 ${info.reqLevel} 級）`, state: info.unlocked ? 'active' : 'locked' },
+          { label: `⚡ 合體特技・${c.signatureName}`, text: c.signatureDesc, state: 'accent' },
+          ...info.members.map((m) => ({
+            label: `${m.metLevel ? '✅' : '🔒'} ${m.name}`,
+            text: m.owned ? `目前 ${m.lv} 級${m.inDeck ? '・已上場' : '・未上場'}` : '尚未購買解鎖',
+            state: m.metLevel ? 'active' : 'locked',
+          })),
+        ],
+      });
     };
   });
 
@@ -1500,6 +1622,17 @@ function renderHangarTab(container) {
           };
         }),
       );
+      const combiner = getUnitCombiner(u.id);
+      if (combiner) {
+        const partnerId = combiner.members.find((id) => id !== u.id);
+        const partnerDef = MECHA_UNITS.find((x) => x.id === partnerId);
+        const cInfo = getCombinerReadiness(save, combiner);
+        modalItems.push({
+          label: `${cInfo.unlocked ? '✨' : '🔒'} 機甲合體・${combiner.name}`,
+          text: `與${partnerDef?.name || partnerId}都達 ${combiner.unlockLevel} 級可於戰場合體`,
+          state: cInfo.unlocked ? 'active' : 'locked',
+        });
+      }
       showInfoModal({
         title: evoTitle,
         badge: `${trackLabel}・${unlocked ? `${lv} 級` : '未解鎖'}`,

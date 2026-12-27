@@ -212,9 +212,15 @@ export class BattleRenderer {
       this.drawAfterimages(ctx, toX, state.afterimages);
     }
 
-    // 4.7 Yokai Tri-Fusion (百鬼合體) Magic Circle & Beams
+    // 4.7 Yokai Tri-Fusion (百鬼合體) & Allied Mecha Combiner (我方機甲合體) Magic Circles & Beams
     if (state.gattaiAnims?.length > 0) {
       this.drawGattaiAnims(ctx, toX, state.gattaiAnims, state.enemies, state.time);
+    }
+    if (state.allyCombineAnims?.length > 0) {
+      this.drawAllyCombineAnims(ctx, toX, state.allyCombineAnims, state.allies, state.time);
+    }
+    if (state.combineOffer) {
+      this.drawCombineOfferLink(ctx, toX, state.combineOffer, state.allies, state.time);
     }
 
     // 5. Units
@@ -297,6 +303,22 @@ export class BattleRenderer {
           priority: isLocked ? 3 : 2,
         });
       }
+    }
+
+    // 6.5 Allied Mecha Combiner Golden Prompt (floating above linked pair)
+    if (state.combineOffer && state.combineOffer.prompt) {
+      const offer = state.combineOffer;
+      const isLocked = state.lockedTarget?.kind === 'combine' && state.lockedTarget.uid === offer.uid;
+      promptDraws.push({
+        x: toX(offer.x),
+        y: offer.y,
+        prompt: offer.prompt,
+        isLocked,
+        isCombine: true,
+        combineBadge: `✨ 合體・${offer.def.name}`,
+        tagColor: '#facc15',
+        priority: isLocked ? 4 : 3,
+      });
     }
 
     // Enemy Base Fallback Siege Prompt (when battlefield has no active enemy)
@@ -437,6 +459,11 @@ export class BattleRenderer {
     }
 
     ctx.restore();
+
+    // 11.5 Non-blocking Allied Combiner Heroic Arrival Banner
+    if (state.combineBanner && state.combineBanner.timer > 0) {
+      this.drawCombineBanner(ctx, W, H, state.combineBanner);
+    }
 
     // 12. Base Cannon Cut-Ins (drawn outside shake transform)
     if (state.cannonCutin) {
@@ -1272,6 +1299,177 @@ export class BattleRenderer {
     ctx.restore();
   }
 
+  drawCombineOfferLink(ctx, toX, offer, allies, time) {
+    if (!offer || !Array.isArray(offer.memberUids) || offer.memberUids.length < 2) return;
+    const m1 = allies.find((a) => a.uid === offer.memberUids[0] && a.hp > 0);
+    const m2 = allies.find((a) => a.uid === offer.memberUids[1] && a.hp > 0);
+    if (!m1 || !m2) return;
+    const x1 = toX(m1.x);
+    const y1 = (m1.flying ? this.airY : this.groundY) - 38;
+    const x2 = toX(m2.x);
+    const y2 = (m2.flying ? this.airY : this.groundY) - 38;
+    const cx = toX(offer.x);
+    const cy = Math.min(y1, y2) - 24;
+    const pulse = 0.65 + Math.sin(time * 12) * 0.35;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.45 + pulse * 0.45;
+    ctx.strokeStyle = offer.def.accent || '#38e8ff';
+    ctx.lineWidth = 6.5;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(cx, cy, x2, y2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    // Subtle energy rings around the two ready partners
+    for (const [mx, my] of [[x1, y1], [x2, y2]]) {
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(mx, my, 24 + Math.sin(time * 10) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawAllyCombineAnims(ctx, toX, anims, allies, time) {
+    ctx.save();
+    for (const anim of anims) {
+      const p = Math.min(1, anim.elapsed / Math.max(0.05, anim.duration));
+      const cx = toX(anim.targetX);
+      const cy = anim.targetY;
+      const ringR = (72 - p * 20) + Math.sin(time * 26) * 4;
+      const primary = anim.def?.color || '#1d4ed8';
+      const accent = anim.def?.accent || '#38e8ff';
+
+      // Heroic geometric gold-cyan fusion circle
+      ctx.globalAlpha = 0.84;
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(cx, anim.def?.flying ? cy + 36 : this.groundY + 2, ringR * 1.25, ringR * 0.3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.ellipse(cx, anim.def?.flying ? cy + 36 : this.groundY + 2, ringR * 0.82, ringR * 0.2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 6 rotating hero starlight nodes
+      for (let i = 0; i < 6; i++) {
+        const ang = -time * 5.2 + (i * Math.PI) / 3;
+        const rx = cx + Math.cos(ang) * ringR * 0.96;
+        const ry = cy + Math.sin(ang) * ringR * 0.54;
+        ctx.fillStyle = i % 2 === 0 ? '#facc15' : accent;
+        ctx.beginPath();
+        ctx.arc(rx, ry, 5.5 - p * 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Convergence beams pulling both partners into the fusion core
+      for (const uid of anim.memberUids) {
+        const m = allies.find((a) => a.uid === uid && a.hp > 0);
+        if (!m) continue;
+        const mx = toX(m.x);
+        const my = (m.flying ? this.airY : this.groundY) - 38;
+        ctx.strokeStyle = primary;
+        ctx.lineWidth = 8 * (1 - p * 0.25);
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      // Expanding white-gold super-robot fusion core
+      const coreR = 16 + p * 42 + Math.sin(time * 38) * 4;
+      ctx.globalAlpha = 0.45 + p * 0.52;
+      ctx.fillStyle = primary;
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawCombineBanner(ctx, W, H, banner) {
+    const dur = Math.max(0.1, banner.duration || 0.75);
+    const p = 1 - Math.max(0, banner.timer / dur);
+    const slideIn = Math.min(1, p / 0.16);
+    const slideOut = p > 0.82 ? Math.max(0, (1 - p) / 0.18) : 1;
+    const ease = 1 - Math.pow(1 - slideIn, 3);
+    const alpha = Math.min(1, slideIn * 1.4, slideOut);
+    const bandH = Math.round(Math.min(72, Math.max(54, H * 0.18)));
+    const bandY = Math.round(H * 0.12);
+    const offsetX = (1 - ease) * -W * 0.35;
+    const def = banner.def;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(offsetX, 0);
+
+    // Angled heroic banner bar (keeps lower battlefield & word prompts 100% clear)
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(16, bandY);
+    ctx.lineTo(W - 44, bandY);
+    ctx.lineTo(W - 64, bandY + bandH);
+    ctx.lineTo(0, bandY + bandH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Accent diagonal stripe
+    ctx.fillStyle = def.color || '#1d4ed8';
+    ctx.beginPath();
+    ctx.moveTo(22, bandY + 4);
+    ctx.lineTo(132, bandY + 4);
+    ctx.lineTo(116, bandY + bandH - 4);
+    ctx.lineTo(8, bandY + bandH - 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Combiner sprite portrait preview inside banner
+    const sprite = getMechaSprite(def.id, 2, null);
+    if (sprite) {
+      const spSz = bandH + 14;
+      ctx.drawImage(sprite, 28, bandY - 8, spSz, spSz);
+    }
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fde047';
+    ctx.font = '900 13px "Noto Sans TC", sans-serif';
+    ctx.fillText('✨ 機甲合體降臨！', 142, bandY + 21);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 24px "Noto Sans TC", sans-serif';
+    ctx.fillText(def.name, 142, bandY + bandH - 12);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = def.accent || '#38e8ff';
+    ctx.font = '900 15px "Noto Sans TC", sans-serif';
+    ctx.fillText(`⚡ ${def.signatureName}`, W - 78, bandY + bandH * 0.62);
+    ctx.restore();
+  }
+
   drawPossessionTethers(ctx, toX, enemies, allies, time) {
     ctx.save();
     ctx.lineCap = 'round';
@@ -1405,7 +1603,7 @@ export class BattleRenderer {
     const kbZ = u.kbZ || 0;
     const kbRot = u.kbRot || 0;
     const evo = u.evoStage || 0;
-    const evoScale = evo >= 2 ? 1.16 : evo >= 1 ? 1.08 : 1.0;
+    const evoScale = u.isCombiner ? (evo >= 2 ? 1.06 : 1.0) : (evo >= 2 ? 1.16 : evo >= 1 ? 1.08 : 1.0);
     const s = (u.scale || 1) * evoScale;
     const drawSize = 94 * s;
 
@@ -1569,12 +1767,12 @@ export class BattleRenderer {
       }
     }
 
-    // Cel-shaded jet thruster flames & speed trails for flying mechas (falcon & funnel)
+    // Cel-shaded jet thruster flames & speed trails for flying mechas (falcon, funnel & skywing combiner)
     if (u.flying && kbZ <= 0) {
       const flicker = 0.78 + Math.sin(time * 28 + u.uid * 3) * 0.22;
-      const flameLen = (id === 'falcon' ? 22 + diveP * 16 : 16) * flicker;
-      const outerCol = id === 'falcon' ? '#6366f1' : '#d946ef';
-      const innerCol = id === 'falcon' ? '#c7d2fe' : '#fbcfe8';
+      const flameLen = (id === 'falcon' || id === 'combine_skywing' ? 24 + diveP * 16 : 16) * flicker;
+      const outerCol = id === 'falcon' ? '#6366f1' : id === 'combine_skywing' ? '#f042c8' : '#d946ef';
+      const innerCol = id === 'falcon' ? '#c7d2fe' : id === 'combine_skywing' ? '#fef08a' : '#fbcfe8';
       const jetX = -drawSize * 0.26;
       const jetY = centerY + offsetY + drawSize * 0.08;
 
@@ -1612,9 +1810,25 @@ export class BattleRenderer {
       }
     }
 
-    // Special back aura during Ace / Funnel / Falcon attack
-    if ((atkP > 0 || diveP > 0) && (id === 'ace' || id === 'funnel' || id === 'falcon')) {
-      ctx.strokeStyle = id === 'ace' ? '#facc15' : id === 'falcon' ? '#6366f1' : '#d946ef';
+    // Special back aura during Ace / Funnel / Falcon / Combiner attack or constant heroic ring for Combiners
+    if (u.isCombiner) {
+      const pulse = 0.75 + Math.sin(time * 8 + u.uid) * 0.25;
+      ctx.save();
+      ctx.globalAlpha = 0.55 * pulse;
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.ellipse(0, u.flying ? centerY + drawSize * 0.38 : 2, drawSize * 0.44, drawSize * 0.13, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = u.accent || '#38e8ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, u.flying ? centerY + drawSize * 0.38 : 2, drawSize * 0.31, drawSize * 0.09, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if ((atkP > 0 || diveP > 0) && (id === 'ace' || id === 'funnel' || id === 'falcon' || u.isCombiner)) {
+      ctx.strokeStyle = u.isCombiner ? (u.accent || '#facc15') : id === 'ace' ? '#facc15' : id === 'falcon' ? '#6366f1' : '#d946ef';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.arc(0, centerY + offsetY, drawSize * (0.4 + Math.max(atkP, diveP) * 0.15), 0, Math.PI * 2);
@@ -2318,20 +2532,22 @@ export class BattleRenderer {
     const chipGap = 4;
     const keysRowW = keyCount * chipW + (keyCount - 1) * chipGap;
 
-    const hasHeader = Boolean(p.wordLabel || isBoss || isPossessing || isPossessedMecha || pd.isAirdrop || pd.isGimmick || pd.isBaseTarget);
+    const hasHeader = Boolean(p.wordLabel || isBoss || isPossessing || isPossessedMecha || pd.isAirdrop || pd.isCombine || pd.isGimmick || pd.isBaseTarget);
     const headerText = isBoss
       ? (p.wordLabel ? `💥 ${pd.chargeSec}秒・${p.wordLabel}` : `💥 破盾 ${pd.chargeSec}秒`)
       : isPossessing
         ? (p.wordLabel ? `🔮 ${pd.possessSec}秒・${p.wordLabel}` : `🔮 附身 ${pd.possessSec}秒`)
         : isPossessedMecha
           ? (p.wordLabel ? `👻 附身・${p.wordLabel}` : '👻 附身機甲')
-          : pd.isAirdrop
-            ? (p.wordLabel ? `${pd.chipBadge}・${p.wordLabel}` : `${pd.chipBadge}`)
-            : pd.isGimmick
-              ? (p.wordLabel ? `${pd.gimmickBadge}・${p.wordLabel}` : `${pd.gimmickBadge}`)
-              : pd.isBaseTarget
-                ? `🎯 基地${p.wordLabel ? `・${p.wordLabel}` : ''}`
-                : p.wordLabel;
+          : pd.isCombine
+            ? (p.wordLabel ? `${pd.combineBadge}・${p.wordLabel}` : `${pd.combineBadge}`)
+            : pd.isAirdrop
+              ? (p.wordLabel ? `${pd.chipBadge}・${p.wordLabel}` : `${pd.chipBadge}`)
+              : pd.isGimmick
+                ? (p.wordLabel ? `${pd.gimmickBadge}・${p.wordLabel}` : `${pd.gimmickBadge}`)
+                : pd.isBaseTarget
+                  ? `🎯 基地${p.wordLabel ? `・${p.wordLabel}` : ''}`
+                  : p.wordLabel;
 
     ctx.save();
     ctx.font = '900 13px "Noto Sans TC", sans-serif';
@@ -2350,11 +2566,13 @@ export class BattleRenderer {
     // Background plate
     ctx.fillStyle = isBoss
       ? 'rgba(69, 10, 10, 0.94)'
-      : isPossessing || isPossessedMecha
-        ? 'rgba(46, 16, 101, 0.94)'
-        : 'rgba(15, 23, 42, 0.92)';
-    ctx.strokeStyle = isLocked ? '#facc15' : isBoss ? '#ef4444' : isPossessing ? '#c06cff' : pd.tagColor || '#38bdf8';
-    ctx.lineWidth = isLocked || isBoss || isPossessing ? 3.2 : 2.2;
+      : pd.isCombine
+        ? 'rgba(30, 58, 138, 0.95)'
+        : isPossessing || isPossessedMecha
+          ? 'rgba(46, 16, 101, 0.94)'
+          : 'rgba(15, 23, 42, 0.92)';
+    ctx.strokeStyle = isLocked || pd.isCombine ? '#facc15' : isBoss ? '#ef4444' : isPossessing ? '#c06cff' : pd.tagColor || '#38bdf8';
+    ctx.lineWidth = isLocked || pd.isCombine || isBoss || isPossessing ? 3.2 : 2.2;
     this.roundRect(ctx, bx, topY, boxW, boxH, 10);
     ctx.fill();
     ctx.stroke();
@@ -2368,10 +2586,10 @@ export class BattleRenderer {
     ctx.closePath();
     ctx.fill();
 
-    // Optional Chinese character / Boss / Possession / Airdrop header
+    // Optional Chinese character / Boss / Possession / Airdrop / Combine header
     if (hasHeader) {
       ctx.textAlign = 'center';
-      ctx.fillStyle = isBoss || isPossessing || pd.isAirdrop ? '#fde047' : isPossessedMecha ? '#e9d5ff' : '#f8fafc';
+      ctx.fillStyle = isBoss || isPossessing || pd.isAirdrop || pd.isCombine ? '#fde047' : isPossessedMecha ? '#e9d5ff' : '#f8fafc';
       ctx.font = '900 13px "Noto Sans TC", sans-serif';
       ctx.fillText(headerText, cx, topY + 15);
     }

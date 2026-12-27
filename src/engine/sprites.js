@@ -30,6 +30,10 @@ import mechaSaberEvoUrl from '../assets/sprites/mecha_saber_evo.webp';
 import mechaFunnelEvoUrl from '../assets/sprites/mecha_funnel_evo.webp';
 import mechaAceEvoUrl from '../assets/sprites/mecha_ace_evo.webp';
 
+import mechaCombineAegisbladeUrl from '../assets/sprites/mecha_combine_aegisblade.webp';
+import mechaCombineRailcannonUrl from '../assets/sprites/mecha_combine_railcannon.webp';
+import mechaCombineSkywingUrl from '../assets/sprites/mecha_combine_skywing.webp';
+
 import enemyCubeUrl from '../assets/sprites/enemy_cube.webp';
 import enemyRunnerUrl from '../assets/sprites/enemy_runner.webp';
 import enemyTankUrl from '../assets/sprites/enemy_tank.webp';
@@ -116,7 +120,20 @@ export const MECHA_HUMANOID_EVO_SPRITE_URLS = {
   funnel: mechaFunnelHumanoidEvoUrl,
 };
 
+export const MECHA_COMBINER_SPRITE_URLS = {
+  combine_aegisblade: mechaCombineAegisbladeUrl,
+  combine_railcannon: mechaCombineRailcannonUrl,
+  combine_skywing: mechaCombineSkywingUrl,
+};
+
+export function getCombinerSpriteUrl(combinerId) {
+  return MECHA_COMBINER_SPRITE_URLS[combinerId] || '';
+}
+
 export function getMechaSpriteUrl(unitId, evoStage = 0, form = null) {
+  if (MECHA_COMBINER_SPRITE_URLS[unitId]) {
+    return MECHA_COMBINER_SPRITE_URLS[unitId];
+  }
   const variant = resolveMechaVisualVariant(unitId, evoStage, form);
   if (variant === 'humanoid_evo' && MECHA_HUMANOID_EVO_SPRITE_URLS[unitId]) {
     return MECHA_HUMANOID_EVO_SPRITE_URLS[unitId];
@@ -131,6 +148,9 @@ export function getMechaSpriteUrl(unitId, evoStage = 0, form = null) {
 }
 
 export function getMechaSpriteKey(unitId, evoStage = 0, form = null) {
+  if (MECHA_COMBINER_SPRITE_URLS[unitId]) {
+    return `ally:${unitId}`;
+  }
   const variant = resolveMechaVisualVariant(unitId, evoStage, form);
   if (variant === 'humanoid_evo' && MECHA_HUMANOID_EVO_SPRITE_URLS[unitId]) {
     return `ally:${unitId}:humanoid_evo`;
@@ -235,6 +255,7 @@ export function preloadAllSprites() {
   Object.entries(MECHA_EVO_SPRITE_URLS).forEach(([k, url]) => loadImg(`ally:${k}:evo`, url));
   Object.entries(MECHA_HUMANOID_SPRITE_URLS).forEach(([k, url]) => loadImg(`ally:${k}:humanoid`, url));
   Object.entries(MECHA_HUMANOID_EVO_SPRITE_URLS).forEach(([k, url]) => loadImg(`ally:${k}:humanoid_evo`, url));
+  Object.entries(MECHA_COMBINER_SPRITE_URLS).forEach(([k, url]) => loadImg(`ally:${k}`, url));
   Object.entries(ENEMY_SPRITE_URLS).forEach(([k, url]) => loadImg(`enemy:${k}`, url));
   Object.entries(BASE_SPRITE_URLS).forEach(([k, url]) => loadImg(`base:${k}`, url));
   Object.entries(TURRET_SPRITE_URLS).forEach(([k, url]) => loadImg(`turret:${k}`, url));
@@ -254,6 +275,9 @@ export function getTurretSprite(turretId) {
 }
 
 export function getMechaSprite(unitId, evoStage = 0, form = null) {
+  if (MECHA_COMBINER_SPRITE_URLS[unitId]) {
+    return getSprite(`ally:${unitId}`);
+  }
   const variant = resolveMechaVisualVariant(unitId, evoStage, form);
   if (variant === 'humanoid_evo' && MECHA_HUMANOID_EVO_SPRITE_URLS[unitId]) {
     return getSprite(`ally:${unitId}:humanoid_evo`) || getSprite(`ally:${unitId}:humanoid`) || getSprite(`ally:${unitId}`);

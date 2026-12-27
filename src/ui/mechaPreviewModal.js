@@ -35,6 +35,14 @@ export function buildMechaPreviewVariants(unit, { level = 1, form = null, getSpr
   const maxTitle = unit.evolutions?.[2]?.title || evoTitle;
   const currentSpriteUrl = getSpriteUrl(unit.id, evo, form);
 
+  if (unit.isCombiner) {
+    const url = getSpriteUrl(unit.id, 2, null);
+    if (!url) return [];
+    return [
+      { id: 'combiner', label: '合體巨神', icon: 'sparkle', title: unit.name, spriteUrl: url, isEvo: true, isCurrent: true },
+    ];
+  }
+
   const candidates = [];
   if (switchable) {
     const humanoidBaseUrl = getSpriteUrl(unit.id, 0, 'humanoid');

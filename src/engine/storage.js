@@ -2,6 +2,8 @@
 
 import {
   MECHA_UNITS,
+  MECHA_COMBINERS,
+  COMBINE_UNLOCK_LEVEL,
   BASE_TURRETS,
   STAGES,
   DEMON_STAGES,
@@ -141,6 +143,8 @@ export function createDefaultSave() {
     totalAirdrops: 0,
     totalCannonsFired: 0,
     totalGattaiKills: 0,
+    totalCombines: 0,
+    totalCombineTitanKills: 0,
     wordCleared: false,
     clearedLangs: [], // ['zh', 'en']
     bestSprintHits: { zh: 0, en: 0 },
@@ -401,6 +405,8 @@ function normalizeSave(parsed) {
     totalAirdrops: clampInt(safeParsed.totalAirdrops, 0, 99999, 0),
     totalCannonsFired: clampInt(safeParsed.totalCannonsFired, 0, 99999, 0),
     totalGattaiKills: clampInt(safeParsed.totalGattaiKills, 0, 99999, 0),
+    totalCombines: clampInt(safeParsed.totalCombines, 0, 99999, 0),
+    totalCombineTitanKills: clampInt(safeParsed.totalCombineTitanKills, 0, 99999, 0),
     wordCleared: Boolean(safeParsed.wordCleared),
     clearedLangs,
     bestSprintHits,
@@ -986,6 +992,53 @@ export function getTotalKeyHits(keyStats) {
   return sum;
 }
 
+export function getCombinerReadiness(save, combinerOrId) {
+  const def = typeof combinerOrId === 'string'
+    ? MECHA_COMBINERS.find((c) => c.id === combinerOrId)
+    : combinerOrId;
+  if (!def || !save) {
+    return { unlocked: false, allInDeck: false, ready: false, level: 1, reqLevel: COMBINE_UNLOCK_LEVEL, members: [] };
+  }
+  const reqLevel = def.unlockLevel || COMBINE_UNLOCK_LEVEL;
+  const unlockedSet = new Set(save.unlockedUnits || []);
+  const deckSet = new Set(save.deck || []);
+  const members = def.members.map((unitId) => {
+    const unitDef = MECHA_UNITS.find((u) => u.id === unitId);
+    const owned = unlockedSet.has(unitId);
+    const lv = owned ? (save.unitLevels?.[unitId] || 1) : 0;
+    const inDeck = owned && deckSet.has(unitId);
+    return {
+      id: unitId,
+      name: unitDef?.name || unitId,
+      owned,
+      lv,
+      inDeck,
+      metLevel: owned && lv >= reqLevel,
+    };
+  });
+  const unlocked = members.length > 0 && members.every((m) => m.metLevel);
+  const allInDeck = unlocked && members.every((m) => m.inDeck);
+  const avgLevel = members.length > 0
+    ? Math.max(1, Math.ceil(members.reduce((sum, m) => sum + Math.max(1, m.lv), 0) / members.length))
+    : 1;
+  return {
+    unlocked,
+    allInDeck,
+    ready: allInDeck,
+    level: avgLevel,
+    reqLevel,
+    members,
+  };
+}
+
+export function isCombinerUnlocked(save, combinerOrId) {
+  return getCombinerReadiness(save, combinerOrId).unlocked;
+}
+
+export function getUnitCombiner(unitId) {
+  return MECHA_COMBINERS.find((c) => c.members.includes(unitId)) || null;
+}
+
 export function getUnclaimedAchievementCount(save) {
   if (!save) return 0;
   const unlocked = Array.isArray(save.achievements) ? save.achievements : [];
@@ -1046,6 +1099,7 @@ export function evaluateAchievements(save, ctx = null) {
   if ((save.stageStars?.[1] || 0) > 0) grant('first_win');
   if (STAGES.every((st) => (save.stageStars?.[st.id] || 0) >= 3)) grant('normal_all_stars');
   if (Object.values(save.unitLevels || {}).some((lv) => lv >= 10)) grant('unit_max_evo');
+  if ((save.totalCombines || 0) >= 1 || (ctx?.combinesTriggered || 0) >= 1) grant('combine_first');
   if (MECHA_UNITS.every((u) => (save.unlockedUnits || []).includes(u.id))) grant('all_units_unlocked');
   if (BASE_TURRETS.every((t) => (save.unlockedTurrets || []).includes(t.id))) grant('all_turrets_unlocked');
   if (Object.values(save.turretLevels || {}).some((lv) => lv >= 10)) grant('turret_max_lv');
@@ -1110,6 +1164,9 @@ export function evaluateAchievements(save, ctx = null) {
   }
   if ((save.totalGattaiKills || 0) >= 1 || (ctx?.gattaiKills || 0) >= 1) {
     grant('yokai_gattai_slayer');
+  }
+  if ((save.totalCombineTitanKills || 0) >= 1 || (ctx?.combineTitanKills || 0) >= 1) {
+    grant('combine_clash');
   }
   if ((save.demonStageStars?.[5] || 0) > 0 || (ctx?.victory && ctx?.isDemon && ctx?.demonStageNum === 5)) {
     grant('demon_dragon');
