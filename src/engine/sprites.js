@@ -8,6 +8,10 @@ import mechaSaberUrl from '../assets/sprites/mecha_saber.webp';
 import mechaFunnelUrl from '../assets/sprites/mecha_funnel.webp';
 import mechaAceUrl from '../assets/sprites/mecha_ace.webp';
 
+import mechaShieldHumanoidUrl from '../assets/sprites/mecha_shield_humanoid.webp';
+import mechaBeamHumanoidUrl from '../assets/sprites/mecha_beam_humanoid.webp';
+import mechaFunnelHumanoidUrl from '../assets/sprites/mecha_funnel_humanoid.webp';
+
 import mechaShieldEvoUrl from '../assets/sprites/mecha_shield_evo.webp';
 import mechaBeamEvoUrl from '../assets/sprites/mecha_beam_evo.webp';
 import mechaFalconEvoUrl from '../assets/sprites/mecha_falcon_evo.webp';
@@ -40,6 +44,8 @@ import cutinDefaultUrl from '../assets/cutins/cutin_default.webp';
 import cutinAssaultUrl from '../assets/cutins/cutin_assault.webp';
 import cutinIronwallUrl from '../assets/cutins/cutin_ironwall.webp';
 import cutinNavigatorUrl from '../assets/cutins/cutin_navigator.webp';
+import cutinEnemyFortressUrl from '../assets/cutins/cutin_enemy_fortress.webp';
+import cutinEnemyDemonUrl from '../assets/cutins/cutin_enemy_demon.webp';
 
 export const MECHA_SPRITE_URLS = {
   shield: mechaShieldUrl,
@@ -61,14 +67,40 @@ export const MECHA_EVO_SPRITE_URLS = {
   ace: mechaAceEvoUrl,
 };
 
-export function getMechaSpriteUrl(unitId, evoStage = 0) {
+// Switchable humanoid mechas (shield, beam, funnel) use v4.6 humanoid sprites in humanoid form,
+// and v5.0 beast (+ evo) sprites when switched to beast form.
+export const MECHA_HUMANOID_SPRITE_URLS = {
+  shield: mechaShieldHumanoidUrl,
+  beam: mechaBeamHumanoidUrl,
+  funnel: mechaFunnelHumanoidUrl,
+};
+
+export function getMechaSpriteUrl(unitId, evoStage = 0, form = null) {
+  if (MECHA_HUMANOID_SPRITE_URLS[unitId]) {
+    if (form === 'beast') {
+      if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
+        return MECHA_EVO_SPRITE_URLS[unitId];
+      }
+      return MECHA_SPRITE_URLS[unitId] || '';
+    }
+    return MECHA_HUMANOID_SPRITE_URLS[unitId];
+  }
   if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
     return MECHA_EVO_SPRITE_URLS[unitId];
   }
   return MECHA_SPRITE_URLS[unitId] || '';
 }
 
-export function getMechaSpriteKey(unitId, evoStage = 0) {
+export function getMechaSpriteKey(unitId, evoStage = 0, form = null) {
+  if (MECHA_HUMANOID_SPRITE_URLS[unitId]) {
+    if (form === 'beast') {
+      if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
+        return `ally:${unitId}:evo`;
+      }
+      return `ally:${unitId}`;
+    }
+    return `ally:${unitId}:humanoid`;
+  }
   if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
     return `ally:${unitId}:evo`;
   }
@@ -106,6 +138,8 @@ export const CUTIN_SPRITE_URLS = {
   assault: cutinAssaultUrl,
   ironwall: cutinIronwallUrl,
   navigator: cutinNavigatorUrl,
+  enemy_fortress: cutinEnemyFortressUrl,
+  enemy_demon: cutinEnemyDemonUrl,
 };
 
 export function getStageBgUrl(theme) {
@@ -128,6 +162,7 @@ function loadImg(key, url) {
 export function preloadAllSprites() {
   Object.entries(MECHA_SPRITE_URLS).forEach(([k, url]) => loadImg(`ally:${k}`, url));
   Object.entries(MECHA_EVO_SPRITE_URLS).forEach(([k, url]) => loadImg(`ally:${k}:evo`, url));
+  Object.entries(MECHA_HUMANOID_SPRITE_URLS).forEach(([k, url]) => loadImg(`ally:${k}:humanoid`, url));
   Object.entries(ENEMY_SPRITE_URLS).forEach(([k, url]) => loadImg(`enemy:${k}`, url));
   Object.entries(BASE_SPRITE_URLS).forEach(([k, url]) => loadImg(`base:${k}`, url));
   Object.entries(STAGE_BG_URLS).forEach(([k, url]) => loadImg(`bg:${k}`, url));
@@ -140,7 +175,16 @@ export function getSprite(key) {
   return null;
 }
 
-export function getMechaSprite(unitId, evoStage = 0) {
+export function getMechaSprite(unitId, evoStage = 0, form = null) {
+  if (MECHA_HUMANOID_SPRITE_URLS[unitId]) {
+    if (form === 'beast') {
+      if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
+        return getSprite(`ally:${unitId}:evo`) || getSprite(`ally:${unitId}`);
+      }
+      return getSprite(`ally:${unitId}`);
+    }
+    return getSprite(`ally:${unitId}:humanoid`) || getSprite(`ally:${unitId}`);
+  }
   if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
     return getSprite(`ally:${unitId}:evo`) || getSprite(`ally:${unitId}`);
   }

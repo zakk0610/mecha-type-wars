@@ -40,6 +40,7 @@ export function resolveMechaDefenseDamage({
   guardChance = 0.5,
   pctReduce = 0,
   shieldHp = 0,
+  armorPierce = 0,
   roll = Math.random(),
 }) {
   const incoming = Math.max(0, Number(rawDmg) || 0);
@@ -58,10 +59,11 @@ export function resolveMechaDefenseDamage({
   const clampedChance = Math.max(0.05, Math.min(0.95, Number(guardChance) || 0.5));
   const guardSuccess = roll < clampedChance;
   const defFactor = guardSuccess ? 1 : DEFENSE_RULES.failDefenseMult;
+  const pierceMult = 1 - Math.max(0, Math.min(0.85, Number(armorPierce) || 0));
 
   const basePctReduce = Math.max(0, Math.min(DEFENSE_RULES.maxPctReduce, Number(pctReduce) || 0));
-  const effectivePctReduce = basePctReduce * defFactor;
-  const effectiveDef = Math.max(0, Math.round((Number(defense) || 0) * defFactor));
+  const effectivePctReduce = basePctReduce * defFactor * pierceMult;
+  const effectiveDef = Math.max(0, Math.round((Number(defense) || 0) * defFactor * pierceMult));
 
   const minDmg = Math.max(1, Math.round(incoming * DEFENSE_RULES.minDamageRatio));
   const reduced = Math.round(incoming * (1 - effectivePctReduce)) - effectiveDef;

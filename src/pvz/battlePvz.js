@@ -14,6 +14,11 @@ import { getEvolutionStage, getBaseEvolutionStage } from './storagePvz.js';
 import { getDominantTalentBranch } from '../engine/storage.js';
 import { sound } from '../engine/audio.js';
 import { resolveMechaDefenseDamage } from '../engine/defense.js';
+import {
+  FORM_UNLOCK_LEVEL,
+  getActiveMechaForm,
+  resolveEffectiveMechaStats,
+} from '../engine/mechaForms.js';
 
 const MAX_PARTICLES = 180;
 const MAX_FLOATING_TEXTS = 52;
@@ -95,10 +100,12 @@ export class BattleEngine {
       const def = MECHA_UNITS.find((u) => u.id === unitId) || MECHA_UNITS[0];
       const lv = save.unitLevels?.[def.id] || 1;
       const cost = def.isAce && this.hasTalent('a2') ? Math.round(def.cost * 0.75) : def.cost;
+      const form = getActiveMechaForm(def.id, save.unitForms, lv);
       return {
         def,
         lv,
         evoStage: getEvolutionStage(lv),
+        form,
         cost,
         cooldown: 0,
         maxCooldown: def.cooldown * this.cdMult,
@@ -287,10 +294,18 @@ export class BattleEngine {
     const fortifyMult = special?.type === 'fortify' ? 1.35 : 1.0;
     const shieldTalentMult = def.id === 'shield' && this.hasTalent('b1') ? 1.25 : 1.0;
 
-    const maxHp = Math.round(def.baseHp * lvScale * this.defMult * fortifyMult * shieldTalentMult);
-    const atk = Math.round(def.baseAtk * lvScale * this.atkMult);
+    const eff = resolveEffectiveMechaStats(def, {
+      level: card.lv,
+      form: card.form,
+      lvStep: 0.16,
+      hpMult: this.defMult * fortifyMult * shieldTalentMult,
+      atkMult: this.atkMult,
+      defMult: this.defMult,
+    });
+    const maxHp = eff.maxHp;
+    const atk = eff.atk;
     const resonancePower = Math.round(
-      def.resonancePower * lvScale * this.atkMult * (special?.type === 'amplify' ? 1.3 : 1.0)
+      def.resonancePower * lvScale * this.atkMult * (eff.isBeast ? 1.12 : 1.0) * (special?.type === 'amplify' ? 1.3 : 1.0)
     );
 
     this.energy -= card.cost;
@@ -301,16 +316,21 @@ export class BattleEngine {
       def,
       lv: card.lv,
       evoStage: card.evoStage,
+      form: eff.form,
+      isBeast: eff.isBeast,
+      track: eff.track,
+      passiveId: eff.passiveId,
+      scarStacks: 0,
+      beastSoul: 0,
+      beastFrenzyTimer: 0,
       lane,
       col,
       x: col + 0.5,
       hp: maxHp,
       maxHp,
       atk,
-      defense: Math.round(
-        (def.baseDef || 0) * (1 + (card.lv - 1) * 0.1) * (1 + (this.defMult - 1) * 0.6) * (special?.type === 'fortify' ? 1.2 : 1.0)
-      ),
-      guardChance: def.guardChance ?? 0.5,
+      defense: Math.round(eff.def * (special?.type === 'fortify' ? 1.2 : 1.0)),
+      guardChance: eff.guardChance,
       resonancePower,
       costPaid: card.cost,
       attackTimer: 0.25,
@@ -1307,11 +1327,35 @@ export class BattleEngine {
       guardChance: mecha.guardChance ?? 0.5,
       pctReduce: 0,
       shieldHp: 0,
+      armorPierce: attacker?.def?.armorPierce || 0,
       roll: guardRoll,
     });
     mecha.hp -= res.hpDmg;
     mecha.lastGuardSuccess = res.guardSuccess;
     mecha.hitFlash = 0.16;
+
+    if (mecha.hp > 0 && this.hits > 0) {
+      if (res.guardSuccess) {
+        if (mecha.passiveId === 'tactical_cover' || mecha.passiveId === 'armor_regroup') {
+          mecha.attackTimer = Math.max(0, (mecha.attackTimer || 0) * 0.65);
+          mecha.chargeGlow = Math.min(1, (mecha.chargeGlow || 0) + 0.35);
+        } else if (mecha.passiveId === 'precision_counter') {
+          mecha.attackTimer = Math.max(0, (mecha.attackTimer || 0) * 0.55);
+        }
+      } else {
+        if (mecha.passiveId === 'scar_retaliation') {
+          mecha.scarStacks = Math.min(5, (mecha.scarStacks || 0) + 1);
+        } else if (mecha.track === 'native_beast' && (mecha.lv || 1) >= FORM_UNLOCK_LEVEL && (mecha.beastFrenzyTimer || 0) <= 0) {
+          mecha.beastSoul = Math.min(100, (mecha.beastSoul || 0) + 25);
+          if (mecha.beastSoul >= 100) {
+            mecha.beastSoul = 0;
+            mecha.beastFrenzyTimer = 6.0;
+            mecha.hp = Math.min(mecha.maxHp, mecha.hp + Math.max(4, Math.round(mecha.maxHp * 0.12)));
+            this.addFloatingText(mecha.x, mecha.lane - 0.35, '🔥 獸魂狂化！', '#fb923c', 14);
+          }
+        }
+      }
+    }
     sound.shieldHit();
     this.spawnParticles(mecha.x, mecha.lane, res.guardSuccess ? '#38bdf8' : '#f87171', 5);
 

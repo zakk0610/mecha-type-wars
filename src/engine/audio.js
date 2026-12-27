@@ -1007,6 +1007,35 @@ export class SoundEngine {
     }
   }
 
+  enemyCannonCutin(type = 'shock', isSuper = false) {
+    const startFreq = isSuper ? 140 : type === 'frost' ? 390 : type === 'lava' ? 190 : 220;
+    const endFreq = isSuper ? 720 : type === 'frost' ? 1040 : type === 'pierce' ? 960 : 620;
+    this.playTone(startFreq, 0.26, 'sawtooth', isSuper ? 0.15 : 0.12, endFreq);
+    setTimeout(() => {
+      this.playTone(startFreq * 0.75, 0.22, 'square', isSuper ? 0.12 : 0.09, endFreq * 0.65);
+    }, 55);
+  }
+
+  enemyCannon(type = 'shock', isSuper = false) {
+    if (isSuper || type === 'super') {
+      this.playTone(135, 0.58, 'sawtooth', 0.19, 38);
+      setTimeout(() => this.playTone(540, 0.36, 'square', 0.13, 120), 60);
+      setTimeout(() => this.playTone(210, 0.42, 'sawtooth', 0.14, 48), 150);
+    } else if (type === 'frost') {
+      this.playTone(1120, 0.36, 'sine', 0.14, 340);
+      setTimeout(() => this.playTone(1580, 0.24, 'triangle', 0.1, 680), 55);
+    } else if (type === 'lava') {
+      this.playTone(155, 0.48, 'sawtooth', 0.16, 58);
+      setTimeout(() => this.playTone(390, 0.34, 'sawtooth', 0.12, 110), 70);
+    } else if (type === 'pierce') {
+      this.playTone(880, 0.28, 'sawtooth', 0.15, 190);
+      setTimeout(() => this.playTone(310, 0.32, 'square', 0.12, 85), 55);
+    } else {
+      this.playTone(185, 0.42, 'sawtooth', 0.16, 52);
+      setTimeout(() => this.playTone(480, 0.24, 'square', 0.1, 145), 65);
+    }
+  }
+
   bossSpawn() {
     this.playTone(140, 0.55, 'sawtooth', 0.18, 55);
     setTimeout(() => this.playTone(110, 0.5, 'square', 0.15, 45), 220);

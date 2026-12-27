@@ -14,6 +14,8 @@ import {
   KB_MODES,
   getAccuracyRewardMult,
   getCannonCutinConfig,
+  getEnemyCannonDef,
+  getEnemyCannonCutinConfig,
 } from '../data/gameData.js';
 import { CODE_TO_KEY, FINGER_LABELS, generateUniquePrompt } from '../data/keyboardMap.js';
 import {
@@ -27,6 +29,11 @@ import {
 } from './storage.js';
 import { sound } from './audio.js';
 import { resolveMechaDefenseDamage } from './defense.js';
+import {
+  FORM_UNLOCK_LEVEL,
+  getActiveMechaForm,
+  resolveEffectiveMechaStats,
+} from './mechaForms.js';
 
 const MAX_TAGGED_ENEMIES = 4;
 const MAX_PARTICLES = 160;
@@ -205,6 +212,9 @@ export class BattleEngine {
     this.enemyUltCharge = 0;
     this.enemyUltWindup = 0;
     this.enemyUltKind = null; // 'normal' | 'super' | null
+    this.enemyCannonDef = getEnemyCannonDef(stage, false, this.isDemon);
+    this.enemyUltDef = this.enemyCannonDef;
+    this.enemyCannonCutin = null;
     this.enemyUltCount = 0;
     this.superUltCount = 0;
     this.superUltLockout = 0;
@@ -224,10 +234,12 @@ export class BattleEngine {
       const def = MECHA_UNITS.find((u) => u.id === unitId) || MECHA_UNITS[0];
       const lv = save.unitLevels[def.id] || 1;
       const cost = def.isAce && this.talentRank('b3') >= 2 ? Math.round(def.cost * 0.75) : def.cost;
+      const form = getActiveMechaForm(def.id, save.unitForms, lv);
       return {
         def,
         lv,
         evoStage: getEvolutionStage(lv),
+        form,
         cost,
         cooldown: 0,
         maxCooldown: def.cooldown * this.cdMult,
@@ -429,6 +441,7 @@ export class BattleEngine {
   stop() {
     this.running = false;
     this.cannonCutin = null;
+    this.enemyCannonCutin = null;
     sound.setBgmCombo(0);
     if (this.rafId) cancelAnimationFrame(this.rafId);
   }
@@ -1643,14 +1656,15 @@ export class BattleEngine {
           (allyCount >= this.superUltThreshold || escalateByCount);
 
         this.enemyUltKind = isSuper ? 'super' : 'normal';
+        this.enemyUltDef = getEnemyCannonDef(this.stage, isSuper, this.isDemon);
         this.enemyUltWindup = isSuper ? 2.4 : 2.0;
         this.enemyUltCharge = 0;
         sound.bossSpawn();
         this.spawnText(
           860,
           gy - 148,
-          isSuper ? '💥 超級大招集氣！' : '⚠️ 敵堡集氣！',
-          isSuper ? '#e879f9' : '#f87171',
+          isSuper ? `💥 ${this.enemyUltDef.name}集氣！` : `${this.enemyUltDef.icon} ${this.enemyUltDef.name}集氣！`,
+          this.enemyUltDef.color,
           isSuper ? 21 : 18
         );
       }
@@ -1660,33 +1674,50 @@ export class BattleEngine {
   }
 
   executeEnemyFortressUltimate(kind = 'normal') {
+    const isSuper = kind === 'super';
+    const cannonDef = getEnemyCannonDef(this.stage, isSuper, this.isDemon);
     this.enemyUltKind = null;
     this.enemyUltWindup = 0;
+    this.enemyUltDef = this.enemyCannonDef;
     if (!this.running || this.enemyBaseHp <= 0) return;
 
     const gy = this.renderer?.groundY || 320;
     const aliveAllies = this.allies.filter((a) => a.hp > 0);
     this.enemyUltCount += 1;
 
-    if (kind === 'super' && aliveAllies.length > 1) {
+    // Non-blocking right-to-left banner cut-in (never pauses typing flow; respects cannonCutin setting)
+    if (this.save?.settings?.cannonCutin !== false) {
+      const cfg = getEnemyCannonCutinConfig(this.stage, isSuper && aliveAllies.length > 1, this.isDemon);
+      this.enemyCannonCutin = {
+        ...cfg,
+        timer: cfg.duration,
+      };
+      sound.enemyCannonCutin(cfg.cannonId, isSuper && aliveAllies.length > 1);
+    }
+
+    if (isSuper && aliveAllies.length > 1) {
       this.superUltCount += 1;
       this.superUltLockout = Math.max(32, 42 - (this.stageTier - 2) * 3);
-      sound.explosion();
-      sound.bossSpawn();
+      sound.enemyCannon('super', true);
       this.triggerShake(20, 0.5);
       this.beams.push({
         x1: 955,
         y1: gy - 64,
         x2: 40,
         y2: gy - 50,
-        color: '#d946ef',
-        width: 44,
-        life: 0.58,
-        maxLife: 0.58,
+        color: cannonDef.color,
+        width: 46,
+        life: 0.6,
+        maxLife: 0.6,
+        kind: cannonDef.beamKind,
       });
-      this.spawnShockwave(700, gy - 56, '#d946ef', 175);
-      this.spawnShockwave(460, gy - 56, '#f43f5e', 165);
-      this.spawnShockwave(220, gy - 56, '#facc15', 140);
+      this.spawnShockwave(720, gy - 56, '#d946ef', 175);
+      this.spawnShockwave(480, gy - 56, '#f43f5e', 165);
+      this.spawnShockwave(240, gy - 56, '#facc15', 140);
+      for (const px of [800, 580, 360, 160]) {
+        this.spawnExplosion(px, gy - 54, '#e879f9', 5);
+        this.spawnExplosion(px, gy - 46, '#facc15', 4);
+      }
 
       // Keep exactly 1 lone survivor (strongest maxHp, tie-break closest to player base)
       const survivor = [...aliveAllies].sort((a, b) => {
@@ -1714,36 +1745,101 @@ export class BattleEngine {
         const mob = this.spawnEnemy(typeKey);
         if (mob) mob.x = 940 - idx * 20;
       });
-      this.spawnText(480, 118, '💥 滅軍超必殺！', '#f0abfc', 26);
+      this.spawnText(480, 118, `${cannonDef.icon} ${cannonDef.title}`, '#f0abfc', 26);
       this.emitHud();
       return;
     }
 
-    // Normal Enemy Fortress Ultimate: heavy sweeping blast + moderate stagger
-    sound.explosion();
-    this.triggerShake(14, 0.34);
+    // Normal Enemy Fortress Cannon: elemental beams & effects mirroring Player Base Cannons
+    const normalDef = getEnemyCannonDef(this.stage, false, this.isDemon);
+    sound.enemyCannon(normalDef.id, false);
+    this.triggerShake(14, 0.36);
     this.beams.push({
       x1: 955,
       y1: gy - 62,
       x2: 40,
       y2: gy - 50,
-      color: this.isDemon ? '#c026d3' : '#f43f5e',
-      width: this.isDemon ? 32 : 26,
-      life: 0.4,
-      maxLife: 0.4,
+      color: normalDef.color,
+      width: normalDef.id === 'frost' || normalDef.id === 'lava' ? 34 : 30,
+      life: 0.48,
+      maxLife: 0.48,
+      kind: normalDef.beamKind,
     });
-    this.spawnShockwave(520, gy - 56, this.isDemon ? '#c026d3' : '#f43f5e', 140);
+    this.spawnShockwave(520, gy - 56, normalDef.color, 140);
 
     const baseDmg = Math.round((65 + this.stageTier * 35) * (this.isDemon ? 1.45 : 1));
-    for (const a of aliveAllies) {
-      const rawHit = Math.max(baseDmg, Math.round(a.maxHp * (this.isDemon ? 0.26 : 0.2)));
-      const hitDmg = Math.max(12, Math.round(rawHit * (1 - this.ultDmgReduce)));
-      this.damageAlly(a, hitDmg);
-      if (a.hp > 0 && a.kbTimer <= 0) {
-        this.applyKnockback(a, 'ally', 0.55);
+    if (normalDef.id === 'frost') {
+      const freezeSec = normalDef.freezeDuration || 2.2;
+      for (const px of [800, 600, 400, 200]) {
+        this.spawnExplosion(px, gy - 54, '#67e8f9', 5);
+        this.spawnExplosion(px, gy - 58, '#e0f2fe', 4);
+      }
+      for (const a of aliveAllies) {
+        const rawHit = Math.max(Math.round(baseDmg * 0.85), Math.round(a.maxHp * (this.isDemon ? 0.22 : 0.16)));
+        const hitDmg = Math.max(10, Math.round(rawHit * (1 - this.ultDmgReduce)));
+        this.damageAlly(a, hitDmg);
+        if (a.hp > 0) {
+          a.freezeTimer = Math.max(a.freezeTimer || 0, freezeSec);
+        }
+      }
+    } else if (normalDef.id === 'lava') {
+      const burnSec = normalDef.burnDuration || 4.0;
+      const zoneSec = normalDef.fireZoneDuration || 4.0;
+      const zoneDps = Math.max(6, Math.round((10 + this.stageTier * 5) * (this.isDemon ? 1.3 : 1) * (1 - this.ultDmgReduce)));
+      const burnDps = Math.max(6, Math.round((12 + this.stageTier * 5) * (this.isDemon ? 1.3 : 1) * (1 - this.ultDmgReduce)));
+      for (const zx of [760, 540, 320]) {
+        if (this.enemyFireZones.length >= 6) this.enemyFireZones.shift();
+        this.enemyFireZones.push({
+          x: zx,
+          radius: 105,
+          dps: zoneDps,
+          life: zoneSec,
+          maxLife: zoneSec,
+          tickTimer: 0.35,
+        });
+      }
+      for (const px of [820, 620, 420, 220]) {
+        this.spawnExplosion(px, gy - 46, '#f97316', 5);
+        this.spawnExplosion(px, gy - 56, '#fde047', 4);
+      }
+      for (const a of aliveAllies) {
+        const rawHit = Math.max(Math.round(baseDmg * 0.85), Math.round(a.maxHp * (this.isDemon ? 0.22 : 0.17)));
+        const hitDmg = Math.max(10, Math.round(rawHit * (1 - this.ultDmgReduce)));
+        this.damageAlly(a, hitDmg);
+        if (a.hp > 0) {
+          a.burnTimer = Math.max(a.burnTimer || 0, burnSec);
+          a.burnDps = Math.max(a.burnDps || 0, burnDps);
+          a.burnTick = Math.min(a.burnTick || 0.5, 0.5);
+        }
+      }
+    } else if (normalDef.id === 'pierce') {
+      const cap = normalDef.maxTargets || 4;
+      const targets = [...aliveAllies].sort((a, b) => b.x - a.x).slice(0, cap);
+      for (const a of targets) {
+        if (a.shieldHp > 0) {
+          a.shieldHp = Math.floor(a.shieldHp * 0.5);
+        }
+        const rawHit = Math.max(Math.round(baseDmg * 1.25), Math.round(a.maxHp * (this.isDemon ? 0.3 : 0.24)));
+        const hitDmg = Math.max(14, Math.round(rawHit * (1 - this.ultDmgReduce)));
+        this.damageAlly(a, hitDmg);
+        this.spawnExplosion(a.x, gy - 42, '#fb923c', 7);
+        if (a.hp > 0 && a.kbTimer <= 0) {
+          this.applyKnockback(a, 'ally', 0.72);
+        }
+      }
+    } else {
+      // Shock Cannon: sweeping blast + stronger frontline pushback
+      this.spawnShockwave(320, gy - 56, normalDef.accentColor, 110);
+      for (const a of aliveAllies) {
+        const rawHit = Math.max(baseDmg, Math.round(a.maxHp * (this.isDemon ? 0.26 : 0.2)));
+        const hitDmg = Math.max(12, Math.round(rawHit * (1 - this.ultDmgReduce)));
+        this.damageAlly(a, hitDmg);
+        if (a.hp > 0 && a.kbTimer <= 0) {
+          this.applyKnockback(a, 'ally', 0.85);
+        }
       }
     }
-    this.spawnText(480, 122, '💢 敵堡重擊！', '#f87171', 23);
+    this.spawnText(480, 122, `${normalDef.icon} ${normalDef.title}`, normalDef.color, 23);
     this.emitHud();
   }
 
@@ -1752,13 +1848,21 @@ export class BattleEngine {
   // ============================================================
   spawnAlly(card) {
     const def = card.def;
-    const lvMult = 1 + (card.lv - 1) * 0.14;
-    const maxHp = Math.round(def.baseHp * lvMult * this.allyHpMult);
+    const eff = resolveEffectiveMechaStats(def, {
+      level: card.lv,
+      form: card.form,
+      lvStep: 0.14,
+      hpMult: this.allyHpMult,
+      atkMult: this.atkMult,
+      defMult: this.defMult,
+      chipAtkMult: this.chipAtkMult,
+    });
+    const maxHp = eff.maxHp;
     const kbCount = def.kbCount || 2;
 
-    // Inherent energy shield for Shield Mecha + Vitality 5-pt milestone shield for all mechas
+    // Inherent energy shield for humanoid Shield Mecha + Vitality 5-pt milestone shield for all mechas
     let startShield = 0;
-    if (def.id === 'shield') {
+    if (def.id === 'shield' && eff.form !== 'beast') {
       startShield += Math.round(maxHp * (card.evoStage >= 2 ? 0.6 : 0.3));
     }
     if (this.defM5) {
@@ -1768,16 +1872,26 @@ export class BattleEngine {
     const ally = {
       uid: this.uidCounter++,
       typeId: def.id,
+      lv: card.lv || 1,
+      form: eff.form,
+      isBeast: eff.isBeast,
+      track: eff.track,
+      passiveId: eff.passiveId,
+      scarStacks: 0,
+      beastSoul: 0,
+      beastFrenzyTimer: 0,
+      linkHasteTimer: 0,
+      aceResonanceTick: 2.5,
       x: 52,
       yJitter: (Math.random() - 0.5) * 14,
       hp: maxHp,
       maxHp,
       shieldHp: startShield,
-      atk: Math.round(def.baseAtk * lvMult * this.atkMult * this.chipAtkMult),
-      def: Math.round((def.baseDef || 0) * (1 + (card.lv - 1) * 0.1) * (1 + (this.defMult - 1) * 0.6)),
-      guardChance: def.guardChance ?? 0.5,
+      atk: eff.atk,
+      def: eff.def,
+      guardChance: eff.guardChance,
       range: def.range,
-      speed: def.speed,
+      speed: eff.speed,
       attackInterval: def.attackInterval,
       attackCd: 0.2,
       attackAnim: 0,
@@ -1799,6 +1913,10 @@ export class BattleEngine {
       diveAnim: 0,
       counterCd: 0,
       guardTextCd: 0,
+      freezeTimer: 0,
+      burnTimer: 0,
+      burnDps: 0,
+      burnTick: 0,
       kbCount,
       kbRemaining: kbCount - 1,
       nextKbHp: maxHp * ((kbCount - 1) / kbCount),
@@ -1900,6 +2018,8 @@ export class BattleEngine {
       slowTimer: 0,
       markedTimer: 0,
       armorBreakTimer: 0,
+      wildPressureTimer: 0,
+      armorPierce: def.armorPierce || 0,
       charging: false,
       chargeTimer: this.isDemon ? 4.8 : 5.5,
       chargeDuration: this.isDemon ? 7.8 : 8.5,
@@ -1927,6 +2047,7 @@ export class BattleEngine {
       this.afterimages.push({
         typeId: ally.typeId,
         evoStage: ally.evoStage || 0,
+        form: ally.form || null,
         x: startX + (destX - startX) * t,
         yJitter: ally.yJitter || 0,
         scale: ally.scale || 1,
@@ -1974,6 +2095,12 @@ export class BattleEngine {
     }
 
     this.time += dt;
+    if (this.enemyCannonCutin) {
+      this.enemyCannonCutin.timer = Math.max(0, this.enemyCannonCutin.timer - dt);
+      if (this.enemyCannonCutin.timer <= 0) {
+        this.enemyCannonCutin = null;
+      }
+    }
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     if (this.feverTimer > 0) this.feverTimer = Math.max(0, this.feverTimer - dt);
     if (this.redOverdriveTimer > 0) this.redOverdriveTimer = Math.max(0, this.redOverdriveTimer - dt);
@@ -2120,6 +2247,31 @@ export class BattleEngine {
       if (a.dashCd > 0) a.dashCd = Math.max(0, a.dashCd - dt * allyPowerMult);
       if (a.counterCd > 0) a.counterCd = Math.max(0, a.counterCd - dt);
       if (a.guardTextCd > 0) a.guardTextCd = Math.max(0, a.guardTextCd - dt);
+      if (a.beastFrenzyTimer > 0) a.beastFrenzyTimer = Math.max(0, a.beastFrenzyTimer - dt);
+      if (a.linkHasteTimer > 0) a.linkHasteTimer = Math.max(0, a.linkHasteTimer - dt);
+
+      // Pure Humanoid Ace (Lv.2+): Sovereign Resonance heals nearby beast allies by 3% max HP every 3s
+      if (reactorActive && a.passiveId === 'sovereign_resonance' && (a.lv || 1) >= FORM_UNLOCK_LEVEL) {
+        a.aceResonanceTick = (a.aceResonanceTick || 3) - dt;
+        if (a.aceResonanceTick <= 0) {
+          a.aceResonanceTick = 3.0;
+          for (const mate of this.allies) {
+            if (mate.hp > 0 && mate.hp < mate.maxHp && mate.isBeast && Math.abs(mate.x - a.x) <= 260) {
+              const heal = Math.max(3, Math.round(mate.maxHp * 0.03));
+              mate.hp = Math.min(mate.maxHp, mate.hp + heal);
+            }
+          }
+        }
+      }
+      if (a.burnTimer > 0 && a.hp > 0) {
+        a.burnTimer = Math.max(0, a.burnTimer - dt);
+        a.burnTick = (a.burnTick || 0.5) - dt;
+        if (a.burnTick <= 0) {
+          a.burnTick = 0.5;
+          this.damageAlly(a, Math.max(4, Math.round((a.burnDps || 10) * 0.5)));
+          if (a.hp <= 0) continue;
+        }
+      }
 
       if (a.kbTimer > 0) {
         a.kbTimer = Math.max(0, a.kbTimer - dt);
@@ -2134,7 +2286,16 @@ export class BattleEngine {
         continue;
       }
 
-      if (a.attackCd > 0) a.attackCd -= dt * aspdMult * allyPowerMult;
+      if (a.freezeTimer > 0) {
+        a.freezeTimer = Math.max(0, a.freezeTimer - dt);
+        continue;
+      }
+
+      const unitAspdMult =
+        aspdMult *
+        (a.beastFrenzyTimer > 0 ? 1.25 : 1.0) *
+        (a.linkHasteTimer > 0 ? 1.18 : 1.0);
+      if (a.attackCd > 0) a.attackCd -= dt * unitAspdMult * allyPowerMult;
       if (a.diveCd > 0) a.diveCd = Math.max(0, a.diveCd - dt * allyPowerMult);
       if (a.diveAnim > 0) a.diveAnim = Math.max(0, a.diveAnim - dt * 2.8);
 
@@ -2160,6 +2321,14 @@ export class BattleEngine {
               }
             }
           });
+          // Pure Humanoid Saber (Lv.2+): Assault Link grants nearby allies +18% attack speed for 3.5s
+          if (a.passiveId === 'assault_link' && (a.lv || 1) >= FORM_UNLOCK_LEVEL) {
+            for (const mate of this.allies) {
+              if (mate.hp > 0 && Math.abs(mate.x - a.x) <= 180) {
+                mate.linkHasteTimer = Math.max(mate.linkHasteTimer || 0, 3.5);
+              }
+            }
+          }
           continue;
         }
       }
@@ -2226,6 +2395,7 @@ export class BattleEngine {
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       if (e.markedTimer > 0) e.markedTimer = Math.max(0, e.markedTimer - dt);
       if (e.armorBreakTimer > 0) e.armorBreakTimer = Math.max(0, e.armorBreakTimer - dt);
+      if (e.wildPressureTimer > 0) e.wildPressureTimer = Math.max(0, e.wildPressureTimer - dt);
       if (e.burnTimer > 0 && e.hp > 0) {
         e.burnTimer = Math.max(0, e.burnTimer - dt);
         e.burnTick = (e.burnTick || 0.5) - dt;
@@ -2543,7 +2713,28 @@ export class BattleEngine {
     const ty = (target.flying ? ay - 12 : gy - 36) - (target.kbZ || 0);
     const auraMult = this.getAceAuraMult(a);
     const isCrit = this.reactorTimer > 0 && this.rollCrit();
-    const rawAtk = a.atk * auraMult * (isCrit ? 1.65 : 1);
+    let formBonusMult = 1;
+    // Beast passive: Scar Retaliation consumes rage stacks for burst damage
+    if (a.passiveId === 'scar_retaliation' && (a.scarStacks || 0) > 0) {
+      formBonusMult += a.scarStacks * 0.18;
+      a.scarStacks = 0;
+      this.spawnText(a.x, uy - 24, '🔥 反噬！', '#fb923c', 14);
+    }
+    // Beast passive: Predator Instinct deals +25% vs wounded targets (<60% HP) & heals 4% max HP
+    if (a.passiveId === 'predator_instinct' && target.maxHp > 0 && target.hp / target.maxHp < 0.6) {
+      formBonusMult += 0.25;
+      const heal = Math.max(2, Math.round(a.maxHp * 0.04));
+      a.hp = Math.min(a.maxHp, a.hp + heal);
+    }
+    // Beast passive: Wild Pressure inflicts +20% vulnerability for 3s
+    if (a.passiveId === 'wild_pressure') {
+      target.wildPressureTimer = Math.max(target.wildPressureTimer || 0, 3.0);
+    }
+    // Native Beast (Lv.2+): Beast Soul frenzy grants +30% attack
+    if (a.beastFrenzyTimer > 0) {
+      formBonusMult *= 1.3;
+    }
+    const rawAtk = a.atk * auraMult * formBonusMult * (isCrit ? 1.65 : 1);
     const effAtk = this.reactorTimer > 0 ? Math.round(rawAtk) : Math.max(1, Math.round(a.atk * 0.25));
 
     // Helper: c2b Drone Duplication extra homing plasma bolt for ranged/flying units
@@ -3187,6 +3378,11 @@ export class BattleEngine {
       dmg = Math.round(dmg * 1.25);
     }
 
+    // Beast Wild Pressure (+20% damage taken!)
+    if (e.wildPressureTimer > 0) {
+      dmg = Math.round(dmg * 1.2);
+    }
+
     // Cryo Vulnerability (c2): extra damage vs slowed / frozen enemies
     const c2Rank = this.talentRank('c2');
     if (c2Rank > 0 && (e.slowTimer > 0 || e.freezeTimer > 0)) {
@@ -3341,13 +3537,22 @@ export class BattleEngine {
   damageAlly(a, rawDmg, attacker = null, guardRoll = Math.random()) {
     if (a.invulnTimer > 0 || a.hp <= 0) return null;
 
-    // Shield Mecha passive: teammates within 120px behind a live Shield Mecha take 20% less damage
+    // Shield Mecha humanoid passive (Tactical Cover): teammates within 120px behind a live humanoid Shield Mecha take 20% less damage
     let auraMult = 1;
     if (a.typeId !== 'shield') {
       const guarded = this.allies.some(
-        (s) => s.hp > 0 && s.typeId === 'shield' && s.x >= a.x - 10 && s.x - a.x <= 120
+        (s) => s.hp > 0 && s.typeId === 'shield' && s.form !== 'beast' && s.x >= a.x - 10 && s.x - a.x <= 120
       );
       if (guarded) auraMult = 0.8;
+    }
+
+    // Pure Humanoid Ace (Lv.2+): Sovereign Resonance grants +8% guard chance to humanoid allies
+    let bonusGuard = 0;
+    if (!a.isBeast) {
+      const hasAceResonance = this.allies.some(
+        (u) => u.hp > 0 && u.passiveId === 'sovereign_resonance' && (u.lv || 1) >= FORM_UNLOCK_LEVEL
+      );
+      if (hasAceResonance) bonusGuard = 0.08;
     }
 
     // Thick Armor Plating (b1b) & Titan Fortress Keystone (b4)
@@ -3360,9 +3565,10 @@ export class BattleEngine {
     const res = resolveMechaDefenseDamage({
       rawDmg,
       defense: a.def || 0,
-      guardChance: a.guardChance ?? 0.5,
+      guardChance: Math.min(0.95, (a.guardChance ?? 0.5) + bonusGuard),
       pctReduce,
       shieldHp: a.shieldHp || 0,
+      armorPierce: attacker?.armorPierce || 0,
       roll: guardRoll,
     });
 
@@ -3370,6 +3576,33 @@ export class BattleEngine {
     a.hp -= res.hpDmg;
     a.lastGuardSuccess = res.guardSuccess;
     a.hitFlash = 0.1;
+
+    // Form-exclusive hit reactions (gated by active typing reactor to uphold anti-AFK invariant)
+    if (a.hp > 0 && this.reactorTimer > 0) {
+      if (res.guardSuccess) {
+        if (a.passiveId === 'tactical_cover') {
+          a.shieldHp = Math.min(a.maxHp, (a.shieldHp || 0) + Math.max(2, Math.round(a.maxHp * 0.05)));
+        } else if (a.passiveId === 'precision_counter') {
+          a.attackCd = Math.max(0, (a.attackCd || 0) * 0.55);
+        } else if (a.passiveId === 'armor_regroup') {
+          a.hp = Math.min(a.maxHp, a.hp + Math.max(2, Math.round(a.maxHp * 0.04)));
+          a.attackCd = Math.max(0, (a.attackCd || 0) * 0.7);
+        }
+      } else {
+        if (a.passiveId === 'scar_retaliation') {
+          a.scarStacks = Math.min(5, (a.scarStacks || 0) + 1);
+        } else if (a.track === 'native_beast' && (a.lv || 1) >= FORM_UNLOCK_LEVEL && a.beastFrenzyTimer <= 0) {
+          a.beastSoul = Math.min(100, (a.beastSoul || 0) + 22);
+          if (a.beastSoul >= 100) {
+            a.beastSoul = 0;
+            a.beastFrenzyTimer = 6.0;
+            a.hp = Math.min(a.maxHp, a.hp + Math.max(4, Math.round(a.maxHp * 0.12)));
+            const gySoul = a.flying ? (this.renderer?.airY || 140) : (this.renderer?.groundY || 320);
+            this.spawnText(a.x, gySoul - 72, '🔥 獸魂狂化！', '#fb923c', 15);
+          }
+        }
+      }
+    }
 
     if ((a.guardTextCd || 0) <= 0) {
       const gy = a.flying ? (this.renderer?.airY || 140) : (this.renderer?.groundY || 320);

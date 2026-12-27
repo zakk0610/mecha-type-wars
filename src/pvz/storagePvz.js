@@ -1,6 +1,7 @@
 // LocalStorage Persistence + Save Transfer Code + Pilot RPG & Progressive Unlock Helpers
 
 import { MECHA_UNITS, BASE_TURRETS, TALENT_TREES } from './gameDataPvz.js';
+import { isSwitchableMecha, canSwitchMechaForm } from '../engine/mechaForms.js';
 
 const STORAGE_KEY = 'mecha_type_wars_pvz_v1';
 
@@ -31,6 +32,11 @@ export function createDefaultSave() {
       saber: 1,
       funnel: 1,
       ace: 1,
+    },
+    unitForms: {
+      shield: 'humanoid',
+      beam: 'humanoid',
+      funnel: 'humanoid',
     },
     unlockedUnits: [...INITIAL_UNITS],
     unlockedTurrets: [...INITIAL_TURRETS],
@@ -113,6 +119,14 @@ function normalizeSave(parsed) {
     unitLevels[u.id] = clampInt(rawUnitLvs[u.id], 1, MAX_UNIT_LEVEL, 1);
   });
 
+  const rawUnitForms = safeParsed.unitForms && typeof safeParsed.unitForms === 'object' ? safeParsed.unitForms : {};
+  const unitForms = {};
+  MECHA_UNITS.forEach((u) => {
+    if (!isSwitchableMecha(u.id)) return;
+    const requested = rawUnitForms[u.id] === 'beast' ? 'beast' : 'humanoid';
+    unitForms[u.id] = requested === 'beast' && canSwitchMechaForm(u.id, unitLevels[u.id]) ? 'beast' : 'humanoid';
+  });
+
   const rawSettings = safeParsed.settings && typeof safeParsed.settings === 'object' ? safeParsed.settings : {};
   const settings = {
     lang: rawSettings.lang === 'en' ? 'en' : 'zh',
@@ -139,6 +153,7 @@ function normalizeSave(parsed) {
     gold: clampInt(safeParsed.gold, 0, 9999999, def.gold),
     statPointsSpent,
     unitLevels,
+    unitForms,
     settings,
     stageStars,
     keyStats: safeParsed.keyStats && typeof safeParsed.keyStats === 'object' ? { ...safeParsed.keyStats } : {},
@@ -317,4 +332,15 @@ export function getBaseEvolutionStage(pilotLevel) {
   if (pilotLevel >= 10) return 2;
   if (pilotLevel >= 5) return 1;
   return 0;
+}
+
+export function toggleUnitForm(save, unitId) {
+  if (!save || !isSwitchableMecha(unitId)) return false;
+  const lv = save.unitLevels?.[unitId] || 1;
+  if (!canSwitchMechaForm(unitId, lv)) return false;
+  if (!save.unitForms || typeof save.unitForms !== 'object') {
+    save.unitForms = {};
+  }
+  save.unitForms[unitId] = save.unitForms[unitId] === 'beast' ? 'humanoid' : 'beast';
+  return true;
 }

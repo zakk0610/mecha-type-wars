@@ -66,15 +66,15 @@ describe('v5.0 Mecha Evolution Sprites & Registry', () => {
     const renClassic = fs.readFileSync(path.join(ROOT, 'src/engine/renderer.js'), 'utf8');
     const renPvz = fs.readFileSync(path.join(ROOT, 'src/pvz/rendererPvz.js'), 'utf8');
 
-    assert.ok(mainClassic.includes('getMechaSpriteUrl(u.id, evo)'), 'Classic hangar must use getMechaSpriteUrl');
-    assert.ok(mainClassic.includes('getMechaSpriteUrl(c.def.id, c.evoStage)'), 'Classic deck card must use getMechaSpriteUrl');
-    assert.ok(mainPvz.includes('getMechaSpriteUrl(u.id, evo)'), 'PvZ hangar must use getMechaSpriteUrl');
-    assert.ok(mainPvz.includes('getMechaSpriteUrl(c.def.id, c.evoStage)'), 'PvZ deck card must use getMechaSpriteUrl');
+    assert.ok(mainClassic.includes('getMechaSpriteUrl(u.id, evo, form)'), 'Classic hangar must use form-aware getMechaSpriteUrl');
+    assert.ok(mainClassic.includes('getMechaSpriteUrl(c.def.id, c.evoStage, c.form)'), 'Classic deck card must use form-aware getMechaSpriteUrl');
+    assert.ok(mainPvz.includes('getMechaSpriteUrl(u.id, evo, form)'), 'PvZ hangar must use form-aware getMechaSpriteUrl');
+    assert.ok(mainPvz.includes('getMechaSpriteUrl(c.def.id, c.evoStage, c.form)'), 'PvZ deck card must use form-aware getMechaSpriteUrl');
 
-    assert.ok(renClassic.includes('getMechaSprite(u.typeId, evo)'), 'Classic drawQMecha must use getMechaSprite');
-    assert.ok(renClassic.includes('getMechaSprite(ai.typeId, ai.evoStage || 0)'), 'Classic afterimage must use getMechaSprite');
-    assert.ok(renPvz.includes('getMechaSprite(u.def.id, u.evoStage || 0)'), 'PvZ drawMecha must use getMechaSprite');
-    assert.ok(renPvz.includes('getMechaSprite(card.def.id, card.evoStage || 0)'), 'PvZ ghost preview must use getMechaSprite');
+    assert.ok(renClassic.includes('getMechaSprite(u.typeId, evo, u.form || null)'), 'Classic drawQMecha must use form-aware getMechaSprite');
+    assert.ok(renClassic.includes('getMechaSprite(ai.typeId, ai.evoStage || 0, ai.form || null)'), 'Classic afterimage must use form-aware getMechaSprite');
+    assert.ok(renPvz.includes('getMechaSprite(u.def.id, u.evoStage || 0, u.form || null)'), 'PvZ drawMecha must use form-aware getMechaSprite');
+    assert.ok(renPvz.includes('getMechaSprite(card.def.id, card.evoStage || 0, card.form || null)'), 'PvZ ghost preview must use form-aware getMechaSprite');
   });
 });
 

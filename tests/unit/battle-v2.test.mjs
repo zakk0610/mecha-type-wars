@@ -1364,3 +1364,70 @@ test('burn cannon requires separate gold purchase and deals full-field hit + 5s 
   assert.ok(fMob.freezeTimer >= 4.0, 'Freeze cannon must freeze enemy for at least 4s');
 });
 
+test('enemy fortress cannons fire stage-themed beams, effects, and non-blocking right-to-left banner cut-ins', () => {
+  // 1. Stage 3 (skybridge) -> Frost Cannon: enemy_freeze_cannon beam + 2.2s ally freeze + non-blocking banner
+  const frostSave = createDefaultSave();
+  const frostEng = new BattleEngine(STAGES[2], frostSave, createStubRenderer(), createStubCallbacks().callbacks);
+  frostEng.running = true;
+  const ally1 = frostEng.spawnAlly(frostEng.cards[0]);
+  ally1.x = 420;
+  const xBeforeFreeze = ally1.x;
+  frostEng.executeEnemyFortressUltimate('normal');
+
+  assert.ok(frostEng.enemyCannonCutin, 'Enemy cannon must trigger non-blocking banner cut-in');
+  assert.equal(frostEng.enemyCannonCutin.side, 'enemy');
+  assert.equal(frostEng.enemyCannonCutin.cannonId, 'frost');
+  assert.ok(frostEng.beams.some((b) => b.kind === 'enemy_freeze_cannon'), 'Skybridge must emit enemy_freeze_cannon');
+  assert.ok(ally1.freezeTimer >= 2.1, 'Frost cannon must freeze ally mecha for ~2.2s');
+
+  // Non-blocking invariant: battle time continues advancing during enemy banner cut-in, while frozen ally stays put
+  const t0 = frostEng.time;
+  frostEng.update(0.3);
+  assert.ok(frostEng.time > t0, 'Enemy banner cut-in must NOT freeze battle simulation or player typing');
+  assert.equal(ally1.x, xBeforeFreeze, 'Frozen ally must not advance while freezeTimer > 0');
+  frostEng.update(0.5);
+  assert.equal(frostEng.enemyCannonCutin, null, 'Enemy banner cut-in must clear cleanly after 0.72s');
+
+  // 2. Stage 2 (canyon) -> Lava Cannon: enemy_burn_cannon beam + 3 enemyFireZones + ally burnTimer
+  const lavaEng = new BattleEngine(STAGES[1], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
+  lavaEng.running = true;
+  const ally2 = lavaEng.spawnAlly(lavaEng.cards[0]);
+  lavaEng.executeEnemyFortressUltimate('normal');
+  assert.ok(lavaEng.beams.some((b) => b.kind === 'enemy_burn_cannon'), 'Canyon must emit enemy_burn_cannon');
+  assert.ok(lavaEng.enemyFireZones.length >= 3, 'Lava cannon must leave 3 enemy fire zones');
+  assert.ok(ally2.burnTimer >= 3.9, 'Lava cannon must ignite ally mechas');
+
+  // 3. Stage 4 (port) -> Pierce Cannon: enemy_pierce_cannon beam + shield halving + hits up to 4 targets
+  const portEng = new BattleEngine(STAGES[3], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
+  portEng.running = true;
+  const tank = portEng.spawnAlly(portEng.cards[0]);
+  tank.shieldHp = 100;
+  tank.x = 600;
+  portEng.executeEnemyFortressUltimate('normal');
+  assert.ok(portEng.beams.some((b) => b.kind === 'enemy_pierce_cannon'), 'Port must emit enemy_pierce_cannon');
+  assert.ok(tank.shieldHp < 100, 'Pierce cannon must shred ally energy shield');
+
+  // 4. Super-Ultimate -> enemy_super_cannon + enemy_demon cut-in artwork
+  const superEng = new BattleEngine(STAGES[4], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
+  superEng.running = true;
+  superEng.spawnAlly(superEng.cards[0]);
+  superEng.spawnAlly(superEng.cards[1]);
+  superEng.executeEnemyFortressUltimate('super');
+  assert.ok(superEng.beams.some((b) => b.kind === 'enemy_super_cannon'), 'Super ult must emit enemy_super_cannon');
+  assert.equal(superEng.enemyCannonCutin.cutinKey, 'enemy_demon', 'Super ult must use enemy_demon cut-in artwork');
+
+  // 5. Respects settings.cannonCutin === false and stop() cleanup
+  const noAnimSave = createDefaultSave();
+  noAnimSave.settings.cannonCutin = false;
+  const noAnimEng = new BattleEngine(STAGES[0], noAnimSave, createStubRenderer(), createStubCallbacks().callbacks);
+  noAnimEng.running = true;
+  noAnimEng.spawnAlly(noAnimEng.cards[0]);
+  noAnimEng.executeEnemyFortressUltimate('normal');
+  assert.equal(noAnimEng.enemyCannonCutin, null, 'Disabled cannonCutin setting must also skip enemy banner cut-in');
+  assert.ok(noAnimEng.beams.some((b) => b.kind === 'enemy_shock_cannon'), 'Meadow must emit enemy_shock_cannon');
+
+  superEng.stop();
+  assert.equal(superEng.enemyCannonCutin, null, 'stop() must clear active enemy banner cut-in');
+});
+
+

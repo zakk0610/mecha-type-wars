@@ -24,8 +24,9 @@ function createStubRenderer() {
 test('all classic and PvZ mechas define positive baseDef and valid guardChance', () => {
   for (const u of [...MECHA_UNITS, ...PVZ_UNITS]) {
     assert.ok(Number.isFinite(u.baseDef) && u.baseDef > 0, `${u.id} must have positive baseDef`);
+    const minGuard = u.isNativeBeast ? 0.1 : 0.3;
     assert.ok(
-      Number.isFinite(u.guardChance) && u.guardChance >= 0.3 && u.guardChance <= 0.9,
+      Number.isFinite(u.guardChance) && u.guardChance >= minGuard && u.guardChance <= 0.9,
       `${u.id} must have reasonable guardChance`
     );
   }

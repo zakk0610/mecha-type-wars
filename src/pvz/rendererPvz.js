@@ -1265,7 +1265,7 @@ export class BattleRenderer {
           ctx.lineWidth = 2.5;
           ctx.strokeRect(x + 3, y + 3, m.cellW - 6, m.cellH - 6);
 
-          const sprite = getMechaSprite(card.def.id, card.evoStage || 0);
+          const sprite = getMechaSprite(card.def.id, card.evoStage || 0, card.form || null);
           if (sprite && ok) {
             const drawSize = Math.min(m.cellW * 0.85, m.cellH * 0.86) * card.def.scale;
             ctx.globalAlpha = 0.55;
@@ -1310,7 +1310,7 @@ export class BattleRenderer {
     const bob = Math.sin(time * 5 + u.uid) * 2.2;
     const evoScale = u.evoStage >= 2 ? 1.12 : u.evoStage >= 1 ? 1.06 : 1.0;
     const drawSize = Math.min(m.cellW * 0.88, m.cellH * 0.92) * u.def.scale * evoScale;
-    const sprite = getMechaSprite(u.def.id, u.evoStage || 0);
+    const sprite = getMechaSprite(u.def.id, u.evoStage || 0, u.form || null);
 
     // Distinct per-mecha attack animation curves (lunge, recoil, tilt, squash/stretch, hover rise)
     const atkP = u.attackAnim > 0 ? Math.sin(Math.min(1, u.attackAnim / 0.34) * Math.PI) : 0;

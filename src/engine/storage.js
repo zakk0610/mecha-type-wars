@@ -19,6 +19,7 @@ import {
   getKeyMasteryTier,
   getKeyboardMasterySummary,
 } from '../data/keyboardMap.js';
+import { isSwitchableMecha, canSwitchMechaForm } from './mechaForms.js';
 
 const STORAGE_KEY = 'mecha_type_wars_save_v1';
 
@@ -110,6 +111,11 @@ export function createDefaultSave() {
       saber: 1,
       funnel: 1,
       ace: 1,
+    },
+    unitForms: {
+      shield: 'humanoid',
+      beam: 'humanoid',
+      funnel: 'humanoid',
     },
     turretLevels: {
       knockback: 1,
@@ -305,6 +311,14 @@ function normalizeSave(parsed) {
     unitLevels[u.id] = clampInt(rawUnitLvs[u.id], 1, 20, 1);
   });
 
+  const rawUnitForms = safeParsed.unitForms && typeof safeParsed.unitForms === 'object' ? safeParsed.unitForms : {};
+  const unitForms = {};
+  MECHA_UNITS.forEach((u) => {
+    if (!isSwitchableMecha(u.id)) return;
+    const requested = rawUnitForms[u.id] === 'beast' ? 'beast' : 'humanoid';
+    unitForms[u.id] = requested === 'beast' && canSwitchMechaForm(u.id, unitLevels[u.id]) ? 'beast' : 'humanoid';
+  });
+
   const rawTurretLvs = safeParsed.turretLevels && typeof safeParsed.turretLevels === 'object' ? safeParsed.turretLevels : {};
   const turretLevels = {};
   BASE_TURRETS.forEach((t) => {
@@ -365,6 +379,7 @@ function normalizeSave(parsed) {
     gold: clampInt(safeParsed.gold, 0, 9999999, def.gold),
     statPointsSpent,
     unitLevels,
+    unitForms,
     turretLevels,
     settings,
     stageStars,
@@ -1018,5 +1033,16 @@ export function equipTitleBadge(save, badge) {
   );
   if (!unlockedBadges.has(badge)) return false;
   save.equippedBadge = badge;
+  return true;
+}
+
+export function toggleUnitForm(save, unitId) {
+  if (!save || !isSwitchableMecha(unitId)) return false;
+  const lv = save.unitLevels?.[unitId] || 1;
+  if (!canSwitchMechaForm(unitId, lv)) return false;
+  if (!save.unitForms || typeof save.unitForms !== 'object') {
+    save.unitForms = {};
+  }
+  save.unitForms[unitId] = save.unitForms[unitId] === 'beast' ? 'humanoid' : 'beast';
   return true;
 }

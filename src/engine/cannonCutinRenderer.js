@@ -211,3 +211,195 @@ export function drawCannonCutin(ctx, W, H, cutin) {
 
   ctx.restore();
 }
+
+// Non-blocking 0.72s Right-to-Left Enemy Fortress Cannon Banner Cut-In
+// Keeps lower battle lane & typing prompts readable so pilot typing flow is never interrupted.
+// Performance invariants: zero shadowBlur, batched speed lines.
+export function drawEnemyCannonCutin(ctx, W, H, cutin) {
+  if (!cutin || cutin.timer <= 0 || cutin.duration <= 0) return;
+
+  const elapsed = Math.max(0, cutin.duration - cutin.timer);
+  const p = Math.min(1, elapsed / cutin.duration);
+
+  const enterT = Math.min(1, p / 0.22);
+  const enterEase = easeOutCubic(enterT);
+  const exitT = p > 0.78 ? (p - 0.78) / 0.22 : 0;
+  const exitEase = exitT * exitT;
+  const alpha = Math.max(0, 1 - exitEase);
+
+  const accent = cutin.accentColor || '#fb7185';
+  const beamColor = cutin.beamColor || '#f43f5e';
+  const bgTint = cutin.bgTint || '#3b0a14';
+
+  const bandTopL = H * 0.12;
+  const bandTopR = H * 0.18;
+  const bandBotL = H * 0.44;
+  const bandBotR = H * 0.50;
+  const bandH = bandBotL - bandTopL;
+  const slideX = (1 - enterEase) * W * 0.48 + exitEase * W * 0.24;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(slideX, 0);
+
+  ctx.beginPath();
+  ctx.moveTo(-24, bandTopL);
+  ctx.lineTo(W + 24, bandTopR);
+  ctx.lineTo(W + 24, bandBotR);
+  ctx.lineTo(-24, bandBotL);
+  ctx.closePath();
+
+  ctx.fillStyle = bgTint;
+  ctx.fill();
+
+  ctx.save();
+  ctx.clip();
+
+  const img = getSprite(`cutin:${cutin.cutinKey || 'enemy_fortress'}`) || getSprite('cutin:enemy_fortress');
+  const zoom = 1.03 + p * 0.05;
+  if (img) {
+    const imgRatio = img.naturalWidth / img.naturalHeight;
+    const boxW = W;
+    const boxH = bandH + H * 0.14;
+    const boxRatio = boxW / boxH;
+    let drawW;
+    let drawH;
+    if (boxRatio > imgRatio) {
+      drawW = boxW * zoom;
+      drawH = drawW / imgRatio;
+    } else {
+      drawH = boxH * zoom;
+      drawW = drawH * imgRatio;
+    }
+    const drawX = (W - drawW) * 0.5 - (p - 0.2) * 14;
+    const drawY = bandTopL + (bandBotR - bandTopL - drawH) * 0.5;
+    ctx.drawImage(img, drawX, drawY, drawW, drawH);
+  }
+
+  // Element-colored wash along left muzzle side so shock/lava/frost/pierce/super look distinct
+  const washGrad = ctx.createLinearGradient(0, 0, W * 0.54, 0);
+  washGrad.addColorStop(0, `${beamColor}8c`);
+  washGrad.addColorStop(0.5, `${beamColor}38`);
+  washGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = washGrad;
+  ctx.fillRect(0, bandTopL - 10, W, bandH + H * 0.16);
+
+  // Dark readability scrim on right side for enemy callout text
+  const textScrim = ctx.createLinearGradient(W * 0.42, 0, W, 0);
+  textScrim.addColorStop(0, 'rgba(8, 5, 16, 0)');
+  textScrim.addColorStop(0.45, 'rgba(8, 5, 16, 0.52)');
+  textScrim.addColorStop(1, 'rgba(8, 5, 16, 0.88)');
+  ctx.fillStyle = textScrim;
+  ctx.fillRect(W * 0.36, bandTopL - 10, W * 0.66, bandH + H * 0.16);
+
+  // Batched right-to-left anime speed lines (single stroke pass, zero shadowBlur)
+  ctx.beginPath();
+  const lineShift = p * W * 0.65;
+  for (let i = 0; i < 8; i++) {
+    const ly = bandTopL + 10 + (i / 7) * (bandH + 14);
+    const rawX = W + 120 - ((i * 157 + lineShift) % (W + 220));
+    const len = 85 + (i % 3) * 48;
+    ctx.moveTo(rawX, ly);
+    ctx.lineTo(rawX - len, ly - len * 0.06);
+  }
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Left-facing muzzle charge starburst (colored by enemy fortress cannon element)
+  const muzzleX = W * 0.16;
+  const muzzleY = bandTopL + bandH * 0.52;
+  const pulse = 0.76 + Math.sin(p * Math.PI * 6) * 0.24;
+  const starR = Math.min(W, H) * (0.09 + p * 0.08) * pulse;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const ang = (i * Math.PI) / 4 - p * 1.6;
+    const r = i % 2 === 0 ? starR : starR * 0.34;
+    const px = muzzleX + Math.cos(ang) * r;
+    const py = muzzleY + Math.sin(ang) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = beamColor;
+  ctx.globalAlpha = alpha * 0.82;
+  ctx.fill();
+  ctx.globalAlpha = alpha;
+
+  ctx.beginPath();
+  ctx.arc(muzzleX, muzzleY, starR * 0.3, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+
+  ctx.restore(); // end clip
+
+  // Sharp cel-shaded diagonal borders (accent + beam color)
+  ctx.lineWidth = 5.5;
+  ctx.strokeStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.moveTo(-24, bandTopL);
+  ctx.lineTo(W + 24, bandTopR);
+  ctx.moveTo(-24, bandBotL);
+  ctx.lineTo(W + 24, bandBotR);
+  ctx.stroke();
+
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = accent;
+  ctx.beginPath();
+  ctx.moveTo(-24, bandTopL - 3.5);
+  ctx.lineTo(W + 24, bandTopR - 3.5);
+  ctx.stroke();
+
+  ctx.strokeStyle = beamColor;
+  ctx.beginPath();
+  ctx.moveTo(-24, bandBotL + 3.5);
+  ctx.lineTo(W + 24, bandBotR + 3.5);
+  ctx.stroke();
+
+  // Enemy badge + Cannon callout title (right-aligned inside banner)
+  const baseFont = Math.max(20, Math.min(34, Math.round(W * 0.036)));
+  const badgeFont = Math.max(11, Math.min(14, Math.round(W * 0.015)));
+  const textX = W - Math.max(22, W * 0.04);
+  const textY = bandBotR - Math.max(18, bandH * 0.18);
+
+  ctx.save();
+  ctx.translate(textX, textY);
+  ctx.scale(enterEase, enterEase);
+
+  const badgeLabel = cutin.badge || '敵堡主砲';
+  ctx.font = `900 ${badgeFont}px "Noto Sans TC", sans-serif`;
+  const bw = ctx.measureText(badgeLabel).width + 20;
+  const bh = badgeFont + 9;
+  ctx.fillStyle = accent;
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.moveTo(-bw - 8, -baseFont - bh - 2);
+  ctx.lineTo(0, -baseFont - bh - 2);
+  ctx.lineTo(8, -baseFont - 2);
+  ctx.lineTo(-bw, -baseFont - 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(badgeLabel, -8, -baseFont - bh * 0.5 - 2);
+
+  const titleText = `${cutin.icon || '💥'} ${cutin.title || '敵堡主砲！'}`;
+  ctx.font = `900 ${baseFont}px "Noto Sans TC", sans-serif`;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = '#0f172a';
+  ctx.strokeText(titleText, 0, 0);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(titleText, 0, 0);
+
+  const tw = ctx.measureText(titleText).width;
+  ctx.fillStyle = beamColor;
+  ctx.fillRect(-Math.min(W * 0.55, tw), baseFont * 0.4, Math.min(W * 0.55, tw), 4.5);
+
+  ctx.restore();
+  ctx.restore();
+}

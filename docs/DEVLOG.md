@@ -744,3 +744,34 @@
   - 關閉後按下空白鍵放大砲將略過 1.5 秒全版特寫與凍結，直接無延遲發射大砲並保留天賦分支招名浮字。
 - **回歸測試（`tests/unit/battle-v2.test.mjs`、`tests/unit/battle-pvz.test.mjs`）**：
   - 同步更新 1.5 秒特寫凍結測試，並補齊雙模式關閉 `settings.cannonCutin` 時略過動畫立即轟擊的回歸測試。
+
+---
+
+## 2026-12-27｜v5.0.3 敵方要塞 5 大屬性主砲 × 不打斷打字右側橫幅特寫 × 專屬塔載砲口與音效
+
+- **2 張全新敵方主砲特寫圖（`src/assets/cutins/cutin_enemy_fortress.webp`、`src/assets/cutins/cutin_enemy_demon.webp`、`src/engine/sprites.js`）**：
+  - 依「鋼鐵狼顎要塞」與「黑曜龍顎魔堡」打造 2 張 768×432 2D 粗墨線賽璐珞特寫圖（原生鏡像朝左開火，零文字），靜態匯入預載至 `CUTIN_SPRITE_URLS`，單張皆控制在 ~70 KB 以內供單檔離線版內嵌。
+- **不打斷打字節奏的 0.72 秒右側橫幅 Cut-in（`src/engine/cannonCutinRenderer.js`、`src/engine/renderer.js`、`src/engine/battle.js`）**：
+  - 新增 `drawEnemyCannonCutin(ctx, W, H, cutin)`（零 `shadowBlur`、單次批次速度線），於畫面上半段斜角切入、砲口星芒在左、招名在右，保留下方戰場字牌清晰可視，且**不暫停戰鬥與鍵盤輸入**；同時尊重 `settings.cannonCutin` 動畫開關並於 `stop()` 主動清除。
+- **5 種關卡專屬敵方主砲與塔載砲口特效（`src/data/gameData.js`、`src/engine/battle.js`、`src/engine/renderer.js`、`src/engine/audio.js`）**：
+  - 依關卡主題配置對應敵方主砲：綠野 `⚡ 震盪衝擊砲`（赤紅電弧震波＋擊退）、赤岩／黑曜 `☄️ 熔岩烈焰砲`（岩漿火柱＋3 塊敵方燃燒火海＋4 秒灼燒）、雲端 `❄️ 霜寒急凍砲`（冰晶碎片光柱＋我方機甲 2.2 秒冰凍塊）、軍港 `🔥 破甲狙擊砲`（橘金加速環貫穿前排最多 4 台＋削弱 50% 護盾），以及超級大招 `💥 暗影滅軍砲`（紫金雙股電弧巨砲＋魔堡特寫）。
+  - 敵方要塞左側新增對稱實體裝甲砲台與蓄力光核，集氣前搖期間顯示主砲名稱倒數與砲口收束光環；我方機甲同步支援冰凍塊與灼燒火焰疊繪，並新增 `sound.enemyCannonCutin` 與 `sound.enemyCannon` 專屬 Web Audio 合成音效。
+- **回歸測試（`tests/unit/battle-v2.test.mjs`、`tests/unit/copy-guard.test.mjs`）**：
+  - 補齊 6 張特寫圖存在檢核、敵方 5 種主砲屬性光束／火海／冰凍／破盾／非阻塞橫幅與 `cannonCutin: false` 開關回歸測試。
+
+---
+
+## 2026-12-27｜v5.1 獸型機甲比例收斂（1/4 原生獸型）× 升級解鎖「人型／獸型」戰前切換與五維等值星級系統
+
+- **陣容分流與既有美術資源 100% 再利用（`src/engine/mechaForms.js`、`src/engine/sprites.js`、`src/data/gameData.js`、`src/pvz/gameDataPvz.js`）**：
+  - 將原生獸型機甲嚴格收斂至總數約 1/4（經典 7 機為 `falcon` 音速戰鷹、`missile` 爆炎砲手共 2 台；守城 6 機為 `missile` 1 台）。
+  - 自 Git v4.6 還原 `shield`、`beam`、`funnel` 三張高辨識人型立繪（`mecha_*_humanoid.webp`）作為初始外觀，並將原本 v5.0 繪製的三角龍／迅猛龍／星際鳳凰獸型圖（含 5 級進化圖）完整掛載為 **2 級自動解鎖的戰前可選「獸型」形態**；`saber` 與 `ace` 定位為純人型體系發動機。
+- **五維總星數嚴格等值 × 專屬形態被動與三軌差異化（`src/engine/mechaForms.js`、`src/engine/defense.js`、`src/engine/battle.js`、`src/pvz/battlePvz.js`）**：
+  - 導入「攻擊／血量／防禦／格擋／機動」1–5★ 模型：可切換機甲的人型與獸型總星數嚴格相等（`shield` 15★、`beam` 15★、`funnel` 16★），獸型固定強化血量與攻擊、調降防禦並將格擋壓至 1★，與人型形成互補而非單向取代。
+  - **共用主動技＋形態專屬被動**：人型配備「戰術掩護／精密反擊／裝甲整頓」，獸型配備「傷痕反噬（未格擋疊狂怒）／捕食本能（低血增傷＋4% 最大血量回血）／野性威壓（3 秒破甲易傷 +20%）」。
+  - **三軌同階分流**：可切換人型 2 級解鎖戰前免費切換；原生獸型 2 級解鎖「獸魂條」（受擊未格擋充能，滿條自動狂化 6 秒＋12% 最大血量回血）；純人型 2 級解鎖團隊體系（「突襲連攜」攻速光環／「戰皇共振」替獸型隊友百分比回血、替人型隊友 +8% 格擋）。
+  - **防雷護欄**：`defense.js` 新增可選 `armorPierce`（巨砲機蠍與黑曜機龍王具 45% 破防），使高血池獸型在破防戰成為明確正統解；獸型出戰時自動將機師防禦投資以 60% 比例轉化為攻擊增幅，消除換裝摩擦；所有戰鬥內回血／反擊／獸魂被動均掛勾打字反應爐／實際擊鍵，嚴守反掛機不變量。
+- **戰前切換介面與存檔清理（`src/engine/storage.js`、`src/pvz/storagePvz.js`、`src/main.js`、`src/pvz/mainPvz.js`、`src/ui/infoModal.js`、`src/style.css`）**：
+  - 存檔新增 `unitForms` 並於 `normalizeSave` 強制驗證（未達 2 級自動退回人型，完整相容舊存檔）；雙模式機甲庫提供一鍵 `[🤖 人型 / 🐾 獸型]` 切換開關（免費無冷卻，開戰鎖定形態），`?` 詳情彈窗顯示五維星級條並以綠色 `▲`／橘紅 `▼` 標示獸型變化。
+- **回歸測試（`tests/unit/mecha-forms.test.mjs`、`tests/unit/mecha-visuals.test.mjs`、`tests/unit/defense.test.mjs`）**：
+  - 補齊 25% 原生獸型比例、五維總星數嚴格等值、3 張還原人型 WebP 檢核、2 級門檻與髒存檔清理、破防與防禦轉化防雷、以及經典戰鬥被動與獸魂狂化實戰回歸測試。

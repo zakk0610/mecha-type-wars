@@ -52,13 +52,30 @@ export function closeInfoModal() {
  * @param {Array<{label?: string, text: string, state?: 'active'|'locked'|'accent'|'neutral'}>} [opts.items] - Structured detail lines
  * @param {string} [opts.note] - Optional footer tip or lock requirement callout
  */
-export function showInfoModal({ title, badge = '', accent = '#38bdf8', summary = '', items = [], note = '' }) {
+export function showInfoModal({ title, badge = '', accent = '#38bdf8', summary = '', starRows = [], items = [], note = '' }) {
   if (typeof document === 'undefined') return;
   closeInfoModal();
 
   const modal = document.createElement('div');
   modal.id = 'info-detail-modal';
   modal.className = 'modal-backdrop';
+
+  const starRowsHtml = Array.isArray(starRows) && starRows.length > 0
+    ? `
+      <div class="info-star-grid">
+        ${starRows.map((row) => {
+          const trendCls = row.trend === 'up' ? 'is-up' : row.trend === 'down' ? 'is-down' : '';
+          return `
+            <div class="info-star-row ${trendCls}">
+              <span class="info-star-label">${escapeHtml(row.label)}</span>
+              <span class="info-star-pips" aria-label="${row.value} 顆星">${escapeHtml(row.starsText)}</span>
+              <span class="info-star-delta">${escapeHtml(row.arrows || '')}</span>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `
+    : '';
 
   const itemsHtml = items.length > 0
     ? `
@@ -86,6 +103,7 @@ export function showInfoModal({ title, badge = '', accent = '#38bdf8', summary =
         <button type="button" class="info-modal-close" id="btn-info-close" aria-label="關閉">✕</button>
       </div>
       ${summary ? `<p class="info-modal-summary">${escapeHtml(summary)}</p>` : ''}
+      ${starRowsHtml}
       ${itemsHtml}
       ${note ? `<div class="info-modal-note ui-inline">${renderWithLeadingIcon(note, 15)}</div>` : ''}
       <div class="modal-actions">
