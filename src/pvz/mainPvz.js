@@ -94,7 +94,7 @@ function renderHome() {
     <header class="topbar">
       <div class="brand">
         <span class="brand-logo">${uiIcon('brand', { size: 30 })}</span>
-        <h1>機甲打字大戰爭</h1>
+        <h1>鍵盤機甲戰</h1>
         <span class="mode-tag">守城模式</span>
       </div>
       <div class="pilot-pill-row">
@@ -114,7 +114,7 @@ function renderHome() {
         ${uiIcon('bolt', { size: 19 })}<span>強化</span>
         ${availStat + availTalent > 0 ? `<span class="badge-dot">+${availStat + availTalent}</span>` : ''}
       </button>
-      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar">${uiIcon('mecha', { size: 19 })}<span>機甲</span></button>
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar">${uiIcon('mecha', { size: 19 })}<span>整備</span></button>
       <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'save' ? 'active' : ''}" data-tab="save">${uiIcon('save', { size: 19 })}<span>存檔</span></button>
     </nav>
 
@@ -387,8 +387,9 @@ function renderPilotTab(container) {
       <div class="talent-grid">
         ${TALENT_TREES.map((tree) => {
           const treeHead = splitLeadingIcon(tree.name);
+          const hasPts = tree.nodes.some((n) => save.talents.includes(n.id));
           return `
-          <div class="talent-branch">
+          <div class="talent-branch talent-branch-${tree.branch} ${hasPts ? 'has-pts' : ''}" style="border-color:${hasPts ? tree.color : '#334155'}">
             <div class="talent-branch-head">
               <h4 class="ui-inline" style="color:${tree.color};margin:0;">${treeHead.iconKey ? uiIcon(treeHead.iconKey, { size: 18 }) : ''}<span>${treeHead.text}</span></h4>
             </div>

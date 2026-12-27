@@ -1086,7 +1086,7 @@ export const PILOT_STATS = [
     desc: '讓打字和機甲攻擊更痛，也更會破甲',
     milestones: [
       { pts: 5, label: '打完詞附帶爆破' },
-      { pts: 10, label: '打重甲與大魔王更痛' },
+      { pts: 10, label: '打重甲與魔王更痛' },
     ],
   },
   {
@@ -1150,14 +1150,14 @@ export const TALENT_TREES = [
         tier: 1,
         maxRank: 3,
         name: '收尾爆破',
-        desc: '打完詞會爆破，傷及周圍敵人',
+        desc: '打完詞會引發爆破，炸傷周圍敵人',
       },
       {
         id: 'a2',
         tier: 2,
         maxRank: 3,
         name: '暴擊電鏈',
-        desc: '暴擊時放出閃電，電擊旁邊的敵人',
+        desc: '暴擊時放出閃電，連鎖電擊周圍敵人',
       },
       {
         id: 'a2b',
@@ -1170,15 +1170,15 @@ export const TALENT_TREES = [
         id: 'a3',
         tier: 3,
         maxRank: 2,
-        name: '特技增幅',
-        desc: '所有機甲的專屬特技威力大幅提升',
+        name: '特技強化',
+        desc: '所有機甲的特技威力大幅提升',
       },
       {
         id: 'a3b',
         tier: 3,
         maxRank: 2,
         name: '破盾殺手',
-        desc: '打大魔王、重甲怪和敵方基地更痛',
+        desc: '打魔王、重甲怪和敵方基地更痛',
       },
       {
         id: 'a4',
@@ -1200,7 +1200,7 @@ export const TALENT_TREES = [
         tier: 1,
         maxRank: 3,
         name: '不倒鐵盾',
-        desc: '鐵衛機快倒下時，有機會撐住並補回護盾',
+        desc: '鐵衛機快倒下時，可擋下致命一擊並補回護盾',
       },
       {
         id: 'b1b',
@@ -1214,7 +1214,7 @@ export const TALENT_TREES = [
         tier: 2,
         maxRank: 3,
         name: '荊棘反震',
-        desc: '前排挨打時會反彈震波傷敵',
+        desc: '前排受擊時放出震波，反擊周圍敵人',
       },
       {
         id: 'b2b',
@@ -1264,7 +1264,7 @@ export const TALENT_TREES = [
         tier: 1,
         maxRank: 3,
         name: '打字回能',
-        desc: '每打對一鍵多拿額外能量',
+        desc: '每打對一鍵多獲得能量',
       },
       {
         id: 'c2',
@@ -1278,7 +1278,7 @@ export const TALENT_TREES = [
         tier: 2,
         maxRank: 3,
         name: '子機倍增',
-        desc: '遠距與空中機甲有機會多射一發光彈',
+        desc: '遠距與空中機甲攻擊時，會額外追射光彈',
       },
       {
         id: 'c3',
@@ -1292,7 +1292,7 @@ export const TALENT_TREES = [
         tier: 3,
         maxRank: 2,
         name: '空投磁鐵',
-        desc: '空投更常出現，打爆多拿額外能量',
+        desc: '空投更常出現，擊破可多獲得能量',
       },
       {
         id: 'c4',
@@ -1695,7 +1695,7 @@ export const ACHIEVEMENTS = [
     category: '技巧',
     icon: '💥',
     name: '破盾專家',
-    desc: '累計破除大魔王護盾 6 次',
+    desc: '累計破除魔王護盾 6 次',
     rewardGold: 220,
   },
   {

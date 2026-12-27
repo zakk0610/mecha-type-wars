@@ -64,6 +64,9 @@ const FORBIDDEN_PATTERNS = [
   /另一形態/,
   /形態被動/,
   /兩種星星有什麼不同/,
+  /大魔王/,
+  /有機會撐住/,
+  /前排挨打/,
 ];
 
 test('user-facing UI copy contains zero forbidden jargon or age-labeled difficulty strings', () => {
@@ -86,17 +89,22 @@ test('user-facing UI copy contains zero forbidden jargon or age-labeled difficul
   }
 });
 
-test('both Classic and PvZ lobbies use 機甲 tab and collapse dense card details behind ? help buttons', () => {
+test('both Classic and PvZ lobbies use 整備 tab and collapse dense card details behind ? help buttons', () => {
+  assert.ok(
+    fs.readFileSync(path.resolve('index.html'), 'utf8').includes('鍵盤機甲戰'),
+    'index.html must title the game as 鍵盤機甲戰'
+  );
   assert.ok(
     fs.readFileSync(path.resolve('pvz.html'), 'utf8').includes('守城模式'),
     'pvz.html must title the multi-lane mode as 守城模式'
   );
   for (const rel of ['src/main.js', 'src/pvz/mainPvz.js']) {
     const content = fs.readFileSync(path.resolve(rel), 'utf8');
+    assert.ok(content.includes('鍵盤機甲戰'), `${rel} must title the game as 鍵盤機甲戰`);
     assert.ok(content.includes('守城模式'), `${rel} must label multi-lane mode as 守城模式`);
     assert.ok(
-      content.includes('🤖 機甲') || content.includes('<span>機甲</span>'),
-      `${rel} must label hangar tab as 機甲`
+      content.includes('<span>整備</span>'),
+      `${rel} must label hangar tab as 整備`
     );
     assert.ok(
       content.includes('天賦・剩餘'),
@@ -164,6 +172,12 @@ test('both Classic and PvZ lobbies wire the command hangar backdrop without back
     styleCss.includes('bg_lobby_hangar.webp'),
     'src/style.css must reference bg_lobby_hangar.webp for lobby backdrop'
   );
+  for (const name of ['bg_talent_assault.webp', 'bg_talent_ironwall.webp', 'bg_talent_navigator.webp']) {
+    const fp = path.resolve('src/assets/backgrounds', name);
+    assert.ok(fs.existsSync(fp), `Missing talent branch background asset: ${name}`);
+    assert.ok(fs.statSync(fp).size > 5000, `Talent background asset ${name} appears unexpectedly empty`);
+    assert.ok(styleCss.includes(name), `src/style.css must wire ${name} onto talent branch cards`);
+  }
   for (const rel of ['src/main.js', 'src/pvz/mainPvz.js']) {
     const src = fs.readFileSync(path.resolve(rel), 'utf8');
     assert.ok(src.includes("classList.remove('in-battle')"), `${rel} must remove in-battle in lobby`);

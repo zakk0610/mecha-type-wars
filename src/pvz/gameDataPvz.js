@@ -976,7 +976,7 @@ export const TALENT_TREES = [
     name: '🛡️ 防守',
     color: '#3b82f6',
     nodes: [
-      { id: 'b1', tier: 1, name: '不倒鐵盾', desc: '鐵衛機血量變多，倒下前還能多撐一下' },
+      { id: 'b1', tier: 1, name: '不倒鐵盾', desc: '鐵衛機血量變多，可擋下一次致命攻擊' },
       { id: 'b2', tier: 2, name: '緊急震波', desc: '首次觸發清道輪時，震退全場敵人' },
       { id: 'b3', tier: 3, name: '全軍修復', desc: '每波開戰自動幫場上機甲補血' },
     ],
@@ -987,8 +987,8 @@ export const TALENT_TREES = [
     color: '#f59e0b',
     nodes: [
       { id: 'c1', tier: 1, name: '失誤護盾', desc: '打完一詞保護 1 次不中斷連擊' },
-      { id: 'c2', tier: 2, name: '打字充能', desc: '每打對一鍵多拿額外能量' },
-      { id: 'c3', tier: 3, name: '高能開局', desc: '開戰多拿額外能量' },
+      { id: 'c2', tier: 2, name: '打字充能', desc: '每打對一鍵多獲得能量' },
+      { id: 'c3', tier: 3, name: '高能開局', desc: '開戰多獲得能量' },
     ],
   },
 ];

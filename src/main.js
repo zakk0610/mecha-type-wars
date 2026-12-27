@@ -203,7 +203,7 @@ function renderHome() {
     <header class="topbar">
       <div class="brand">
         <span class="brand-logo">${uiIcon('brand', { size: 30 })}</span>
-        <h1>機甲打字大戰爭</h1>
+        <h1>鍵盤機甲戰</h1>
       </div>
       <div class="pilot-pill-row">
         <a class="mode-switch-link ui-inline" href="./pvz.html">${uiIcon('switch', { size: 15 })}<span>守城模式</span></a>
@@ -223,7 +223,7 @@ function renderHome() {
         ${uiIcon('bolt', { size: 19 })}<span>強化</span>
         ${availStat + availTalent > 0 ? `<span class="badge-dot">+${availStat + availTalent}</span>` : ''}
       </button>
-      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar">${uiIcon('mecha', { size: 19 })}<span>機甲</span></button>
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar">${uiIcon('mecha', { size: 19 })}<span>整備</span></button>
       <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'achievements' ? 'active' : ''}" data-tab="achievements">
         ${uiIcon('trophy', { size: 19 })}<span>成就</span>
         ${unclaimedAch > 0 ? `<span class="badge-dot">${unclaimedAch}</span>` : ''}
@@ -529,7 +529,7 @@ function renderStagesTab(container) {
       const starStr = isTrainingTab ? '🔥 特訓' : '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
       const brief = st.subtitle.split('｜')[0];
       const unlocks = isDemonTab || isTrainingTab ? [] : getStageUnlocks(st.id);
-      const affixLabelMap = { flame: '🔥 狂焰（加速＋陣亡爆焰）', shield: '🛡️ 魔盾（六角護盾）', shock: '⚡ 反衝（挨打會放出紫電擊退）' };
+      const affixLabelMap = { flame: '🔥 狂焰（加速＋陣亡爆焰）', shield: '🛡️ 魔盾（六角護盾）', shock: '⚡ 反衝（受擊會放出紫電擊退）' };
       const stageEnemyIds = Array.from(
         new Set([
           ...(st.waves || []).map((w) => w.type),
@@ -855,7 +855,7 @@ function renderPilotTab(container) {
           const tiers = [1, 2, 3, 4];
           const treeHead = splitLeadingIcon(tree.name);
           return `
-            <div class="talent-branch" style="border-color:${branchPts > 0 ? tree.color : '#334155'}">
+            <div class="talent-branch talent-branch-${tree.branch} ${branchPts > 0 ? 'has-pts' : ''}" style="border-color:${branchPts > 0 ? tree.color : '#334155'}">
               <div class="talent-branch-head">
                 <h4 class="ui-inline" style="color:${tree.color};margin:0;">${treeHead.iconKey ? uiIcon(treeHead.iconKey, { size: 18 }) : ''}<span>${treeHead.text}</span></h4>
                 <span class="branch-pts-pill" style="border-color:${tree.color};color:${tree.color};">${branchPts} 點</span>

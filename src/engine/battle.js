@@ -4582,7 +4582,7 @@ export class BattleEngine {
         const mob = this.spawnEnemy(typeKey);
         if (mob) mob.x = 936 - idx * 18;
       });
-      this.spawnText(560, 110, this.isDemon ? '👑 魔王降臨！' : '⚠️ 大魔王登場！', this.isDemon ? '#e879f9' : '#f43f5e', 25);
+      this.spawnText(560, 110, this.isDemon ? '👑 魔王降臨！' : '⚠️ 魔王登場！', this.isDemon ? '#e879f9' : '#f43f5e', 25);
     }
 
     if (this.enemyBaseHp <= 0) {
