@@ -341,7 +341,10 @@ export class BattleRenderer {
       this.drawAirdrop(ctx, ax, ay, ad.chip, state.time);
     }
 
-    // 11. Combat VFX (Shockwaves, Muzzle Flashes, Projectiles, Slashes, Beams, Flying Energy Orbs)
+    // 11. Combat VFX (Gattai Fusion, Shockwaves, Muzzle Flashes, Projectiles, Slashes, Chain Lightning, Beams, Flying Energy Orbs)
+    if (state.gattaiAnims?.length > 0) {
+      this.drawGattaiAnims(ctx, state.gattaiAnims, state.enemies, toX, toLaneCenterY, state.time);
+    }
     for (const sw of state.shockwaves || []) {
       this.drawShockwave(ctx, toX(sw.x), toLaneCenterY(sw.lane), sw);
     }
@@ -353,6 +356,9 @@ export class BattleRenderer {
     }
     for (const sl of state.slashes || []) {
       this.drawSlash(ctx, toX(sl.x), toLaneCenterY(sl.lane), sl);
+    }
+    if (state.chainArcs?.length > 0) {
+      this.drawChainArcs(ctx, state.chainArcs, toX, toLaneCenterY);
     }
     for (const b of state.beams || []) {
       this.drawBeam(ctx, toX(b.x1), toLaneCenterY(b.lane1), toX(b.x2), toLaneCenterY(b.lane2), b, state.time);
@@ -1403,6 +1409,74 @@ export class BattleRenderer {
       ctx.fill();
       ctx.globalAlpha = 1;
     }
+
+    // Yokai Freeze Ice Block overlay
+    if (u.freezeTimer > 0) {
+      const ix = -sW * 0.4;
+      const iy = -sH * 0.92 + bob;
+      const iw = sW * 0.8;
+      const ih = sH * 0.86;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.44)';
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.rect(ix, iy, iw, ih);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Yokai Burning Flame overlay (+ rising embers)
+    if (u.burnTimer > 0) {
+      const flBaseY = -sH * 0.08 + bob;
+      for (let i = -2; i <= 2; i++) {
+        const fx = i * sW * 0.13;
+        const sway = Math.sin(time * 20 + i * 1.7 + u.uid) * 3;
+        const fh = sH * (0.26 + (i === 0 ? 0.1 : 0) + Math.sin(time * 24 + i * 2 + u.uid) * 0.06);
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.moveTo(fx - 6, flBaseY);
+        ctx.quadraticCurveTo(fx + sway * 0.5, flBaseY - fh, fx + 6, flBaseY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.moveTo(fx - 3.5, flBaseY);
+        ctx.quadraticCurveTo(fx + sway * 0.4, flBaseY - fh * 0.72, fx + 3.5, flBaseY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(fx - 1.8, flBaseY);
+        ctx.quadraticCurveTo(fx, flBaseY - fh * 0.42, fx + 1.8, flBaseY);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Yokai Temporary Defense Disabled (防禦失效) Shattered Shield Ring
+    if (u.defBreakTimer > 0) {
+      ctx.strokeStyle = '#e859b8';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(0, -sH * 0.46 + bob, sW * 0.4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Yokai Row-Lightning Shock (感電麻痺) golden sparks
+    if (u.shockTimer > 0) {
+      const sr = sW * 0.34;
+      const jit = Math.sin(time * 46 + u.uid) * 3.5;
+      ctx.strokeStyle = '#f5d016';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-sr, -sH * 0.5 + jit);
+      ctx.lineTo(-sr * 0.25, -sH * 0.62 - jit);
+      ctx.lineTo(sr * 0.25, -sH * 0.38 + jit);
+      ctx.lineTo(sr, -sH * 0.52 - jit);
+      ctx.stroke();
+    }
     ctx.restore();
 
     // Crisp HP bar below feet if damaged
@@ -1415,6 +1489,76 @@ export class BattleRenderer {
       ctx.fillRect(-bw / 2 + 1, 3, (bw - 2) * ratio, 3);
     }
 
+    ctx.restore();
+  }
+
+  drawChainArcs(ctx, arcs, toX, toLaneCenterY) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const ca of arcs) {
+      const alpha = Math.max(0, ca.life / ca.maxLife);
+      const x1 = toX(ca.x1);
+      const y1 = toLaneCenterY(ca.lane1);
+      const x2 = toX(ca.x2);
+      const y2 = toLaneCenterY(ca.lane2);
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#4c3575';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      for (let i = 1; i < 4; i++) {
+        const t = i / 4;
+        ctx.lineTo(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t + (i % 2 === 0 ? 10 : -11));
+      }
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.strokeStyle = ca.color || '#f5d016';
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+      ctx.strokeStyle = '#fefce8';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawGattaiAnims(ctx, anims, enemies, toX, toLaneCenterY, time) {
+    ctx.save();
+    for (const anim of anims) {
+      const p = Math.min(1, anim.elapsed / Math.max(0.05, anim.duration));
+      const cx = toX(anim.targetX);
+      const cy = toLaneCenterY(anim.targetLane);
+      const ringR = 50 - p * 16 + Math.sin(time * 24) * 3;
+      ctx.globalAlpha = 0.8;
+      ctx.strokeStyle = '#ffaa1d';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      for (const uid of anim.memberUids) {
+        const m = enemies.find((e) => e.uid === uid && e.hp > 0);
+        if (!m) continue;
+        ctx.strokeStyle = '#ffaa1d';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(toX(m.x), toLaneCenterY(m.lane));
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      const coreR = 12 + p * 26;
+      ctx.fillStyle = '#e11d48';
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffaa1d';
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 

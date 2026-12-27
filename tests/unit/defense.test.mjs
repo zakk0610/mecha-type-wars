@@ -146,3 +146,22 @@ test('PvZ BattleEngine damageMecha applies defense, guard fail discount, and min
   assert.equal(rFail.guardSuccess, false);
   assert.ok(dmgFail > dmgGuard, `Guard fail (${dmgFail}) must exceed guard success (${dmgGuard})`);
 });
+
+test('defDisabled zeroes flat defense, guard roll, and percentage reduction while capping shield absorption', () => {
+  const res = resolveMechaDefenseDamage({
+    rawDmg: 100,
+    defense: 35,
+    guardChance: 0.95,
+    pctReduce: 0.5,
+    shieldHp: 200,
+    defDisabled: true,
+    roll: 0.01,
+  });
+  assert.equal(res.defDisabled, true);
+  assert.equal(res.guardSuccess, false);
+  assert.equal(res.effectiveDef, 0);
+  assert.equal(res.effectivePctReduce, 0);
+  assert.equal(res.mitigatedDmg, 100);
+  assert.equal(res.shieldAbsorbed, 20);
+  assert.equal(res.hpDmg, 80);
+});

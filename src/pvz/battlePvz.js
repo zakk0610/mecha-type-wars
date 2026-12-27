@@ -7,7 +7,7 @@
 //   mid-word progress when enemies die, and finishing a word detonates full-lane mecha resonance!
 // - Structural Anti-AFK (Zero punitive power outage!) + Per-lane Orbital Sweepers + Shootable/Clickable Airdrops.
 
-import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, AIRDROP_CHIPS, GRID_COLS } from './gameDataPvz.js';
+import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, YOKAI_GATTAI_RECIPE, AIRDROP_CHIPS, GRID_COLS } from './gameDataPvz.js';
 import { DIFFICULTY_REWARD_MULT, getAccuracyRewardMult, getCannonCutinConfig } from '../data/gameData.js';
 import { generateUniquePrompt, CODE_TO_KEY } from '../data/keyboardMap.js';
 import { getEvolutionStage, getBaseEvolutionStage } from './storagePvz.js';
@@ -122,6 +122,8 @@ export class BattleEngine {
     this.beams = []; // rail beams & resonance lasers
     this.slashes = []; // melee & lane-dash slash arcs
     this.shockwaves = []; // impact rings
+    this.chainArcs = []; // raijin row lightning arcs
+    this.gattaiAnims = []; // yokai tri-fusion animations
     this.laneFlashes = []; // full-lane resonance glow bands
     this.muzzleFlashes = []; // weapon fire bursts
     this.energyOrbs = []; // golden energy orbs flying from typed hits/kills toward energy bar
@@ -344,6 +346,13 @@ export class BattleEngine {
       dashAnim: 0, // for saber lane-dash visual
       dashX: col + 0.5,
       specialType: special?.type || null,
+      burnTimer: 0,
+      burnDps: 0,
+      burnTick: 0,
+      freezeTimer: 0,
+      defBreakTimer: 0,
+      shockTimer: 0,
+      statusTextCd: 0,
     };
 
     this.grid[lane][col] = mecha;
@@ -711,6 +720,7 @@ export class BattleEngine {
   stop() {
     this.running = false;
     this.cannonCutin = null;
+    this.gattaiAnims = [];
     if (this.rafId !== null && typeof cancelAnimationFrame !== 'undefined') {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -904,6 +914,23 @@ export class BattleEngine {
       aimMark: 0, // from Pulse Ranger (+25% typing/resonance dmg)
       burnMark: 0, // from Flame Bomber (detonates 3x3 on typing finisher)
       chainMark: 0, // from Silver Wing (chains across lanes on typing finisher)
+      // Japanese Yokai skills & tri-fusion state
+      isYokai: Boolean(def.isYokai),
+      isGattai: Boolean(def.isGattai),
+      pctHpDmg: def.pctHpDmg || 0,
+      burnDuration: def.burnDuration || 0,
+      inflictBurnDps: def.burnDps || 0,
+      defBreakDuration: def.defBreakDuration || 0,
+      freezeDuration: def.freezeDuration || 0,
+      chainRowMax: def.chainRowMax || 0,
+      shockDuration: def.shockDuration || 0,
+      blinkStepCols: def.blinkStepCols || 0,
+      blinkCooldown: def.blinkCooldown || 0,
+      blinkCd: def.blinkStepCols ? 0.5 : 0,
+      rangedCols: def.rangedCols || 0,
+      gattaiGroup: def.gattaiGroup || null,
+      merging: false,
+      mergeAnimId: null,
       // Boss charge QTE
       charging: false,
       chargeTimer: 7.5,
@@ -941,10 +968,23 @@ export class BattleEngine {
 
         if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - dt);
         if (m.guardTextCd > 0) m.guardTextCd = Math.max(0, m.guardTextCd - dt);
+        if (m.statusTextCd > 0) m.statusTextCd = Math.max(0, m.statusTextCd - dt);
         if (m.chargeGlow > 0) m.chargeGlow = Math.max(0, m.chargeGlow - dt);
         if (m.deployFlash > 0) m.deployFlash = Math.max(0, m.deployFlash - dt);
         if (m.attackAnim > 0) m.attackAnim = Math.max(0, m.attackAnim - dt);
         if (m.dashAnim > 0) m.dashAnim = Math.max(0, m.dashAnim - dt);
+        if (m.defBreakTimer > 0) m.defBreakTimer = Math.max(0, m.defBreakTimer - dt);
+        if (m.shockTimer > 0) m.shockTimer = Math.max(0, m.shockTimer - dt);
+        if (m.burnTimer > 0 && m.hp > 0) {
+          m.burnTimer = Math.max(0, m.burnTimer - dt);
+          m.burnTick = (m.burnTick || 0.5) - dt;
+          if (m.burnTick <= 0) {
+            m.burnTick += 0.5;
+            this.damageMecha(m, Math.max(4, Math.round((m.burnDps || 12) * 0.5)));
+            this.spawnParticles(m.x, m.lane, '#ff6b1a', 3);
+            if (!this.grid[l][c]) continue;
+          }
+        }
         if (m.endureTimer > 0) {
           m.endureTimer = Math.max(0, m.endureTimer - dt);
           if (m.endureTimer <= 0 && m.hp <= 1) {
@@ -952,10 +992,15 @@ export class BattleEngine {
             continue;
           }
         }
+        if (m.freezeTimer > 0) {
+          m.freezeTimer = Math.max(0, m.freezeTimer - dt);
+          continue;
+        }
 
-        // Cross-adjacent Ace aura (+25% speed, +35% at Lv.5)
+        // Cross-adjacent Ace aura (+25% speed, +35% at Lv.5) & Raijin Shock slowdown (0.55x)
         const auraMult = this.getAceAuraBonus(l, c);
-        m.attackTimer -= dt * overdriveAtkSpeed * auraMult;
+        const shockMult = m.shockTimer > 0 ? 0.55 : 1.0;
+        m.attackTimer -= dt * overdriveAtkSpeed * auraMult * shockMult;
         if (m.attackTimer > 0) continue;
 
         const target = this.findMechaTarget(m);
@@ -1181,13 +1226,20 @@ export class BattleEngine {
         continue;
       }
 
-      // Leap animation in progress (Pole-Vaulter Leopard!)
+      if (e.merging) {
+        continue;
+      }
+
+      // Leap / Blink-Step animation in progress!
       if (e.jumpAnim > 0) {
         e.jumpAnim = Math.max(0, e.jumpAnim - dt);
-        const p = 1 - e.jumpAnim / 0.45;
+        const dur = e.jumpDuration || 0.45;
+        const p = 1 - e.jumpAnim / dur;
         e.x = e.jumpStartX + (e.jumpEndX - e.jumpStartX) * p;
         continue;
       }
+
+      if (e.blinkCd > 0) e.blinkCd = Math.max(0, e.blinkCd - dt);
 
       // Boss Shield Charge QTE
       if (e.isBoss && e.x <= this.cols - 0.8) {
@@ -1254,9 +1306,89 @@ export class BattleEngine {
         // No mecha in lane -> march forward toward base!
       }
 
+      // Ranged Yokai attacks (Raijin row-lightning, Yukionna freeze, Chochin burn, Kitsune AoE def-break)
+      if (e.rangedCols > 0 && e.x <= this.cols - 0.05) {
+        const laneMechas = this.getLaneMechas(e.lane)
+          .filter((m) => m.x <= e.x + 0.15 && e.x - m.x <= e.rangedCols)
+          .sort((a, b) => b.x - a.x);
+        if (laneMechas.length > 0) {
+          e.attackTimer -= dt * moveMult;
+          if (e.attackTimer <= 0) {
+            e.attackTimer = e.def.attackInterval;
+            e.attackAnim = 0.28;
+            const lead = laneMechas[0];
+            if (e.def.id === 'raijin') {
+              // ⚡ 電一排: Chain lightning across ALL mechas in the same lane!
+              const allInLane = this.getLaneMechas(e.lane)
+                .filter((m) => m.x <= e.x + 0.2)
+                .sort((a, b) => b.x - a.x)
+                .slice(0, e.chainRowMax || 8);
+              sound.laser();
+              this.shockwaves.push({ x: e.x, lane: e.lane, radius: 6, maxRadius: 48, color: '#f5d016', life: 0.24, maxLife: 0.24 });
+              let prevX = e.x - 0.15;
+              allInLane.forEach((m, idx) => {
+                this.chainArcs.push({
+                  x1: prevX,
+                  lane1: e.lane,
+                  x2: m.x,
+                  lane2: m.lane,
+                  color: '#f5d016',
+                  life: 0.32,
+                  maxLife: 0.32,
+                });
+                const falloff = Math.max(0.5, 1 - idx * 0.12);
+                this.damageMecha(m, Math.max(6, Math.round(e.atk * falloff)), e);
+                if (this.grid[m.lane]?.[m.col]?.uid === m.uid) {
+                  m.shockTimer = Math.max(m.shockTimer || 0, e.shockDuration || 2.2);
+                }
+                this.spawnParticles(m.x, m.lane, '#f5d016', 5);
+                prevX = m.x;
+              });
+              this.addFloatingText(lead.x, lead.lane - 0.32, '⚡ 電一排！', '#f5d016', 15);
+            } else {
+              const projKind =
+                e.def.id === 'yukionna' ? 'frost_fan' : e.def.id === 'kitsune' ? 'kitsune_orb' : 'ghost_fire';
+              this.projectiles.push({
+                kind: projKind,
+                fromX: e.x - 0.2,
+                fromLane: e.lane,
+                toX: lead.x,
+                toLane: lead.lane,
+                t: 0,
+                duration: 0.36,
+                arc: projKind === 'kitsune_orb' ? 0.55 : 0.2,
+                color: e.def.color,
+                accent: e.def.accent,
+                dmg: e.atk,
+                burnDuration: e.burnDuration || 0,
+                burnDps: e.inflictBurnDps || 0,
+                freezeDuration: e.freezeDuration || 0,
+                defBreakDuration: e.defBreakDuration || 0,
+                aoeCols: e.def.id === 'kitsune' ? 1.2 : 0,
+                targetUid: lead.uid,
+              });
+            }
+          }
+          continue;
+        }
+      }
+
       // Check frontline ally blocker (flying UFO glides straight over ground mechas!)
       const blocker = e.flying ? null : this.findBlockerForEnemy(e);
       if (blocker) {
+        // Yokai Blink-Step (閃身步): hops cleanly past 1 mecha cell to strike backline!
+        if (e.blinkStepCols > 0 && e.blinkCd <= 0 && blocker.col > 0) {
+          e.blinkCd = e.blinkCooldown || 5.8;
+          sound.slash();
+          e.jumpDuration = 0.34;
+          e.jumpAnim = 0.34;
+          e.jumpStartX = e.x;
+          e.jumpEndX = Math.max(0.18, blocker.x - e.blinkStepCols);
+          this.shockwaves.push({ x: e.x, lane: e.lane, radius: 6, maxRadius: 36, color: e.def.accent, life: 0.2, maxLife: 0.2 });
+          this.addFloatingText(e.x, e.lane - 0.3, '💨 閃身步！', e.def.accent || '#fbbf24', 14);
+          continue;
+        }
+
         // Pole-Vaulter Runner vaults over first mecha unless blocked by Lv.5+ Iron Shield!
         if (e.leaper && !e.jumped) {
           e.jumped = true;
@@ -1266,6 +1398,7 @@ export class BattleEngine {
             this.shockwaves.push({ x: blocker.x, lane: blocker.lane, radius: 8, maxRadius: 48, color: '#38bdf8', life: 0.24, maxLife: 0.24 });
           } else {
             sound.knockback();
+            e.jumpDuration = 0.45;
             e.jumpAnim = 0.45;
             e.jumpStartX = e.x;
             e.jumpEndX = Math.max(0.15, blocker.x - 1.05);
@@ -1283,6 +1416,9 @@ export class BattleEngine {
           const chewRamp = 1 + Math.min(3.5, e.chewTime * 0.22);
           const dmg = Math.round(e.atk * chewRamp);
           this.damageMecha(blocker, dmg, e);
+          if (e.isYokai) {
+            this.applyYokaiDebuffsToMecha(blocker, e);
+          }
         }
       } else {
         e.chewTime = 0;
@@ -1295,6 +1431,151 @@ export class BattleEngine {
         }
       }
     }
+
+    // Check & advance Yokai Tri-Fusion (百鬼合體) animations!
+    this.checkYokaiGattai();
+    this.updateYokaiGattai(dt);
+  }
+
+  applyYokaiDebuffsToMecha(mecha, src) {
+    if (!mecha || !src || !this.grid[mecha.lane]?.[mecha.col] || this.grid[mecha.lane][mecha.col].uid !== mecha.uid) {
+      return;
+    }
+    const stageScale = this.stage.enemyStatScale || 1.0;
+
+    if ((src.pctHpDmg || 0) > 0) {
+      const pctRaw = Math.max(6, Math.round(mecha.maxHp * src.pctHpDmg));
+      const res = this.damageMecha(mecha, pctRaw, src.def ? src : null);
+      if (res && res.hpDmg > 0) {
+        this.addFloatingText(mecha.x, mecha.lane - 0.36, `💢 -${Math.round(src.pctHpDmg * 100)}%`, '#e879f9', 14);
+      }
+      if (!this.grid[mecha.lane]?.[mecha.col] || this.grid[mecha.lane][mecha.col].uid !== mecha.uid) return;
+    }
+
+    if ((src.burnDuration || 0) > 0) {
+      const baseDps = src.inflictBurnDps || src.burnDps || 12;
+      mecha.burnTimer = Math.max(mecha.burnTimer || 0, src.burnDuration);
+      mecha.burnDps = Math.max(mecha.burnDps || 0, Math.round(baseDps * (1 + (stageScale - 1) * 0.4)));
+      mecha.burnTick = Math.min(mecha.burnTick || 0.5, 0.5);
+      this.spawnParticles(mecha.x, mecha.lane, '#ff6b1a', 6);
+      if ((mecha.statusTextCd || 0) <= 0) {
+        mecha.statusTextCd = 0.9;
+        this.addFloatingText(mecha.x, mecha.lane - 0.32, '🔥 燃燒！', '#fb923c', 14);
+      }
+    }
+
+    if ((src.defBreakDuration || 0) > 0) {
+      mecha.defBreakTimer = Math.max(mecha.defBreakTimer || 0, src.defBreakDuration);
+      this.shockwaves.push({ x: mecha.x, lane: mecha.lane, radius: 6, maxRadius: 38, color: '#e859b8', life: 0.24, maxLife: 0.24 });
+      if ((mecha.statusTextCd || 0) <= 0) {
+        mecha.statusTextCd = 0.9;
+        this.addFloatingText(mecha.x, mecha.lane - 0.34, '💔 防禦失效', '#f472b6', 14);
+      }
+    }
+
+    if ((src.freezeDuration || 0) > 0) {
+      mecha.freezeTimer = Math.max(mecha.freezeTimer || 0, src.freezeDuration);
+      this.spawnParticles(mecha.x, mecha.lane, '#7dd3fc', 7);
+      if ((mecha.statusTextCd || 0) <= 0) {
+        mecha.statusTextCd = 0.9;
+        this.addFloatingText(mecha.x, mecha.lane - 0.32, '❄️ 冰凍！', '#7dd3fc', 14);
+      }
+    }
+  }
+
+  checkYokaiGattai() {
+    if (this.gattaiAnims.length > 0) return;
+    const recipe = YOKAI_GATTAI_RECIPE;
+    if (!recipe || !Array.isArray(recipe.members) || recipe.members.length < 2) return;
+    const picked = [];
+    for (const typeId of recipe.members) {
+      const cand = this.enemies.find(
+        (e) => e.hp > 0 && !e.merging && !e.isBoss && e.def.id === typeId && e.x <= this.cols + 0.1
+      );
+      if (!cand) return;
+      picked.push(cand);
+    }
+    const anchor = picked.find((m) => m.def.id === 'oni') || picked[picked.length - 1];
+    const targetLane = anchor.lane;
+    const targetX = Math.max(1.2, Math.min(this.cols - 0.6, anchor.x));
+    const animId = this.uidCounter++;
+    const startPositions = {};
+    for (const m of picked) {
+      m.merging = true;
+      m.mergeAnimId = animId;
+      startPositions[m.uid] = { x: m.x, lane: m.lane };
+    }
+    this.gattaiAnims.push({
+      id: animId,
+      recipe,
+      memberUids: picked.map((m) => m.uid),
+      startPositions,
+      targetX,
+      targetLane,
+      elapsed: 0,
+      duration: recipe.duration || 1.15,
+    });
+    sound.bossSpawn();
+    this.shockwaves.push({ x: targetX, lane: targetLane, radius: 10, maxRadius: 72, color: '#ffaa1d', life: 0.36, maxLife: 0.36 });
+    this.addFloatingText(targetX, targetLane - 0.42, '✨ 百鬼合體！', '#ffaa1d', 18);
+  }
+
+  updateYokaiGattai(dt) {
+    if (this.gattaiAnims.length === 0) return;
+    const remaining = [];
+    for (const anim of this.gattaiAnims) {
+      const liveMembers = anim.memberUids
+        .map((uid) => this.enemies.find((e) => e.uid === uid && e.hp > 0))
+        .filter(Boolean);
+      if (liveMembers.length < anim.memberUids.length) {
+        for (const m of liveMembers) {
+          m.merging = false;
+          m.mergeAnimId = null;
+        }
+        this.shockwaves.push({ x: anim.targetX, lane: anim.targetLane, radius: 8, maxRadius: 56, color: '#38bdf8', life: 0.28, maxLife: 0.28 });
+        this.addFloatingText(anim.targetX, anim.targetLane - 0.36, '💥 合體打斷！', '#38bdf8', 16);
+        continue;
+      }
+
+      anim.elapsed += dt;
+      const p = Math.min(1, anim.elapsed / anim.duration);
+      const ease = p * p * (3 - 2 * p);
+      for (const m of liveMembers) {
+        const sp = anim.startPositions[m.uid];
+        if (sp) {
+          m.x = sp.x + (anim.targetX - sp.x) * ease;
+          m.lane = Math.round(sp.lane + (anim.targetLane - sp.lane) * ease);
+        }
+      }
+
+      if (anim.elapsed >= anim.duration) {
+        const sumHp = liveMembers.reduce((s, m) => s + m.hp, 0);
+        const memberSet = new Set(anim.memberUids);
+        this.enemies = this.enemies.filter((e) => !memberSet.has(e.uid));
+        const gattai = this.spawnEnemy(anim.recipe.resultType || 'yokai_gattai', anim.targetLane, false);
+        if (gattai) {
+          const stageScale = this.stage.enemyStatScale || 1.0;
+          const boostedHp = Math.max(
+            Math.round((anim.recipe.minHp || 780) * stageScale),
+            Math.round(sumHp * (anim.recipe.hpMult || 1.45))
+          );
+          gattai.x = anim.targetX;
+          gattai.hp = boostedHp;
+          gattai.maxHp = boostedHp;
+          gattai.mergedFrom = [...anim.recipe.members];
+        }
+        sound.explosion();
+        this.shakeTimer = 0.32;
+        this.shakeIntensity = 8;
+        this.shockwaves.push({ x: anim.targetX, lane: anim.targetLane, radius: 12, maxRadius: 96, color: '#ffaa1d', life: 0.38, maxLife: 0.38 });
+        this.spawnParticles(anim.targetX, anim.targetLane, '#ffaa1d', 18);
+        this.addFloatingText(anim.targetX, anim.targetLane - 0.45, '👺 百鬼合體大將！', '#fde047', 19);
+        this.syncTargetPrompts();
+      } else {
+        remaining.push(anim);
+      }
+    }
+    this.gattaiAnims = remaining;
   }
 
   findLeftmostMechaInLane(lane) {
@@ -1328,6 +1609,7 @@ export class BattleEngine {
       pctReduce: 0,
       shieldHp: 0,
       armorPierce: attacker?.def?.armorPierce || 0,
+      defDisabled: (mecha.defBreakTimer || 0) > 0,
       roll: guardRoll,
     });
     mecha.hp -= res.hpDmg;
@@ -1543,6 +1825,16 @@ export class BattleEngine {
           }
           this.shockwaves.push({ x: p.toX, lane: p.toLane, radius: 8, maxRadius: 46, color: '#fde047', life: 0.24, maxLife: 0.24 });
           this.spawnParticles(p.toX, p.toLane, '#fde047', 12);
+        } else if (p.kind === 'frost_fan' || p.kind === 'ghost_fire' || p.kind === 'kitsune_orb') {
+          const hitMechas = p.aoeCols > 0
+            ? this.getLaneMechas(p.toLane).filter((m) => Math.abs(m.x - p.toX) <= p.aoeCols)
+            : this.getPlacedMechas().filter((m) => m.uid === p.targetUid);
+          for (const victim of hitMechas) {
+            this.damageMecha(victim, p.dmg);
+            this.applyYokaiDebuffsToMecha(victim, p);
+          }
+          this.shockwaves.push({ x: p.toX, lane: p.toLane, radius: 6, maxRadius: p.aoeCols > 0 ? 54 : 36, color: p.accent || p.color, life: 0.24, maxLife: 0.24 });
+          this.spawnParticles(p.toX, p.toLane, p.accent || p.color, 8);
         }
       }
     }
@@ -1585,6 +1877,9 @@ export class BattleEngine {
 
     for (const sl of this.slashes) sl.life -= dt;
     this.slashes = this.slashes.filter((sl) => sl.life > 0);
+
+    for (const ca of this.chainArcs) ca.life -= dt;
+    this.chainArcs = this.chainArcs.filter((ca) => ca.life > 0);
 
     for (const sw of this.shockwaves) {
       sw.life -= dt;

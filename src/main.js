@@ -2,6 +2,8 @@ import './style.css';
 import {
   MECHA_UNITS,
   BASE_TURRETS,
+  ENEMY_TYPES,
+  YOKAI_GATTAI_RECIPE,
   STAGES,
   DEMON_STAGES,
   TRAINING_MODES,
@@ -526,8 +528,29 @@ function renderStagesTab(container) {
       const brief = st.subtitle.split('｜')[0];
       const unlocks = isDemonTab || isTrainingTab ? [] : getStageUnlocks(st.id);
       const affixLabelMap = { flame: '🔥 狂焰（加速＋陣亡爆焰）', shield: '🛡️ 魔盾（六角護盾）', shock: '⚡ 反衝（挨打會放出紫電擊退）' };
+      const stageEnemyIds = Array.from(
+        new Set([
+          ...(st.waves || []).map((w) => w.type),
+          ...(st.bossEscorts || []),
+          ...(st.counterPushSquad || []),
+        ])
+      );
+      const stageYokais = stageEnemyIds
+        .map((id) => ENEMY_TYPES[id])
+        .filter((e) => e && e.isYokai);
+      const hasGattaiTrio = (YOKAI_GATTAI_RECIPE.members || []).every((m) => stageEnemyIds.includes(m));
       const items = [
         { label: '💰 基礎獎勵', text: `${st.rewardGold} 金幣起（難度越高、開盲打獎越多）`, state: 'accent' },
+        ...(stageYokais.length > 0
+          ? stageYokais.map((yk) => ({
+            label: `👹 ${yk.name}（${yk.skillName}）`,
+            text: yk.skillDesc,
+            state: 'neutral',
+          }))
+          : []),
+        ...(hasGattaiTrio
+          ? [{ label: '✨ 百鬼合體警報', text: '獨眼機傘妖＋提燈鬼火靈＋赤鬼鐵棒手同場將合體為「百鬼合體大將」！', state: 'accent' }]
+          : []),
         ...(isDemonTab && st.affixPool
           ? [{ label: '👑 魔王詞綴', text: st.affixPool.map((k) => affixLabelMap[k] || k).join('、'), state: 'accent' }]
           : []),

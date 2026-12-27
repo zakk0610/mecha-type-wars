@@ -11,11 +11,12 @@ export const DEFENSE_RULES = {
   maxPctReduce: 0.55,
   shieldAbsorbOnGuard: 0.75,
   shieldAbsorbOnFail: 0.45,
+  shieldAbsorbOnDisabled: 0.2,
 };
 
 /**
  * Resolve incoming damage to a mecha with defense value, guard roll, discount on failure,
- * minimum damage floor, and partial shield bleed-through.
+ * temporary defense disable (防禦失效), minimum damage floor, and partial shield bleed-through.
  *
  * @param {object} params
  * @param {number} params.rawDmg - Raw monster attack damage before defense.
@@ -23,9 +24,12 @@ export const DEFENSE_RULES = {
  * @param {number} [params.guardChance=0.5] - Probability [0, 1] of guard success.
  * @param {number} [params.pctReduce=0] - Additional percentage damage reduction (auras/talents), capped at 55%.
  * @param {number} [params.shieldHp=0] - Current energy shield HP on the mecha.
+ * @param {number} [params.armorPierce=0] - Attacker armor penetration ratio [0, 0.85].
+ * @param {boolean} [params.defDisabled=false] - Temporary defense disable debuff (防禦失效): zeroes defense, guard & pctReduce.
  * @param {number} [params.roll=Math.random()] - Deterministic roll in [0, 1) for testing.
  * @returns {{
  *   guardSuccess: boolean,
+ *   defDisabled: boolean,
  *   effectiveDef: number,
  *   effectivePctReduce: number,
  *   mitigatedDmg: number,
@@ -41,13 +45,16 @@ export function resolveMechaDefenseDamage({
   pctReduce = 0,
   shieldHp = 0,
   armorPierce = 0,
+  defDisabled = false,
   roll = Math.random(),
 }) {
   const incoming = Math.max(0, Number(rawDmg) || 0);
+  const isDisabled = Boolean(defDisabled);
   if (incoming <= 0) {
     return {
-      guardSuccess: true,
-      effectiveDef: Math.max(0, Math.round(defense)),
+      guardSuccess: !isDisabled,
+      defDisabled: isDisabled,
+      effectiveDef: isDisabled ? 0 : Math.max(0, Math.round(defense)),
       effectivePctReduce: 0,
       mitigatedDmg: 0,
       shieldAbsorbed: 0,
@@ -57,26 +64,28 @@ export function resolveMechaDefenseDamage({
   }
 
   const clampedChance = Math.max(0.05, Math.min(0.95, Number(guardChance) || 0.5));
-  const guardSuccess = roll < clampedChance;
-  const defFactor = guardSuccess ? 1 : DEFENSE_RULES.failDefenseMult;
-  const pierceMult = 1 - Math.max(0, Math.min(0.85, Number(armorPierce) || 0));
+  const guardSuccess = isDisabled ? false : roll < clampedChance;
+  const defFactor = isDisabled ? 0 : (guardSuccess ? 1 : DEFENSE_RULES.failDefenseMult);
+  const pierceMult = isDisabled ? 0 : (1 - Math.max(0, Math.min(0.85, Number(armorPierce) || 0)));
 
   const basePctReduce = Math.max(0, Math.min(DEFENSE_RULES.maxPctReduce, Number(pctReduce) || 0));
-  const effectivePctReduce = basePctReduce * defFactor * pierceMult;
-  const effectiveDef = Math.max(0, Math.round((Number(defense) || 0) * defFactor * pierceMult));
+  const effectivePctReduce = isDisabled ? 0 : basePctReduce * defFactor * pierceMult;
+  const effectiveDef = isDisabled ? 0 : Math.max(0, Math.round((Number(defense) || 0) * defFactor * pierceMult));
 
   const minDmg = Math.max(1, Math.round(incoming * DEFENSE_RULES.minDamageRatio));
-  const reduced = Math.round(incoming * (1 - effectivePctReduce)) - effectiveDef;
-  const mitigatedDmg = Math.max(minDmg, reduced);
+  const reduced = isDisabled ? incoming : Math.round(incoming * (1 - effectivePctReduce)) - effectiveDef;
+  const mitigatedDmg = isDisabled ? Math.max(1, Math.round(incoming)) : Math.max(minDmg, reduced);
 
   let remainingShieldHp = Math.max(0, shieldHp || 0);
   let shieldAbsorbed = 0;
   let hpDmg = mitigatedDmg;
 
   if (remainingShieldHp > 0) {
-    const absorbRatio = guardSuccess
-      ? DEFENSE_RULES.shieldAbsorbOnGuard
-      : DEFENSE_RULES.shieldAbsorbOnFail;
+    const absorbRatio = isDisabled
+      ? DEFENSE_RULES.shieldAbsorbOnDisabled
+      : guardSuccess
+        ? DEFENSE_RULES.shieldAbsorbOnGuard
+        : DEFENSE_RULES.shieldAbsorbOnFail;
     const maxAbsorb = Math.min(Math.max(0, mitigatedDmg - 1), Math.floor(mitigatedDmg * absorbRatio));
     shieldAbsorbed = Math.min(remainingShieldHp, maxAbsorb);
     remainingShieldHp -= shieldAbsorbed;
@@ -87,6 +96,7 @@ export function resolveMechaDefenseDamage({
 
   return {
     guardSuccess,
+    defDisabled: isDisabled,
     effectiveDef,
     effectivePctReduce,
     mitigatedDmg,

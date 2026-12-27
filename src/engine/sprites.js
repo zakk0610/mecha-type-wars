@@ -27,6 +27,17 @@ import enemyUfoUrl from '../assets/sprites/enemy_ufo.webp';
 import enemyBatUrl from '../assets/sprites/enemy_bat.webp';
 import enemyArtilleryUrl from '../assets/sprites/enemy_artillery.webp';
 import enemyBossUrl from '../assets/sprites/enemy_boss.webp';
+import enemyKappaUrl from '../assets/sprites/enemy_kappa.webp';
+import enemyKarakasaUrl from '../assets/sprites/enemy_karakasa.webp';
+import enemyChochinUrl from '../assets/sprites/enemy_chochin.webp';
+import enemyKamaitachiUrl from '../assets/sprites/enemy_kamaitachi.webp';
+import enemyWanyudoUrl from '../assets/sprites/enemy_wanyudo.webp';
+import enemyYukionnaUrl from '../assets/sprites/enemy_yukionna.webp';
+import enemyRaijinUrl from '../assets/sprites/enemy_raijin.webp';
+import enemyKitsuneUrl from '../assets/sprites/enemy_kitsune.webp';
+import enemyOniUrl from '../assets/sprites/enemy_oni.webp';
+import enemyGashadokuroUrl from '../assets/sprites/enemy_gashadokuro.webp';
+import enemyYokaiGattaiUrl from '../assets/sprites/enemy_yokai_gattai.webp';
 
 import basePlayerUrl from '../assets/sprites/base_player.webp';
 import basePlayerEvo1Url from '../assets/sprites/base_player_evo1.webp';
@@ -115,6 +126,17 @@ export const ENEMY_SPRITE_URLS = {
   bat: enemyBatUrl,
   artillery: enemyArtilleryUrl,
   boss: enemyBossUrl,
+  kappa: enemyKappaUrl,
+  karakasa: enemyKarakasaUrl,
+  chochin: enemyChochinUrl,
+  kamaitachi: enemyKamaitachiUrl,
+  wanyudo: enemyWanyudoUrl,
+  yukionna: enemyYukionnaUrl,
+  raijin: enemyRaijinUrl,
+  kitsune: enemyKitsuneUrl,
+  oni: enemyOniUrl,
+  gashadokuro: enemyGashadokuroUrl,
+  yokai_gattai: enemyYokaiGattaiUrl,
 };
 
 export const BASE_SPRITE_URLS = {

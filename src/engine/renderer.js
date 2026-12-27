@@ -199,9 +199,14 @@ export class BattleRenderer {
       this.drawEnemyFireZones(ctx, toX, state.enemyFireZones, state.time);
     }
 
-    // 4.6 Saber Blink-Dash Afterimages
+    // 4.6 Blink-Dash Afterimages (Saber + Yokai Blink-Step)
     if (state.afterimages?.length > 0) {
       this.drawAfterimages(ctx, toX, state.afterimages);
+    }
+
+    // 4.7 Yokai Tri-Fusion (百鬼合體) Magic Circle & Beams
+    if (state.gattaiAnims?.length > 0) {
+      this.drawGattaiAnims(ctx, toX, state.gattaiAnims, state.enemies, state.time);
     }
 
     // 5. Units
@@ -849,10 +854,12 @@ export class BattleRenderer {
     ctx.save();
     for (const ai of afterimages) {
       const sx = toX(ai.x);
-      const sy = this.groundY + (ai.yJitter || 0);
+      const sy = (ai.flying ? this.airY : this.groundY) + (ai.yJitter || 0);
       const drawSize = 94 * (ai.scale || 1);
       ctx.globalAlpha = Math.max(0, (ai.life / ai.maxLife) * 0.45);
-      const sprite = getMechaSprite(ai.typeId, ai.evoStage || 0, ai.form || null);
+      const sprite = ai.side === 'enemy'
+        ? getSprite(`enemy:${ai.typeId}`)
+        : getMechaSprite(ai.typeId, ai.evoStage || 0, ai.form || null);
       if (sprite) {
         ctx.drawImage(sprite, sx - drawSize / 2, sy - drawSize + drawSize * 0.06, drawSize, drawSize);
       }
@@ -862,6 +869,75 @@ export class BattleRenderer {
       ctx.moveTo(sx - 26, sy - drawSize * 0.55);
       ctx.lineTo(sx + 18, sy - drawSize * 0.55);
       ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawGattaiAnims(ctx, toX, anims, enemies, time) {
+    ctx.save();
+    for (const anim of anims) {
+      const p = Math.min(1, anim.elapsed / Math.max(0.05, anim.duration));
+      const cx = toX(anim.targetX);
+      const cy = anim.targetY;
+      const ringR = (64 - p * 22) + Math.sin(time * 24) * 4;
+
+      // Ground rotating dual Yokai fusion magic circle
+      ctx.globalAlpha = 0.78;
+      ctx.strokeStyle = '#ffaa1d';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, this.groundY + 2, ringR * 1.15, ringR * 0.28, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#e11d48';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, this.groundY + 2, ringR * 0.76, ringR * 0.18, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Rotating talisman ticks around center
+      for (let i = 0; i < 6; i++) {
+        const ang = time * 4.5 + (i * Math.PI) / 3;
+        const rx = cx + Math.cos(ang) * ringR * 0.95;
+        const ry = cy + Math.sin(ang) * ringR * 0.55;
+        ctx.fillStyle = i % 2 === 0 ? '#ffaa1d' : '#e859b8';
+        ctx.beginPath();
+        ctx.arc(rx, ry, 5 - p * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Tether beams pulling the 3 members into the fusion core
+      for (const uid of anim.memberUids) {
+        const m = enemies.find((e) => e.uid === uid && e.hp > 0);
+        if (!m) continue;
+        const mx = toX(m.x);
+        const my = (m.flying ? this.airY : this.groundY) - 38;
+        ctx.strokeStyle = '#ffaa1d';
+        ctx.lineWidth = 6 * (1 - p * 0.3);
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+      }
+
+      // Pulsing central fusion energy sphere
+      const coreR = 14 + p * 34 + Math.sin(time * 36) * 4;
+      ctx.globalAlpha = 0.4 + p * 0.52;
+      ctx.fillStyle = '#e11d48';
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffaa1d';
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR * 0.68, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef9c3';
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR * 0.36, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
@@ -876,10 +952,36 @@ export class BattleRenderer {
       const x2 = toX(ca.x2);
       const y1 = ca.y1;
       const y2 = ca.y2;
+
+      ctx.globalAlpha = alpha;
+      if (ca.kind === 'yokai_lightning') {
+        const segs = 4;
+        ctx.strokeStyle = '#4c3575';
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        for (let i = 1; i < segs; i++) {
+          const t = i / segs;
+          const jx = x1 + (x2 - x1) * t;
+          const jy = y1 + (y2 - y1) * t + (i % 2 === 0 ? 11 : -13);
+          ctx.lineTo(jx, jy);
+        }
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = ca.color || '#f5d016';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fefce8';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        continue;
+      }
+
       const mx = (x1 + x2) * 0.5;
       const my = (y1 + y2) * 0.5 - 14;
 
-      ctx.globalAlpha = alpha;
       ctx.strokeStyle = ca.color || '#67e8f9';
       ctx.lineWidth = 5;
       ctx.beginPath();
@@ -1160,27 +1262,103 @@ export class BattleRenderer {
       ctx.fill();
     }
 
-    // Enemy Lava Cannon Burning Flame overlay on ally mecha
+    // Enhanced Burning Flame overlay on ally mecha (Yokai fire & Enemy Lava Cannon)
     if (u.burnTimer > 0) {
-      const flBaseY = spriteOffsetY + drawSize * 0.86;
-      for (let i = -1; i <= 1; i++) {
-        const fx = i * drawSize * 0.2;
-        const fh = drawSize * (0.24 + Math.sin(time * 22 + i * 2.1 + u.uid) * 0.06);
-        ctx.fillStyle = '#ea580c';
+      const flBaseY = spriteOffsetY + drawSize * 0.88;
+      // Warm scorched heat aura at base
+      ctx.fillStyle = 'rgba(234, 88, 12, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(0, centerY + drawSize * 0.08, drawSize * 0.42, drawSize * 0.34, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let i = -2; i <= 2; i++) {
+        const fx = i * drawSize * 0.14;
+        const sway = Math.sin(time * 20 + i * 1.7 + u.uid) * 3.5;
+        const fh = drawSize * (0.28 + (i === 0 ? 0.12 : 0) + Math.sin(time * 24 + i * 2.1 + u.uid) * 0.07);
+        ctx.fillStyle = '#dc2626';
         ctx.beginPath();
-        ctx.moveTo(fx - 6, flBaseY);
-        ctx.quadraticCurveTo(fx - 3.5, flBaseY - fh * 0.6, fx, flBaseY - fh);
-        ctx.quadraticCurveTo(fx + 3.5, flBaseY - fh * 0.6, fx + 6, flBaseY);
+        ctx.moveTo(fx - 7, flBaseY);
+        ctx.quadraticCurveTo(fx - 4 + sway * 0.5, flBaseY - fh * 0.65, fx + sway, flBaseY - fh);
+        ctx.quadraticCurveTo(fx + 4 + sway * 0.5, flBaseY - fh * 0.65, fx + 7, flBaseY);
         ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = '#fde047';
+        ctx.fillStyle = '#fb923c';
         ctx.beginPath();
-        ctx.moveTo(fx - 3, flBaseY);
-        ctx.quadraticCurveTo(fx, flBaseY - fh * 0.55, fx + 3, flBaseY);
+        ctx.moveTo(fx - 4.5, flBaseY);
+        ctx.quadraticCurveTo(fx + sway * 0.5, flBaseY - fh * 0.72, fx + 4.5, flBaseY);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(fx - 2.2, flBaseY);
+        ctx.quadraticCurveTo(fx + sway * 0.3, flBaseY - fh * 0.42, fx + 2.2, flBaseY);
         ctx.closePath();
         ctx.fill();
       }
+      // Rising glowing embers
+      for (let k = 0; k < 3; k++) {
+        const phase = ((time * 1.9 + k * 0.33 + u.uid * 0.17) % 1);
+        const ex = Math.sin(time * 9 + k * 2.4 + u.uid) * drawSize * 0.26;
+        const ey = flBaseY - phase * drawSize * 0.85;
+        ctx.fillStyle = k % 2 === 0 ? '#fef08a' : '#ff6b1a';
+        ctx.beginPath();
+        ctx.arc(ex, ey, 2.8 * (1 - phase * 0.5), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Temporary Defense Disabled (防禦失效) Shattered Hex-Curse overlay on ally mecha
+    if (u.defBreakTimer > 0) {
+      const dr = drawSize * 0.38;
+      ctx.strokeStyle = '#e859b8';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, centerY, dr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Cracked shield symbol above mecha shoulder
+      const sy = spriteOffsetY + 6;
+      ctx.fillStyle = 'rgba(107, 45, 92, 0.88)';
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, sy - 11);
+      ctx.lineTo(10, sy - 7);
+      ctx.lineTo(8, sy + 5);
+      ctx.lineTo(0, sy + 11);
+      ctx.lineTo(-8, sy + 5);
+      ctx.lineTo(-10, sy - 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-3, sy - 7);
+      ctx.lineTo(2, sy - 1);
+      ctx.lineTo(-2, sy + 2);
+      ctx.lineTo(3, sy + 8);
+      ctx.stroke();
+    }
+
+    // Row Lightning Shock (感電麻痺) crackling golden arcs on ally mecha
+    if (u.shockTimer > 0) {
+      const sr = drawSize * 0.34;
+      const jitter = Math.sin(time * 48 + u.uid) * 4;
+      ctx.strokeStyle = '#f5d016';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-sr, centerY - 6 + jitter);
+      ctx.lineTo(-sr * 0.3, centerY - 14 - jitter);
+      ctx.lineTo(sr * 0.25, centerY + 6 + jitter);
+      ctx.lineTo(sr, centerY - 4 - jitter);
+      ctx.stroke();
+      ctx.strokeStyle = '#fefce8';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
     }
     ctx.restore();
 
@@ -1893,6 +2071,94 @@ export class BattleRenderer {
       ctx.fillStyle = '#d1fae5';
       ctx.beginPath();
       ctx.arc(r * 0.3, 0, r * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'frost_fan') {
+      // Yukionna spinning cryo-crystal ice shard
+      ctx.rotate(time * 14);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.strokeStyle = '#181414';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.6);
+      ctx.lineTo(r * 0.9, 0);
+      ctx.lineTo(0, r * 1.6);
+      ctx.lineTo(-r * 0.9, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f0f9ff';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'ghost_fire') {
+      // Chochin cyan-orange will-o-wisp fireball
+      ctx.rotate(p.angle || 0);
+      ctx.fillStyle = '#ff6b1a';
+      ctx.strokeStyle = '#181414';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 2.1, 0);
+      ctx.quadraticCurveTo(-r * 0.4, -r * 1.3, r * 1.1, 0);
+      ctx.quadraticCurveTo(-r * 0.4, r * 1.3, -r * 2.1, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#38f2c0';
+      ctx.beginPath();
+      ctx.arc(r * 0.25, 0, r * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ecfeff';
+      ctx.beginPath();
+      ctx.arc(r * 0.35, 0, r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'kappa_water') {
+      // Kappa pressurized corrosive water bolt
+      ctx.rotate(p.angle || 0);
+      ctx.fillStyle = '#2dd4bf';
+      ctx.strokeStyle = '#181414';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.5, r * 0.82, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ccfbf1';
+      ctx.beginPath();
+      ctx.arc(r * 0.4, -r * 0.2, r * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'kitsune_orb') {
+      // Kitsune swirling magenta armor-break curse seal orb
+      ctx.rotate(time * 10);
+      ctx.fillStyle = '#6b2d5c';
+      ctx.strokeStyle = '#181414';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#e859b8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.fillStyle = '#fbcfe8';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       return;

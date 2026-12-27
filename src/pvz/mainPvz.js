@@ -1,6 +1,6 @@
 import '../style.css';
 import './stylePvz.css';
-import { MECHA_UNITS, BASE_TURRETS, STAGES, PILOT_STATS, TALENT_TREES } from './gameDataPvz.js';
+import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, YOKAI_GATTAI_RECIPE, STAGES, PILOT_STATS, TALENT_TREES } from './gameDataPvz.js';
 import { CODE_TO_KEY } from '../data/keyboardMap.js';
 import {
   loadSave,
@@ -273,9 +273,26 @@ function renderStagesTab(container) {
       const starStr = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
       const brief = st.subtitle.split('｜')[0];
       const unlocks = getStageUnlocks(st.id);
+      const stageEnemyIds = Array.from(
+        new Set((st.waves || []).flatMap((w) => (w.spawns || []).map((sp) => sp.type)))
+      );
+      const stageYokais = stageEnemyIds
+        .map((id) => ENEMY_TYPES[id])
+        .filter((e) => e && e.isYokai);
+      const hasGattaiTrio = (YOKAI_GATTAI_RECIPE.members || []).every((m) => stageEnemyIds.includes(m));
       const items = [
         { label: '🌊 敵軍波次', text: `共 ${st.waves.length} 波敵軍`, state: 'accent' },
         { label: '💰 過關獎勵', text: `${st.rewardGold} 金幣`, state: 'accent' },
+        ...(stageYokais.length > 0
+          ? stageYokais.map((yk) => ({
+            label: `${yk.icon || '👹'} ${yk.name}（${yk.skillName}）`,
+            text: yk.skillDesc,
+            state: 'neutral',
+          }))
+          : []),
+        ...(hasGattaiTrio
+          ? [{ label: '✨ 百鬼合體警報', text: '獨眼機傘妖＋提燈鬼火靈＋赤鬼鐵棒手同場將合體為「百鬼合體大將」！', state: 'accent' }]
+          : []),
         ...unlocks.map((r) => ({
           label: r.unlocked ? '✅ 已解鎖' : '🎁 過關解鎖',
           text: r.name,

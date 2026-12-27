@@ -71,22 +71,26 @@ test('all mecha units have 3 evolution tiers with perks, signature skills, posit
   );
 
   const classicEnemies = Object.values(ENEMY_TYPES);
-  assert.equal(classicEnemies.length, 7, 'Classic roster must define all 7 mechanical beast enemies');
-  const all28RosterHexes = new Set([
+  assert.equal(classicEnemies.length, 18, 'Classic roster must define 7 mechanical beasts + 10 Japanese yokai + 1 combiner boss (18 total)');
+  const all50RosterHexes = new Set([
     ...MECHA_UNITS.flatMap((u) => [u.color.toLowerCase(), u.accent.toLowerCase()]),
     ...classicEnemies.flatMap((e) => [e.color.toLowerCase(), e.accent.toLowerCase()]),
   ]);
   assert.equal(
-    all28RosterHexes.size,
-    28,
-    'All 28 color + accent hex codes across classic MECHA_UNITS (7x2) and ENEMY_TYPES (7x2) must be 100% unique'
+    all50RosterHexes.size,
+    50,
+    'All 50 color + accent hex codes across classic MECHA_UNITS (7x2) and ENEMY_TYPES (18x2) must be 100% unique'
   );
 
-  const sharedEnemyIds = ['cube', 'runner', 'tank', 'ufo', 'artillery', 'boss'];
+  const sharedEnemyIds = [
+    'cube', 'runner', 'tank', 'ufo', 'artillery', 'boss',
+    'kappa', 'karakasa', 'chochin', 'kamaitachi', 'wanyudo',
+    'yukionna', 'raijin', 'kitsune', 'oni', 'gashadokuro', 'yokai_gattai',
+  ];
   assert.equal(
     Object.keys(PVZ_ENEMY_TYPES).length,
     sharedEnemyIds.length,
-    'PvZ roster must define all 6 shared mechanical beast enemies'
+    'PvZ roster must define all 17 shared enemies (6 beasts + 10 yokai + 1 combiner)'
   );
   for (const id of sharedEnemyIds) {
     const classicEnemy = ENEMY_TYPES[id];
