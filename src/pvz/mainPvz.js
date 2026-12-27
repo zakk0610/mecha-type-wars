@@ -579,11 +579,13 @@ function renderHangarTab(container) {
           const canSwitch = canSwitchMechaForm(u.id, lv);
           const formSpec = getMechaFormSpec(u.id);
           const effPreview = resolveEffectiveMechaStats(u, { level: lv, form, lvStep: 0.16 });
+          const guardPct = Math.round((effPreview.guardChance ?? 0) * 100);
+          const highGuard = guardPct >= 40;
           const spriteUrl = getMechaSpriteUrl(u.id, evo, form);
           const unlockAltLabel = formSpec?.defaultForm === 'beast' ? '人型' : '獸型';
           const formControlHtml = switchable
             ? (unlocked && canSwitch
-              ? `<button type="button" class="form-toggle-pill ${form === 'beast' ? 'is-beast' : 'is-humanoid'}" data-toggle-form="${u.id}" title="戰前免費切換人型或獸型">
+              ? `<button type="button" class="form-toggle-pill ${form === 'beast' ? 'is-beast' : 'is-humanoid'}" data-toggle-form="${u.id}" title="戰前免費切換：人型高格擋、獸型高血高攻">
                   <span class="${form === 'humanoid' ? 'is-active' : ''}">🤖 人型</span>
                   <span class="form-toggle-sep">/</span>
                   <span class="${form === 'beast' ? 'is-active' : ''}">🐾 獸型</span>
@@ -611,12 +613,11 @@ function renderHangarTab(container) {
                     <span class="hangar-unit-role">${u.role}</span>
                     ${formControlHtml}
                   </div>
-                  <div class="hangar-unit-stats ui-inline">
-                    <span class="ui-stat-chip">${uiIcon('bolt', { size: 14 })}<span>${u.cost}</span></span>
-                    <span class="ui-stat-sep">｜</span>
-                    <span class="ui-stat-chip">${uiIcon('heart', { size: 14 })}<span>${effPreview.maxHp}</span></span>
-                    <span class="ui-stat-sep">｜</span>
-                    <span class="ui-stat-chip">${uiIcon('sword', { size: 14 })}<span>${effPreview.atk}</span></span>
+                  <div class="hangar-unit-stats">
+                    <span class="ui-stat-chip" title="出擊能量">${uiIcon('bolt', { size: 14 })}<span>${u.cost}</span></span>
+                    <span class="ui-stat-chip" title="血量">${uiIcon('heart', { size: 14 })}<span>${effPreview.maxHp}</span></span>
+                    <span class="ui-stat-chip" title="攻擊力">${uiIcon('sword', { size: 14 })}<span>${effPreview.atk}</span></span>
+                    <span class="ui-stat-chip ui-stat-chip-guard ${highGuard ? 'is-high' : 'is-low'}" title="格擋機率" aria-label="格擋機率 ${guardPct}%">${uiIcon('shield', { size: 14 })}<span>${guardPct}%</span></span>
                   </div>
                 </div>
               </div>

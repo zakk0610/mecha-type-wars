@@ -270,4 +270,29 @@ describe('v5.1 Beast Roster Ratio & Equal-Star Form Switching System', () => {
     assert.equal(missileHum.beastSoul, 0, 'Humanoid form must not charge Beast Soul');
     assert.equal(missileHum.beastFrenzyTimer, 0, 'Humanoid form must not trigger Beast Soul frenzy');
   });
+
+  it('surfaces humanoid guard/parry advantage with shield icon chip on both Classic and PvZ hangar cards', () => {
+    // Threshold check: every humanoid form is >= 40% guardChance while every beast form is < 40%
+    for (const [id, spec] of Object.entries(MECHA_FORM_SPECS)) {
+      if (spec.forms.humanoid) {
+        assert.ok(
+          spec.forms.humanoid.mods.guardChance >= 0.4,
+          `${id} humanoid form must stay >= 40% guardChance for high-guard highlight`
+        );
+      }
+      if (spec.forms.beast) {
+        assert.ok(
+          spec.forms.beast.mods.guardChance < 0.4,
+          `${id} beast form must stay < 40% guardChance so humanoid parry advantage is unmistakable`
+        );
+      }
+    }
+
+    for (const rel of ['src/main.js', 'src/pvz/mainPvz.js']) {
+      const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.ok(src.includes('ui-stat-chip-guard'), `${rel} must render guard stat chip on hangar cards`);
+      assert.ok(src.includes("uiIcon('shield'"), `${rel} must display shield icon next to guard percentage`);
+      assert.ok(src.includes('effPreview.guardChance'), `${rel} must compute guard percentage from effPreview.guardChance`);
+    }
+  });
 });
