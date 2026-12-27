@@ -6,7 +6,10 @@ export class VirtualKeyboardUI {
     this.containerEl = containerEl;
     this.onKeyVirtualPress = onKeyVirtualPress;
     this.keyEls = new Map();
+    this.flashTimers = new Map();
+    this.flashRafs = new Map();
     this.hintBannerEl = null;
+    this.lastHighlightSig = '';
     this.lastHintSig = '';
     this.render();
   }
@@ -17,6 +20,7 @@ export class VirtualKeyboardUI {
     this.hintBannerEl = document.createElement('div');
     this.hintBannerEl.className = 'kb-hint-banner ui-inline ui-inline-center';
     this.hintBannerEl.innerHTML = `${uiIcon('target', { size: 16 })}<span>按敵人頭上的發光按鍵！</span>`;
+    this.lastHighlightSig = '';
     this.lastHintSig = 'default';
     this.containerEl.appendChild(this.hintBannerEl);
 
@@ -77,10 +81,19 @@ export class VirtualKeyboardUI {
    * - `kbMode`: 'guide' | 'fade' | 'blind'
    */
   updateHighlights({ primaryCode, candidateCodes, cannonReady, lang, enlargeHint, overheated = false, kbMode = 'guide' }) {
-    this.containerEl.dataset.lang = lang;
+    const candArr = candidateCodes ? Array.from(candidateCodes) : [];
+    if (candArr.length > 1) candArr.sort();
+    const hintSig = `${overheated ? 1 : 0}|${primaryCode || ''}|${lang}|${cannonReady ? 1 : 0}|${kbMode}|${enlargeHint ? 1 : 0}`;
+    const highlightSig = `${hintSig}|${candArr.join(',')}`;
+    if (highlightSig === this.lastHighlightSig) return;
+    this.lastHighlightSig = highlightSig;
+
+    if (this.containerEl.dataset.lang !== lang) {
+      this.containerEl.dataset.lang = lang;
+    }
     this.containerEl.classList.toggle('kb-overheated', Boolean(overheated));
     this.containerEl.classList.toggle('kb-mode-fade', kbMode === 'fade');
-    const candSet = candidateCodes instanceof Set ? candidateCodes : new Set(candidateCodes || []);
+    const candSet = candidateCodes instanceof Set ? candidateCodes : new Set(candArr);
 
     for (const [code, el] of this.keyEls.entries()) {
       el.classList.remove('kb-primary', 'kb-candidate', 'kb-enlarge', 'kb-cannon-ready');
@@ -97,7 +110,6 @@ export class VirtualKeyboardUI {
       }
     }
 
-    const hintSig = `${overheated ? 1 : 0}|${primaryCode || ''}|${lang}|${cannonReady ? 1 : 0}|${kbMode}|${enlargeHint ? 1 : 0}`;
     if (hintSig === this.lastHintSig) return;
     this.lastHintSig = hintSig;
 
@@ -131,11 +143,38 @@ export class VirtualKeyboardUI {
   flashKey(code, isHit) {
     const el = this.keyEls.get(code);
     if (!el) return;
+    const prevRaf = this.flashRafs.get(code);
+    if (prevRaf !== undefined) {
+      cancelAnimationFrame(prevRaf);
+      this.flashRafs.delete(code);
+    }
+    const prevTimer = this.flashTimers.get(code);
+    if (prevTimer !== undefined) {
+      clearTimeout(prevTimer);
+      this.flashTimers.delete(code);
+    }
     const cls = isHit ? 'kb-flash-hit' : 'kb-flash-miss';
     el.classList.remove('kb-flash-hit', 'kb-flash-miss');
-    requestAnimationFrame(() => {
+    const rafId = requestAnimationFrame(() => {
+      this.flashRafs.delete(code);
       el.classList.add(cls);
-      setTimeout(() => el.classList.remove(cls), 260);
+      const timerId = setTimeout(() => {
+        this.flashTimers.delete(code);
+        el.classList.remove(cls);
+      }, 260);
+      this.flashTimers.set(code, timerId);
     });
+    this.flashRafs.set(code, rafId);
+  }
+
+  destroy() {
+    for (const rafId of this.flashRafs.values()) {
+      cancelAnimationFrame(rafId);
+    }
+    this.flashRafs.clear();
+    for (const timerId of this.flashTimers.values()) {
+      clearTimeout(timerId);
+    }
+    this.flashTimers.clear();
   }
 }

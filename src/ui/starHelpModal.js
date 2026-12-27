@@ -1,8 +1,7 @@
 import { uiIcon, uiStars, splitLeadingIcon } from './icons.js';
+import { openModal, closeModalById } from './sharedModal.js';
 
 const MODAL_ID = 'star-help-modal';
-
-let activeCleanup = null;
 
 function renderHeadingHtml(raw, size = 18) {
   const { iconKey, text } = splitLeadingIcon(raw);
@@ -60,10 +59,7 @@ export function getStarHelpContent(mode = 'classic') {
 }
 
 export function closeStarHelpModal() {
-  if (activeCleanup) {
-    activeCleanup();
-    activeCleanup = null;
-  }
+  closeModalById(MODAL_ID);
 }
 
 /**
@@ -72,7 +68,6 @@ export function closeStarHelpModal() {
  */
 export function openStarHelpModal({ mode = 'classic', focus = 'difficulty' } = {}) {
   if (typeof document === 'undefined') return;
-  closeStarHelpModal();
 
   const content = getStarHelpContent(mode);
   const renderRows = (items) =>
@@ -88,41 +83,28 @@ export function openStarHelpModal({ mode = 'classic', focus = 'difficulty' } = {
       )
       .join('');
 
-  const modal = document.createElement('div');
-  modal.id = MODAL_ID;
-  modal.className = 'modal-backdrop';
-  modal.innerHTML = `
-    <div class="modal-card star-help-card" role="dialog" aria-modal="true" aria-labelledby="star-help-title">
-      <h2 id="star-help-title" class="ui-inline ui-inline-center">${renderHeadingHtml(content.title, 22)}</h2>
-      <div class="star-help-section ${focus === 'difficulty' ? 'is-focused' : ''}">
-        <div class="star-help-head ui-inline">${renderHeadingHtml(content.difficulty.heading, 17)}</div>
-        <p class="star-help-note">${renderInlineWheel(content.difficulty.note)}</p>
-        <ul class="star-help-list">${renderRows(content.difficulty.items)}</ul>
+  const handle = openModal({
+    id: MODAL_ID,
+    html: `
+      <div class="modal-card star-help-card" role="dialog" aria-modal="true" aria-labelledby="star-help-title">
+        <h2 id="star-help-title" class="ui-inline ui-inline-center">${renderHeadingHtml(content.title, 22)}</h2>
+        <div class="star-help-section ${focus === 'difficulty' ? 'is-focused' : ''}">
+          <div class="star-help-head ui-inline">${renderHeadingHtml(content.difficulty.heading, 17)}</div>
+          <p class="star-help-note">${renderInlineWheel(content.difficulty.note)}</p>
+          <ul class="star-help-list">${renderRows(content.difficulty.items)}</ul>
+        </div>
+        <div class="star-help-section ${focus === 'stage' ? 'is-focused' : ''}">
+          <div class="star-help-head ui-inline">${renderHeadingHtml(content.stage.heading, 17)}</div>
+          <p class="star-help-note">${renderInlineWheel(content.stage.note)}</p>
+          <ul class="star-help-list">${renderRows(content.stage.items)}</ul>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-primary" id="btn-close-star-help" type="button">知道了</button>
+        </div>
       </div>
-      <div class="star-help-section ${focus === 'stage' ? 'is-focused' : ''}">
-        <div class="star-help-head ui-inline">${renderHeadingHtml(content.stage.heading, 17)}</div>
-        <p class="star-help-note">${renderInlineWheel(content.stage.note)}</p>
-        <ul class="star-help-list">${renderRows(content.stage.items)}</ul>
-      </div>
-      <div class="modal-actions">
-        <button class="btn-primary" id="btn-close-star-help" type="button">知道了</button>
-      </div>
-    </div>
-  `;
+    `,
+  });
+  if (!handle) return;
 
-  const onKeyDown = (e) => {
-    if (e.key === 'Escape') closeStarHelpModal();
-  };
-
-  activeCleanup = () => {
-    window.removeEventListener('keydown', onKeyDown);
-    modal.remove();
-  };
-
-  modal.onclick = (e) => {
-    if (e.target === modal) closeStarHelpModal();
-  };
-  modal.querySelector('#btn-close-star-help').onclick = closeStarHelpModal;
-  window.addEventListener('keydown', onKeyDown);
-  document.body.appendChild(modal);
+  handle.modal.querySelector('#btn-close-star-help').onclick = handle.close;
 }

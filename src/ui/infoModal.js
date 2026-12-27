@@ -2,17 +2,9 @@
 // Keeps card faces clean & large-font for kids while preserving full details on demand.
 
 import { uiIcon, uiStars, splitLeadingIcon } from './icons.js';
+import { openModal, closeModalById, escapeHtml } from './sharedModal.js';
 
-let activeCloseHandler = null;
-
-function escapeHtml(text) {
-  return String(text ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+const MODAL_ID = 'info-detail-modal';
 
 function renderWithLeadingIcon(raw, size = 16) {
   const { iconKey, text } = splitLeadingIcon(raw);
@@ -32,14 +24,7 @@ function renderBadge(badge) {
 }
 
 export function closeInfoModal() {
-  if (typeof document === 'undefined') return;
-  if (activeCloseHandler) {
-    activeCloseHandler();
-    activeCloseHandler = null;
-  } else {
-    const existing = document.getElementById('info-detail-modal');
-    if (existing) existing.remove();
-  }
+  closeModalById(MODAL_ID);
 }
 
 /**
@@ -64,11 +49,6 @@ export function showInfoModal({
   note = '',
 }) {
   if (typeof document === 'undefined') return;
-  closeInfoModal();
-
-  const modal = document.createElement('div');
-  modal.id = 'info-detail-modal';
-  modal.className = 'modal-backdrop';
 
   const starRowsHtml = Array.isArray(starRows) && starRows.length > 0
     ? `
@@ -138,26 +118,31 @@ export function showInfoModal({
     `
     : '';
 
-  modal.innerHTML = `
-    <div class="modal-card info-modal-card" role="dialog" aria-modal="true" aria-labelledby="info-modal-title" style="border-color:${escapeHtml(accent)};">
-      <div class="info-modal-head">
-        <div class="info-modal-title-wrap">
-          <h2 id="info-modal-title" class="info-modal-title ui-inline" style="color:${escapeHtml(accent)};">${renderWithLeadingIcon(title, 20)}</h2>
-          ${badge ? `<span class="info-modal-badge ui-inline">${renderBadge(badge)}</span>` : ''}
+  const handle = openModal({
+    id: MODAL_ID,
+    html: `
+      <div class="modal-card info-modal-card" role="dialog" aria-modal="true" aria-labelledby="info-modal-title" style="border-color:${escapeHtml(accent)};">
+        <div class="info-modal-head">
+          <div class="info-modal-title-wrap">
+            <h2 id="info-modal-title" class="info-modal-title ui-inline" style="color:${escapeHtml(accent)};">${renderWithLeadingIcon(title, 20)}</h2>
+            ${badge ? `<span class="info-modal-badge ui-inline">${renderBadge(badge)}</span>` : ''}
+          </div>
+          <button type="button" class="info-modal-close" id="btn-info-close" aria-label="關閉">✕</button>
         </div>
-        <button type="button" class="info-modal-close" id="btn-info-close" aria-label="關閉">✕</button>
+        ${summary ? `<p class="info-modal-summary">${escapeHtml(summary)}</p>` : ''}
+        ${starRowsHtml}
+        ${itemsHtml}
+        ${collapsibleHtml}
+        ${note ? `<div class="info-modal-note ui-inline">${renderWithLeadingIcon(note, 15)}</div>` : ''}
+        <div class="modal-actions">
+          <button type="button" class="btn-primary info-modal-ok" id="btn-info-ok">知道了</button>
+        </div>
       </div>
-      ${summary ? `<p class="info-modal-summary">${escapeHtml(summary)}</p>` : ''}
-      ${starRowsHtml}
-      ${itemsHtml}
-      ${collapsibleHtml}
-      ${note ? `<div class="info-modal-note ui-inline">${renderWithLeadingIcon(note, 15)}</div>` : ''}
-      <div class="modal-actions">
-        <button type="button" class="btn-primary info-modal-ok" id="btn-info-ok">知道了</button>
-      </div>
-    </div>
-  `;
+    `,
+  });
+  if (!handle) return;
 
+  const { modal, close } = handle;
   modal.querySelectorAll('[data-collapsible-toggle]').forEach((btn) => {
     btn.onclick = () => {
       const idx = btn.dataset.collapsibleToggle;
@@ -169,25 +154,6 @@ export function showInfoModal({
       btn.classList.toggle('is-open', nextOpen);
     };
   });
-
-  const onKeyDown = (e) => {
-    if (e.key === 'Escape') cleanup();
-  };
-
-  const cleanup = () => {
-    window.removeEventListener('keydown', onKeyDown);
-    modal.remove();
-    if (activeCloseHandler === cleanup) activeCloseHandler = null;
-  };
-
-  activeCloseHandler = cleanup;
-
-  modal.onclick = (e) => {
-    if (e.target === modal) cleanup();
-  };
-  modal.querySelector('#btn-info-close').onclick = cleanup;
-  modal.querySelector('#btn-info-ok').onclick = cleanup;
-
-  document.body.appendChild(modal);
-  window.addEventListener('keydown', onKeyDown);
+  modal.querySelector('#btn-info-close').onclick = close;
+  modal.querySelector('#btn-info-ok').onclick = close;
 }

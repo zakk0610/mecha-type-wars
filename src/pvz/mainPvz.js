@@ -49,6 +49,9 @@ import { VirtualKeyboardUI } from '../ui/keyboard.js';
 import { showInfoModal, closeInfoModal } from '../ui/infoModal.js';
 import { showMechaPreviewModal, showTurretPreviewModal, closeMechaPreviewModal } from '../ui/mechaPreviewModal.js';
 import { openStarHelpModal, closeStarHelpModal } from '../ui/starHelpModal.js';
+import { escapeHtml } from '../ui/sharedModal.js';
+import { renderSaveTab as renderSharedSaveTab, bindFirstGestureAudioUnlock } from '../ui/sharedSaveTab.js';
+import { createPvzBattleHud } from '../ui/battleHud.js';
 import { uiIcon, uiStars, splitLeadingIcon } from '../ui/icons.js';
 
 const appEl = document.getElementById('app');
@@ -61,23 +64,18 @@ preloadAllSprites();
 
 let activeTab = 'stages'; // 'stages' | 'pilot' | 'hangar' | 'save'
 let activeBattle = null;
+let activeBattleHud = null;
 let activeRenderer = null;
 let virtualKb = null;
 let battleKeyListener = null;
+let cleanupCanvasRect = null;
 let saveNotice = '';
 
-function bindFirstGestureAudioUnlock() {
-  const onFirstGesture = () => {
-    sound.unlockAudio();
-    if (!activeBattle && !save.settings.muted && save.settings.bgm) {
-      sound.startBgm('lobby', 'lobby');
-    }
-  };
-  window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
-  window.addEventListener('keydown', onFirstGesture, { once: true, passive: true });
-  window.addEventListener('touchstart', onFirstGesture, { once: true, passive: true });
-}
-bindFirstGestureAudioUnlock();
+bindFirstGestureAudioUnlock({
+  sound,
+  getSave: () => save,
+  isInBattle: () => Boolean(activeBattle),
+});
 
 function saveAndRender() {
   persistSave(save);
@@ -170,7 +168,17 @@ function renderHome() {
   if (activeTab === 'stages') renderStagesTab(content);
   else if (activeTab === 'pilot') renderPilotTab(content);
   else if (activeTab === 'hangar') renderHangarTab(content);
-  else renderSaveTab(content);
+  else renderSharedSaveTab(content, {
+    save,
+    saveNotice,
+    exportSaveCode,
+    importSaveCode,
+    resetSave,
+    sound,
+    onSaveChange: (nextSave) => { save = nextSave; },
+    onNoticeChange: (notice) => { saveNotice = notice; },
+    renderHome,
+  });
 }
 
 function getStageUnlocks() {
@@ -339,8 +347,8 @@ function renderPilotTab(container) {
   const availStat = getAvailableStatPoints(save);
   const availTalent = getAvailableTalentPoints(save);
 
-  const weakKeys = Object.entries(save.keyStats)
-    .filter(([, v]) => v.misses > 0)
+  const weakKeys = Object.entries(save.keyStats || {})
+    .filter(([, v]) => v && typeof v.misses === 'number' && v.misses > 0)
     .sort((a, b) => b[1].misses - a[1].misses)
     .slice(0, 6);
 
@@ -433,8 +441,8 @@ function renderPilotTab(container) {
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${weakKeys.map(([code, st]) => {
             const k = CODE_TO_KEY[code];
-            const label = k ? `${k.zh} / ${k.en}` : code;
-            return `<span class="pill" style="border-color:#f87171;">${label} 錯 ${st.misses} 次</span>`;
+            const label = k ? `${k.zh} / ${k.en}` : escapeHtml(code);
+            return `<span class="pill" style="border-color:#f87171;">${label} 錯 ${Math.floor(st.misses)} 次</span>`;
           }).join('')}
         </div>
       </div>
@@ -868,136 +876,45 @@ function renderHangarTab(container) {
   });
 }
 
-function renderSaveTab(container) {
-  const code = exportSaveCode(save);
-  const parsedNotice = saveNotice ? splitLeadingIcon(saveNotice) : null;
-  container.innerHTML = `
-    <div class="panel">
-      <div class="panel-header" style="margin-bottom:10px;">
-        <span class="panel-title-wrap">
-          <h3 class="panel-title ui-inline">${uiIcon('save', { size: 20 })}<span>存檔代碼</span></h3>
-          <button type="button" class="help-btn help-btn-sm" id="btn-save-help" aria-label="存檔說明">?</button>
-        </span>
-      </div>
-      <div style="margin-bottom:10px;">
-        <div class="ui-inline" style="font-size:13px;font-weight:800;margin-bottom:4px;">${uiIcon('export_up', { size: 15 })}<span>匯出</span></div>
-        <textarea class="save-box" id="export-box" readonly>${code}</textarea>
-        <button class="btn-primary ui-inline" id="btn-copy-save" style="margin-top:6px;">${uiIcon('copy', { size: 16 })}<span>複製</span></button>
-      </div>
-      <hr style="border-color:#334155;margin:14px 0;" />
-      <div>
-        <div class="ui-inline" style="font-size:13px;font-weight:800;margin-bottom:4px;">${uiIcon('import_down', { size: 15 })}<span>匯入</span></div>
-        <textarea class="save-box" id="import-box" placeholder="貼上存檔代碼"></textarea>
-        <button class="btn-gold ui-inline" id="btn-import-save" style="margin-top:6px;">${uiIcon('check', { size: 16 })}<span>匯入</span></button>
-      </div>
-      ${parsedNotice ? `<div class="save-notice ui-inline">${parsedNotice.iconKey ? uiIcon(parsedNotice.iconKey, { size: 15 }) : ''}<span>${parsedNotice.text}</span></div>` : ''}
-    </div>
-
-    <div class="panel panel-danger">
-      <div class="panel-header" style="margin-bottom:0;">
-        <h3 class="panel-title danger-title ui-inline">${uiIcon('warn', { size: 20 })}<span>清空進度</span></h3>
-        <button class="btn-danger ui-inline" id="btn-reset-save">${uiIcon('trash', { size: 16 })}<span>重新開始</span></button>
-      </div>
-    </div>
-  `;
-
-  document.getElementById('btn-save-help').onclick = () => {
-    showInfoModal({
-      title: '💾 存檔說明',
-      accent: '#38bdf8',
-      summary: '這台裝置會自動保存遊戲進度，不用每次手動存檔。',
-      items: [
-        { label: '跨裝置接續遊玩', text: '先按「複製」保存代碼，再到新裝置貼上並按「匯入」就能接續遊玩。', state: 'accent' },
-      ],
-    });
-  };
-
-  document.getElementById('btn-copy-save').onclick = () => {
-    const box = document.getElementById('export-box');
-    box.select();
-    navigator.clipboard?.writeText(box.value).catch(() => {});
-    saveNotice = '✅ 已複製存檔代碼！';
-    renderHome();
-  };
-
-  document.getElementById('btn-import-save').onclick = () => {
-    const raw = document.getElementById('import-box').value;
-    try {
-      save = importSaveCode(raw);
-      sound.setMuted(save.settings.muted);
-      sound.setBgmEnabled(save.settings.bgm);
-      sound.ttsEnabled = save.settings.tts;
-      saveNotice = '✅ 存檔匯入成功！';
-      renderHome();
-    } catch (err) {
-      saveNotice = '⚠️ 匯入失敗：' + err.message;
-      renderHome();
-    }
-  };
-
-  document.getElementById('btn-reset-save').onclick = () => {
-    showResetConfirmModal();
-  };
-}
-
-function showResetConfirmModal() {
-  const existing = document.getElementById('reset-confirm-modal');
-  if (existing) existing.remove();
-
-  const modal = document.createElement('div');
-  modal.id = 'reset-confirm-modal';
-  modal.className = 'modal-backdrop';
-  modal.innerHTML = `
-    <div class="modal-card modal-danger" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title">
-      <h2 id="reset-modal-title" class="ui-inline ui-inline-center" style="color:#f87171;">${uiIcon('warn', { size: 22 })}<span>要重新開始嗎？</span></h2>
-      <p class="modal-desc">等級、金幣、機甲與關卡都會清空，建議先複製存檔代碼備份。</p>
-      <div class="modal-actions">
-        <button class="btn-ghost" id="btn-cancel-reset">取消</button>
-        <button class="btn-danger ui-inline" id="btn-confirm-reset">${uiIcon('trash', { size: 16 })}<span>確定重新開始</span></button>
-      </div>
-    </div>
-  `;
-
-  const closeModal = () => {
-    window.removeEventListener('keydown', onKeyDown);
-    modal.remove();
-  };
-  const onKeyDown = (e) => {
-    if (e.key === 'Escape') closeModal();
-  };
-
-  modal.onclick = (e) => {
-    if (e.target === modal) closeModal();
-  };
-  modal.querySelector('#btn-cancel-reset').onclick = closeModal;
-  modal.querySelector('#btn-confirm-reset').onclick = () => {
-    closeModal();
-    save = resetSave();
-    sound.setMuted(save.settings.muted);
-    sound.setBgmEnabled(save.settings.bgm);
-    sound.ttsEnabled = save.settings.tts;
-    if (save.settings.bgm && !save.settings.muted) {
-      sound.startBgm('lobby', 'lobby');
-    }
-    saveNotice = '✅ 已重新開始遊戲';
-    renderHome();
-  };
-
-  document.body.appendChild(modal);
-  window.addEventListener('keydown', onKeyDown);
-}
-
 // ============================================================
 // BATTLE SCREEN (v4.0 PvZ Multi-Lane + iPad/Desktop Responsive)
 // ============================================================
-function startBattle(stage) {
-  closeInfoModal();
-  closeMechaPreviewModal();
-  closeStarHelpModal();
+function teardownBattle() {
+  if (activeBattle) {
+    activeBattle.stop();
+    activeBattle = null;
+  }
+  if (activeBattleHud) {
+    activeBattleHud.destroy();
+    activeBattleHud = null;
+  }
+  if (virtualKb) {
+    virtualKb.destroy();
+    virtualKb = null;
+  }
   if (activeRenderer) {
     activeRenderer.destroy();
     activeRenderer = null;
   }
+  if (cleanupCanvasRect) {
+    cleanupCanvasRect();
+    cleanupCanvasRect = null;
+  }
+  cleanupBattleListeners();
+}
+
+function goLobby(tab = 'stages') {
+  teardownBattle();
+  activeTab = tab;
+  sound.startBgm('lobby', 'lobby');
+  renderHome();
+}
+
+function startBattle(stage) {
+  closeInfoModal();
+  closeMechaPreviewModal();
+  closeStarHelpModal();
+  teardownBattle();
 
   document.body.classList.add('in-battle');
   delete document.body.dataset.lobbyTab;
@@ -1048,19 +965,10 @@ function startBattle(stage) {
 
   const shellEl = document.getElementById('battle-shell');
   const canvas = document.getElementById('battle-canvas');
-  const cardsEl = document.getElementById('battle-cards');
   const kbEl = document.getElementById('virtual-keyboard');
-  const energyEl = document.getElementById('hud-energy');
-  const energyValEl = document.getElementById('hud-energy-val');
-  const waveValEl = document.getElementById('hud-wave-val');
-  const comboValEl = document.getElementById('hud-combo-val');
-  const sweepersValEl = document.getElementById('hud-sweepers-val');
-  const centerSlotEl = document.getElementById('pvz-center-slot');
   const shovelBtn = document.getElementById('btn-shovel');
   const skipPrepBtn = document.getElementById('btn-battle-skip-prep');
   const cannonBtn = document.getElementById('btn-cannon');
-  const cannonIconEl = document.getElementById('btn-cannon-icon');
-  const cannonValEl = document.getElementById('btn-cannon-val');
   const kbToggleBtn = document.getElementById('btn-toggle-kb');
 
   const renderer = new BattleRenderer(canvas);
@@ -1070,141 +978,35 @@ function startBattle(stage) {
     if (activeBattle) activeBattle.handleKeyCode(code);
   });
 
-  let cardRefs = null;
-  let lastEnergyStr = '';
-  let lastComboStr = '';
-  let lastWaveStr = '';
-  let lastSweeperStr = '';
-  let lastCannonTurretId = '';
-  let lastCannonLabel = '';
-  let lastCenterSig = '';
-  let lastSkipPrep = Boolean(save.settings.skipPrep);
-
-  const initCardRefs = (cards) => {
-    cardsEl.innerHTML = '';
-    cardRefs = cards.map((c, idx) => {
-      const evoTitle = c.def.evolutions[c.evoStage]?.title || c.def.name;
-      const spriteUrl = getMechaSpriteUrl(c.def.id, c.evoStage, c.form);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'b-card';
-      btn.dataset.cardIdx = String(idx);
-      btn.title = evoTitle;
-      btn.innerHTML = `
-        <div class="cd-wave-mask" style="transform:scaleY(0)"></div>
-        <img class="b-card-thumb" src="${spriteUrl}" alt="${evoTitle}" />
-        <div class="b-card-info">
-          <span class="b-card-name">${evoTitle}</span>
-          <span class="b-card-cost ui-inline" style="color:${c.def.color};gap:2px;">${uiIcon('bolt', { size: 12 })}<span>${c.cost}</span></span>
-        </div>
-      `;
-      btn.onclick = () => {
-        if (activeBattle) activeBattle.selectCard(idx);
-        btn.blur();
-      };
-      cardsEl.appendChild(btn);
-      return {
-        root: btn,
-        cdMask: btn.querySelector('.cd-wave-mask'),
-      };
-    });
-  };
-
-  const renderCenterSlot = (hud) => {
-    if (hud.phase === 'prep') {
-      const sig = 'prep';
-      if (sig === lastCenterSig) return;
-      lastCenterSig = sig;
-      centerSlotEl.innerHTML = `
-        <button class="prep-action-btn auto-place ui-inline" id="btn-auto-place">${uiIcon('sparkle', { size: 16 })}<span>推薦排陣</span></button>
-        <button class="prep-action-btn start-wave ui-inline" id="btn-start-wave">${uiIcon('rocket', { size: 16 })}<span>馬上開戰</span></button>
-      `;
-      const autoBtn = centerSlotEl.querySelector('#btn-auto-place');
-      const startBtn = centerSlotEl.querySelector('#btn-start-wave');
-      autoBtn.onclick = () => {
-        if (activeBattle) activeBattle.autoPlaceRecommended();
-        autoBtn.blur();
-      };
-      startBtn.onclick = () => {
-        if (activeBattle) activeBattle.startWaveNow(true);
-        startBtn.blur();
-      };
-      return;
-    }
-
-    // Combat phase: fixed high-contrast central typing dock with next-word preview + quick-build button
-    const p = hud.activePrompt;
-    const np = hud.nextPrompt;
-    const isOverheated = (hud.overheatTimer || 0) > 0;
-    const keySig = p ? `${p.wordLabel || ''}:${p.progress}:${p.keys.map((k) => k.label).join('')}` : 'idle';
-    const nextSig = np ? `${np.wordLabel || ''}:${np.keys.map((k) => k.label).join('')}` : 'none';
-    const buildSig = hud.canQuickBuild ? `b:${hud.quickBuildName}` : 'b:0';
-    const focusSig = hud.isManualFocus ? `f:${hud.focusLane}` : 'f:auto';
-    const sig = `combat:${keySig}:${nextSig}:${isOverheated ? 1 : 0}:${hud.enlargeHint ? 1 : 0}:${hud.isBossCharging ? 1 : 0}:${focusSig}:${buildSig}`;
-    if (sig === lastCenterSig) return;
-    lastCenterSig = sig;
-
-    const heatCls = isOverheated ? ' is-overheated' : '';
-    let dockHtml = `<div class="typing-dock${heatCls}"><span class="typing-idle ui-inline">${uiIcon('keyboard', { size: 17 })}<span>打字攻擊！</span></span></div>`;
-    if (p) {
-      const keysHtml = p.keys
-        .map((k, idx) => {
-          const isDone = idx < p.progress;
-          const isNext = idx === p.progress;
-          const cls = isDone ? 'done' : isNext ? (hud.enlargeHint ? 'next wrong-hint' : 'next') : '';
-          return `<span class="target-key-pill ${cls}">${k.label}</span>`;
-        })
-        .join('');
-      const wordHtml = p.wordLabel ? `<span class="target-word">${p.wordLabel}</span>` : '';
-      const focusHtml = hud.isManualFocus
-        ? `<button type="button" class="focus-lane-pill ui-inline" id="btn-clear-focus" title="回到自動追擊">${uiIcon('target', { size: 14 })}<span>第${hud.focusLane + 1}路 ✕</span></button>`
-        : '';
-      const nextPreviewText = np ? (np.wordLabel || np.keys.map((k) => k.label).join('')) : '';
-      const nextHtml = nextPreviewText
-        ? `<span class="typing-next" title="下一題">➜ ${nextPreviewText}</span>`
-        : '';
-      const leadIconHtml = isOverheated
-        ? `<span class="typing-lead-icon ui-inline" aria-hidden="true">${uiIcon('eye', { size: 20 })}</span>`
-        : hud.isBossCharging
-          ? `<span class="typing-lead-icon ui-inline" aria-hidden="true">${uiIcon('boom', { size: 20 })}</span>`
-          : hud.isManualFocus
-            ? ''
-            : `<span class="typing-lead-icon ui-inline" aria-hidden="true">${uiIcon('target', { size: 20 })}</span>`;
-      const alertCls = hud.isBossCharging ? ' boss-alert' : '';
-      dockHtml = `
-        <div class="typing-dock${alertCls}${heatCls}">
-          ${focusHtml}
-          ${leadIconHtml}
-          <div class="typing-current">${wordHtml}<span class="typing-keys">${keysHtml}</span></div>
-          ${nextHtml}
-        </div>
-      `;
-    }
-
-    const buildHtml = hud.canQuickBuild
-      ? `<button class="quick-build-btn ui-inline" id="btn-quick-build" title="按 Enter 或點此快速蓋機甲">${uiIcon('sparkle', { size: 15 })}<span>蓋${hud.quickBuildName}</span></button>`
-      : '';
-    centerSlotEl.innerHTML = `${dockHtml}${buildHtml}`;
-
-    const clearFocusBtn = centerSlotEl.querySelector('#btn-clear-focus');
-    if (clearFocusBtn) {
-      clearFocusBtn.onclick = () => {
-        if (activeBattle) activeBattle.setFocusLane(null);
-        clearFocusBtn.blur();
-      };
-    }
-
-    const qbBtn = centerSlotEl.querySelector('#btn-quick-build');
-    if (qbBtn) {
-      qbBtn.onclick = () => {
-        if (activeBattle) activeBattle.autoPlaceRecommended();
-        qbBtn.blur();
-      };
-    }
-  };
-
-  let lastEnergyVal = stage.startEnergy || 120;
-  let energyPopTimer = null;
+  activeBattleHud = createPvzBattleHud({
+    cardsEl: document.getElementById('battle-cards'),
+    energyEl: document.getElementById('hud-energy'),
+    energyValEl: document.getElementById('hud-energy-val'),
+    initialEnergy: stage.startEnergy || 120,
+    waveValEl: document.getElementById('hud-wave-val'),
+    comboValEl: document.getElementById('hud-combo-val'),
+    sweepersValEl: document.getElementById('hud-sweepers-val'),
+    centerSlotEl: document.getElementById('pvz-center-slot'),
+    shovelBtn,
+    skipPrepBtn,
+    initialSkipPrep: Boolean(save.settings.skipPrep),
+    cannonBtn,
+    cannonIconEl: document.getElementById('btn-cannon-icon'),
+    cannonValEl: document.getElementById('btn-cannon-val'),
+    getCardSpriteUrl: (c) => getMechaSpriteUrl(c.def.id, c.evoStage, c.form),
+    onSelectCard: (idx) => {
+      if (activeBattle) activeBattle.selectCard(idx);
+    },
+    onAutoPlace: () => {
+      if (activeBattle) activeBattle.autoPlaceRecommended();
+    },
+    onStartWave: () => {
+      if (activeBattle) activeBattle.startWaveNow(true);
+    },
+    onClearFocus: () => {
+      if (activeBattle) activeBattle.setFocusLane(null);
+    },
+  });
 
   activeBattle = new BattleEngine(stage, save, renderer, {
     onExpGain: (amt) => {
@@ -1214,74 +1016,7 @@ function startBattle(stage) {
       if (virtualKb && !save.settings.kbCollapsed) virtualKb.flashKey(code, isHit);
     },
     onHudUpdate: (hud) => {
-      const energyStr = String(hud.energy);
-      if (energyStr !== lastEnergyStr) {
-        energyValEl.textContent = energyStr;
-        if (hud.energy > lastEnergyVal) {
-          energyEl.classList.add('energy-pop');
-          if (energyPopTimer) clearTimeout(energyPopTimer);
-          energyPopTimer = setTimeout(() => energyEl.classList.remove('energy-pop'), 180);
-        }
-        lastEnergyVal = hud.energy;
-        lastEnergyStr = energyStr;
-      }
-      const comboStr = String(hud.combo);
-      if (comboStr !== lastComboStr) {
-        comboValEl.textContent = comboStr;
-        lastComboStr = comboStr;
-      }
-      const waveStr = `${hud.waveIndex + 1}/${hud.totalWaves}`;
-      if (waveStr !== lastWaveStr) {
-        waveValEl.textContent = waveStr;
-        lastWaveStr = waveStr;
-      }
-      const sweeperStr = String(hud.intactSweepers);
-      if (sweeperStr !== lastSweeperStr) {
-        sweepersValEl.textContent = sweeperStr;
-        lastSweeperStr = sweeperStr;
-      }
-
-      shovelBtn.classList.toggle('active', hud.shovelMode);
-      if (hud.skipPrep !== undefined) {
-        const nextSkipPrep = Boolean(hud.skipPrep);
-        if (nextSkipPrep !== lastSkipPrep) {
-          lastSkipPrep = nextSkipPrep;
-          skipPrepBtn.classList.toggle('active', nextSkipPrep);
-          skipPrepBtn.setAttribute('aria-pressed', nextSkipPrep ? 'true' : 'false');
-        }
-      }
-
-      if (!hud.turretDef) {
-        cannonBtn.hidden = true;
-      } else {
-        cannonBtn.hidden = false;
-        if (hud.turretDef.id !== lastCannonTurretId) {
-          cannonIconEl.innerHTML = uiIcon(hud.turretDef.icon, { size: 16 });
-          lastCannonTurretId = hud.turretDef.id;
-        }
-        const pct = Math.floor(hud.cannonRatio * 100);
-        const cannonLabel = hud.cannonReady ? `${hud.turretDef.name}！` : `${pct}%`;
-        if (cannonLabel !== lastCannonLabel) {
-          cannonValEl.textContent = cannonLabel;
-          lastCannonLabel = cannonLabel;
-        }
-        cannonBtn.classList.toggle('ready', hud.cannonReady);
-      }
-
-      if (!cardRefs || cardRefs.length !== hud.cards.length) {
-        initCardRefs(hud.cards);
-      }
-
-      hud.cards.forEach((c, idx) => {
-        const ref = cardRefs[idx];
-        const isCooling = c.cooldown > 0;
-        ref.root.classList.toggle('cooling', isCooling);
-        ref.root.classList.toggle('affordable', !isCooling && c.canAfford);
-        ref.root.classList.toggle('selected', c.selected);
-        ref.cdMask.style.transform = `scaleY(${isCooling ? c.cdRatio.toFixed(3) : 0})`;
-      });
-
-      renderCenterSlot(hud);
+      if (activeBattleHud) activeBattleHud.update(hud);
 
       if (virtualKb && !save.settings.kbCollapsed) {
         virtualKb.updateHighlights({
@@ -1295,11 +1030,7 @@ function startBattle(stage) {
       }
     },
     onBattleEnd: (res) => {
-      cleanupBattleListeners();
-      if (activeRenderer) {
-        activeRenderer.destroy();
-        activeRenderer = null;
-      }
+      teardownBattle();
       const leveledUp = addPilotExp(save, res.bonusExp);
       save.gold += res.goldReward;
       let unlocks = { newUnits: [], newTurrets: [] };
@@ -1312,10 +1043,37 @@ function startBattle(stage) {
     },
   });
 
+  // Cache canvas rect to avoid synchronous layout reflow on every pointermove
+  let cachedCanvasRect = canvas.getBoundingClientRect();
+  const refreshCanvasRect = () => {
+    cachedCanvasRect = canvas.getBoundingClientRect();
+  };
+  const getCanvasRect = () => {
+    if (!cachedCanvasRect || cachedCanvasRect.width === 0) {
+      cachedCanvasRect = canvas.getBoundingClientRect();
+    }
+    return cachedCanvasRect;
+  };
+  let rectObserver = null;
+  if (typeof ResizeObserver !== 'undefined') {
+    rectObserver = new ResizeObserver(refreshCanvasRect);
+    rectObserver.observe(canvas);
+  }
+  window.addEventListener('resize', refreshCanvasRect, { passive: true });
+  window.addEventListener('scroll', refreshCanvasRect, { passive: true, capture: true });
+  cleanupCanvasRect = () => {
+    if (rectObserver) {
+      rectObserver.disconnect();
+      rectObserver = null;
+    }
+    window.removeEventListener('resize', refreshCanvasRect);
+    window.removeEventListener('scroll', refreshCanvasRect, true);
+  };
+
   // Pointer / Touch grid interaction for Desktop & iPad
   const eventToGridCell = (e) => {
     if (!activeBattle || !activeRenderer) return null;
-    const rect = canvas.getBoundingClientRect();
+    const rect = getCanvasRect();
     const cx = e.clientX - rect.left;
     const cy = e.clientY - rect.top;
     return activeRenderer.pointToCell(cx, cy, activeBattle.lanes, activeBattle.cols);
@@ -1325,7 +1083,7 @@ function startBattle(stage) {
     e.preventDefault();
     sound.unlockAudio();
     if (!activeBattle || !activeRenderer) return;
-    const rect = canvas.getBoundingClientRect();
+    const rect = getCanvasRect();
     const cx = e.clientX - rect.left;
     const cy = e.clientY - rect.top;
     const coord = activeRenderer.pointToGridCoord(cx, cy, activeBattle.lanes, activeBattle.cols);
@@ -1349,9 +1107,7 @@ function startBattle(stage) {
   skipPrepBtn.onclick = () => {
     save.settings.skipPrep = !save.settings.skipPrep;
     const enabled = Boolean(save.settings.skipPrep);
-    lastSkipPrep = enabled;
-    skipPrepBtn.classList.toggle('active', enabled);
-    skipPrepBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    if (activeBattleHud) activeBattleHud.setSkipPrep(enabled);
     skipPrepBtn.blur();
     persistSave(save);
     if (activeBattle && typeof activeBattle.setSkipPrep === 'function') {
@@ -1373,6 +1129,7 @@ function startBattle(stage) {
     kbToggleBtn.blur();
     persistSave(save);
     if (activeRenderer) activeRenderer.resize();
+    refreshCanvasRect();
     if (!save.settings.kbCollapsed && activeBattle) {
       activeBattle.notifyKeyboardShown();
       activeBattle.emitHud();
@@ -1393,18 +1150,8 @@ function startBattle(stage) {
     persistSave(save);
   };
   document.getElementById('btn-exit-battle').onclick = () => {
-    if (activeBattle) {
-      activeBattle.stop();
-      activeBattle = null;
-    }
-    if (activeRenderer) {
-      activeRenderer.destroy();
-      activeRenderer = null;
-    }
-    cleanupBattleListeners();
     persistSave(save);
-    sound.startBgm('lobby', 'lobby');
-    renderHome();
+    goLobby(activeTab);
   };
 
   battleKeyListener = (e) => {
@@ -1501,17 +1248,11 @@ function showResultModal(stage, res, leveledUp, unlocks) {
   };
   modal.querySelector('#btn-to-pilot').onclick = () => {
     modal.remove();
-    activeBattle = null;
-    activeTab = 'pilot';
-    sound.startBgm('lobby', 'lobby');
-    renderHome();
+    goLobby('pilot');
   };
   modal.querySelector('#btn-to-home').onclick = () => {
     modal.remove();
-    activeBattle = null;
-    activeTab = 'stages';
-    sound.startBgm('lobby', 'lobby');
-    renderHome();
+    goLobby('stages');
   };
 }
 

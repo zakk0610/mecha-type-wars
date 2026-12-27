@@ -112,6 +112,8 @@ import { VirtualKeyboardUI } from './ui/keyboard.js';
 import { showInfoModal, closeInfoModal } from './ui/infoModal.js';
 import { showMechaPreviewModal, showTurretPreviewModal, closeMechaPreviewModal } from './ui/mechaPreviewModal.js';
 import { openStarHelpModal, closeStarHelpModal } from './ui/starHelpModal.js';
+import { renderSaveTab as renderSharedSaveTab, bindFirstGestureAudioUnlock } from './ui/sharedSaveTab.js';
+import { createClassicBattleHud, createIconSwitcher } from './ui/battleHud.js';
 import { uiIcon, uiStars, splitLeadingIcon } from './ui/icons.js';
 
 const appEl = document.getElementById('app');
@@ -132,10 +134,12 @@ let activeTab = 'stages'; // 'stages' | 'pilot' | 'hangar' | 'achievements' | 's
 let stageMode = 'normal'; // 'normal' | 'demon' | 'training'
 let achFilter = 'all'; // 'all' | 'ready' | category name
 let activeBattle = null;
+let activeBattleHud = null;
 let activeRenderer = null;
 let virtualKb = null;
 let battleKeyListener = null;
 let saveNotice = '';
+const toastTimers = new Set();
 
 function ensureToastLayer() {
   let layer = document.getElementById('achievement-toast-layer');
@@ -146,6 +150,24 @@ function ensureToastLayer() {
     document.body.appendChild(layer);
   }
   return layer;
+}
+
+function scheduleToastTimer(fn, ms) {
+  const id = setTimeout(() => {
+    toastTimers.delete(id);
+    fn();
+  }, ms);
+  toastTimers.add(id);
+  return id;
+}
+
+function clearAchievementToasts() {
+  for (const id of toastTimers) {
+    clearTimeout(id);
+  }
+  toastTimers.clear();
+  const layer = document.getElementById('achievement-toast-layer');
+  if (layer) layer.innerHTML = '';
 }
 
 function showAchievementToasts(list) {
@@ -162,12 +184,12 @@ function showAchievementToasts(list) {
         <div class="ach-toast-name ui-inline"><span>${ach.name}・</span>${uiIcon('gold', { size: 14 })}<span>+${ach.rewardGold}</span></div>
       </div>
     `;
-    setTimeout(() => {
+    scheduleToastTimer(() => {
       layer.appendChild(el);
       requestAnimationFrame(() => el.classList.add('show'));
-      setTimeout(() => {
+      scheduleToastTimer(() => {
         el.classList.remove('show');
-        setTimeout(() => el.remove(), 260);
+        scheduleToastTimer(() => el.remove(), 260);
       }, 3400);
     }, idx * 240);
   });
@@ -182,32 +204,15 @@ function checkAndNotifyAchievements(ctx = null) {
   return newly;
 }
 
-function bindFirstGestureAudioUnlock() {
-  const onFirstGesture = () => {
-    sound.unlockAudio();
-    if (!activeBattle && !save.settings.muted && save.settings.bgm) {
-      sound.startBgm('lobby', 'lobby');
-    }
-  };
-  window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
-  window.addEventListener('keydown', onFirstGesture, { once: true, passive: true });
-  window.addEventListener('touchstart', onFirstGesture, { once: true, passive: true });
-}
-bindFirstGestureAudioUnlock();
+bindFirstGestureAudioUnlock({
+  sound,
+  getSave: () => save,
+  isInBattle: () => Boolean(activeBattle),
+});
 
 function saveAndRender() {
   persistSave(save);
   if (!activeBattle) renderHome();
-}
-
-function renderUnitDots(activeCount, cap, isCapped) {
-  let html = '';
-  for (let i = 0; i < cap; i++) {
-    const filled = i < activeCount;
-    const cls = filled ? (isCapped ? 'dot-on dot-max' : 'dot-on') : 'dot-off';
-    html += `<span class="unit-dot ${cls}"></span>`;
-  }
-  return `<span class="dot-row">${html}</span>`;
 }
 
 // ============================================================
@@ -296,6 +301,7 @@ function renderHome() {
 
   appEl.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.onclick = () => {
+      clearAchievementToasts();
       activeTab = btn.dataset.tab;
       saveNotice = '';
       renderHome();
@@ -307,7 +313,18 @@ function renderHome() {
   else if (activeTab === 'pilot') renderPilotTab(content);
   else if (activeTab === 'hangar') renderHangarTab(content);
   else if (activeTab === 'achievements') renderAchievementsTab(content);
-  else renderSaveTab(content);
+  else renderSharedSaveTab(content, {
+    save,
+    saveNotice,
+    exportSaveCode,
+    importSaveCode,
+    resetSave,
+    sound,
+    onSaveChange: (nextSave) => { save = nextSave; },
+    onNoticeChange: (notice) => { saveNotice = notice; },
+    onAfterReset: () => { clearAchievementToasts(); },
+    renderHome,
+  });
 }
 
 function getStageUnlocks() {
@@ -1918,138 +1935,46 @@ function renderHangarTab(container) {
   });
 }
 
-function renderSaveTab(container) {
-  const code = exportSaveCode(save);
-  const parsedNotice = saveNotice ? splitLeadingIcon(saveNotice) : null;
-  container.innerHTML = `
-    <div class="panel">
-      <div class="panel-header" style="margin-bottom:10px;">
-        <span class="panel-title-wrap">
-          <h3 class="panel-title ui-inline">${uiIcon('save', { size: 20 })}<span>存檔代碼</span></h3>
-          <button type="button" class="help-btn help-btn-sm" id="btn-save-help" aria-label="存檔說明">?</button>
-        </span>
-      </div>
-      <div style="margin-bottom:10px;">
-        <div class="ui-inline" style="font-size:13px;font-weight:800;margin-bottom:4px;">${uiIcon('export_up', { size: 15 })}<span>匯出</span></div>
-        <textarea class="save-box" id="export-box" readonly>${code}</textarea>
-        <button class="btn-primary ui-inline" id="btn-copy-save" style="margin-top:6px;">${uiIcon('copy', { size: 16 })}<span>複製</span></button>
-      </div>
-      <hr style="border-color:#334155;margin:14px 0;" />
-      <div>
-        <div class="ui-inline" style="font-size:13px;font-weight:800;margin-bottom:4px;">${uiIcon('import_down', { size: 15 })}<span>匯入</span></div>
-        <textarea class="save-box" id="import-box" placeholder="貼上存檔代碼"></textarea>
-        <button class="btn-gold ui-inline" id="btn-import-save" style="margin-top:6px;">${uiIcon('check', { size: 16 })}<span>匯入</span></button>
-      </div>
-      ${parsedNotice ? `<div class="save-notice ui-inline">${parsedNotice.iconKey ? uiIcon(parsedNotice.iconKey, { size: 15 }) : ''}<span>${parsedNotice.text}</span></div>` : ''}
-    </div>
-
-    <div class="panel panel-danger">
-      <div class="panel-header" style="margin-bottom:0;">
-        <h3 class="panel-title danger-title ui-inline">${uiIcon('warn', { size: 20 })}<span>清空進度</span></h3>
-        <button class="btn-danger ui-inline" id="btn-reset-save">${uiIcon('trash', { size: 16 })}<span>重新開始</span></button>
-      </div>
-    </div>
-  `;
-
-  document.getElementById('btn-save-help').onclick = () => {
-    showInfoModal({
-      title: '💾 存檔說明',
-      accent: '#38bdf8',
-      summary: '這台裝置會自動保存遊戲進度，不用每次手動存檔。',
-      items: [
-        { label: '跨裝置接續遊玩', text: '先按「複製」保存代碼，再到新裝置貼上並按「匯入」就能接續遊玩。', state: 'accent' },
-      ],
-    });
-  };
-
-  document.getElementById('btn-copy-save').onclick = () => {
-    const box = document.getElementById('export-box');
-    box.select();
-    navigator.clipboard?.writeText(box.value).catch(() => {});
-    saveNotice = '✅ 已複製存檔代碼！';
-    renderHome();
-  };
-
-  document.getElementById('btn-import-save').onclick = () => {
-    const raw = document.getElementById('import-box').value;
-    try {
-      save = importSaveCode(raw);
-      sound.setMuted(save.settings.muted);
-      sound.setBgmEnabled(save.settings.bgm);
-      sound.ttsEnabled = save.settings.tts;
-      saveNotice = '✅ 存檔匯入成功！';
-      renderHome();
-    } catch (err) {
-      saveNotice = '⚠️ 匯入失敗：' + err.message;
-      renderHome();
-    }
-  };
-
-  document.getElementById('btn-reset-save').onclick = () => {
-    showResetConfirmModal();
-  };
-}
-
-function showResetConfirmModal() {
-  const existing = document.getElementById('reset-confirm-modal');
-  if (existing) existing.remove();
-
-  const modal = document.createElement('div');
-  modal.id = 'reset-confirm-modal';
-  modal.className = 'modal-backdrop';
-  modal.innerHTML = `
-    <div class="modal-card modal-danger" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title">
-      <h2 id="reset-modal-title" class="ui-inline ui-inline-center" style="color:#f87171;">${uiIcon('warn', { size: 22 })}<span>要重新開始嗎？</span></h2>
-      <p class="modal-desc">等級、金幣、機甲與關卡都會清空，建議先複製存檔代碼備份。</p>
-      <div class="modal-actions">
-        <button class="btn-ghost" id="btn-cancel-reset">取消</button>
-        <button class="btn-danger ui-inline" id="btn-confirm-reset">${uiIcon('trash', { size: 16 })}<span>確定重新開始</span></button>
-      </div>
-    </div>
-  `;
-
-  const closeModal = () => {
-    window.removeEventListener('keydown', onKeyDown);
-    modal.remove();
-  };
-  const onKeyDown = (e) => {
-    if (e.key === 'Escape') closeModal();
-  };
-
-  modal.onclick = (e) => {
-    if (e.target === modal) closeModal();
-  };
-  modal.querySelector('#btn-cancel-reset').onclick = closeModal;
-  modal.querySelector('#btn-confirm-reset').onclick = () => {
-    closeModal();
-    save = resetSave();
-    sound.setMuted(save.settings.muted);
-    sound.setBgmEnabled(save.settings.bgm);
-    sound.ttsEnabled = save.settings.tts;
-    if (save.settings.bgm && !save.settings.muted) {
-      sound.startBgm('lobby', 'lobby');
-    }
-    saveNotice = '✅ 已重新開始遊戲';
-    renderHome();
-  };
-
-  document.body.appendChild(modal);
-  window.addEventListener('keydown', onKeyDown);
-}
-
 // ============================================================
 // BATTLE SCREEN
 // ============================================================
-function startBattle(stage) {
-  closeInfoModal();
-  closeMechaPreviewModal();
-  closeStarHelpModal();
-  document.body.classList.add('in-battle');
-  delete document.body.dataset.lobbyTab;
+function teardownBattle() {
+  if (activeBattle) {
+    activeBattle.stop();
+    activeBattle = null;
+  }
+  if (activeBattleHud) {
+    activeBattleHud.destroy();
+    activeBattleHud = null;
+  }
+  if (virtualKb) {
+    virtualKb.destroy();
+    virtualKb = null;
+  }
   if (activeRenderer) {
     activeRenderer.destroy();
     activeRenderer = null;
   }
+  cleanupBattleListeners();
+}
+
+function goLobby(tab = 'stages', { nextStageMode } = {}) {
+  teardownBattle();
+  clearAchievementToasts();
+  activeTab = tab;
+  if (nextStageMode) stageMode = nextStageMode;
+  sound.startBgm('lobby', 'lobby');
+  renderHome();
+}
+
+function startBattle(stage) {
+  closeInfoModal();
+  closeMechaPreviewModal();
+  closeStarHelpModal();
+  teardownBattle();
+  clearAchievementToasts();
+  document.body.classList.add('in-battle');
+  delete document.body.dataset.lobbyTab;
 
   const kbMode = getEffectiveKbMode(save);
   const kbDef = KB_MODES[kbMode] || KB_MODES.guide;
@@ -2064,10 +1989,10 @@ function startBattle(stage) {
         <div class="hud-group">
           <button class="icon-btn ui-inline" id="btn-exit-battle">${uiIcon('back', { size: 15 })}<span>離開</span></button>
           <button class="icon-btn icon-btn-sq ${save.settings.bgm ? '' : 'is-off'}" id="btn-battle-bgm" title="背景音樂" aria-label="背景音樂">${uiIcon('bgm', { size: 17 })}</button>
-          <button class="icon-btn ui-inline ${autoDeploy ? 'is-on' : ''}" id="btn-auto-deploy" title="自動出兵"><span id="btn-auto-icon" class="ui-inline">${uiIcon(autoDeploy ? 'mecha' : 'manual', { size: 16 })}</span><span id="btn-auto-val">${autoDeploy ? '自動' : '手動'}</span></button>
-          <button class="icon-btn ui-inline ${kbMode !== 'guide' ? 'is-on' : ''}" id="btn-toggle-kb" title="切換提示 / 半盲 / 盲打"><span id="btn-kb-icon" class="ui-inline">${uiIcon(kbDef.icon, { size: 16 })}</span><span id="btn-kb-val">${kbDef.label}</span></button>
+          <button class="icon-btn ui-inline ${autoDeploy ? 'is-on' : ''}" id="btn-auto-deploy" title="自動出兵"><span id="btn-auto-icon" class="ui-inline"></span><span id="btn-auto-val">${autoDeploy ? '自動' : '手動'}</span></button>
+          <button class="icon-btn ui-inline ${kbMode !== 'guide' ? 'is-on' : ''}" id="btn-toggle-kb" title="切換提示 / 半盲 / 盲打"><span id="btn-kb-icon" class="ui-inline"></span><span id="btn-kb-val">${kbDef.label}</span></button>
           <strong style="font-size:15px;color:${stage.isDemon ? '#e879f9' : '#fde047'};">${stage.name}</strong>
-          <span class="pill pill-lv ui-inline" id="hud-combo"><span id="hud-combo-icon" class="ui-inline">${uiIcon('flame', { size: 15 })}</span><span id="hud-combo-val">0</span></span>
+          <span class="pill pill-lv ui-inline" id="hud-combo"><span id="hud-combo-icon" class="ui-inline"></span><span id="hud-combo-val">0</span></span>
           ${stage.isTraining ? `<span class="pill pill-star ui-inline" id="hud-training">${uiIcon(stage.trainingKind === 'sprint' ? 'timer' : 'wave', { size: 15 })}<span id="hud-training-val">${stage.trainingKind === 'sprint' ? '60秒' : '第 1 波'}</span></span>` : ''}
         </div>
         <div class="hud-group">
@@ -2090,24 +2015,21 @@ function startBattle(stage) {
   const canvas = document.getElementById('battle-canvas');
   const cardsEl = document.getElementById('battle-cards');
   const kbEl = document.getElementById('virtual-keyboard');
-  const energyEl = document.getElementById('hud-energy');
-  const energyValEl = document.getElementById('hud-energy-val');
-  const comboEl = document.getElementById('hud-combo');
-  const comboIconEl = document.getElementById('hud-combo-icon');
-  const comboValEl = document.getElementById('hud-combo-val');
-  const trainingValEl = document.getElementById('hud-training-val');
   const walletBtn = document.getElementById('btn-wallet');
-  const walletUpEl = document.getElementById('btn-wallet-up');
-  const walletValEl = document.getElementById('btn-wallet-val');
   const cannonBtn = document.getElementById('btn-cannon');
-  const cannonIconEl = document.getElementById('btn-cannon-icon');
-  const cannonValEl = document.getElementById('btn-cannon-val');
   const autoBtn = document.getElementById('btn-auto-deploy');
-  const autoIconEl = document.getElementById('btn-auto-icon');
   const autoValEl = document.getElementById('btn-auto-val');
   const kbToggleBtn = document.getElementById('btn-toggle-kb');
-  const kbIconEl = document.getElementById('btn-kb-icon');
   const kbValEl = document.getElementById('btn-kb-val');
+
+  const autoIconSwitcher = createIconSwitcher(document.getElementById('btn-auto-icon'), ['mecha', 'manual'], {
+    size: 16,
+    initialKey: autoDeploy ? 'mecha' : 'manual',
+  });
+  const kbIconSwitcher = createIconSwitcher(document.getElementById('btn-kb-icon'), ['eye', 'blind_fade', 'blind'], {
+    size: 16,
+    initialKey: kbDef.icon,
+  });
 
   const renderer = new BattleRenderer(canvas);
   activeRenderer = renderer;
@@ -2116,66 +2038,26 @@ function startBattle(stage) {
     if (activeBattle) activeBattle.handleKeyCode(code, opts);
   });
 
-  let cardRefs = null;
-  let lastEnergyStr = '';
-  let lastEnergyVal = 0;
-  let energyPopTimer = null;
-  let lastComboStr = '';
-  let lastFeverActive = false;
-  let lastTrainingStr = '';
-  let lastWalletStr = '';
-  let lastWalletMax = false;
-  let lastCannonTurretId = '';
-  let lastCannonLabel = '';
-
-  const clearEnergyPopTimer = () => {
-    if (energyPopTimer) {
-      clearTimeout(energyPopTimer);
-      energyPopTimer = null;
-    }
-  };
-
-  const initCardRefs = (cards, unitCapPerType) => {
-    cardsEl.style.gridTemplateColumns = `repeat(${cards.length}, minmax(0, 1fr))`;
-    cardsEl.innerHTML = '';
-    cardRefs = cards.map((c, idx) => {
-      const evoTitle = c.def.evolutions[c.evoStage]?.title || c.def.name;
-      const spriteUrl = getMechaSpriteUrl(c.def.id, c.evoStage, c.form);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'b-card b-card-compact';
-      btn.dataset.cardIdx = String(idx);
-      btn.setAttribute('aria-pressed', 'false');
-      btn.title = '點選優先出兵';
-      btn.innerHTML = `
-        <div class="cd-wave-mask" style="transform:scaleY(0)"></div>
-        <span class="b-card-pin" aria-hidden="true">${uiIcon('target', { size: 13 })}</span>
-        <div class="b-card-charge" style="transform:scaleX(0)"></div>
-        <img class="b-card-thumb" src="${spriteUrl}" alt="${evoTitle}" />
-        <div class="b-card-info">
-          <span class="b-card-name">${evoTitle}</span>
-          <div class="b-card-meta">
-            <span class="ui-inline" style="color:${c.def.color};gap:2px;">${uiIcon('bolt', { size: 12 })}<span>${c.cost}</span></span>
-            <span class="b-card-dots">${renderUnitDots(0, unitCapPerType, false)}</span>
-          </div>
-        </div>
-      `;
-      btn.onclick = () => {
-        if (activeBattle) activeBattle.selectCard(idx);
-        btn.blur();
-      };
-      cardsEl.appendChild(btn);
-      return {
-        root: btn,
-        cdMask: btn.querySelector('.cd-wave-mask'),
-        chargeBar: btn.querySelector('.b-card-charge'),
-        dotsEl: btn.querySelector('.b-card-dots'),
-        lastDotSig: '',
-        lastSelected: false,
-        lastChargeStr: '0.000',
-      };
-    });
-  };
+  activeBattleHud = createClassicBattleHud({
+    shellEl,
+    cardsEl,
+    energyEl: document.getElementById('hud-energy'),
+    energyValEl: document.getElementById('hud-energy-val'),
+    comboEl: document.getElementById('hud-combo'),
+    comboIconEl: document.getElementById('hud-combo-icon'),
+    comboValEl: document.getElementById('hud-combo-val'),
+    trainingValEl: document.getElementById('hud-training-val'),
+    walletBtn,
+    walletUpEl: document.getElementById('btn-wallet-up'),
+    walletValEl: document.getElementById('btn-wallet-val'),
+    cannonBtn,
+    cannonIconEl: document.getElementById('btn-cannon-icon'),
+    cannonValEl: document.getElementById('btn-cannon-val'),
+    getCardSpriteUrl: (c) => getMechaSpriteUrl(c.def.id, c.evoStage, c.form),
+    onSelectCard: (idx) => {
+      if (activeBattle) activeBattle.selectCard(idx);
+    },
+  });
 
   activeBattle = new BattleEngine(stage, save, renderer, {
     onExpGain: (amt) => {
@@ -2188,103 +2070,7 @@ function startBattle(stage) {
       checkAndNotifyAchievements(ctx);
     },
     onHudUpdate: (hud) => {
-      const energyStr = `${hud.energy}/${hud.maxEnergy}`;
-      if (energyStr !== lastEnergyStr) {
-        energyValEl.textContent = energyStr;
-        if (lastEnergyStr && hud.energy > lastEnergyVal) {
-          energyEl.classList.add('energy-pop');
-          clearEnergyPopTimer();
-          energyPopTimer = setTimeout(() => energyEl.classList.remove('energy-pop'), 180);
-        }
-        lastEnergyVal = hud.energy;
-        lastEnergyStr = energyStr;
-      }
-      const feverActive = (hud.feverTimer || 0) > 0;
-      if (feverActive !== lastFeverActive) {
-        comboIconEl.innerHTML = uiIcon(feverActive ? 'bolt' : 'flame', { size: 15 });
-        comboEl.classList.toggle('pill-fever', feverActive);
-        shellEl.classList.toggle('is-fever', feverActive);
-        lastFeverActive = feverActive;
-      }
-      const comboStr = feverActive ? `狂熱 ${hud.combo}` : String(hud.combo);
-      if (comboStr !== lastComboStr) {
-        comboValEl.textContent = comboStr;
-        lastComboStr = comboStr;
-      }
-      if (trainingValEl) {
-        const tStr = hud.trainingKind === 'sprint'
-          ? `${Math.ceil(hud.sprintRemaining || 0)}秒・${hud.hits || 0} 鍵`
-          : `第 ${hud.endlessWave || 1} 波`;
-        if (tStr !== lastTrainingStr) {
-          trainingValEl.textContent = tStr;
-          lastTrainingStr = tStr;
-        }
-      }
-
-      const walletIsMax = hud.walletLevel >= hud.maxWalletLevel;
-      const walletLabel = walletIsMax ? '滿級' : String(hud.walletCost);
-      if (walletLabel !== lastWalletStr || walletIsMax !== lastWalletMax) {
-        walletUpEl.hidden = walletIsMax;
-        walletValEl.textContent = walletLabel;
-        lastWalletStr = walletLabel;
-        lastWalletMax = walletIsMax;
-      }
-      walletBtn.disabled = walletIsMax || hud.energy < hud.walletCost;
-
-      if (!hud.turretDef) {
-        cannonBtn.hidden = true;
-      } else {
-        cannonBtn.hidden = false;
-        if (hud.turretDef.id !== lastCannonTurretId) {
-          cannonIconEl.innerHTML = uiIcon(hud.turretDef.icon, { size: 16 });
-          lastCannonTurretId = hud.turretDef.id;
-        }
-        const pct = Math.floor(hud.cannonRatio * 100);
-        const cannonLabel = hud.cannonReady ? `${hud.turretDef.name}！` : `${pct}%`;
-        if (cannonLabel !== lastCannonLabel) {
-          cannonValEl.textContent = cannonLabel;
-          lastCannonLabel = cannonLabel;
-        }
-        cannonBtn.classList.toggle('ready', hud.cannonReady);
-      }
-
-      if (!cardRefs || cardRefs.length !== hud.cards.length) {
-        initCardRefs(hud.cards, hud.unitCapPerType);
-      }
-
-      hud.cards.forEach((c, idx) => {
-        const ref = cardRefs[idx];
-        const isCapped = c.activeCount >= hud.unitCapPerType;
-        const isCooling = c.cooldown > 0;
-        const isSelected = hud.selectedCardIdx === idx;
-
-        ref.root.classList.toggle('cooling', isCooling);
-        ref.root.classList.toggle('capped', !isCooling && isCapped);
-        ref.root.classList.toggle('affordable', !isCooling && !isCapped && c.canAfford);
-        ref.root.classList.toggle('selected', isSelected);
-
-        if (isSelected !== ref.lastSelected) {
-          ref.root.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
-          ref.lastSelected = isSelected;
-        }
-
-        ref.cdMask.style.transform = `scaleY(${isCooling ? c.cdRatio.toFixed(3) : 0})`;
-
-        const chargeRatio = isSelected && !isCooling && !isCapped && c.cost > 0
-          ? Math.min(1, hud.energy / c.cost)
-          : 0;
-        const chargeStr = chargeRatio.toFixed(3);
-        if (chargeStr !== ref.lastChargeStr) {
-          ref.chargeBar.style.transform = `scaleX(${chargeStr})`;
-          ref.lastChargeStr = chargeStr;
-        }
-
-        const dotSig = `${c.activeCount}/${hud.unitCapPerType}/${isCapped ? 1 : 0}`;
-        if (dotSig !== ref.lastDotSig) {
-          ref.dotsEl.innerHTML = renderUnitDots(c.activeCount, hud.unitCapPerType, isCapped);
-          ref.lastDotSig = dotSig;
-        }
-      });
+      if (activeBattleHud) activeBattleHud.update(hud);
 
       if (virtualKb && !save.settings.kbCollapsed) {
         virtualKb.updateHighlights({
@@ -2299,12 +2085,7 @@ function startBattle(stage) {
       }
     },
     onBattleEnd: (res) => {
-      clearEnergyPopTimer();
-      cleanupBattleListeners();
-      if (activeRenderer) {
-        activeRenderer.destroy();
-        activeRenderer = null;
-      }
+      teardownBattle();
       const wasDemonUnlocked = isDemonModeUnlocked(save);
       const leveledUp = addPilotExp(save, res.bonusExp);
       save.gold += res.goldReward;
@@ -2359,7 +2140,7 @@ function startBattle(stage) {
   autoBtn.onclick = () => {
     const next = !activeBattle.autoDeploy;
     activeBattle.setAutoDeploy(next);
-    autoIconEl.innerHTML = uiIcon(next ? 'mecha' : 'manual', { size: 16 });
+    autoIconSwitcher.set(next ? 'mecha' : 'manual');
     autoValEl.textContent = next ? '自動' : '手動';
     autoBtn.classList.toggle('is-on', next);
     autoBtn.blur();
@@ -2373,7 +2154,7 @@ function startBattle(stage) {
     save.settings.kbMode = next;
     save.settings.kbCollapsed = next === 'blind';
     shellEl.classList.toggle('kb-collapsed', save.settings.kbCollapsed);
-    kbIconEl.innerHTML = uiIcon(nextDef.icon, { size: 16 });
+    kbIconSwitcher.set(nextDef.icon);
     kbValEl.textContent = nextDef.label;
     kbToggleBtn.classList.toggle('is-on', next !== 'guide');
     kbToggleBtn.blur();
@@ -2400,19 +2181,8 @@ function startBattle(stage) {
     persistSave(save);
   };
   document.getElementById('btn-exit-battle').onclick = () => {
-    clearEnergyPopTimer();
-    if (activeBattle) {
-      activeBattle.stop();
-      activeBattle = null;
-    }
-    if (activeRenderer) {
-      activeRenderer.destroy();
-      activeRenderer = null;
-    }
-    cleanupBattleListeners();
     persistSave(save);
-    sound.startBgm('lobby', 'lobby');
-    renderHome();
+    goLobby(activeTab);
   };
 
   battleKeyListener = (e) => {
@@ -2596,29 +2366,21 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
   if (pilotBtn) {
     pilotBtn.onclick = () => {
       modal.remove();
-      activeBattle = null;
-      activeTab = 'pilot';
-      sound.startBgm('lobby', 'lobby');
-      renderHome();
+      goLobby('pilot');
     };
   }
   const achBtn = modal.querySelector('#btn-to-ach');
   if (achBtn) {
     achBtn.onclick = () => {
       modal.remove();
-      activeBattle = null;
-      activeTab = 'achievements';
-      sound.startBgm('lobby', 'lobby');
-      renderHome();
+      goLobby('achievements');
     };
   }
   modal.querySelector('#btn-to-home').onclick = () => {
     modal.remove();
-    activeBattle = null;
-    activeTab = 'stages';
-    stageMode = stage.isDemon ? 'demon' : stage.isTraining ? 'training' : 'normal';
-    sound.startBgm('lobby', 'lobby');
-    renderHome();
+    goLobby('stages', {
+      nextStageMode: stage.isDemon ? 'demon' : stage.isTraining ? 'training' : 'normal',
+    });
   };
 }
 
