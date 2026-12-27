@@ -328,6 +328,7 @@ function renderStagesTab(container) {
         `).join('')}
       </div>
       <div class="zone-meta">
+        <button type="button" class="zone-pill ui-inline ${save.settings.cannonCutin !== false ? 'active' : ''}" id="btn-cannon-cutin" aria-pressed="${save.settings.cannonCutin !== false ? 'true' : 'false'}" title="切換大砲 1.5 秒全版大招動畫">${uiIcon('sparkle', { size: 14 })}<span>大招動畫</span></button>
         <span class="reward-mult-pill ui-inline ${multInfo.totalMult > 1 ? 'is-boosted' : ''}">${uiIcon('gold', { size: 14 })}<span>×${multInfo.totalMult.toFixed(2).replace(/\.00$/, '')}</span></span>
         <button type="button" class="gold-key-pill ui-inline" id="btn-open-atlas" title="查看鍵盤金鍵圖鑑">${uiIcon('medal_gold', { size: 14 })}<span>${mastery.gold}/${mastery.total}</span></button>
       </div>
@@ -438,6 +439,15 @@ function renderStagesTab(container) {
     activeTab = 'achievements';
     renderHome();
   };
+
+  const cutinToggleBtn = document.getElementById('btn-cannon-cutin');
+  if (cutinToggleBtn) {
+    cutinToggleBtn.onclick = () => {
+      save.settings.cannonCutin = save.settings.cannonCutin === false;
+      sound.keyHit(save.settings.cannonCutin ? 6 : 2);
+      saveAndRender();
+    };
+  }
 
   container.querySelectorAll('[data-kb-mode]').forEach((b) => {
     b.onclick = () => {

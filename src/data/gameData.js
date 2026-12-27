@@ -286,7 +286,7 @@ export const BASE_TURRETS = [
   },
 ];
 
-export const CANNON_CUTIN_DURATION = 0.5;
+export const CANNON_CUTIN_DURATION = 1.5;
 
 export const CANNON_CUTIN_META = {
   default: {

@@ -732,3 +732,15 @@
   - 選中空箱時提示文案同步調整為「哎呀空箱！大獎差一點就選到了！」。
 - **回歸測試（`tests/unit/storage.test.mjs`）**：
   - 補齊 `shortTitle` 與 `detailLines` 完整性與數值對應驗證。
+
+---
+
+## 2026-12-27｜v5.0.2 大砲全版特寫延長至 1.5 秒 × 雙模式「大招動畫」設定開關
+
+- **特寫時長與節奏調整（`src/data/gameData.js`、`src/engine/cannonCutinRenderer.js`）**：
+  - 依實玩回饋（0.5 秒太短看不清楚大圖與招名），將 `CANNON_CUTIN_DURATION` 調整為 **`1.5` 秒**；同步微調快切節奏為前 12%（約 0.18 秒）高速滑入、中段清晰展示機甲砲口充能星芒與必殺招名、尾段 12%（約 0.18 秒）白光爆開銜接主戰場砲擊。
+- **雙模式「大招動畫」開關（`src/engine/storage.js`、`src/pvz/storagePvz.js`、`src/main.js`、`src/pvz/mainPvz.js`、`src/engine/battle.js`、`src/pvz/battlePvz.js`）**：
+  - 存檔設定新增 `settings.cannonCutin`（預設 `true`，向下相容舊存檔），經典與守城模式大廳出擊設定列皆新增一鍵 `大招動畫` 切換鈕。
+  - 關閉後按下空白鍵放大砲將略過 1.5 秒全版特寫與凍結，直接無延遲發射大砲並保留天賦分支招名浮字。
+- **回歸測試（`tests/unit/battle-v2.test.mjs`、`tests/unit/battle-pvz.test.mjs`）**：
+  - 同步更新 1.5 秒特寫凍結測試，並補齊雙模式關閉 `settings.cannonCutin` 時略過動畫立即轟擊的回歸測試。

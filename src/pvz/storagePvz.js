@@ -46,6 +46,7 @@ export function createDefaultSave() {
       kbCollapsed: true,
       blindMode: false,
       skipPrep: false,
+      cannonCutin: true,
     },
     keyStats: {},
   };
@@ -122,6 +123,7 @@ function normalizeSave(parsed) {
     kbCollapsed: rawSettings.kbCollapsed === undefined ? true : Boolean(rawSettings.kbCollapsed),
     blindMode: Boolean(rawSettings.blindMode),
     skipPrep: Boolean(rawSettings.skipPrep),
+    cannonCutin: rawSettings.cannonCutin === undefined ? true : Boolean(rawSettings.cannonCutin),
   };
 
   const talents = Array.isArray(safeParsed.talents)

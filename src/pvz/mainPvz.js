@@ -183,6 +183,7 @@ function renderStagesTab(container) {
       <div class="seg-group">
         <button type="button" class="seg-btn ui-inline ${save.settings.blindMode ? 'active' : ''}" id="btn-pvz-blind" aria-pressed="${save.settings.blindMode ? 'true' : 'false'}" title="開啟後全程不開觸控鍵盤，獎勵 +25% 並加速狂熱">${uiIcon('blind', { size: 15 })}<span>盲打</span></button>
         <button type="button" class="seg-btn skip-prep-seg ui-inline ${save.settings.skipPrep ? 'active' : ''}" id="btn-skip-prep" aria-pressed="${save.settings.skipPrep ? 'true' : 'false'}" title="開啟後直接開戰，跳過整備倒數">${uiIcon('fast_forward', { size: 15 })}<span>免等待</span></button>
+        <button type="button" class="seg-btn ui-inline ${save.settings.cannonCutin !== false ? 'active' : ''}" id="btn-cannon-cutin" aria-pressed="${save.settings.cannonCutin !== false ? 'true' : 'false'}" title="切換大砲 1.5 秒全版大招動畫">${uiIcon('sparkle', { size: 15 })}<span>大招動畫</span></button>
       </div>
     </div>
 
@@ -230,6 +231,15 @@ function renderStagesTab(container) {
   if (skipPrepSegBtn) {
     skipPrepSegBtn.onclick = () => {
       save.settings.skipPrep = !save.settings.skipPrep;
+      saveAndRender();
+    };
+  }
+
+  const cutinToggleBtn = document.getElementById('btn-cannon-cutin');
+  if (cutinToggleBtn) {
+    cutinToggleBtn.onclick = () => {
+      save.settings.cannonCutin = save.settings.cannonCutin === false;
+      sound.keyHit(save.settings.cannonCutin ? 6 : 2);
       saveAndRender();
     };
   }

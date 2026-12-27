@@ -1507,6 +1507,10 @@ export class BattleEngine {
     this.cannonCharge = 0;
 
     const cfg = getCannonCutinConfig(this.turretDef.id, this.dominantTalentBranch);
+    if (this.save?.settings?.cannonCutin === false) {
+      this.executeBaseCannonImpact(cfg);
+      return true;
+    }
     this.cannonCutin = {
       ...cfg,
       timer: cfg.duration,

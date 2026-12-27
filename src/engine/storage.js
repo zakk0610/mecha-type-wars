@@ -149,6 +149,7 @@ export function createDefaultSave() {
       tts: true,
       autoDeploy: true,
       kbCollapsed: false,
+      cannonCutin: true,
     },
     keyStats: {},
   };
@@ -324,6 +325,7 @@ function normalizeSave(parsed) {
     tts: rawSettings.tts === undefined ? true : Boolean(rawSettings.tts),
     autoDeploy: rawSettings.autoDeploy === undefined ? true : Boolean(rawSettings.autoDeploy),
     kbCollapsed: kbMode === 'blind',
+    cannonCutin: rawSettings.cannonCutin === undefined ? true : Boolean(rawSettings.cannonCutin),
   };
 
   const talentRanks = normalizeTalentRanks(safeParsed.talentRanks, safeParsed.talents);

@@ -1,4 +1,4 @@
-// Shared 0.5s Full-Screen Base Cannon Cut-In Renderer (Classic & PvZ modes)
+// Shared 1.5s Full-Screen Base Cannon Cut-In Renderer (Classic & PvZ modes)
 // Performance invariants: zero shadowBlur, single save/restore, batched speed lines.
 
 import { getSprite } from './sprites.js';
@@ -14,9 +14,9 @@ export function drawCannonCutin(ctx, W, H, cutin) {
   const elapsed = Math.max(0, cutin.duration - cutin.timer);
   const p = Math.min(1, elapsed / cutin.duration);
 
-  const enterT = Math.min(1, p / 0.2);
+  const enterT = Math.min(1, p / 0.12);
   const enterEase = easeOutCubic(enterT);
-  const flashT = p > 0.8 ? (p - 0.8) / 0.2 : 0;
+  const flashT = p > 0.88 ? (p - 0.88) / 0.12 : 0;
 
   const accent = cutin.accentColor || '#38bdf8';
   const beamColor = cutin.beamColor || '#38bdf8';
@@ -90,7 +90,7 @@ export function drawCannonCutin(ctx, W, H, cutin) {
 
   // Batched anime speed lines (single stroke pass, zero shadowBlur)
   ctx.beginPath();
-  const lineShift = p * W * 0.55;
+  const lineShift = p * W * 1.45;
   for (let i = 0; i < 10; i++) {
     const ly = H * (0.14 + i * 0.078);
     const lx = ((i * 173 + lineShift) % (W + 220)) - 140;
@@ -105,7 +105,7 @@ export function drawCannonCutin(ctx, W, H, cutin) {
   // Muzzle charge starburst on the right (colored by equipped turret)
   const muzzleX = W * 0.83;
   const muzzleY = H * 0.46;
-  const pulse = 0.72 + Math.sin(p * Math.PI * 5) * 0.28;
+  const pulse = 0.72 + Math.sin(p * Math.PI * 10) * 0.28;
   const starR = Math.min(W, H) * (0.12 + p * 0.11) * pulse;
   ctx.beginPath();
   for (let i = 0; i < 8; i++) {

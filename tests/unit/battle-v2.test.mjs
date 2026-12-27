@@ -376,13 +376,13 @@ test('cannon guard: charges strictly on 3+ combo streaks, knockback does not one
   assert.equal(engine.combo, 8);
   assert.equal(engine.cannonCharge, 7.5, 'Combo >= 8 must award +1.5 cannon charge per hit');
 
-  // Knockback cannon triggers 0.5s cut-in then pushes back healthy Stage 1 mob without one-shotting it
+  // Knockback cannon triggers 1.5s cut-in then pushes back healthy Stage 1 mob without one-shotting it
   const mob = engine.spawnEnemy('cube');
   mob.x = 500;
   engine.cannonCharge = engine.turretDef.chargeTime;
   assert.equal(engine.fireBaseCannon(), true);
-  assert.ok(engine.cannonCutin, 'Cannon must start 0.5s cut-in');
-  engine.update(0.5);
+  assert.ok(engine.cannonCutin, 'Cannon must start 1.5s cut-in');
+  engine.update(1.5);
   assert.ok(mob.hp > 0, 'Knockback cannon should leave healthy Stage 1 mob alive for typing follow-up');
   assert.ok(mob.kbTimer > 0, 'Knockback cannon must knock back enemies');
 
@@ -399,7 +399,7 @@ test('cannon guard: charges strictly on 3+ combo streaks, knockback does not one
   }
   pierceEngine.cannonCharge = pierceEngine.turretDef.chargeTime;
   assert.equal(pierceEngine.fireBaseCannon(), true);
-  pierceEngine.update(0.5);
+  pierceEngine.update(1.5);
   const damagedCount = targets.filter((t) => t.hp < t.maxHp).length;
   assert.equal(damagedCount, 4, 'Pierce cannon must cap damage to the 4 front-most enemies');
   assert.equal(targets[4].hp, targets[4].maxHp, '5th enemy behind frontline must stay undamaged by pierce cap');
@@ -653,7 +653,7 @@ test('Diablo milestones and exclusive Tier 4 Keystones trigger distinct combat p
 
   aEng.cannonCharge = aEng.turretDef.chargeTime;
   aEng.fireBaseCannon();
-  aEng.update(0.5);
+  aEng.update(1.5);
   assert.ok(aEng.cannonFrenzyTimer > 0, 'Eco 10-pt milestone must trigger cannon frenzy');
 
   // 2. Ironwall Keystone (b4 Titan Fortress drops 2 free shields + knockback at <=45% base HP while active)
@@ -1074,7 +1074,7 @@ test('v4.4 touch-typing upgrades: blind+word boosts rewards, Fever triggers at 1
   const hpBefore = boss.hp;
   pEng.cannonCharge = pEng.turretDef.chargeTime;
   assert.equal(pEng.fireBaseCannon(), true);
-  pEng.update(0.5);
+  pEng.update(1.5);
   assert.ok(hpBefore - boss.hp >= 400, `Upgraded pierce cannon must deal substantial damage to Demon boss, dealt ${hpBefore - boss.hp}`);
 
   // 4. 60s Sprint finishes cleanly at 0s without failing on base hits
@@ -1220,7 +1220,7 @@ test('cannon cut-in talent branch routing, tie-breaking, and 0.5s freeze without
   statTie.statPointsSpent = { atk: 1, def: 6, spd: 0, eco: 0 };
   assert.equal(getDominantTalentBranch(statTie), 'ironwall', 'Matching stat points must break branch ties');
 
-  // 2. All 4 branches x 3 turrets yield 12 unique titles with 0.5s duration
+  // 2. All 4 branches x 4 turrets yield 16 unique titles with 1.5s duration
   const seenTitles = new Set();
   for (const branch of Object.keys(CANNON_CUTIN_META)) {
     for (const turret of BASE_TURRETS) {
@@ -1228,14 +1228,14 @@ test('cannon cut-in talent branch routing, tie-breaking, and 0.5s freeze without
       assert.equal(cfg.branch, branch);
       assert.equal(cfg.turretId, turret.id);
       assert.equal(cfg.duration, CANNON_CUTIN_DURATION);
-      assert.equal(cfg.duration, 0.5);
+      assert.equal(cfg.duration, 1.5);
       assert.ok(cfg.title.length >= 4 && cfg.title.length <= 8, `Unexpected title length: ${cfg.title}`);
       seenTitles.add(cfg.title);
     }
   }
   assert.equal(seenTitles.size, 16, 'All 4 talent branches x 4 turrets must have unique callout titles');
 
-  // 3. Classic battle: 0.5s full freeze, ignores mistypes without breaking combo, seamlessly impacts after 0.5s
+  // 3. Classic battle: 1.5s full freeze, ignores mistypes without breaking combo, seamlessly impacts after 1.5s
   const save = createDefaultSave();
   save.talentRanks = { a1: 3, a2: 2 };
   save.selectedTurret = 'pierce';
@@ -1253,15 +1253,15 @@ test('cannon cut-in talent branch routing, tie-breaking, and 0.5s freeze without
   assert.ok(engine.cannonCutin, 'Firing cannon must enter cut-in state');
   assert.equal(engine.cannonCutin.branch, 'assault');
   assert.equal(engine.cannonCutin.title, '焚天滅星砲！');
-  assert.equal(engine.cannonCutin.duration, 0.5);
+  assert.equal(engine.cannonCutin.duration, 1.5);
   assert.equal(engine.cannonCharge, 0);
 
   // Double-fire during active cut-in is blocked
   engine.cannonCharge = engine.turretDef.chargeTime;
   assert.equal(engine.fireBaseCannon(), false, 'Must not re-trigger cut-in while one is already playing');
 
-  // Mid-cut-in (0.25s): world time, enemy position, fever timer frozen; wrong keys ignored without combo loss
-  engine.update(0.25);
+  // Mid-cut-in (0.75s): world time, enemy position, fever timer frozen; wrong keys ignored without combo loss
+  engine.update(0.75);
   assert.equal(engine.time, timeBefore, 'Battle clock must stay frozen during cut-in');
   assert.equal(mob.x, 520, 'Enemy position must stay frozen during cut-in');
   assert.equal(mob.hp, mobHpBefore, 'Cannon damage must wait until cut-in finishes');
@@ -1269,20 +1269,34 @@ test('cannon cut-in talent branch routing, tie-breaking, and 0.5s freeze without
 
   engine.handleKeyCode('KeyZ', { fromVirtual: false });
   engine.handleKeyCode('KeyQ', { fromVirtual: false });
-  assert.equal(engine.combo, 7, 'Keystrokes during 0.5s cut-in must not break combo');
-  assert.equal(engine.misses, 0, 'Keystrokes during 0.5s cut-in must not count as misses');
-  assert.equal(engine.overheatHeat, 0, 'Keystrokes during 0.5s cut-in must not add overheat');
+  assert.equal(engine.combo, 7, 'Keystrokes during 1.5s cut-in must not break combo');
+  assert.equal(engine.misses, 0, 'Keystrokes during 1.5s cut-in must not count as misses');
+  assert.equal(engine.overheatHeat, 0, 'Keystrokes during 1.5s cut-in must not add overheat');
 
-  // Remaining 0.25s completes cut-in and immediately fires beam impact
-  engine.update(0.25);
-  assert.equal(engine.cannonCutin, null, 'Cut-in must clear after 0.5s');
+  // Remaining 0.75s completes cut-in and immediately fires beam impact
+  engine.update(0.75);
+  assert.equal(engine.cannonCutin, null, 'Cut-in must clear after 1.5s');
   assert.ok(mob.hp < mobHpBefore, 'Cannon impact must damage enemies seamlessly when cut-in ends');
   assert.ok(
     engine.floatingTexts.some((ft) => ft.text.includes('焚天滅星砲！')),
     'Impact callout must use dominant talent title'
   );
 
-  // 4. Stopping battle mid-cut-in cancels cut-in cleanly and prevents delayed impact
+  // 4. Disabling cannonCutin in settings fires immediately without freeze animation
+  const noAnimSave = createDefaultSave();
+  noAnimSave.settings.cannonCutin = false;
+  noAnimSave.talentRanks = { a1: 3 };
+  noAnimSave.selectedTurret = 'pierce';
+  const noAnimEng = new BattleEngine(STAGES[0], noAnimSave, createStubRenderer(), createStubCallbacks().callbacks);
+  noAnimEng.running = true;
+  const noAnimMob = noAnimEng.spawnEnemy('tank');
+  const noAnimHp0 = noAnimMob.hp;
+  noAnimEng.cannonCharge = noAnimEng.turretDef.chargeTime;
+  assert.equal(noAnimEng.fireBaseCannon(), true);
+  assert.equal(noAnimEng.cannonCutin, null, 'Disabled cannonCutin setting must skip freeze animation');
+  assert.ok(noAnimMob.hp < noAnimHp0, 'Disabled cannonCutin setting must apply cannon impact immediately');
+
+  // 5. Stopping battle mid-cut-in cancels cut-in cleanly and prevents delayed impact
   const stopEng = new BattleEngine(STAGES[0], ironwallSave, createStubRenderer(), createStubCallbacks().callbacks);
   stopEng.running = true;
   const target = stopEng.spawnEnemy('tank');
@@ -1293,7 +1307,7 @@ test('cannon cut-in talent branch routing, tie-breaking, and 0.5s freeze without
   assert.equal(stopEng.cannonCutin.branch, 'ironwall');
   stopEng.stop();
   assert.equal(stopEng.cannonCutin, null, 'stop() must clear active cut-in');
-  stopEng.update(0.5);
+  stopEng.update(1.5);
   assert.equal(target.hp, targetHp, 'Stopped battle must never apply delayed cannon impact');
 });
 
@@ -1323,7 +1337,7 @@ test('burn cannon requires separate gold purchase and deals full-field hit + 5s 
   engine.cannonCharge = engine.turretDef.chargeTime;
   assert.equal(engine.fireBaseCannon(), true);
   assert.equal(engine.cannonCutin.title, '赤獄烈焰砲！');
-  engine.update(0.5);
+  engine.update(1.5);
 
   assert.ok(engine.beams.some((b) => b.kind === 'burn_cannon'), 'Burn cannon must emit burn_cannon beam');
   assert.ok(engine.fireZones.length >= 3, 'Burn cannon must leave ground fire zones');
@@ -1345,7 +1359,7 @@ test('burn cannon requires separate gold purchase and deals full-field hit + 5s 
   const fMob = fEng.spawnEnemy('tank');
   fEng.cannonCharge = fEng.turretDef.chargeTime;
   fEng.fireBaseCannon();
-  fEng.update(0.5);
+  fEng.update(1.5);
   assert.ok(fEng.beams.some((b) => b.kind === 'freeze_cannon'), 'Freeze cannon must emit freeze_cannon crystal beam');
   assert.ok(fMob.freezeTimer >= 4.0, 'Freeze cannon must freeze enemy for at least 4s');
 });
