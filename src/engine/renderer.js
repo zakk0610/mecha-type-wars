@@ -4,8 +4,9 @@
 // - Single-focus Battlefield Target Prompts (Enemies, Parachute Airdrop, Boss Shield, Enemy Base)
 // - Combat Juice: sniper lock reticle, parabolic missiles, slash arcs, shockwaves, hit flash
 
-import { preloadAllSprites, getSprite } from './sprites.js';
+import { preloadAllSprites, getSprite, getMechaSprite } from './sprites.js';
 import { drawCannonCutin } from './cannonCutinRenderer.js';
+import { drawTalentArmamentBack, drawTalentArmamentFront } from './talentArmamentRenderer.js';
 
 const STAGE_THEMES = {
   meadow: { skyTop: '#38bdf8', skyBot: '#e0f2fe', hill: '#86efac', ground: '#4ade80', lane: '#dcfce7', border: '#22c55e' },
@@ -203,10 +204,19 @@ export class BattleRenderer {
     }
 
     // 5. Units
+    const dominantBranch = state.dominantTalentBranch || 'default';
     for (const u of state.allies) {
       const sx = toX(u.x);
       const sy = (u.flying ? this.airY : this.groundY) + (u.yJitter || 0);
-      this.drawQMecha(ctx, sx, sy, u, state.time, state.redOverdriveTimer > 0 || state.cannonFrenzyTimer > 0);
+      this.drawQMecha(
+        ctx,
+        sx,
+        sy,
+        u,
+        state.time,
+        state.redOverdriveTimer > 0 || state.cannonFrenzyTimer > 0,
+        dominantBranch
+      );
     }
 
     const promptDraws = [];
@@ -819,7 +829,7 @@ export class BattleRenderer {
       const sy = this.groundY + (ai.yJitter || 0);
       const drawSize = 94 * (ai.scale || 1);
       ctx.globalAlpha = Math.max(0, (ai.life / ai.maxLife) * 0.45);
-      const sprite = getSprite(`ally:${ai.typeId}`);
+      const sprite = getMechaSprite(ai.typeId, ai.evoStage || 0);
       if (sprite) {
         ctx.drawImage(sprite, sx - drawSize / 2, sy - drawSize + drawSize * 0.06, drawSize, drawSize);
       }
@@ -863,7 +873,7 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawQMecha(ctx, x, y, u, time, globalOverdrive) {
+  drawQMecha(ctx, x, y, u, time, globalOverdrive, dominantBranch = 'default') {
     ctx.save();
     const kbZ = u.kbZ || 0;
     const kbRot = u.kbRot || 0;
@@ -1032,7 +1042,10 @@ export class BattleRenderer {
       ctx.stroke();
     }
 
-    const sprite = getSprite(`ally:${u.typeId}`);
+    const armamentOpts = { centerY, drawSize, time, uid: u.uid };
+    drawTalentArmamentBack(ctx, dominantBranch, armamentOpts);
+
+    const sprite = getMechaSprite(u.typeId, evo);
     if (sprite) {
       ctx.drawImage(sprite, -drawSize / 2, spriteOffsetY, drawSize, drawSize);
     } else {
@@ -1040,6 +1053,8 @@ export class BattleRenderer {
       this.roundRect(ctx, -20 * s, -48 * s, 40 * s, 48 * s, 10);
       ctx.fill();
     }
+
+    drawTalentArmamentFront(ctx, dominantBranch, armamentOpts);
 
     // Shield Mecha Form: Front Energy Barrier Arc (deep honey-amber + cobalt double barrier at Lv.10!)
     if (u.typeId === 'shield') {
@@ -1297,12 +1312,46 @@ export class BattleRenderer {
       ctx.stroke();
     }
 
-    // Freeze Ice Block or Slow Ring overlay
+    // Freeze Ice Crystal Block or Slow Ring overlay
     if (e.freezeTimer > 0) {
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.42)';
+      const ix = -drawSize * 0.42;
+      const iy = spriteOffsetY + drawSize * 0.06;
+      const iw = drawSize * 0.84;
+      const ih = drawSize * 0.88;
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.44)';
       ctx.strokeStyle = '#67e8f9';
-      ctx.lineWidth = 2.5;
-      this.roundRect(ctx, -drawSize * 0.4, spriteOffsetY + drawSize * 0.08, drawSize * 0.8, drawSize * 0.84, 10);
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(ix + iw * 0.14, iy);
+      ctx.lineTo(ix + iw * 0.86, iy);
+      ctx.lineTo(ix + iw, iy + ih * 0.22);
+      ctx.lineTo(ix + iw * 0.94, iy + ih);
+      ctx.lineTo(ix + iw * 0.06, iy + ih);
+      ctx.lineTo(ix, iy + ih * 0.24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Diagonal crystal specular sheen + top frost shards
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.58)';
+      ctx.beginPath();
+      ctx.moveTo(ix + iw * 0.2, iy + ih * 0.12);
+      ctx.lineTo(ix + iw * 0.42, iy + ih * 0.12);
+      ctx.lineTo(ix + iw * 0.18, iy + ih * 0.68);
+      ctx.lineTo(ix + iw * 0.08, iy + ih * 0.54);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#a5f3fc';
+      ctx.strokeStyle = '#0891b2';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(ix + iw * 0.22, iy + 2);
+      ctx.lineTo(ix + iw * 0.34, iy - 11);
+      ctx.lineTo(ix + iw * 0.46, iy + 2);
+      ctx.moveTo(ix + iw * 0.62, iy + 2);
+      ctx.lineTo(ix + iw * 0.74, iy - 9);
+      ctx.lineTo(ix + iw * 0.84, iy + 2);
       ctx.fill();
       ctx.stroke();
     } else if (e.slowTimer > 0) {
@@ -1311,6 +1360,29 @@ export class BattleRenderer {
       ctx.beginPath();
       ctx.arc(0, centerY, drawSize * 0.4, 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    // Burning DoT Flame Tongues overlay
+    if (e.burnTimer > 0) {
+      const flBaseY = spriteOffsetY + drawSize * 0.88;
+      for (let i = -1; i <= 1; i++) {
+        const fx = i * drawSize * 0.22;
+        const fh = drawSize * (0.28 + Math.sin(time * 22 + i * 2.1 + e.uid) * 0.07);
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(fx - 7, flBaseY);
+        ctx.quadraticCurveTo(fx - 4, flBaseY - fh * 0.6, fx, flBaseY - fh);
+        ctx.quadraticCurveTo(fx + 4, flBaseY - fh * 0.6, fx + 7, flBaseY);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(fx - 3.5, flBaseY);
+        ctx.quadraticCurveTo(fx, flBaseY - fh * 0.58, fx + 3.5, flBaseY);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
 
     // Aligned HP Bar + Demon Shield Bar + Affix Badge
@@ -2000,6 +2072,90 @@ export class BattleRenderer {
     const w = b.width || 6;
     ctx.save();
     ctx.lineCap = 'round';
+    if (b.kind === 'freeze_cannon') {
+      // Glacial Ice-Crystal Ray with diamond frost shards along the beam
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.strokeStyle = '#082f49';
+      ctx.lineWidth = w + 10;
+      ctx.stroke();
+
+      ctx.globalAlpha = alpha * 0.96;
+      ctx.strokeStyle = '#06b6d4';
+      ctx.lineWidth = w + 2;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#a5f3fc';
+      ctx.lineWidth = Math.max(8, w * 0.58);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(3, w * 0.24);
+      ctx.stroke();
+
+      // Batched diamond ice crystal shards along the ray
+      const shards = 10;
+      ctx.fillStyle = '#e0f2fe';
+      ctx.strokeStyle = '#0891b2';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      for (let i = 1; i < shards; i++) {
+        const f = i / shards;
+        const px = x1 + (x2 - x1) * f;
+        const side = i % 2 === 0 ? 1 : -1;
+        const py = y1 + (y2 - y1) * f + side * (w * 0.55 + Math.sin(time * 28 + i) * 4);
+        const s = 9 + (i % 3) * 3;
+        ctx.moveTo(px, py - s);
+        ctx.lineTo(px + s * 0.65, py);
+        ctx.lineTo(px, py + s);
+        ctx.lineTo(px - s * 0.65, py);
+        ctx.closePath();
+      }
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (b.kind === 'burn_cannon') {
+      // Blazing Crimson-Gold Inferno Cannon Column
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.globalAlpha = alpha * 0.88;
+      ctx.strokeStyle = '#450a0a';
+      ctx.lineWidth = w + 10;
+      ctx.stroke();
+
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = w + 2;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = Math.max(8, w * 0.6);
+      ctx.stroke();
+
+      // Undulating white-gold plasma flame ribbon
+      ctx.beginPath();
+      const segs = 12;
+      for (let i = 0; i <= segs; i++) {
+        const f = i / segs;
+        const px = x1 + (x2 - x1) * f;
+        const amp = i === 0 || i === segs ? 0 : Math.sin(time * 40 + i * 1.9) * (w * 0.34);
+        const py = y1 + (y2 - y1) * f + amp;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = Math.max(4, w * 0.28);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
     if (b.kind === 'demon_breath') {
       // Piercing Obsidian-Crimson Dragon Emperor Flame Breath!
       ctx.beginPath();

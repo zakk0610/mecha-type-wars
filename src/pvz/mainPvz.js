@@ -25,7 +25,7 @@ import {
   MAX_UNIT_LEVEL,
 } from './storagePvz.js';
 import { sound } from '../engine/audio.js';
-import { MECHA_SPRITE_URLS, preloadAllSprites } from '../engine/sprites.js';
+import { getMechaSpriteUrl, preloadAllSprites } from '../engine/sprites.js';
 import { BattleRenderer } from './rendererPvz.js';
 import { BattleEngine } from './battlePvz.js';
 import { VirtualKeyboardUI } from '../ui/keyboard.js';
@@ -509,9 +509,9 @@ function renderHangarTab(container) {
               </div>
               ${!unlocked ? `
                 <div class="unlock-row">
-                  <span class="unlock-cond">第 ${t.unlockStage} 關解鎖</span>
-                  <button class="btn-gold btn-sm ui-inline" data-unlock-turret="${t.id}" ${save.gold < t.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
-                    ${uiIcon('gold', { size: 14 })}<span>${t.unlockGold} 搶先買</span>
+                  ${typeof t.unlockStage === 'number' ? `<span class="unlock-cond">第 ${t.unlockStage} 關解鎖</span>` : ''}
+                  <button class="btn-gold btn-sm ui-inline" style="${typeof t.unlockStage === 'number' ? '' : 'width:100%;justify-content:center;'}" data-unlock-turret="${t.id}" ${save.gold < t.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
+                    ${uiIcon('gold', { size: 14 })}<span>${t.unlockGold} ${typeof t.unlockStage === 'number' ? '搶先買' : '購買'}</span>
                   </button>
                 </div>
               ` : ''}
@@ -535,7 +535,7 @@ function renderHangarTab(container) {
           const upCost = getUnitUpgradeCost(lv);
           const buyCost = getUnitUnlockCost(save, u);
           const inDeck = save.deck.includes(u.id);
-          const spriteUrl = MECHA_SPRITE_URLS[u.id];
+          const spriteUrl = getMechaSpriteUrl(u.id, evo);
           return `
             <div class="unit-card-hangar ${inDeck ? 'in-deck' : ''} ${unlocked ? '' : 'locked-unit'}" style="--unit-accent:${u.color};">
               <div class="hangar-card-head">
@@ -605,7 +605,11 @@ function renderHangarTab(container) {
           { label: '⚡ 充能方式', text: `3 連擊起打字集能（約 ${t.chargeTime} 鍵集滿，8 連擊更快）`, state: 'accent' },
           { label: '💥 基礎威力', text: `${t.baseDmg}`, state: 'accent' },
         ],
-        note: unlocked ? '' : `過第 ${t.unlockStage} 關免費解鎖，或花 ${t.unlockGold} 金幣搶先買。`,
+        note: unlocked
+          ? ''
+          : typeof t.unlockStage === 'number'
+            ? `過第 ${t.unlockStage} 關免費解鎖，或花 ${t.unlockGold} 金幣搶先買。`
+            : `需花費 ${t.unlockGold} 金幣購買解鎖。`,
       });
     };
   });
@@ -922,7 +926,7 @@ function startBattle(stage) {
     cardsEl.innerHTML = '';
     cardRefs = cards.map((c, idx) => {
       const evoTitle = c.def.evolutions[c.evoStage]?.title || c.def.name;
-      const spriteUrl = MECHA_SPRITE_URLS[c.def.id];
+      const spriteUrl = getMechaSpriteUrl(c.def.id, c.evoStage);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'b-card';

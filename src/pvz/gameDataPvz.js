@@ -207,6 +207,18 @@ export const BASE_TURRETS = [
     unlockGold: 150,
   },
   {
+    id: 'burn',
+    name: '烈焰砲',
+    icon: '☄️',
+    desc: '全場高熱火柱並持續燃燒 5 秒',
+    color: '#ef4444',
+    chargeTime: 19,
+    baseDmg: 32,
+    burnDuration: 5,
+    burnDps: 16,
+    unlockGold: 220,
+  },
+  {
     id: 'pierce',
     name: '滅星砲',
     icon: '🔥',

@@ -873,6 +873,10 @@ export class BattleEngine {
       hitFlash: 0,
       slowTimer: 0,
       stunTimer: 0,
+      freezeTimer: 0,
+      burnTimer: 0,
+      burnDps: 0,
+      burnTick: 0,
       chewTime: 0,
       kbAnim: 0,
       // Structural anti-AFK & mark detonation states
@@ -1135,10 +1139,22 @@ export class BattleEngine {
       if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt);
       if (e.kbAnim > 0) e.kbAnim = Math.max(0, e.kbAnim - dt);
       if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
+      if (e.freezeTimer > 0) e.freezeTimer = Math.max(0, e.freezeTimer - dt);
       if (e.armorBrokenTimer > 0) e.armorBrokenTimer = Math.max(0, e.armorBrokenTimer - dt);
       if (e.aimMark > 0) e.aimMark = Math.max(0, e.aimMark - dt);
       if (e.burnMark > 0) e.burnMark = Math.max(0, e.burnMark - dt);
       if (e.chainMark > 0) e.chainMark = Math.max(0, e.chainMark - dt);
+      if (e.burnTimer > 0 && e.hp > 0) {
+        e.burnTimer = Math.max(0, e.burnTimer - dt);
+        e.burnTick = (e.burnTick || 0.5) - dt;
+        if (e.burnTick <= 0) {
+          e.burnTick += 0.5;
+          const tickDmg = Math.max(1, Math.round((e.burnDps || 12) * 0.5));
+          this.damageEnemyDirect(e, tickDmg, '#fb923c', { showDmg: true });
+          this.spawnParticles(e.x, e.lane, '#fb923c', 2);
+          if (e.hp <= 0) continue;
+        }
+      }
 
       if (e.stunTimer > 0) {
         e.stunTimer = Math.max(0, e.stunTimer - dt);
@@ -2129,11 +2145,54 @@ export class BattleEngine {
         e.stunTimer = Math.max(e.stunTimer, 1.2 + this.stunBonus);
       }
     } else if (this.turretDef.id === 'freeze') {
+      const freezeSec = 4.5 + this.stunBonus;
       this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, `❄️ ${callout}`, '#22d3ee', 21);
+      for (let l = 0; l < this.lanes; l++) {
+        this.beams.push({
+          x1: -0.3,
+          lane1: l,
+          x2: this.cols + 0.2,
+          lane2: l,
+          color: '#22d3ee',
+          width: 16,
+          life: 0.48,
+          maxLife: 0.48,
+          style: 'freeze_cannon',
+        });
+        this.spawnParticles(this.cols * 0.45, l, '#67e8f9', 4);
+      }
       for (const e of this.enemies) {
         if (e.hp <= 0) continue;
         this.damageEnemyDirect(e, dmg, '#22d3ee', { breakArmor: true });
-        e.stunTimer = Math.max(e.stunTimer, 4.5 + this.stunBonus);
+        e.stunTimer = Math.max(e.stunTimer, freezeSec);
+        e.freezeTimer = Math.max(e.freezeTimer || 0, freezeSec);
+      }
+    } else if (this.turretDef.id === 'burn') {
+      const burnSec = this.turretDef.burnDuration || 5;
+      const burnDps = Math.max(8, Math.round((this.turretDef.burnDps || 16) * this.defMult));
+      this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, `☄️ ${callout}`, '#ef4444', 21);
+      for (let l = 0; l < this.lanes; l++) {
+        this.beams.push({
+          x1: -0.3,
+          lane1: l,
+          x2: this.cols + 0.2,
+          lane2: l,
+          color: '#ef4444',
+          width: 16,
+          life: 0.48,
+          maxLife: 0.48,
+          style: 'burn_cannon',
+        });
+        this.spawnParticles(this.cols * 0.45, l, '#f97316', 5);
+      }
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        this.damageEnemyDirect(e, dmg, '#ef4444', { breakArmor: true });
+        if (e.hp > 0) {
+          e.burnTimer = Math.max(e.burnTimer || 0, burnSec);
+          e.burnDps = Math.max(e.burnDps || 0, burnDps);
+          e.burnTick = Math.min(e.burnTick || 0.5, 0.5);
+        }
       }
     } else if (this.turretDef.id === 'pierce') {
       this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, `🔥 ${callout}`, '#f97316', 21);

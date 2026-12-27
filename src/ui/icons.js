@@ -114,6 +114,13 @@ const ICON_BODY = {
     <polygon points="13.1,4.6 7.8,11.6 12,11.6" fill="#fef9c3"/>
   `,
 
+  meteor: `
+    <path d="M19.8 4.2l-5.6 2.1 1.6 1.6-6.2 4.1 2.4 2.4 4.1-6.2 1.6 1.6 2.1-5.6z" fill="#f97316" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/>
+    <circle cx="9.2" cy="14.8" r="5.4" fill="#ef4444" stroke="${INK}" stroke-width="1.7"/>
+    <circle cx="8.6" cy="15.2" r="3" fill="#facc15"/>
+    <circle cx="7.9" cy="15.8" r="1.2" fill="#fef9c3"/>
+  `,
+
   trophy: `
     <path d="M6.5 4.2h11v4.6a5.5 5.5 0 0 1-11 0V4.2z" fill="#facc15" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
     <path d="M6.5 5.8H3.6a1.5 1.5 0 0 0-1.4 1.7c.3 2.3 1.7 4 4.3 4.3M17.5 5.8h2.9a1.5 1.5 0 0 1 1.4 1.7c-.3 2.3-1.7 4-4.3 4.3" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
@@ -533,6 +540,7 @@ export const EMOJI_TO_ICON_NAME = {
   '🌠': 'shooting_star',
   '🆕': 'new_badge',
   '⏩': 'fast_forward',
+  '☄️': 'meteor',
 };
 
 export const ICON_NAMES = Object.freeze(Object.keys(ICON_BODY));

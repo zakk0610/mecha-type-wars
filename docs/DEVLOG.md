@@ -693,3 +693,31 @@
   - 雙模式機甲「？」詳情彈窗補上「🛡️ 防禦與格擋」欄位，清楚呈現目前等級防禦值、格擋機率與失敗打四折說明。
 - **自動化單元測試（`tests/unit/defense.test.mjs`、`tests/unit/gamedata.test.mjs`）**：
   - 補齊防禦成功／失敗打四折、超高防禦與滿額護盾必扣血、經典與守城雙引擎受擊整合回歸測試，並通過 `lint`、`test:unit:dot`、`build` 與 `build:single`。
+
+---
+
+## 2026-12-27｜v4.8.2 新增第 4 座基地大砲「☄️ 烈焰砲（純金幣購）」× 急凍砲冰晶射線與冰塊視覺升級
+
+- **新增純金幣購買基地大砲「☄️ 烈焰砲」（`src/data/gameData.js`、`src/pvz/gameDataPvz.js`、`src/engine/storage.js`、`src/pvz/storagePvz.js`、`src/main.js`、`src/pvz/mainPvz.js`、`src/ui/icons.js`、`src/engine/audio.js`）**：
+  - 雙模式皆新增第 4 座大砲 `burn`（`烈焰砲`，`unlockGold: 220`、不設 `unlockStage`，過關不免費贈送須另以金幣購買）；`storage.js`／`storagePvz.js` 補強 `typeof t.unlockStage === 'number'` 判斷，雙模式機甲分頁與「？」彈窗自動切換為全寬金幣購買鈕與純金幣解鎖說明。
+  - `CANNON_CUTIN_META` 補齊 4 支天賦分支對應招名（`基地烈焰砲！`／`赤獄烈焰砲！`／`堡壘烈焰砲！`／`星火烈焰砲！`，總計 4×4＝16 組不重複必殺招名），直接沿用既有 4 張天賦大招特寫；新增賽璐珞 `meteor` SVG 圖示（映射 `☄️`）與烈焰砲專屬轟鳴音效。
+- **雙模式全體燃燒機制與急凍砲冰晶視覺升級（`src/engine/battle.js`、`src/engine/renderer.js`、`src/pvz/battlePvz.js`、`src/pvz/rendererPvz.js`）**：
+  - **烈焰砲**：經典模式發射紅金起伏烈焰火柱，對全場地面與空中敵人造成立即傷害＋5 秒持續燃燒（每 0.5 秒跳傷），並於戰場前中後留下 3 處 5 秒地面火海；守城模式全路齊射烈焰火柱並對全路敵人掛上破盾＋5 秒燃燒跳傷，敵身疊加 2 色賽璐珞動態火舌特效（全程零 `shadowBlur`）。
+  - **急凍砲視覺升級**：雙模式皆改為多層冰青／白芯冰晶射線搭配沿線菱形冰晶碎片（守城模式全路同步發射冰晶射線），被冰凍敵人改以多面切角冰塊＋斜向反光條＋頂部冰刺覆蓋。
+- **回歸測試（`tests/unit/gamedata.test.mjs`、`tests/unit/battle-v2.test.mjs`、`tests/unit/battle-pvz.test.mjs`）**：
+  - 補齊雙模式 `burn` 不隨過關免費解鎖、金幣不足擋購、全場即傷＋5 秒持續燃燒跳傷、火海生成、4×4＝16 組招名唯一性，以及雙模式 `freeze_cannon`／`burn_cannon` 光束回歸測試。
+
+---
+
+## 2026-12-27｜v5.0 非人形機甲剪影重塑 × 全 7 機專屬進化立繪切換 × 機師天賦武裝即時疊繪
+
+- **12 張全新機甲精靈圖與進化立繪自動切換（`src/assets/sprites/*.webp`、`src/engine/sprites.js`、`src/main.js`、`src/pvz/mainPvz.js`、`src/engine/renderer.js`、`src/pvz/rendererPvz.js`、`src/engine/battle.js`）**：
+  - 導入 5 台非人形重塑基礎機甲（三角龍盾坦 `shield`、迅猛龍光束獵手 `beam`、超音速機械巨鷹 `falcon`、暴龍重砲王 `missile`、星際浮空魟魚母艦 `funnel`）與全 7 機專屬進化覺醒立繪（`mecha_*_evo.webp`），與保留的 `saber`、`ace` 達成全隊 7 機純黑剪影零撞型。
+  - `sprites.js` 新增 `MECHA_EVO_SPRITE_URLS`、`getMechaSpriteUrl(unitId, evoStage)`、`getMechaSpriteKey(unitId, evoStage)` 與 `getMechaSprite(unitId, evoStage)`，於 `preloadAllSprites()` 同步預載 `ally:<id>:evo`；機甲升至 5 級（`evoStage >= 1`）起，機甲庫、戰鬥出擊卡、經典畫布（含武士殘影）與守城畫布（含預覽虛影）全面同步變身。
+- **機師 3 大天賦樹即時武裝視覺疊繪（`src/engine/talentArmamentRenderer.js`、`src/engine/renderer.js`、`src/pvz/rendererPvz.js`）**：
+  - 建立雙模式共用之 `drawTalentArmamentBack`／`drawTalentArmamentFront`（嚴守零 `shadowBlur`、零每幀物件配置、零巢狀 `save/restore`、以 `time` 正規化跨更新率一致），依 `state.dominantTalentBranch` 即時為場上全體我方機甲加上專屬武裝：
+    - `assault`（烈焰猛攻）：機體背後動態扇動三層賽璐珞**烈焰翼**。
+    - `ironwall`（鐵壁大軍）：機體前方浮空三片蜂巢式**要塞六角盾甲**。
+    - `navigator`（控場大砲）：機體周圍前後分層 3D 環繞雙枚**量子浮游子機**與星環軌道。
+- **回歸測試與文件同步（`tests/unit/mecha-visuals.test.mjs`、`docs/MECHA_DESIGN_LOG.md`、`docs/DEVLOG.md`）**：
+  - 新增 `mecha-visuals.test.mjs` 驗證 14 張基礎＋進化 WebP 完整性、資源註冊與雙模式 UI／畫布切換呼叫、3 大天賦武裝前後圖層與效能不變量（無 `shadowBlur`、無巢狀 `save/restore`），並同步更新 `MECHA_DESIGN_LOG.md`。

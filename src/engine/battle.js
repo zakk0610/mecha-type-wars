@@ -667,7 +667,7 @@ export class BattleEngine {
     }
   }
 
-  spawnFireZone(x, dmgPerTick, radius = 75, armorBreak = false) {
+  spawnFireZone(x, dmgPerTick, radius = 75, armorBreak = false, duration = 3.0) {
     const a2bRank = this.talentRank('a2b');
     const burnMult = 1 + a2bRank * 0.3;
     if (this.fireZones.length >= MAX_FIRE_ZONES) {
@@ -678,8 +678,8 @@ export class BattleEngine {
       radius,
       dmg: Math.max(6, Math.round(dmgPerTick * burnMult)),
       armorBreak,
-      life: 3.0,
-      maxLife: 3.0,
+      life: duration,
+      maxLife: duration,
       tickTimer: 0.25,
     });
   }
@@ -1523,15 +1523,22 @@ export class BattleEngine {
 
     const gy = this.renderer?.groundY || 320;
     const dmg = Math.round(this.turretDef.baseDmg * this.cannonDmgMult * this.chipAtkMult);
+    const beamKind =
+      this.turretDef.id === 'freeze'
+        ? 'freeze_cannon'
+        : this.turretDef.id === 'burn'
+          ? 'burn_cannon'
+          : 'cannon';
     this.beams.push({
       x1: 32,
       y1: gy - 52,
       x2: 990,
       y2: gy - 54,
       color: this.turretDef.color,
-      width: 30,
-      life: 0.44,
-      maxLife: 0.44,
+      width: beamKind === 'freeze_cannon' || beamKind === 'burn_cannon' ? 34 : 30,
+      life: 0.52,
+      maxLife: 0.52,
+      kind: beamKind,
     });
     this.spawnShockwave(480, gy - 56, this.turretDef.color, 130);
 
@@ -1547,7 +1554,30 @@ export class BattleEngine {
         const pctBonus = Math.round(e.maxHp * pctRate);
         this.damageEnemy(e, Math.round(dmg * bonus) + pctBonus, '#f97316', true);
       });
+    } else if (this.turretDef.id === 'burn') {
+      const burnSec = this.turretDef.burnDuration || 5;
+      const burnDps = Math.max(8, Math.round((this.turretDef.burnDps || 14) * this.cannonDmgMult * this.chipAtkMult));
+      const zoneTick = Math.max(6, Math.round(burnDps * 0.35));
+      this.spawnFireZone(340, zoneTick, 125, true, burnSec);
+      this.spawnFireZone(560, zoneTick, 125, true, burnSec);
+      this.spawnFireZone(780, zoneTick, 125, true, burnSec);
+      for (const px of [240, 440, 640, 840]) {
+        this.spawnExplosion(px, gy - 46, '#f97316', 5);
+        this.spawnExplosion(px, gy - 56, '#fde047', 4);
+      }
+      alive.forEach((e) => {
+        e.burnTimer = Math.max(e.burnTimer || 0, burnSec);
+        e.burnDps = Math.max(e.burnDps || 0, burnDps);
+        e.burnTick = Math.min(e.burnTick || 0.5, 0.5);
+        this.damageEnemy(e, dmg, '#ef4444', true);
+      });
     } else {
+      if (this.turretDef.id === 'freeze') {
+        for (const px of [240, 440, 640, 840]) {
+          this.spawnExplosion(px, gy - 52, '#67e8f9', 5);
+          this.spawnExplosion(px, gy - 58, '#e0f2fe', 4);
+        }
+      }
       alive.forEach((e) => {
         if (this.turretDef.id === 'knockback') {
           this.applyKnockback(e, 'enemy', e.isBoss ? 0.95 : 1.55);
@@ -1860,6 +1890,9 @@ export class BattleEngine {
       scale: def.scale * (isStageBoss && !def.isBoss ? 1.24 : 1) * (this.isDemon && isStageBoss ? 1.08 : 1),
       isBoss: def.isBoss || isStageBoss,
       freezeTimer: 0,
+      burnTimer: 0,
+      burnDps: 0,
+      burnTick: 0,
       slowTimer: 0,
       markedTimer: 0,
       armorBreakTimer: 0,
@@ -1889,6 +1922,7 @@ export class BattleEngine {
       const t = i / 3;
       this.afterimages.push({
         typeId: ally.typeId,
+        evoStage: ally.evoStage || 0,
         x: startX + (destX - startX) * t,
         yJitter: ally.yJitter || 0,
         scale: ally.scale || 1,
@@ -2188,6 +2222,17 @@ export class BattleEngine {
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       if (e.markedTimer > 0) e.markedTimer = Math.max(0, e.markedTimer - dt);
       if (e.armorBreakTimer > 0) e.armorBreakTimer = Math.max(0, e.armorBreakTimer - dt);
+      if (e.burnTimer > 0 && e.hp > 0) {
+        e.burnTimer = Math.max(0, e.burnTimer - dt);
+        e.burnTick = (e.burnTick || 0.5) - dt;
+        if (e.burnTick <= 0) {
+          e.burnTick += 0.5;
+          const tickDmg = Math.max(1, Math.round((e.burnDps || 10) * 0.5));
+          this.damageEnemy(e, tickDmg, '#fb923c', false);
+          this.spawnExplosion(e.x, (e.flying ? (this.renderer?.airY || 145) : (this.renderer?.groundY || 320) - 24), '#fb923c', 2);
+          if (e.hp <= 0) continue;
+        }
+      }
 
       if (e.kbTimer > 0) {
         e.kbTimer = Math.max(0, e.kbTimer - dt);

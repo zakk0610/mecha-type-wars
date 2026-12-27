@@ -83,7 +83,7 @@ function normalizeSave(parsed) {
   );
   INITIAL_TURRETS.forEach((id) => unlockedTurretsSet.add(id));
   BASE_TURRETS.forEach((t) => {
-    if (t.unlockStage <= maxClearedStage) unlockedTurretsSet.add(t.id);
+    if (typeof t.unlockStage === 'number' && t.unlockStage <= maxClearedStage) unlockedTurretsSet.add(t.id);
   });
   const unlockedTurrets = BASE_TURRETS.map((t) => t.id).filter((id) => unlockedTurretsSet.has(id));
 
@@ -216,7 +216,7 @@ export function syncStageUnlocks(save, clearedStageId) {
   const newTurrets = [];
 
   for (const t of BASE_TURRETS) {
-    if (t.unlockStage <= clearedStageId && !save.unlockedTurrets.includes(t.id)) {
+    if (typeof t.unlockStage === 'number' && t.unlockStage <= clearedStageId && !save.unlockedTurrets.includes(t.id)) {
       save.unlockedTurrets.push(t.id);
       newTurrets.push(t);
     }

@@ -988,7 +988,7 @@ export class SoundEngine {
   }
 
   cannonCutin(type = 'knockback', branch = 'default') {
-    const startFreq = type === 'freeze' ? 520 : type === 'pierce' ? 240 : 320;
+    const startFreq = type === 'freeze' ? 520 : type === 'burn' ? 280 : type === 'pierce' ? 240 : 320;
     const endFreq = branch === 'navigator' ? 1480 : branch === 'assault' ? 1120 : 1260;
     this.playTone(startFreq, 0.22, 'sawtooth', 0.12, endFreq);
     this.playTone(startFreq * 1.5, 0.18, 'triangle', 0.1, endFreq * 1.25);
@@ -996,7 +996,11 @@ export class SoundEngine {
 
   cannon(type = 'knockback') {
     if (type === 'freeze') {
-      this.playTone(1200, 0.35, 'sine', 0.14, 420);
+      this.playTone(1320, 0.35, 'sine', 0.14, 460);
+      setTimeout(() => this.playTone(1760, 0.22, 'triangle', 0.09, 880), 55);
+    } else if (type === 'burn') {
+      this.playTone(185, 0.45, 'sawtooth', 0.16, 72);
+      setTimeout(() => this.playTone(460, 0.32, 'sawtooth', 0.11, 140), 65);
     } else {
       this.playTone(220, 0.4, 'sawtooth', 0.16, 65);
       setTimeout(() => this.playTone(640, 0.25, 'square', 0.1, 180), 70);

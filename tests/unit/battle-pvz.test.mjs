@@ -9,6 +9,7 @@ import {
   getPurchasedMechaCount,
   getUnitUnlockCost,
   unlockUnitWithGold,
+  unlockTurretWithGold,
   isUnitUnlocked,
   isTurretUnlocked,
 } from '../../src/pvz/storagePvz.js';
@@ -854,10 +855,50 @@ test('PvZ cannon cut-in routes save.talents branch and preserves combo during 0.
   engine.update(0.25);
   assert.equal(engine.cannonCutin, null);
   assert.ok(mob.stunTimer >= 4.5, 'Freeze cannon must apply stun after 0.5s cut-in');
+  assert.ok(mob.freezeTimer >= 4.5, 'Freeze cannon must set freezeTimer for ice crystal overlay');
+  assert.ok(engine.beams.some((b) => b.style === 'freeze_cannon'), 'PvZ freeze cannon must emit freeze_cannon beams');
   assert.ok(
     engine.floatingTexts.some((ft) => ft.text.includes('極光急凍砲！')),
     'PvZ impact callout must reflect navigator freeze title'
   );
+});
+
+test('PvZ burn cannon requires gold purchase and applies all-lane burn beam + 5s DoT', () => {
+  const save = createDefaultSave();
+  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+  assert.equal(save.unlockedTurrets.includes('burn'), false, 'PvZ burn cannon must NOT unlock for free by stage clear');
+
+  const burnDef = BASE_TURRETS.find((t) => t.id === 'burn');
+  save.gold = burnDef.unlockGold;
+  assert.equal(unlockTurretWithGold(save, burnDef), true);
+  save.selectedTurret = 'burn';
+  save.settings.skipPrep = true;
+
+  const engine = new BattleEngine(STAGES[0], save, null, {});
+  engine.running = true;
+  const mob0 = engine.spawnEnemy('tank', 0, false);
+  const mob2 = engine.spawnEnemy('tank', 2, false);
+  mob0.x = 5.5;
+  mob2.x = 6.0;
+  const hp0Before = mob0.hp;
+  const hp2Before = mob2.hp;
+
+  engine.cannonCharge = engine.turretDef.chargeTime;
+  assert.equal(engine.fireBaseCannon(), true);
+  assert.equal(engine.cannonCutin.title, '基地烈焰砲！');
+  engine.update(0.5);
+
+  assert.equal(
+    engine.beams.filter((b) => b.style === 'burn_cannon').length,
+    engine.lanes,
+    'PvZ burn cannon must emit burn_cannon beam on every lane'
+  );
+  assert.ok(mob0.hp < hp0Before && mob2.hp < hp2Before, 'Burn cannon must hit enemies across all lanes');
+  assert.ok(mob0.burnTimer >= 4.9 && mob2.burnTimer >= 4.9, 'Burn cannon must apply 5s burn DoT across all lanes');
+
+  const hp0Mid = mob0.hp;
+  for (let i = 0; i < 12; i++) engine.update(0.1);
+  assert.ok(mob0.hp < hp0Mid, 'PvZ burning enemy must continue taking burn DoT');
 });
 
 

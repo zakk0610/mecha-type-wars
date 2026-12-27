@@ -259,6 +259,18 @@ export const BASE_TURRETS = [
     unlockGold: 150,
   },
   {
+    id: 'burn',
+    name: '烈焰砲',
+    icon: '☄️',
+    desc: '全場高熱火柱並持續燃燒 5 秒',
+    color: '#ef4444',
+    chargeTime: 21,
+    baseDmg: 36,
+    burnDuration: 5,
+    burnDps: 14,
+    unlockGold: 220,
+  },
+  {
     id: 'pierce',
     name: '滅星砲',
     icon: '🔥',
@@ -285,6 +297,7 @@ export const CANNON_CUTIN_META = {
     titles: {
       knockback: '基地震波砲！',
       freeze: '基地急凍砲！',
+      burn: '基地烈焰砲！',
       pierce: '基地滅星砲！',
     },
   },
@@ -296,6 +309,7 @@ export const CANNON_CUTIN_META = {
     titles: {
       knockback: '烈焰震波砲！',
       freeze: '紅蓮急凍砲！',
+      burn: '赤獄烈焰砲！',
       pierce: '焚天滅星砲！',
     },
   },
@@ -307,6 +321,7 @@ export const CANNON_CUTIN_META = {
     titles: {
       knockback: '鐵壁震波砲！',
       freeze: '冰壁急凍砲！',
+      burn: '堡壘烈焰砲！',
       pierce: '要塞滅星砲！',
     },
   },
@@ -318,6 +333,7 @@ export const CANNON_CUTIN_META = {
     titles: {
       knockback: '超頻震波砲！',
       freeze: '極光急凍砲！',
+      burn: '星火烈焰砲！',
       pierce: '星軌滅星砲！',
     },
   },

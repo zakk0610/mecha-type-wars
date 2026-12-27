@@ -5,8 +5,9 @@
 // - Rail Command Cannon, Per-Lane Orbital Sweepers, Terrain Bonus Tiles, Prep Wave Previews,
 //   Hover/Recommended Placement Guides, Mark Indicators, and Zero-ShadowBlur Hot Loops.
 
-import { preloadAllSprites, getSprite } from '../engine/sprites.js';
+import { preloadAllSprites, getSprite, getMechaSprite } from '../engine/sprites.js';
 import { drawCannonCutin } from '../engine/cannonCutinRenderer.js';
+import { drawTalentArmamentBack, drawTalentArmamentFront } from '../engine/talentArmamentRenderer.js';
 
 const STAGE_THEMES = {
   meadow: {
@@ -295,6 +296,7 @@ export class BattleRenderer {
     }
 
     // 9. Draw Mechas & Enemies Lane-by-Lane (Y-sorted cleanly!)
+    const dominantBranch = state.dominantTalentBranch || 'default';
     const bossChargeBadges = [];
     let aimBadgePos = null;
     for (let l = 0; l < state.lanes; l++) {
@@ -302,7 +304,7 @@ export class BattleRenderer {
       for (let c = 0; c < state.cols; c++) {
         const ally = state.grid[l][c];
         if (ally) {
-          this.drawMecha(ctx, m, ally, toX, toLaneFootY, state.time, state.redOverdriveTimer > 0);
+          this.drawMecha(ctx, m, ally, toX, toLaneFootY, state.time, state.redOverdriveTimer > 0, dominantBranch);
         }
       }
 
@@ -1263,7 +1265,7 @@ export class BattleRenderer {
           ctx.lineWidth = 2.5;
           ctx.strokeRect(x + 3, y + 3, m.cellW - 6, m.cellH - 6);
 
-          const sprite = getSprite(`ally:${card.def.id}`);
+          const sprite = getMechaSprite(card.def.id, card.evoStage || 0);
           if (sprite && ok) {
             const drawSize = Math.min(m.cellW * 0.85, m.cellH * 0.86) * card.def.scale;
             ctx.globalAlpha = 0.55;
@@ -1302,13 +1304,13 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawMecha(ctx, m, u, toX, toLaneFootY, time, overdrive) {
+  drawMecha(ctx, m, u, toX, toLaneFootY, time, overdrive, dominantBranch = 'default') {
     const cx = toX(u.dashAnim > 0 ? u.x + (u.dashX - u.x) * Math.sin((u.dashAnim / 0.32) * Math.PI) : u.x);
     const footY = toLaneFootY(u.lane);
     const bob = Math.sin(time * 5 + u.uid) * 2.2;
     const evoScale = u.evoStage >= 2 ? 1.12 : u.evoStage >= 1 ? 1.06 : 1.0;
     const drawSize = Math.min(m.cellW * 0.88, m.cellH * 0.92) * u.def.scale * evoScale;
-    const sprite = getSprite(`ally:${u.def.id}`);
+    const sprite = getMechaSprite(u.def.id, u.evoStage || 0);
 
     // Distinct per-mecha attack animation curves (lunge, recoil, tilt, squash/stretch, hover rise)
     const atkP = u.attackAnim > 0 ? Math.sin(Math.min(1, u.attackAnim / 0.34) * Math.PI) : 0;
@@ -1382,12 +1384,15 @@ export class BattleRenderer {
     const popScale = u.chargeGlow > 0 ? 1.08 : u.deployFlash > 0 ? 1 + u.deployFlash * 0.35 : 1.0;
     const sW = drawSize * popScale;
     const sH = drawSize * popScale;
+    const armamentOpts = { centerY: -sH * 0.44 + bob, drawSize: sW, time, uid: u.uid };
+    drawTalentArmamentBack(ctx, dominantBranch, armamentOpts);
     if (sprite) {
       ctx.drawImage(sprite, -sW / 2, -sH + sH * 0.06 + bob, sW, sH);
     } else {
       ctx.fillStyle = u.def.color;
       ctx.fillRect(-sW * 0.3, -sH * 0.8 + bob, sW * 0.6, sH * 0.75);
     }
+    drawTalentArmamentFront(ctx, dominantBranch, armamentOpts);
 
     // Hit flash or charge pulse
     if (u.hitFlash > 0) {
@@ -1508,6 +1513,46 @@ export class BattleRenderer {
       ctx.arc(0, spriteTopY + drawSize * 0.48, drawSize * 0.34, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
+    } else if (e.freezeTimer > 0) {
+      const ix = -drawSize * 0.4;
+      const iy = spriteTopY + drawSize * 0.08;
+      const iw = drawSize * 0.8;
+      const ih = drawSize * 0.84;
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.44)';
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(ix + iw * 0.14, iy);
+      ctx.lineTo(ix + iw * 0.86, iy);
+      ctx.lineTo(ix + iw, iy + ih * 0.24);
+      ctx.lineTo(ix + iw * 0.94, iy + ih);
+      ctx.lineTo(ix + iw * 0.06, iy + ih);
+      ctx.lineTo(ix, iy + ih * 0.24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.56)';
+      ctx.beginPath();
+      ctx.moveTo(ix + iw * 0.2, iy + ih * 0.12);
+      ctx.lineTo(ix + iw * 0.42, iy + ih * 0.12);
+      ctx.lineTo(ix + iw * 0.18, iy + ih * 0.66);
+      ctx.lineTo(ix + iw * 0.08, iy + ih * 0.52);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#a5f3fc';
+      ctx.strokeStyle = '#0891b2';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(ix + iw * 0.22, iy + 2);
+      ctx.lineTo(ix + iw * 0.34, iy - 9);
+      ctx.lineTo(ix + iw * 0.46, iy + 2);
+      ctx.moveTo(ix + iw * 0.62, iy + 2);
+      ctx.lineTo(ix + iw * 0.74, iy - 8);
+      ctx.lineTo(ix + iw * 0.84, iy + 2);
+      ctx.fill();
+      ctx.stroke();
     } else if (e.stunTimer > 0) {
       ctx.globalAlpha = 0.35;
       ctx.fillStyle = '#22d3ee';
@@ -1517,9 +1562,31 @@ export class BattleRenderer {
       ctx.globalAlpha = 1;
     }
 
+    if (e.burnTimer > 0) {
+      const flBaseY = spriteTopY + drawSize * 0.88;
+      for (let i = -1; i <= 1; i++) {
+        const fx = i * drawSize * 0.22;
+        const fh = drawSize * (0.26 + Math.sin(time * 22 + i * 2.1 + (e.uid || 0)) * 0.06);
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(fx - 6, flBaseY);
+        ctx.quadraticCurveTo(fx - 3.5, flBaseY - fh * 0.6, fx, flBaseY - fh);
+        ctx.quadraticCurveTo(fx + 3.5, flBaseY - fh * 0.6, fx + 6, flBaseY);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(fx - 3, flBaseY);
+        ctx.quadraticCurveTo(fx, flBaseY - fh * 0.56, fx + 3, flBaseY);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
     // Mark Badges right beside enemy (🔥 Burn / ⛓️ Chain / 🎯 Aim / 🛡️ Armor)
     const marks = [];
-    if (e.burnMark > 0) marks.push('🔥');
+    if (e.burnMark > 0 || e.burnTimer > 0) marks.push('🔥');
     if (e.chainMark > 0) marks.push('⛓️');
     if (e.aimMark > 0) marks.push('🎯');
     if (e.armored && e.armorBrokenTimer <= 0) marks.push('🛡️');
@@ -1624,6 +1691,77 @@ export class BattleRenderer {
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.lineCap = 'round';
+
+    if (b.style === 'freeze_cannon') {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.strokeStyle = '#082f49';
+      ctx.lineWidth = w + 6;
+      ctx.stroke();
+      ctx.strokeStyle = '#06b6d4';
+      ctx.lineWidth = w;
+      ctx.stroke();
+      ctx.strokeStyle = '#a5f3fc';
+      ctx.lineWidth = Math.max(5, w * 0.55);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(2.5, w * 0.24);
+      ctx.stroke();
+
+      const shards = 8;
+      ctx.fillStyle = '#e0f2fe';
+      ctx.strokeStyle = '#0891b2';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let i = 1; i < shards; i++) {
+        const f = i / shards;
+        const px = x1 + (x2 - x1) * f;
+        const side = i % 2 === 0 ? 1 : -1;
+        const py = y1 + (y2 - y1) * f + side * (w * 0.52);
+        const s = 6 + (i % 2) * 2.5;
+        ctx.moveTo(px, py - s);
+        ctx.lineTo(px + s * 0.65, py);
+        ctx.lineTo(px, py + s);
+        ctx.lineTo(px - s * 0.65, py);
+        ctx.closePath();
+      }
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (b.style === 'burn_cannon') {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.strokeStyle = '#450a0a';
+      ctx.lineWidth = w + 6;
+      ctx.stroke();
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = w;
+      ctx.stroke();
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = Math.max(5, w * 0.56);
+      ctx.stroke();
+
+      ctx.beginPath();
+      const segs = 10;
+      for (let i = 0; i <= segs; i++) {
+        const f = i / segs;
+        const px = x1 + (x2 - x1) * f;
+        const amp = i === 0 || i === segs ? 0 : Math.sin(time * 38 + i * 1.9) * (w * 0.34);
+        const py = y1 + (y2 - y1) * f + amp;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = Math.max(2.5, w * 0.25);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
 
     if (b.style === 'pulse_twin') {
       const dx = x2 - x1;

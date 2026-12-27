@@ -8,6 +8,14 @@ import mechaSaberUrl from '../assets/sprites/mecha_saber.webp';
 import mechaFunnelUrl from '../assets/sprites/mecha_funnel.webp';
 import mechaAceUrl from '../assets/sprites/mecha_ace.webp';
 
+import mechaShieldEvoUrl from '../assets/sprites/mecha_shield_evo.webp';
+import mechaBeamEvoUrl from '../assets/sprites/mecha_beam_evo.webp';
+import mechaFalconEvoUrl from '../assets/sprites/mecha_falcon_evo.webp';
+import mechaMissileEvoUrl from '../assets/sprites/mecha_missile_evo.webp';
+import mechaSaberEvoUrl from '../assets/sprites/mecha_saber_evo.webp';
+import mechaFunnelEvoUrl from '../assets/sprites/mecha_funnel_evo.webp';
+import mechaAceEvoUrl from '../assets/sprites/mecha_ace_evo.webp';
+
 import enemyCubeUrl from '../assets/sprites/enemy_cube.webp';
 import enemyRunnerUrl from '../assets/sprites/enemy_runner.webp';
 import enemyTankUrl from '../assets/sprites/enemy_tank.webp';
@@ -42,6 +50,30 @@ export const MECHA_SPRITE_URLS = {
   funnel: mechaFunnelUrl,
   ace: mechaAceUrl,
 };
+
+export const MECHA_EVO_SPRITE_URLS = {
+  shield: mechaShieldEvoUrl,
+  beam: mechaBeamEvoUrl,
+  falcon: mechaFalconEvoUrl,
+  missile: mechaMissileEvoUrl,
+  saber: mechaSaberEvoUrl,
+  funnel: mechaFunnelEvoUrl,
+  ace: mechaAceEvoUrl,
+};
+
+export function getMechaSpriteUrl(unitId, evoStage = 0) {
+  if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
+    return MECHA_EVO_SPRITE_URLS[unitId];
+  }
+  return MECHA_SPRITE_URLS[unitId] || '';
+}
+
+export function getMechaSpriteKey(unitId, evoStage = 0) {
+  if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
+    return `ally:${unitId}:evo`;
+  }
+  return `ally:${unitId}`;
+}
 
 export const ENEMY_SPRITE_URLS = {
   cube: enemyCubeUrl,
@@ -95,6 +127,7 @@ function loadImg(key, url) {
 
 export function preloadAllSprites() {
   Object.entries(MECHA_SPRITE_URLS).forEach(([k, url]) => loadImg(`ally:${k}`, url));
+  Object.entries(MECHA_EVO_SPRITE_URLS).forEach(([k, url]) => loadImg(`ally:${k}:evo`, url));
   Object.entries(ENEMY_SPRITE_URLS).forEach(([k, url]) => loadImg(`enemy:${k}`, url));
   Object.entries(BASE_SPRITE_URLS).forEach(([k, url]) => loadImg(`base:${k}`, url));
   Object.entries(STAGE_BG_URLS).forEach(([k, url]) => loadImg(`bg:${k}`, url));
@@ -105,4 +138,11 @@ export function getSprite(key) {
   const img = imageCache.get(key);
   if (img && img.complete && img.naturalWidth > 0) return img;
   return null;
+}
+
+export function getMechaSprite(unitId, evoStage = 0) {
+  if (evoStage >= 1 && MECHA_EVO_SPRITE_URLS[unitId]) {
+    return getSprite(`ally:${unitId}:evo`) || getSprite(`ally:${unitId}`);
+  }
+  return getSprite(`ally:${unitId}`);
 }

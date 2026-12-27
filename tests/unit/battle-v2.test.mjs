@@ -1233,7 +1233,7 @@ test('cannon cut-in talent branch routing, tie-breaking, and 0.5s freeze without
       seenTitles.add(cfg.title);
     }
   }
-  assert.equal(seenTitles.size, 12, 'All 4 talent branches x 3 turrets must have unique callout titles');
+  assert.equal(seenTitles.size, 16, 'All 4 talent branches x 4 turrets must have unique callout titles');
 
   // 3. Classic battle: 0.5s full freeze, ignores mistypes without breaking combo, seamlessly impacts after 0.5s
   const save = createDefaultSave();
@@ -1295,5 +1295,58 @@ test('cannon cut-in talent branch routing, tie-breaking, and 0.5s freeze without
   assert.equal(stopEng.cannonCutin, null, 'stop() must clear active cut-in');
   stopEng.update(0.5);
   assert.equal(target.hp, targetHp, 'Stopped battle must never apply delayed cannon impact');
+});
+
+test('burn cannon requires separate gold purchase and deals full-field hit + 5s burn DoT + fire zones', () => {
+  const save = createDefaultSave();
+  for (let s = 1; s <= 5; s++) syncStageUnlocks(save, s);
+  assert.equal(save.unlockedTurrets.includes('burn'), false, 'Clearing stages 1..5 must NOT unlock burn turret for free');
+
+  const burnDef = BASE_TURRETS.find((t) => t.id === 'burn');
+  save.gold = burnDef.unlockGold - 1;
+  assert.equal(unlockTurretWithGold(save, burnDef), false, 'Insufficient gold must block buying burn turret');
+  save.gold = burnDef.unlockGold;
+  assert.equal(unlockTurretWithGold(save, burnDef), true, 'Sufficient gold must unlock burn turret');
+  assert.ok(save.unlockedTurrets.includes('burn'));
+
+  save.selectedTurret = 'burn';
+  save.talentRanks = { a1: 2 };
+  const engine = new BattleEngine(STAGES[0], save, createStubRenderer(), createStubCallbacks().callbacks);
+  engine.running = true;
+  const groundMob = engine.spawnEnemy('tank');
+  groundMob.x = 560;
+  const airMob = engine.spawnEnemy('ufo');
+  airMob.x = 640;
+  const gHp0 = groundMob.hp;
+  const aHp0 = airMob.hp;
+
+  engine.cannonCharge = engine.turretDef.chargeTime;
+  assert.equal(engine.fireBaseCannon(), true);
+  assert.equal(engine.cannonCutin.title, '赤獄烈焰砲！');
+  engine.update(0.5);
+
+  assert.ok(engine.beams.some((b) => b.kind === 'burn_cannon'), 'Burn cannon must emit burn_cannon beam');
+  assert.ok(engine.fireZones.length >= 3, 'Burn cannon must leave ground fire zones');
+  assert.ok(groundMob.hp < gHp0 && airMob.hp < aHp0, 'Burn cannon must immediately damage both ground and air enemies');
+  assert.ok(groundMob.burnTimer >= 4.9 && airMob.burnTimer >= 4.9, 'Burn cannon must apply 5s burn DoT to all enemies');
+
+  const gHpAfterImpact = groundMob.hp;
+  const aHpAfterImpact = airMob.hp;
+  for (let i = 0; i < 12; i++) engine.update(0.1); // 1.2s elapsed -> at least 2 burn ticks
+  assert.ok(groundMob.hp < gHpAfterImpact, 'Ground enemy must take ongoing burn DoT');
+  assert.ok(airMob.hp < aHpAfterImpact, 'Air enemy must also take ongoing burn DoT');
+
+  // Freeze cannon emits freeze_cannon crystal beam
+  const fSave = createDefaultSave();
+  fSave.unlockedTurrets.push('freeze');
+  fSave.selectedTurret = 'freeze';
+  const fEng = new BattleEngine(STAGES[0], fSave, createStubRenderer(), createStubCallbacks().callbacks);
+  fEng.running = true;
+  const fMob = fEng.spawnEnemy('tank');
+  fEng.cannonCharge = fEng.turretDef.chargeTime;
+  fEng.fireBaseCannon();
+  fEng.update(0.5);
+  assert.ok(fEng.beams.some((b) => b.kind === 'freeze_cannon'), 'Freeze cannon must emit freeze_cannon crystal beam');
+  assert.ok(fMob.freezeTimer >= 4.0, 'Freeze cannon must freeze enemy for at least 4s');
 });
 
