@@ -206,3 +206,86 @@ export function showMechaPreviewModal({ unit, level = 1, form = null, unlocked =
   document.body.appendChild(modal);
   window.addEventListener('keydown', onKeyDown);
 }
+
+/**
+ * Build showcase view model for a base cannon turret (used by modal & headless tests).
+ * @param {object} turret - Entry from BASE_TURRETS
+ * @param {object} [opts]
+ * @param {number} [opts.level=1] - Current turret upgrade level
+ * @param {boolean} [opts.unlocked=true] - Whether the player owns this turret
+ * @param {string} [opts.spriteUrl=''] - Resolved WebP sprite URL
+ */
+export function buildTurretPreviewData(turret, { level = 1, unlocked = true, spriteUrl = '' } = {}) {
+  if (!turret || !turret.id || !spriteUrl) return null;
+  return {
+    id: turret.id,
+    title: turret.name || turret.id,
+    accent: turret.color || '#38bdf8',
+    statusText: unlocked ? `${level} 級` : '未解鎖',
+    spriteUrl,
+  };
+}
+
+/**
+ * Open a large showcase modal for inspecting a base cannon turret's cel-shaded WebP artwork up close.
+ * @param {object} opts
+ * @param {object} opts.turret - Entry from BASE_TURRETS
+ * @param {number} [opts.level=1] - Current turret upgrade level
+ * @param {boolean} [opts.unlocked=true] - Whether the player owns this turret
+ * @param {string} [opts.spriteUrl=''] - Resolved WebP sprite URL
+ */
+export function showTurretPreviewModal({ turret, level = 1, unlocked = true, spriteUrl = '' } = {}) {
+  if (typeof document === 'undefined') return;
+  const data = buildTurretPreviewData(turret, { level, unlocked, spriteUrl });
+  if (!data) return;
+
+  closeInfoModal();
+  closeMechaPreviewModal();
+
+  const modal = document.createElement('div');
+  modal.id = 'mecha-preview-modal';
+  modal.className = 'modal-backdrop';
+
+  modal.innerHTML = `
+    <div class="modal-card mecha-preview-card" role="dialog" aria-modal="true" aria-labelledby="mecha-preview-title" style="--unit-accent:${escapeHtml(data.accent)};border-color:${escapeHtml(data.accent)};">
+      <div class="mecha-preview-head">
+        <div class="info-modal-title-wrap">
+          <h2 id="mecha-preview-title" class="info-modal-title" style="color:${escapeHtml(data.accent)};">${escapeHtml(data.title)}</h2>
+          <span class="info-modal-badge">${escapeHtml(data.statusText)}</span>
+        </div>
+        <button type="button" class="info-modal-close" id="btn-preview-close" aria-label="關閉">✕</button>
+      </div>
+
+      <div class="mecha-preview-stage" id="mecha-preview-stage">
+        <div class="mecha-preview-aura" aria-hidden="true"></div>
+        <img class="mecha-preview-img" id="mecha-preview-img" src="${escapeHtml(data.spriteUrl)}" alt="${escapeHtml(data.title)}" />
+        <div class="mecha-preview-pedestal" aria-hidden="true"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-primary info-modal-ok" id="btn-preview-ok">關閉</button>
+      </div>
+    </div>
+  `;
+
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') cleanup();
+  };
+
+  const cleanup = () => {
+    window.removeEventListener('keydown', onKeyDown);
+    modal.remove();
+    if (activePreviewClose === cleanup) activePreviewClose = null;
+  };
+
+  activePreviewClose = cleanup;
+
+  modal.onclick = (e) => {
+    if (e.target === modal) cleanup();
+  };
+  modal.querySelector('#btn-preview-close').onclick = cleanup;
+  modal.querySelector('#btn-preview-ok').onclick = cleanup;
+
+  document.body.appendChild(modal);
+  window.addEventListener('keydown', onKeyDown);
+}

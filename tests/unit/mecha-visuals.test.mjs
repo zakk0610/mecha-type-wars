@@ -14,7 +14,13 @@ import { BASE_TURRETS as PVZ_BASE_TURRETS } from '../../src/pvz/gameDataPvz.js';
 import { BattleEngine } from '../../src/engine/battle.js';
 import { createDefaultSave } from '../../src/engine/storage.js';
 import { resolveMechaVisualVariant } from '../../src/engine/mechaForms.js';
-import { buildMechaPreviewVariants, showMechaPreviewModal, closeMechaPreviewModal } from '../../src/ui/mechaPreviewModal.js';
+import {
+  buildMechaPreviewVariants,
+  showMechaPreviewModal,
+  closeMechaPreviewModal,
+  buildTurretPreviewData,
+  showTurretPreviewModal,
+} from '../../src/ui/mechaPreviewModal.js';
 import { uiIcon } from '../../src/ui/icons.js';
 import { getPlayerBaseTurretPreviewUrl } from '../../src/engine/turretRenderer.js';
 
@@ -351,5 +357,27 @@ describe('Lobby Talent Branch Backgrounds, Stat Watermarks & Base Turret Preview
     }
     const turretSrc = fs.readFileSync(path.join(ROOT, 'src/engine/turretRenderer.js'), 'utf8');
     assert.ok(!/shadowBlur\s*=/.test(turretSrc), 'turretRenderer must never assign shadowBlur');
+  });
+
+  it('exposes base cannon WebP zoom lightbox helpers and wires turret zoom buttons into Classic and PvZ hangars', () => {
+    for (const turret of BASE_TURRETS) {
+      const data = buildTurretPreviewData(turret, { level: 3, unlocked: true, spriteUrl: `mock://turret_${turret.id}.webp` });
+      assert.equal(data?.id, turret.id);
+      assert.equal(data?.title, turret.name);
+      assert.equal(data?.statusText, '3 級');
+      assert.equal(data?.spriteUrl, `mock://turret_${turret.id}.webp`);
+      const lockedData = buildTurretPreviewData(turret, { level: 1, unlocked: false, spriteUrl: `mock://turret_${turret.id}.webp` });
+      assert.equal(lockedData?.statusText, '未解鎖');
+      assert.doesNotThrow(() => showTurretPreviewModal({ turret, level: 3, unlocked: true, spriteUrl: `mock://turret_${turret.id}.webp` }));
+    }
+    assert.equal(buildTurretPreviewData(null, { spriteUrl: 'mock://x.webp' }), null);
+    assert.equal(buildTurretPreviewData(BASE_TURRETS[0], { spriteUrl: '' }), null);
+
+    for (const rel of ['src/main.js', 'src/pvz/mainPvz.js']) {
+      const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.ok(src.includes('data-turret-preview='), `${rel} turret preview bay must be clickable for zoom showcase`);
+      assert.ok(src.includes('turret-zoom-btn'), `${rel} turret card must render turret-zoom-btn magnifying glass`);
+      assert.ok(src.includes('showTurretPreviewModal({ turret: t, level: tLv, unlocked, spriteUrl: getTurretSpriteUrl(t.id) })'), `${rel} must pass WebP turret spriteUrl into showTurretPreviewModal`);
+    }
   });
 });

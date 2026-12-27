@@ -47,7 +47,7 @@ import { BattleRenderer } from './rendererPvz.js';
 import { BattleEngine } from './battlePvz.js';
 import { VirtualKeyboardUI } from '../ui/keyboard.js';
 import { showInfoModal, closeInfoModal } from '../ui/infoModal.js';
-import { showMechaPreviewModal, closeMechaPreviewModal } from '../ui/mechaPreviewModal.js';
+import { showMechaPreviewModal, showTurretPreviewModal, closeMechaPreviewModal } from '../ui/mechaPreviewModal.js';
 import { openStarHelpModal, closeStarHelpModal } from '../ui/starHelpModal.js';
 import { uiIcon, uiStars, splitLeadingIcon } from '../ui/icons.js';
 
@@ -555,11 +555,14 @@ function renderHangarTab(container) {
           return `
             <div class="turret-card ${selected ? 'selected' : ''} ${unlocked ? '' : 'locked-card'}" data-turret="${unlocked ? t.id : ''}" style="--turret-accent:${t.color};">
               <div class="turret-card-head">
-                <div class="turret-preview-bay">
+                <div class="turret-preview-bay" data-turret-preview="${t.id}">
                   ${previewUrl
                     ? `<img class="turret-preview-img" src="${previewUrl}" alt="${t.name}" />`
                     : uiIcon(t.icon, { size: 28 })
                   }
+                  <button type="button" class="hangar-zoom-btn turret-zoom-btn" data-turret-preview-btn="${t.id}" aria-label="放大欣賞${t.name}" title="放大欣賞">
+                    ${uiIcon('zoom', { size: 12 })}
+                  </button>
                 </div>
                 <div class="turret-card-main">
                   <div class="turret-card-title-row">
@@ -684,6 +687,17 @@ function renderHangarTab(container) {
       </div>
     </div>
   `;
+
+  container.querySelectorAll('[data-turret-preview]').forEach((el) => {
+    el.onclick = (e) => {
+      e.stopPropagation();
+      const t = BASE_TURRETS.find((x) => x.id === el.dataset.turretPreview);
+      if (!t) return;
+      const unlocked = isTurretUnlocked(save, t.id);
+      const tLv = save.turretLevels?.[t.id] || 1;
+      showTurretPreviewModal({ turret: t, level: tLv, unlocked, spriteUrl: getTurretSpriteUrl(t.id) });
+    };
+  });
 
   container.querySelectorAll('[data-unit-preview]').forEach((el) => {
     el.onclick = (e) => {
