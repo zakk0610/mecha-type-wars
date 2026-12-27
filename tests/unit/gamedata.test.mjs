@@ -181,13 +181,18 @@ test('Demon-King endgame stages and 12 achievements are well-formed with monoton
     assert.ok(ENEMY_TYPES[st.bossType], `Unknown boss type ${st.bossType} in demon stage ${st.demonStageNum}`);
   }
 
-  assert.equal(ACHIEVEMENTS.length, 16);
+  assert.equal(ACHIEVEMENTS.length, 36);
   const ids = new Set();
+  const badges = new Set();
   for (const a of ACHIEVEMENTS) {
     assert.ok(a.id && !ids.has(a.id), `Duplicate or missing achievement id ${a.id}`);
     ids.add(a.id);
     assert.ok(a.name && a.desc && a.icon && a.category);
     assert.ok(a.rewardGold > 0);
+    if (a.titleBadge) {
+      assert.equal(badges.has(a.titleBadge), false, `Duplicate titleBadge ${a.titleBadge} on ${a.id}`);
+      badges.add(a.titleBadge);
+    }
   }
 });
 

@@ -19,9 +19,12 @@ import {
   getEvolutionStage,
   isDemonModeUnlocked,
   getTotalDemonStars,
+  getTotalKeyHits,
   getUnclaimedAchievementCount,
+  getUnclaimedAchievementGold,
   evaluateAchievements,
   claimAchievementReward,
+  claimAllAchievementRewards,
   equipTitleBadge,
 } from '../../src/engine/storage.js';
 
@@ -242,8 +245,125 @@ test('Demon-King unlock, 12 achievements evaluation, idempotent gold claim, and 
   assert.ok(finalIds.has('keystone_master'));
   assert.ok(finalIds.has('demon_dragon'));
   assert.ok(finalIds.has('demon_all_stars'));
-  assert.equal(s.achievements.length, 12);
+  assert.equal(s.achievements.length, 13);
   assert.equal(getTotalDemonStars(s), 15);
+});
+
+test('expanded achievements (training, collection, skill, bilingual, streak, gattai) and claim-all work end-to-end', () => {
+  const s = createDefaultSave();
+  s.unlockedUnits = ['shield', 'beam', 'falcon', 'missile', 'saber', 'funnel', 'ace'];
+  s.unlockedTurrets = ['knockback', 'freeze', 'burn', 'pierce'];
+  s.turretLevels.pierce = 10;
+  s.level = 10;
+  s.keyStats = {
+    KeyA: { hits: 2600, misses: 0, blindHits: 0, recent: [] },
+    KeyS: { hits: 2500, misses: 0, blindHits: 0, recent: [] },
+  };
+  assert.equal(getTotalKeyHits(s.keyStats), 5100);
+
+  s.bestSprintHits = { zh: 170, en: 0 };
+  s.bestEndlessWave = 10;
+  s.totalAirdrops = 10;
+  s.totalCannonsFired = 15;
+  s.totalGattaiKills = 1;
+  s.blindClearedStages = { 1: true, 2: true, 3: true, 4: true, 5: true };
+  s.daily.streak = 7;
+
+  // First clear: word difficulty in zh + 60 combo + 100% accuracy (20+ hits)
+  evaluateAchievements(s, {
+    victory: true,
+    isTraining: false,
+    difficulty: 'word',
+    lang: 'zh',
+    maxCombo: 62,
+    accuracy: 100,
+    hits: 25,
+  });
+  // Second clear: en language unlocks bilingual_ace
+  evaluateAchievements(s, {
+    victory: true,
+    isTraining: false,
+    difficulty: 'starter',
+    lang: 'en',
+  });
+
+  const unlocked = new Set(s.achievements);
+  for (const expected of [
+    'all_units_unlocked',
+    'all_turrets_unlocked',
+    'turret_max_lv',
+    'pilot_lv10',
+    'total_hits_1000',
+    'total_hits_5000',
+    'sprint_gold',
+    'sprint_diamond',
+    'endless_wave_5',
+    'endless_wave_10',
+    'combo_30',
+    'combo_60',
+    'sharpshooter',
+    'perfect_clear',
+    'word_mode_clear',
+    'bilingual_ace',
+    'airdrop_hunter',
+    'cannon_striker',
+    'blind_first',
+    'blind_all_normal',
+    'streak_3',
+    'streak_7',
+    'yokai_gattai_slayer',
+  ]) {
+    assert.ok(unlocked.has(expected), `Expected expanded achievement ${expected} to unlock`);
+  }
+
+  // Training clear must NOT forge word_mode_clear or clearedLangs
+  const tSave = createDefaultSave();
+  evaluateAchievements(tSave, {
+    victory: true,
+    isTraining: true,
+    trainingKind: 'sprint',
+    difficulty: 'word',
+    lang: 'en',
+    hits: 10,
+    accuracy: 100,
+  });
+  assert.equal(tSave.wordCleared, false);
+  assert.deepEqual(tSave.clearedLangs, []);
+  assert.equal(tSave.achievements.includes('perfect_clear'), false, 'perfect_clear requires at least 20 hits');
+
+  // Claim-all awards exact remaining gold once, auto-equips a badge, and is idempotent
+  const goldBefore = s.gold;
+  const expectedGold = getUnclaimedAchievementGold(s);
+  const expectedCount = getUnclaimedAchievementCount(s);
+  assert.ok(expectedCount >= 20 && expectedGold > 0);
+  const claimRes = claimAllAchievementRewards(s);
+  assert.equal(claimRes.claimedCount, expectedCount);
+  assert.equal(claimRes.totalGold, expectedGold);
+  assert.equal(s.gold, goldBefore + expectedGold);
+  assert.equal(getUnclaimedAchievementCount(s), 0);
+  assert.equal(getUnclaimedAchievementGold(s), 0);
+  assert.ok(s.equippedBadge.length > 0, 'claimAll must auto-equip first unlocked title badge');
+
+  // Second claim-all is a no-op
+  const secondClaim = claimAllAchievementRewards(s);
+  assert.equal(secondClaim.claimedCount, 0);
+  assert.equal(secondClaim.totalGold, 0);
+  assert.equal(s.gold, goldBefore + expectedGold);
+
+  // Import sanitization clamps new achievement counters and filters clearedLangs
+  const clean = importSaveCode(exportSaveCode({
+    level: 2,
+    totalAirdrops: -5,
+    totalCannonsFired: 999999,
+    totalGattaiKills: -1,
+    wordCleared: 1,
+    clearedLangs: ['zh', 'jp', 'zh', 'en'],
+  }));
+  assert.equal(clean.totalAirdrops, 0);
+  assert.equal(clean.totalCannonsFired, 99999);
+  assert.equal(clean.totalGattaiKills, 0);
+  assert.equal(clean.wordCleared, true);
+  assert.deepEqual(clean.clearedLangs, ['zh', 'en']);
 });
 
 test('resetSave removes persisted localStorage entry and returns fresh default save', () => {

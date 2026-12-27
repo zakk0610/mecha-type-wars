@@ -165,6 +165,9 @@ export class BattleEngine {
     this.stageTier = stage.demonStageNum || stage.id || 1;
     this.enemySpawnSeq = 0;
     this.bossBreaks = 0;
+    this.airdropsCollected = 0;
+    this.cannonsFired = 0;
+    this.gattaiKills = 0;
 
     // Entities & Combat Juice VFX
     this.allies = [];
@@ -489,6 +492,10 @@ export class BattleEngine {
 
   applyAirdropReward(chip, x, y) {
     if (!chip) return;
+    this.airdropsCollected += 1;
+    if (this.save) {
+      this.save.totalAirdrops = (this.save.totalAirdrops || 0) + 1;
+    }
     const gy = this.renderer?.groundY || 320;
     const tx = x || 460;
     const ty = Math.min(y || gy - 110, gy - 90);
@@ -811,7 +818,7 @@ export class BattleEngine {
       this.earnedExp += gainedKeyExp;
       this.callbacks.onExpGain(gainedKeyExp);
     }
-    if (this.combo === 30) {
+    if (this.combo === 30 || this.combo === 60) {
       this.callbacks.onAchievementCheck?.({ maxCombo: this.maxCombo, bossBreaks: this.bossBreaks, kbMode: this.kbMode });
     }
 
@@ -1002,6 +1009,9 @@ export class BattleEngine {
       this.airdrop = null;
       this.triggerShake(8, 0.2);
       this.applyAirdropReward(drop.chip, drop.x, drop.y);
+      if ((this.save?.totalAirdrops || 0) >= 10) {
+        this.callbacks.onAchievementCheck?.({ maxCombo: this.maxCombo, bossBreaks: this.bossBreaks, kbMode: this.kbMode });
+      }
       return;
     }
 
@@ -1538,6 +1548,13 @@ export class BattleEngine {
   fireBaseCannon() {
     if (!this.turretDef || this.cannonCharge < this.turretDef.chargeTime || this.cannonCutin) return false;
     this.cannonCharge = 0;
+    this.cannonsFired += 1;
+    if (this.save) {
+      this.save.totalCannonsFired = (this.save.totalCannonsFired || 0) + 1;
+      if (this.save.totalCannonsFired >= 15) {
+        this.callbacks.onAchievementCheck?.({ maxCombo: this.maxCombo, bossBreaks: this.bossBreaks, kbMode: this.kbMode });
+      }
+    }
 
     const cfg = getCannonCutinConfig(this.turretDef.id, this.dominantTalentBranch);
     if (this.save?.settings?.cannonCutin === false) {
@@ -2654,6 +2671,15 @@ export class BattleEngine {
         sound.summon(true);
         this.addEnergy(80);
         this.spawnText(480, 108, `🌊 第 ${this.endlessWave} 波！`, '#38bdf8', 24);
+        if (this.endlessWave === 5 || this.endlessWave === 10) {
+          this.callbacks.onAchievementCheck?.({
+            maxCombo: this.maxCombo,
+            bossBreaks: this.bossBreaks,
+            kbMode: this.kbMode,
+            trainingKind: this.trainingKind,
+            endlessWave: this.endlessWave,
+          });
+        }
         if (this.endlessWave % 3 === 0) {
           this.spawnEnemy(this.endlessWave >= 9 ? 'boss' : 'tank', 1.25, true);
         }
@@ -4372,6 +4398,18 @@ export class BattleEngine {
         this.spawnText(e.x, baseY - 26, '✨ 阻止附身！', '#38bdf8', 18);
       }
       this.kills += 1;
+      if (e.isGattai || e.typeId === 'yokai_gattai') {
+        this.gattaiKills += 1;
+        if (this.save) {
+          this.save.totalGattaiKills = (this.save.totalGattaiKills || 0) + 1;
+        }
+        this.callbacks.onAchievementCheck?.({
+          maxCombo: this.maxCombo,
+          bossBreaks: this.bossBreaks,
+          kbMode: this.kbMode,
+          gattaiKills: this.gattaiKills,
+        });
+      }
       const energyGain = fromTyping
         ? e.reward
         : (this.reactorTimer > 0 ? Math.max(4, Math.round(e.reward * 0.25)) : 0);
@@ -4753,6 +4791,11 @@ export class BattleEngine {
       accuracy,
       maxCombo: this.maxCombo,
       bossBreaks: this.bossBreaks,
+      airdropsCollected: this.airdropsCollected,
+      cannonsFired: this.cannonsFired,
+      gattaiKills: this.gattaiKills,
+      difficulty: this.save?.settings?.difficulty || 'starter',
+      lang: this.save?.settings?.lang || 'zh',
       fullBaseHp: this.playerBaseHp >= this.playerBaseMaxHp,
       isDemon: this.isDemon,
       isTraining: this.isTraining,

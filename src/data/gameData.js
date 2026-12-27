@@ -1649,6 +1649,7 @@ export const TRAINING_MODES = [
 ];
 
 export const ACHIEVEMENTS = [
+  // 成長
   {
     id: 'first_win',
     category: '成長',
@@ -1675,12 +1676,110 @@ export const ACHIEVEMENTS = [
     rewardGold: 200,
   },
   {
+    id: 'all_units_unlocked',
+    category: '成長',
+    icon: '🤖',
+    name: '全員集結',
+    desc: '解鎖全部 7 台機甲',
+    rewardGold: 350,
+    titleBadge: '🤖',
+  },
+  {
+    id: 'all_turrets_unlocked',
+    category: '成長',
+    icon: '🏰',
+    name: '火力兵器庫',
+    desc: '解鎖全部 4 座基地大砲',
+    rewardGold: 240,
+  },
+  {
+    id: 'turret_max_lv',
+    category: '成長',
+    icon: '☄️',
+    name: '主砲極致強化',
+    desc: '任一座基地大砲升到 10 級',
+    rewardGold: 320,
+  },
+  {
+    id: 'pilot_lv10',
+    category: '成長',
+    icon: '🧑‍🚀',
+    name: '王牌指揮官',
+    desc: '指揮官升到 10 級',
+    rewardGold: 300,
+    titleBadge: '🧑‍🚀',
+  },
+  {
+    id: 'total_hits_1000',
+    category: '成長',
+    icon: '✨',
+    name: '千鍵特訓',
+    desc: '累計按對 1,000 顆按鍵',
+    rewardGold: 220,
+  },
+  {
+    id: 'total_hits_5000',
+    category: '成長',
+    icon: '🏆',
+    name: '萬鍵傳說',
+    desc: '累計按對 5,000 顆按鍵',
+    rewardGold: 650,
+    titleBadge: '🏆',
+  },
+
+  // 特訓
+  {
+    id: 'sprint_gold',
+    category: '特訓',
+    icon: '⏱️',
+    name: '極速黃金手',
+    desc: '60 秒極速挑戰達 115 擊',
+    rewardGold: 200,
+  },
+  {
+    id: 'sprint_diamond',
+    category: '特訓',
+    icon: '💎',
+    name: '星鑽飛指王',
+    desc: '60 秒極速挑戰達 165 擊',
+    rewardGold: 420,
+    titleBadge: '💎',
+  },
+  {
+    id: 'endless_wave_5',
+    category: '特訓',
+    icon: '🌊',
+    name: '防線守護者',
+    desc: '無盡機甲防線守住第 5 波',
+    rewardGold: 240,
+  },
+  {
+    id: 'endless_wave_10',
+    category: '特訓',
+    icon: '🏰',
+    name: '不朽鋼鐵線',
+    desc: '無盡機甲防線守住第 10 波',
+    rewardGold: 550,
+    titleBadge: '🏰',
+  },
+
+  // 技巧
+  {
     id: 'combo_30',
     category: '技巧',
     icon: '🔥',
     name: '連擊旋風',
     desc: '單場打字達 30 連擊',
     rewardGold: 150,
+  },
+  {
+    id: 'combo_60',
+    category: '技巧',
+    icon: '🔥',
+    name: '連擊風暴',
+    desc: '單場打字達 60 連擊',
+    rewardGold: 300,
+    titleBadge: '🔥',
   },
   {
     id: 'sharpshooter',
@@ -1691,6 +1790,32 @@ export const ACHIEVEMENTS = [
     rewardGold: 180,
   },
   {
+    id: 'perfect_clear',
+    category: '技巧',
+    icon: '🎯',
+    name: '完美零失誤',
+    desc: '命中率 100% 過關（至少 20 擊）',
+    rewardGold: 380,
+    titleBadge: '🎯',
+  },
+  {
+    id: 'word_mode_clear',
+    category: '技巧',
+    icon: '⭐',
+    name: '語詞特攻隊',
+    desc: '用語詞難度過任 1 關',
+    rewardGold: 220,
+  },
+  {
+    id: 'bilingual_ace',
+    category: '技巧',
+    icon: '🌐',
+    name: '雙語王牌',
+    desc: '用注音與英文各過任 1 關',
+    rewardGold: 300,
+    titleBadge: '🌐',
+  },
+  {
     id: 'shield_breaker',
     category: '技巧',
     icon: '💥',
@@ -1699,12 +1824,40 @@ export const ACHIEVEMENTS = [
     rewardGold: 220,
   },
   {
+    id: 'airdrop_hunter',
+    category: '技巧',
+    icon: '🎁',
+    name: '空投神射手',
+    desc: '累計攔截戰場空投 10 次',
+    rewardGold: 240,
+  },
+  {
+    id: 'cannon_striker',
+    category: '技巧',
+    icon: '☄️',
+    name: '主砲轟炸手',
+    desc: '累計發射基地大砲 15 次',
+    rewardGold: 240,
+    titleBadge: '☄️',
+  },
+
+  // 盲打
+  {
     id: 'blind_first',
     category: '盲打',
     icon: '🕶️',
     name: '盲打初體驗',
     desc: '用半盲或盲打模式過任 1 關',
     rewardGold: 180,
+  },
+  {
+    id: 'blind_all_normal',
+    category: '盲打',
+    icon: '🕶️',
+    name: '暗影全制霸',
+    desc: '半盲或盲打通過全部普通 5 關',
+    rewardGold: 520,
+    titleBadge: '🕶️',
   },
   {
     id: 'home_row_gold',
@@ -1733,6 +1886,8 @@ export const ACHIEVEMENTS = [
     rewardGold: 1200,
     titleBadge: '🌠',
   },
+
+  // 天賦
   {
     id: 'keystone_awake',
     category: '天賦',
@@ -1750,6 +1905,27 @@ export const ACHIEVEMENTS = [
     rewardGold: 350,
     titleBadge: '🛠️',
   },
+
+  // 習慣
+  {
+    id: 'streak_3',
+    category: '習慣',
+    icon: '🎉',
+    name: '三日不懈',
+    desc: '連續練習 3 天',
+    rewardGold: 180,
+  },
+  {
+    id: 'streak_7',
+    category: '習慣',
+    icon: '🎖️',
+    name: '七日鐵人',
+    desc: '連續練習 7 天',
+    rewardGold: 450,
+    titleBadge: '🎖️',
+  },
+
+  // 魔王
   {
     id: 'demon_first',
     category: '魔王',
@@ -1757,6 +1933,15 @@ export const ACHIEVEMENTS = [
     name: '踏入魔境',
     desc: '通過魔王第 1 關',
     rewardGold: 300,
+  },
+  {
+    id: 'yokai_gattai_slayer',
+    category: '魔王',
+    icon: '⚔️',
+    name: '百鬼退散',
+    desc: '擊倒百鬼合體大將 1 次',
+    rewardGold: 420,
+    titleBadge: '⚔️',
   },
   {
     id: 'demon_dragon',

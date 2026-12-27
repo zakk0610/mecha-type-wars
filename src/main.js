@@ -47,9 +47,12 @@ import {
   getTotalStars,
   getTotalDemonStars,
   isDemonModeUnlocked,
+  getTotalKeyHits,
   getUnclaimedAchievementCount,
+  getUnclaimedAchievementGold,
   evaluateAchievements,
   claimAchievementReward,
+  claimAllAchievementRewards,
   equipTitleBadge,
   getUnitUpgradeCost,
   getTurretUpgradeCost,
@@ -110,6 +113,7 @@ if (evaluateAchievements(save).length > 0) {
 
 let activeTab = 'stages'; // 'stages' | 'pilot' | 'hangar' | 'achievements' | 'save'
 let stageMode = 'normal'; // 'normal' | 'demon' | 'training'
+let achFilter = 'all'; // 'all' | 'ready' | category name
 let activeBattle = null;
 let activeRenderer = null;
 let virtualKb = null;
@@ -625,6 +629,51 @@ function getAchievementProgressHint(ach) {
     const maxLv = Math.max(1, ...Object.values(save.unitLevels || {}));
     return `${uiIcon('mecha', { size: 14 })}<span>${maxLv}/10 級</span>`;
   }
+  if (ach.id === 'all_units_unlocked') {
+    return `${uiIcon('mecha', { size: 14 })}<span>${(save.unlockedUnits || []).length}/${MECHA_UNITS.length} 台</span>`;
+  }
+  if (ach.id === 'all_turrets_unlocked') {
+    return `${uiIcon('fortress', { size: 14 })}<span>${(save.unlockedTurrets || []).length}/${BASE_TURRETS.length} 座</span>`;
+  }
+  if (ach.id === 'turret_max_lv') {
+    const maxLv = Math.max(1, ...Object.values(save.turretLevels || {}));
+    return `${uiIcon('meteor', { size: 14 })}<span>${maxLv}/10 級</span>`;
+  }
+  if (ach.id === 'pilot_lv10') {
+    return `${uiIcon('pilot', { size: 14 })}<span>${save.level || 1}/10 級</span>`;
+  }
+  if (ach.id === 'total_hits_1000' || ach.id === 'total_hits_5000') {
+    const target = ach.id === 'total_hits_1000' ? 1000 : 5000;
+    const totalHits = getTotalKeyHits(save.keyStats);
+    return `${uiIcon(ach.icon, { size: 14 })}<span>${totalHits.toLocaleString()}/${target.toLocaleString()}</span>`;
+  }
+  if (ach.id === 'sprint_gold' || ach.id === 'sprint_diamond') {
+    const target = ach.id === 'sprint_gold' ? 115 : 165;
+    const best = Math.max(save.bestSprintHits?.zh || 0, save.bestSprintHits?.en || 0);
+    return `${uiIcon(ach.icon, { size: 14 })}<span>${best}/${target} 擊</span>`;
+  }
+  if (ach.id === 'endless_wave_5' || ach.id === 'endless_wave_10') {
+    const target = ach.id === 'endless_wave_5' ? 5 : 10;
+    return `${uiIcon(ach.icon, { size: 14 })}<span>第 ${save.bestEndlessWave || 0}/${target} 波</span>`;
+  }
+  if (ach.id === 'bilingual_ace') {
+    const langs = save.clearedLangs || [];
+    return `${uiIcon('globe', { size: 14 })}<span>注${langs.includes('zh') ? '✓' : '○'} 英${langs.includes('en') ? '✓' : '○'}</span>`;
+  }
+  if (ach.id === 'airdrop_hunter') {
+    return `${uiIcon('gift', { size: 14 })}<span>${save.totalAirdrops || 0}/10 次</span>`;
+  }
+  if (ach.id === 'cannon_striker') {
+    return `${uiIcon('meteor', { size: 14 })}<span>${save.totalCannonsFired || 0}/15 次</span>`;
+  }
+  if (ach.id === 'blind_all_normal') {
+    const cnt = STAGES.filter((st) => Boolean(save.blindClearedStages?.[st.id])).length;
+    return `${uiIcon('blind', { size: 14 })}<span>${cnt}/${STAGES.length} 關</span>`;
+  }
+  if (ach.id === 'streak_3' || ach.id === 'streak_7') {
+    const target = ach.id === 'streak_3' ? 3 : 7;
+    return `${uiIcon(ach.icon, { size: 14 })}<span>${save.daily?.streak || 0}/${target} 天</span>`;
+  }
   const lang = save.settings?.lang || 'zh';
   const mastery = getKeyboardMasterySummary(save.keyStats, lang);
   if (ach.id === 'home_row_gold') return `${uiIcon('manual', { size: 14 })}<span>${mastery.homeGold}/${mastery.homeTotal}</span>`;
@@ -636,11 +685,95 @@ function getAchievementProgressHint(ach) {
 function renderAchievementsTab(container) {
   const unlockedSet = new Set(save.achievements || []);
   const claimedSet = new Set(save.claimedAchievements || []);
-  const categories = ['盲打', '成長', '技巧', '天賦', '魔王'];
+  const categories = ['盲打', '特訓', '技巧', '成長', '天賦', '習慣', '魔王'];
+  const catIconMap = {
+    盲打: 'blind',
+    特訓: 'timer',
+    技巧: 'target',
+    成長: 'star_burst',
+    天賦: 'bolt',
+    習慣: 'celebrate',
+    魔王: 'crown',
+  };
   const unlockedCount = unlockedSet.size;
+  const unclaimedCount = getUnclaimedAchievementCount(save);
+  const unclaimedGold = getUnclaimedAchievementGold(save);
   const availableBadges = ACHIEVEMENTS.filter((a) => a.titleBadge && unlockedSet.has(a.id));
   const lang = save.settings?.lang || 'zh';
   const mastery = getKeyboardMasterySummary(save.keyStats, lang);
+
+  if (achFilter === 'ready' && unclaimedCount === 0) {
+    achFilter = 'all';
+  }
+
+  const sortAchItems = (list) => [...list].sort((a, b) => {
+    const rank = (x) => {
+      if (unlockedSet.has(x.id) && !claimedSet.has(x.id)) return 0; // ready first
+      if (!unlockedSet.has(x.id)) return 1; // locked next
+      return 2; // claimed last
+    };
+    return rank(a) - rank(b);
+  });
+
+  const renderAchCard = (a) => {
+    const unlocked = unlockedSet.has(a.id);
+    const claimed = claimedSet.has(a.id);
+    const hint = !unlocked ? getAchievementProgressHint(a) : '';
+    return `
+      <div class="ach-card ${unlocked ? (claimed ? 'ach-claimed' : 'ach-ready') : 'ach-locked'}">
+        <div class="ach-top">
+          <span class="ach-icon">${uiIcon(a.icon, { size: 26 })}</span>
+          <div class="ach-info">
+            <div class="ach-name">${a.name}</div>
+            <div class="ach-desc">${a.desc}</div>
+          </div>
+        </div>
+        <div class="ach-foot">
+          <span class="ach-reward ui-inline">
+            ${uiIcon('gold', { size: 14 })}<span>+${a.rewardGold}</span>${a.titleBadge ? `<span>・</span>${uiIcon('medal', { size: 14 })}${uiIcon(a.titleBadge, { size: 14 })}` : ''}
+          </span>
+          <div class="ach-actions">
+            ${!unlocked ? `
+              <span class="ach-status-lock ui-inline">${hint || `${uiIcon('lock', { size: 13 })}<span>未解鎖</span>`}</span>
+            ` : !claimed ? `
+              <button class="btn-gold btn-sm ui-inline" data-claim-ach="${a.id}">${uiIcon('gold', { size: 14 })}<span>領取</span></button>
+            ` : `<span class="ach-status-done ui-inline">${uiIcon('check', { size: 14 })}<span>已領取</span></span>`}
+          </div>
+        </div>
+      </div>
+    `;
+  };
+
+  const sectionsHtml = achFilter === 'ready'
+    ? (() => {
+        const readyItems = ACHIEVEMENTS.filter((a) => unlockedSet.has(a.id) && !claimedSet.has(a.id));
+        return `
+          <div class="panel">
+            <div class="panel-header">
+              <h3 class="panel-title ui-inline">${uiIcon('gold', { size: 19 })}<span>可領取獎勵・${readyItems.length}</span></h3>
+            </div>
+            <div class="ach-grid">${readyItems.map(renderAchCard).join('')}</div>
+          </div>
+        `;
+      })()
+    : categories
+        .filter((cat) => achFilter === 'all' || achFilter === cat)
+        .map((cat) => {
+          const items = sortAchItems(ACHIEVEMENTS.filter((a) => a.category === cat));
+          const catUnlocked = items.filter((a) => unlockedSet.has(a.id)).length;
+          const catIcon = catIconMap[cat] || 'star_burst';
+          return `
+            <div class="panel">
+              <div class="panel-header">
+                <h3 class="panel-title ui-inline">${uiIcon(catIcon, { size: 19 })}<span>${cat}・${catUnlocked}/${items.length}</span></h3>
+              </div>
+              <div class="ach-grid">
+                ${items.map(renderAchCard).join('')}
+              </div>
+            </div>
+          `;
+        })
+        .join('');
 
   container.innerHTML = `
     <div class="panel">
@@ -687,8 +820,11 @@ function renderAchievementsTab(container) {
     </div>
 
     <div class="panel">
-      <div class="panel-header" style="margin-bottom:${availableBadges.length > 0 ? '6px' : '0'};">
+      <div class="panel-header" style="margin-bottom:${availableBadges.length > 0 ? '6px' : '4px'};">
         <h3 class="panel-title ui-inline">${uiIcon('trophy', { size: 20 })}<span>成就勳章・${unlockedCount}/${ACHIEVEMENTS.length}</span></h3>
+        ${unclaimedCount > 0 ? `
+          <button type="button" class="btn-gold btn-sm ui-inline" id="btn-claim-all-ach">${uiIcon('gold', { size: 14 })}<span>一鍵領取 +${unclaimedGold}</span></button>
+        ` : ''}
       </div>
       ${availableBadges.length > 0 ? `
         <div class="badge-picker-row">
@@ -700,49 +836,29 @@ function renderAchievementsTab(container) {
           `).join('')}
         </div>
       ` : ''}
+      <div class="ach-filter-row" role="tablist" aria-label="成就分類篩選">
+        <button type="button" class="btn-ghost btn-sm ach-filter-btn ui-inline ${achFilter === 'all' ? 'active' : ''}" data-ach-filter="all">
+          <span>全部</span><span class="ach-filter-count">${unlockedCount}/${ACHIEVEMENTS.length}</span>
+        </button>
+        ${unclaimedCount > 0 ? `
+          <button type="button" class="btn-ghost btn-sm ach-filter-btn ach-filter-ready ui-inline ${achFilter === 'ready' ? 'active' : ''}" data-ach-filter="ready">
+            ${uiIcon('gold', { size: 13 })}<span>可領取</span><span class="ach-filter-count">${unclaimedCount}</span>
+          </button>
+        ` : ''}
+        ${categories.map((cat) => {
+          const catItems = ACHIEVEMENTS.filter((a) => a.category === cat);
+          const catDone = catItems.filter((a) => unlockedSet.has(a.id)).length;
+          const catHasReady = catItems.some((a) => unlockedSet.has(a.id) && !claimedSet.has(a.id));
+          return `
+            <button type="button" class="btn-ghost btn-sm ach-filter-btn ui-inline ${achFilter === cat ? 'active' : ''}" data-ach-filter="${cat}">
+              ${uiIcon(catIconMap[cat] || 'star_burst', { size: 13 })}<span>${cat}</span><span class="ach-filter-count">${catDone}/${catItems.length}</span>${catHasReady ? '<span class="ach-filter-dot" aria-hidden="true"></span>' : ''}
+            </button>
+          `;
+        }).join('')}
+      </div>
     </div>
 
-    ${categories.map((cat) => {
-      const items = ACHIEVEMENTS.filter((a) => a.category === cat);
-      const catIcon = cat === '盲打' ? 'blind' : cat === '魔王' ? 'crown' : cat === '天賦' ? 'bolt' : cat === '技巧' ? 'target' : 'star_burst';
-      return `
-        <div class="panel">
-          <div class="panel-header">
-            <h3 class="panel-title ui-inline">${uiIcon(catIcon, { size: 19 })}<span>${cat}</span></h3>
-          </div>
-          <div class="ach-grid">
-            ${items.map((a) => {
-              const unlocked = unlockedSet.has(a.id);
-              const claimed = claimedSet.has(a.id);
-              const hint = !unlocked ? getAchievementProgressHint(a) : '';
-              return `
-                <div class="ach-card ${unlocked ? (claimed ? 'ach-claimed' : 'ach-ready') : 'ach-locked'}">
-                  <div class="ach-top">
-                    <span class="ach-icon">${uiIcon(a.icon, { size: 26 })}</span>
-                    <div class="ach-info">
-                      <div class="ach-name">${a.name}</div>
-                      <div class="ach-desc">${a.desc}</div>
-                    </div>
-                  </div>
-                  <div class="ach-foot">
-                    <span class="ach-reward ui-inline">
-                      ${uiIcon('gold', { size: 14 })}<span>+${a.rewardGold}</span>${a.titleBadge ? `<span>・</span>${uiIcon('medal', { size: 14 })}${uiIcon(a.titleBadge, { size: 14 })}` : ''}
-                    </span>
-                    <div class="ach-actions">
-                      ${!unlocked ? `
-                        <span class="ach-status-lock ui-inline">${hint || `${uiIcon('lock', { size: 13 })}<span>未解鎖</span>`}</span>
-                      ` : !claimed ? `
-                        <button class="btn-gold btn-sm ui-inline" data-claim-ach="${a.id}">${uiIcon('gold', { size: 14 })}<span>領取</span></button>
-                      ` : `<span class="ach-status-done ui-inline">${uiIcon('check', { size: 14 })}<span>已領取</span></span>`}
-                    </div>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      `;
-    }).join('')}
+    ${sectionsHtml}
   `;
 
   document.getElementById('btn-atlas-help').onclick = () => {
@@ -764,6 +880,24 @@ function renderAchievementsTab(container) {
     activeTab = 'stages';
     saveAndRender();
   };
+
+  const claimAllBtn = document.getElementById('btn-claim-all-ach');
+  if (claimAllBtn) {
+    claimAllBtn.onclick = () => {
+      const { claimedCount } = claimAllAchievementRewards(save);
+      if (claimedCount > 0) {
+        sound.summon(true);
+        saveAndRender();
+      }
+    };
+  }
+
+  container.querySelectorAll('[data-ach-filter]').forEach((b) => {
+    b.onclick = () => {
+      achFilter = b.dataset.achFilter;
+      renderHome();
+    };
+  });
 
   container.querySelectorAll('[data-claim-ach]').forEach((b) => {
     b.onclick = () => {
@@ -1332,6 +1466,7 @@ function renderHangarTab(container) {
       e.stopPropagation();
       if (upgradeTurretLevel(save, b.dataset.upgradeTurret)) {
         sound.summon(true);
+        checkAndNotifyAchievements();
         saveAndRender();
       }
     };
@@ -1344,6 +1479,7 @@ function renderHangarTab(container) {
       if (unlockTurretWithGold(save, t)) {
         save.selectedTurret = t.id;
         sound.summon(true);
+        checkAndNotifyAchievements();
         saveAndRender();
       }
     };
@@ -1354,6 +1490,7 @@ function renderHangarTab(container) {
       const u = MECHA_UNITS.find((x) => x.id === b.dataset.unlockUnit);
       if (unlockUnitWithGold(save, u)) {
         sound.summon(true);
+        checkAndNotifyAchievements();
         saveAndRender();
       }
     };

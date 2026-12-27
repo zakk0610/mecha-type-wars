@@ -1724,6 +1724,52 @@ textarea.save-box {
   color: #fde047 !important;
 }
 
+.ach-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.ach-filter-btn {
+  position: relative;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+
+.ach-filter-btn.active {
+  border-color: #38bdf8 !important;
+  background: rgba(56, 189, 248, 0.2) !important;
+  color: #e0f2fe !important;
+}
+
+.ach-filter-ready {
+  border-color: rgba(250, 204, 21, 0.65) !important;
+  background: rgba(250, 204, 21, 0.12) !important;
+  color: #fde047 !important;
+}
+
+.ach-filter-ready.active {
+  border-color: #facc15 !important;
+  background: rgba(250, 204, 21, 0.28) !important;
+  color: #fef08a !important;
+}
+
+.ach-filter-count {
+  font-size: 11px;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.ach-filter-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #facc15;
+  box-shadow: 0 0 6px rgba(250, 204, 21, 0.9);
+}
+
 .ach-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));

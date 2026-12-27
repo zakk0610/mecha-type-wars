@@ -138,6 +138,11 @@ export function createDefaultSave() {
     demonStageStars: {}, // { 1: 3, 2: 2, ... }
     blindClearedStages: {}, // { 1: true, ... }
     totalBossBreaks: 0,
+    totalAirdrops: 0,
+    totalCannonsFired: 0,
+    totalGattaiKills: 0,
+    wordCleared: false,
+    clearedLangs: [], // ['zh', 'en']
     bestSprintHits: { zh: 0, en: 0 },
     bestEndlessWave: 0,
     achievements: [], // unlocked achievement IDs
@@ -359,6 +364,9 @@ function normalizeSave(parsed) {
   const clearedKeystones = Array.isArray(safeParsed.clearedKeystones)
     ? [...new Set(safeParsed.clearedKeystones)].filter((id) => VALID_KEYSTONES.has(id))
     : [];
+  const clearedLangs = Array.isArray(safeParsed.clearedLangs)
+    ? [...new Set(safeParsed.clearedLangs)].filter((l) => l === 'zh' || l === 'en')
+    : [];
 
   const unlockedBadges = new Set(
     achievements.map((id) => ACHIEVEMENT_MAP.get(id)?.titleBadge).filter(Boolean)
@@ -390,6 +398,11 @@ function normalizeSave(parsed) {
     demonStageStars,
     blindClearedStages,
     totalBossBreaks: clampInt(safeParsed.totalBossBreaks, 0, 99999, 0),
+    totalAirdrops: clampInt(safeParsed.totalAirdrops, 0, 99999, 0),
+    totalCannonsFired: clampInt(safeParsed.totalCannonsFired, 0, 99999, 0),
+    totalGattaiKills: clampInt(safeParsed.totalGattaiKills, 0, 99999, 0),
+    wordCleared: Boolean(safeParsed.wordCleared),
+    clearedLangs,
     bestSprintHits,
     bestEndlessWave: clampInt(safeParsed.bestEndlessWave, 0, 999, 0),
     achievements,
@@ -963,6 +976,16 @@ export function getTotalDemonStars(save) {
   return Object.values(save?.demonStageStars || {}).reduce((a, b) => a + b, 0);
 }
 
+export function getTotalKeyHits(keyStats) {
+  if (!keyStats || typeof keyStats !== 'object') return 0;
+  let sum = 0;
+  for (const st of Object.values(keyStats)) {
+    const h = Number(st?.hits);
+    if (Number.isFinite(h) && h > 0) sum += Math.floor(h);
+  }
+  return sum;
+}
+
 export function getUnclaimedAchievementCount(save) {
   if (!save) return 0;
   const unlocked = Array.isArray(save.achievements) ? save.achievements : [];
@@ -970,17 +993,41 @@ export function getUnclaimedAchievementCount(save) {
   return unlocked.filter((id) => !claimed.has(id)).length;
 }
 
+export function getUnclaimedAchievementGold(save) {
+  if (!save) return 0;
+  const unlocked = Array.isArray(save.achievements) ? save.achievements : [];
+  const claimed = new Set(Array.isArray(save.claimedAchievements) ? save.claimedAchievements : []);
+  let total = 0;
+  for (const id of unlocked) {
+    if (!claimed.has(id)) {
+      total += ACHIEVEMENT_MAP.get(id)?.rewardGold || 0;
+    }
+  }
+  return total;
+}
+
 export function evaluateAchievements(save, ctx = null) {
   if (!save) return [];
   if (!Array.isArray(save.achievements)) save.achievements = [];
   if (!Array.isArray(save.claimedAchievements)) save.claimedAchievements = [];
   if (!Array.isArray(save.clearedKeystones)) save.clearedKeystones = [];
+  if (!Array.isArray(save.clearedLangs)) save.clearedLangs = [];
 
-  // Record keystone clear if victory with active Tier 4 keystone
+  // Record keystone, word-mode & language clears on victory
   if (ctx?.victory) {
     const ks = ctx.keystone || getSelectedKeystone(save);
     if (ks && VALID_KEYSTONES.has(ks) && !save.clearedKeystones.includes(ks)) {
       save.clearedKeystones.push(ks);
+    }
+    if (!ctx.isTraining) {
+      const diff = ctx.difficulty || save.settings?.difficulty;
+      if (diff === 'word') {
+        save.wordCleared = true;
+      }
+      const lang = ctx.lang || save.settings?.lang;
+      if ((lang === 'zh' || lang === 'en') && !save.clearedLangs.includes(lang)) {
+        save.clearedLangs.push(lang);
+      }
     }
   }
 
@@ -999,17 +1046,48 @@ export function evaluateAchievements(save, ctx = null) {
   if ((save.stageStars?.[1] || 0) > 0) grant('first_win');
   if (STAGES.every((st) => (save.stageStars?.[st.id] || 0) >= 3)) grant('normal_all_stars');
   if (Object.values(save.unitLevels || {}).some((lv) => lv >= 10)) grant('unit_max_evo');
+  if (MECHA_UNITS.every((u) => (save.unlockedUnits || []).includes(u.id))) grant('all_units_unlocked');
+  if (BASE_TURRETS.every((t) => (save.unlockedTurrets || []).includes(t.id))) grant('all_turrets_unlocked');
+  if (Object.values(save.turretLevels || {}).some((lv) => lv >= 10)) grant('turret_max_lv');
+  if ((save.level || 1) >= 10) grant('pilot_lv10');
+  const totalHits = getTotalKeyHits(save.keyStats);
+  if (totalHits >= 1000) grant('total_hits_1000');
+  if (totalHits >= 5000) grant('total_hits_5000');
+
+  // Training achievements
+  const bestSprint = Math.max(
+    save.bestSprintHits?.zh || 0,
+    save.bestSprintHits?.en || 0,
+    ctx?.trainingKind === 'sprint' ? (ctx?.hits || 0) : 0
+  );
+  if (bestSprint >= 115) grant('sprint_gold');
+  if (bestSprint >= 165) grant('sprint_diamond');
+  const bestWave = Math.max(
+    save.bestEndlessWave || 0,
+    ctx?.trainingKind === 'endless' ? (ctx?.endlessWave || 0) : 0
+  );
+  if (bestWave >= 5) grant('endless_wave_5');
+  if (bestWave >= 10) grant('endless_wave_10');
 
   // Typing skill achievements (can trigger live mid-battle or at battle end!)
   if ((ctx?.maxCombo || 0) >= 30) grant('combo_30');
+  if ((ctx?.maxCombo || 0) >= 60) grant('combo_60');
   if (ctx?.victory && (ctx?.accuracy || 0) >= 95) grant('sharpshooter');
+  if (ctx?.victory && (ctx?.accuracy || 0) >= 100 && (ctx?.hits || 0) >= 20) grant('perfect_clear');
+  if (save.wordCleared) grant('word_mode_clear');
+  if (save.clearedLangs.includes('zh') && save.clearedLangs.includes('en')) grant('bilingual_ace');
   if ((save.totalBossBreaks || 0) >= 6 || (ctx?.bossBreaks || 0) >= 3) grant('shield_breaker');
+  if ((save.totalAirdrops || 0) >= 10) grant('airdrop_hunter');
+  if ((save.totalCannonsFired || 0) >= 15) grant('cannon_striker');
 
   // Touch-typing mastery achievements
   const kbMode = ctx?.kbMode || getEffectiveKbMode(save);
   const hasBlindClear = Object.keys(save.blindClearedStages || {}).length > 0;
   if (hasBlindClear || (ctx?.victory && (kbMode === 'fade' || kbMode === 'blind'))) {
     grant('blind_first');
+  }
+  if (STAGES.every((st) => Boolean(save.blindClearedStages?.[st.id]))) {
+    grant('blind_all_normal');
   }
   const zhMastery = getKeyboardMasterySummary(save.keyStats, 'zh');
   const enMastery = getKeyboardMasterySummary(save.keyStats, 'en');
@@ -1021,9 +1099,17 @@ export function evaluateAchievements(save, ctx = null) {
   if (getSelectedKeystone(save)) grant('keystone_awake');
   if (save.clearedKeystones.length >= 3) grant('keystone_master');
 
+  // Daily habit achievements
+  const streak = save.daily?.streak || 0;
+  if (streak >= 3) grant('streak_3');
+  if (streak >= 7) grant('streak_7');
+
   // Demon-King endgame achievements
   if ((save.demonStageStars?.[1] || 0) > 0 || (ctx?.victory && ctx?.isDemon && ctx?.demonStageNum === 1)) {
     grant('demon_first');
+  }
+  if ((save.totalGattaiKills || 0) >= 1 || (ctx?.gattaiKills || 0) >= 1) {
+    grant('yokai_gattai_slayer');
   }
   if ((save.demonStageStars?.[5] || 0) > 0 || (ctx?.victory && ctx?.isDemon && ctx?.demonStageNum === 5)) {
     grant('demon_dragon');
@@ -1051,6 +1137,26 @@ export function claimAchievementReward(save, id) {
     save.equippedBadge = ach.titleBadge;
   }
   return true;
+}
+
+export function claimAllAchievementRewards(save) {
+  if (!save || !Array.isArray(save.achievements)) {
+    return { claimedCount: 0, totalGold: 0 };
+  }
+  const claimedSet = new Set(Array.isArray(save.claimedAchievements) ? save.claimedAchievements : []);
+  let claimedCount = 0;
+  let totalGold = 0;
+  for (const id of save.achievements) {
+    if (claimedSet.has(id)) continue;
+    const ach = ACHIEVEMENT_MAP.get(id);
+    if (!ach) continue;
+    if (claimAchievementReward(save, id)) {
+      claimedSet.add(id);
+      claimedCount += 1;
+      totalGold += ach.rewardGold;
+    }
+  }
+  return { claimedCount, totalGold };
 }
 
 export function equipTitleBadge(save, badge) {
