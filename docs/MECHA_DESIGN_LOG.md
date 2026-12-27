@@ -80,7 +80,18 @@
 
 ---
 
-## 三、造型研發迭代歷程（只增不刪）
+## 三、造型研發迭代歷程（只增不刪・含歷代對照圖庫）
+
+> **歷代圖檔直接 Review（無需翻 Git）**：所有舊版與現行版本對照圖皆歸檔於 [`docs/history/`](history/)（不進入 Vite 遊戲打包，對執行檔大小零影響）；日後每次翻修任何機甲或敵軍精靈圖時，同步追加新一欄更新對照圖即可一眼追蹤全世代變化。
+
+### 我方 7 機全世代演進圖（v2.0 / v4.2 → v4.2.2 → v4.3.1 → v4.6）
+![我方 7 機全世代演進圖](history/ally_evolution_timeline.webp)
+
+### v4.3.1（舊眼型）vs v4.6（7 機零重複眼部＋銀河戰皇去鋼彈化）近拍對照
+![v4.3.1 與 v4.6 眼部近拍對照](history/ally_eyes_before_after_v46.webp)
+
+### 敵方 7 隻機械猛獸演進圖（v2.0 / v4.2 → v4.4 多色分件）
+![敵方 7 隻機械猛獸演進圖](history/enemy_evolution_timeline.webp)
 
 ### 2026-12-23｜v2.0 初代 2D 賽璐珞 Q 版精靈圖建置
 - 首次以 `generate_image` 建立 6 隻 Q 版我方機甲（`shield`、`beam`、`missile`、`saber`、`funnel`、`ace`）與 6 隻敵方猛獸機械、雙方基地，取代 v1 向量幾何方塊。
