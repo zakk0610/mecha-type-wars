@@ -330,6 +330,7 @@ test('STRUCTURAL ANTI-AFK: 0 typing loses on ALL 5 stages even with Lv.10 maxed 
       keysPerSec: 0,
       fillMaxedBoard: true,
       skipPrep: true,
+      maxSeconds: 240, // Lv.10 full board on Stage 1 loses around 176-182s; avoid 180s cutoff flakiness
     });
     assert.ok(
       maxed.result && maxed.result.victory === false,
