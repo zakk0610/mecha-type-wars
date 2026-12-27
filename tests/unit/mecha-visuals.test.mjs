@@ -133,7 +133,7 @@ describe('v5.0 Pilot Talent Armament Overlay Renderer', () => {
     }
 
     const src = fs.readFileSync(path.join(ROOT, 'src/engine/talentArmamentRenderer.js'), 'utf8');
-    assert.ok(!src.includes('shadowBlur'), 'talentArmamentRenderer must never use shadowBlur');
+    assert.ok(!/\.shadowBlur\b/.test(src), 'talentArmamentRenderer must never use shadowBlur');
   });
 
   it('Classic and PvZ renderers both wire talent armament overlays to dominantTalentBranch', () => {

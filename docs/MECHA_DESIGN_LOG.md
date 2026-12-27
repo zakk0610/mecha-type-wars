@@ -167,11 +167,31 @@
 | <img src="../src/assets/cutins/cutin_ironwall.webp" width="180" alt="鐵壁大軍特寫" /> | `ironwall`（鐵壁大軍） | `src/assets/cutins/cutin_ironwall.webp`（`68.9 KB`） | 藍銀重甲要塞展開＋六角能量護盾與雙肩聯動軌道砲（`#3b82f6` / `#0e1e3f`） | `鐵壁震波砲！`／`冰壁急凍砲！`／`要塞滅星砲！` |
 | <img src="../src/assets/cutins/cutin_navigator.webp" width="180" alt="控場大砲特寫" /> | `navigator`（控場大砲） | `src/assets/cutins/cutin_navigator.webp`（`64.3 KB`） | 紫銀長距電磁軌道砲＋電青紫星環瞄準陣列（`#a855f7` / `#251042`） | `超頻震波砲！`／`極光急凍砲！`／`星軌滅星砲！` |
 
+### 2026-12-27｜v5.0 非人形 5 機體型重塑 × 全 7 機專屬進化覺醒立繪 × 機師天賦武裝即時疊繪
+- **純黑剪影 0 撞型重塑（5 台非人形基礎造型＋保留武士 `saber`、星皇 `ace`）**：
+  - 全 12 張新精靈圖皆完成雙道色鍵去背（`chroma_leak = 0`）、`256×256` WebP 正規化與亮／暗背景實戰合成檢核：
+
+| 初階基礎版 | 進化覺醒版（Lv.5+ 自動切換） | 代號 (`id`) | 基礎體型重塑 | 進化覺醒升級特徵 |
+|---|---|---|---|---|
+| <img src="../src/assets/sprites/mecha_shield.webp" width="96" alt="shield 初階" /> | <img src="../src/assets/sprites/mecha_shield_evo.webp" width="96" alt="shield 進化" /> | `shield` | 鈷藍重裝三角龍盾坦（四足恐龍） | 金角重裝盾龍（巨型黃金角冠＋雙層強化盾甲） |
+| <img src="../src/assets/sprites/mecha_beam.webp" width="96" alt="beam 初階" /> | <img src="../src/assets/sprites/mecha_beam_evo.webp" width="96" alt="beam 進化" /> | `beam` | 翡翠迅猛龍光束獵手（前傾雙足恐龍＋背掛狙擊砲） | 雙管光束迅猛龍（雙聯狙擊軌道砲＋霓虹綠光刃） |
+| <img src="../src/assets/sprites/mecha_falcon.webp" width="96" alt="falcon 初階" /> | <img src="../src/assets/sprites/mecha_falcon_evo.webp" width="96" alt="falcon 進化" /> | `falcon` | 閃電黃超音速機械巨鷹（純鳥形噴射戰機） | 極光羽翼巨鷹（雙層極光能量光翼＋強化噴嘴） |
+| <img src="../src/assets/sprites/mecha_missile.webp" width="96" alt="missile 初階" /> | <img src="../src/assets/sprites/mecha_missile_evo.webp" width="96" alt="missile 進化" /> | `missile` | 烈焰橘暴龍重砲王（機械霸王龍＋雙肩火箭砲箱） | 火山背砲炎龍暴龍（超大型雙聯熔岩飛彈莢艙） |
+| <img src="../src/assets/sprites/mecha_saber.webp" width="96" alt="saber 初階" /> | <img src="../src/assets/sprites/mecha_saber_evo.webp" width="96" alt="saber 進化" /> | `saber` | 保留標竿：冰青雙銳角眼疾風武士 | 雙刀冰青武者（雙持電漿太刀＋肩部電弧護甲） |
+| <img src="../src/assets/sprites/mecha_funnel.webp" width="96" alt="funnel 初階" /> | <img src="../src/assets/sprites/mecha_funnel_evo.webp" width="96" alt="funnel 進化" /> | `funnel` | 洋紅紫星際浮空魟魚母艦（無腿浮空機體＋雙子機） | 三子機星辰鳳凰（展開翼片＋三浮游子機編隊） |
+| <img src="../src/assets/sprites/mecha_ace.webp" width="96" alt="ace 初階" /> | <img src="../src/assets/sprites/mecha_ace_evo.webp" width="96" alt="ace 進化" /> | `ace` | 保留標竿：星穹深藍全罩面甲＋拱形日輪金冠 | 光輪雙肩砲創世戰皇（背後日輪星環＋雙肩星光巨砲） |
+
+- **機師 3 大天賦樹即時武裝視覺疊繪（`src/engine/talentArmamentRenderer.js`）**：
+  - 依 `state.dominantTalentBranch` 於經典與守城雙畫布的機甲前後圖層即時繪製（零 `shadowBlur`、零每幀配置、時間正規化）：
+    - `assault`（烈焰猛攻）：機體背後動態扇動**烈焰翼**（紅／橘／金三層賽璐珞火焰光翼）。
+    - `ironwall`（鐵壁大軍）：機體前方浮空**要塞六角盾甲**（三片蜂巢式藍青能量護盾＋脈衝核心）。
+    - `navigator`（控場大砲）：機體周圍前後分層 3D 環繞**量子浮游子機**（紫青菱形子機＋微傾星環軌跡）。
+
 ---
 
 ## 四、未來造型研發保留區（Roadmap）
 
-- [ ] **Lv.5 / Lv.10 獨立進化立繪**：動工時必以本表定版 Lv.1 精靈圖為 `ImagePaths[0]` 單一錨點，嚴守相同主色相、專屬中性緩衝、專屬眼部／面罩幾何與專屬光效色，僅升級裝甲體積、肩砲／披風／雙武裝與能量輪廓（如 `funnel` 可於進化態將子機殼升級為冷銀白＋紫尾翼）。
+- [x] **Lv.5 / Lv.10 獨立進化立繪**：已於 v5.0 以各機定版初階圖為單一錨點產出全 7 機 `mecha_*_evo.webp` 並串接至機甲庫、出擊卡、經典與守城雙畫布。
 - [ ] **未來第 8+ 台新機甲保留色相**：若日後擴編新機甲，建議優先從尚未使用的**薄荷青綠（Teal）**、**焦糖銅／大地棕（Bronze）**或**櫻花粉白（Sakura Pink）**切入，並依 v4.3.1 四層配比配置專屬中性緩衝與獨立武器色，絕不再回頭使用白＋天藍組合。
 
 
