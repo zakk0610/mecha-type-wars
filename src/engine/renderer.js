@@ -6,6 +6,7 @@
 
 import { preloadAllSprites, getSprite, getMechaSprite } from './sprites.js';
 import { drawCannonCutin, drawEnemyCannonCutin } from './cannonCutinRenderer.js';
+import { drawPlayerBaseTurret, drawEnemyFortressTurret } from './turretRenderer.js';
 import { drawTalentArmamentBack, drawTalentArmamentFront } from './talentArmamentRenderer.js';
 
 const STAGE_THEMES = {
@@ -567,51 +568,44 @@ export class BattleRenderer {
       ctx.globalAlpha = 1;
     }
 
-    // Roof-mounted selectable Base Turret (mounted directly onto right hangar dome!)
+    // Roof-mounted selectable Base Turret (4 distinct cel-shaded mechanical silhouettes!)
     const turret = state.turretDef;
     const ready = state.cannonCharge >= turret.chargeTime;
     const isOverheated = (state.overheatTimer || 0) > 0;
     const isWarm = !isOverheated && (state.overheatHeat || 0) >= 45;
-    const tx = 20;
-    const ty = -size * 0.3;
-    ctx.fillStyle = isOverheated ? '#ef4444' : isWarm ? '#fb923c' : turret.color;
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2.5;
-    this.roundRect(ctx, tx, ty - 6, 26, 12, 5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(tx, ty, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    const tx = 18;
+    const ty = -size * 0.31;
+    drawPlayerBaseTurret(ctx, tx, ty, {
+      turretId: turret.id,
+      color: turret.color,
+      time: state.time,
+      ready,
+      chargeRatio: turret.chargeTime > 0 ? state.cannonCharge / turret.chargeTime : 0,
+      isOverheated,
+      isWarm,
+    });
 
     if (isOverheated) {
       // Rising cel-shaded steam puffs & compact cooling gauge above turret
       for (let i = 0; i < 3; i++) {
         const phase = ((state.time * 2.4 + i * 0.33) % 1);
-        const sx = tx + 16 + Math.sin(state.time * 8 + i * 2) * 5;
-        const sy = ty - 12 - phase * 26;
+        const sx = tx + 22 + Math.sin(state.time * 8 + i * 2) * 5;
+        const sy = ty - 16 - phase * 26;
         ctx.fillStyle = `rgba(226, 232, 240, ${(0.72 * (1 - phase)).toFixed(2)})`;
         ctx.beginPath();
         ctx.arc(sx, sy, 4 + phase * 5, 0, Math.PI * 2);
         ctx.fill();
       }
       const ratio = Math.max(0, Math.min(1, state.overheatTimer / Math.max(0.1, state.overheatMaxTimer || 2.0)));
-      const bw = 42;
+      const bw = 46;
       const bx = tx - 8;
-      const by = ty - 26;
+      const by = ty - 30;
       ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
       this.roundRect(ctx, bx, by, bw, 7, 3);
       ctx.fill();
       ctx.fillStyle = '#f97316';
       this.roundRect(ctx, bx + 1, by + 1, Math.max(2, (bw - 2) * ratio), 5, 2);
       ctx.fill();
-    } else if (ready) {
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(tx, ty, 18 + Math.sin(state.time * 9) * 3, 0, Math.PI * 2);
-      ctx.stroke();
     }
 
     this.drawHpBar(ctx, -6, -size * 0.92, 86, 11, state.playerBaseHp, state.playerBaseMaxHp, '#22c55e');
@@ -675,45 +669,33 @@ export class BattleRenderer {
       ctx.fill();
     }
 
-    // Left-mounted Enemy Fortress Cannon Turret (mirrors player base roof turret)
+    // Left-mounted Enemy Fortress Cannon Turret (5 distinct beast-mech silhouettes!)
     const enemyCannon = (state.enemyUltWindup > 0 ? state.enemyUltDef : state.enemyCannonDef) || {
+      id: 'shock',
       color: state.isDemon ? '#c026d3' : '#f43f5e',
       accentColor: '#fb7185',
     };
-    const isSuperCharge =
-      state.enemyUltKind === 'super' ||
-      (state.superUltThreshold != null && state.allies.length >= state.superUltThreshold);
-    const etx = -22;
+    const isSuper = state.enemyUltKind === 'super';
+    const etx = -20;
     const ety = -size * 0.34;
-    const turretFill = isSuperCharge && state.enemyUltWindup > 0 ? '#d946ef' : enemyCannon.color;
-    ctx.fillStyle = turretFill;
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2.5;
-    this.roundRect(ctx, etx - 26, ety - 6, 26, 12, 5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(etx, ety, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Glowing muzzle core on enemy fortress turret
     const chargeRatio = state.enemyUltWindup > 0
       ? 1
       : state.enemyUltCooldown > 0
         ? Math.min(1, (state.enemyUltCharge || 0) / state.enemyUltCooldown)
         : 0;
-    if (chargeRatio > 0.12) {
-      const coreR = 3.5 + chargeRatio * 4.5 + (state.enemyUltWindup > 0 ? Math.sin(state.time * 24) * 2.5 : 0);
-      ctx.fillStyle = state.enemyUltWindup > 0 ? '#ffffff' : (enemyCannon.accentColor || '#fde047');
-      ctx.beginPath();
-      ctx.arc(etx - 24, ety, Math.max(2, coreR), 0, Math.PI * 2);
-      ctx.fill();
-    }
+    drawEnemyFortressTurret(ctx, etx, ety, {
+      cannonId: enemyCannon.id || 'shock',
+      color: enemyCannon.color,
+      accentColor: enemyCannon.accentColor,
+      time: state.time,
+      chargeRatio,
+      isWindup: state.enemyUltWindup > 0,
+      isSuper,
+      isDemon: Boolean(state.isDemon),
+    });
 
-    // Enemy Fortress anti-swarm ultimate telegraph aura & converging muzzle ring
+    // Enemy Fortress anti-swarm ultimate telegraph body aura
     if (state.enemyUltWindup > 0) {
-      const isSuper = state.enemyUltKind === 'super';
       const pulse = 0.58 + Math.sin(state.time * 18) * 0.34;
       const ringCol = isSuper ? '#e879f9' : enemyCannon.color;
       ctx.strokeStyle = ringCol;
@@ -721,14 +703,6 @@ export class BattleRenderer {
       ctx.globalAlpha = pulse;
       ctx.beginPath();
       ctx.arc(4, -size * 0.45, size * (isSuper ? 0.5 : 0.43) + Math.sin(state.time * 14) * 5, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Converging charge ring around enemy cannon muzzle
-      const muzzlePulseR = 14 + Math.sin(state.time * 22) * 5 + (isSuper ? 6 : 0);
-      ctx.strokeStyle = isSuper ? '#facc15' : (enemyCannon.accentColor || '#fde047');
-      ctx.lineWidth = isSuper ? 3.5 : 2.6;
-      ctx.beginPath();
-      ctx.arc(etx - 24, ety, muzzlePulseR, 0, Math.PI * 2);
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
