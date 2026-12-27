@@ -255,10 +255,6 @@ export function isSwitchableMecha(unitId) {
   return Boolean(spec?.forms?.humanoid && spec?.forms?.beast);
 }
 
-export function isNativeBeastMecha(unitId) {
-  return Boolean(MECHA_FORM_SPECS[unitId]?.isNativeBeast);
-}
-
 export function canSwitchMechaForm(unitId, level = 1) {
   const spec = MECHA_FORM_SPECS[unitId];
   if (!spec || !isSwitchableMecha(unitId)) return false;

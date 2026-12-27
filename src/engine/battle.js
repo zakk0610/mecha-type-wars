@@ -52,6 +52,13 @@ const MAX_TAGGED_ENEMIES = 4;
 const MAX_PARTICLES = 160;
 const MAX_FLOATING_TEXTS = 48;
 const MAX_FIRE_ZONES = 10;
+const MAX_BEAMS = 48;
+const MAX_SHOCKWAVES = 32;
+const MAX_CHAIN_ARCS = 48;
+const MAX_SLASHES = 32;
+const MAX_AFTERIMAGES = 32;
+const MAX_MUZZLE_FLASHES = 24;
+const MAX_ENERGY_ORBS = 30;
 const REACTOR_ACTIVE_WINDOW = 6.5;
 const KB_MODE_STRICTNESS = { guide: 0, fade: 1, blind: 2 };
 const OVERHEAT_MAX = 100;
@@ -63,6 +70,74 @@ const OVERHEAT_DECAY_PER_SEC = 25;
 const OVERHEAT_LOCK_SEC = 2.0;
 const OVERHEAT_MASH_EXTEND = 0.35;
 const OVERHEAT_MAX_LOCK_SEC = 3.5;
+
+const GLOBAL_TIMER_KEYS = [
+  'shakeTimer',
+  'feverTimer',
+  'redOverdriveTimer',
+  'cannonFrenzyTimer',
+  'overflowTriggerCd',
+  'cappedBarrageCd',
+  'enemyBaseHitFlash',
+  'playerBaseHitFlash',
+  'reactorTimer',
+  'combineCooldown',
+];
+
+const ALLY_TIMER_KEYS = [
+  'hitFlash',
+  'overdriveTimer',
+  'invulnTimer',
+  'counterCd',
+  'guardTextCd',
+  'statusTextCd',
+  'defBreakTimer',
+  'shockTimer',
+  'beastFrenzyTimer',
+  'linkHasteTimer',
+];
+
+const ENEMY_TIMER_KEYS = [
+  'hitFlash',
+  'markedTimer',
+  'armorBreakTimer',
+  'wildPressureTimer',
+];
+
+const DEMON_BOSS_BEAM_OFFSETS = [-140, -50, 40];
+
+function compactInPlace(arr, pred) {
+  let write = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const item = arr[i];
+    if (pred(item)) {
+      if (write !== i) arr[write] = item;
+      write += 1;
+    }
+  }
+  arr.length = write;
+}
+
+function pushCapped(arr, item, maxLen) {
+  if (arr.length < maxLen) {
+    arr.push(item);
+    return;
+  }
+  const idx = (arr._ringIdx || 0) % maxLen;
+  arr[idx] = item;
+  arr._ringIdx = (idx + 1) % maxLen;
+}
+
+function unitY(unit, gy, ay, groundOffset = 0, airOffset = 0) {
+  return unit.flying ? ay - airOffset : gy - groundOffset;
+}
+
+function decTimers(obj, keys, dt) {
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (obj[k] > 0) obj[k] = Math.max(0, obj[k] - dt);
+  }
+}
 
 export class BattleEngine {
   constructor(stage, save, renderer, callbacks) {
@@ -77,7 +152,7 @@ export class BattleEngine {
     this.rafId = null;
     this.lastTime = 0;
 
-    // Diablo-style Pilot Attributes, Multi-Rank Talents, Keystone Runes & Paragon
+    // Diablo-style Pilot Attributes, Multi-Rank Talents, Keystone Runes & Paragon (cached once — fixed during battle)
     const st = save.statPointsSpent || { atk: 0, def: 0, spd: 0, eco: 0 };
     const atkPts = st.atk || 0;
     const spdPts = st.spd || 0;
@@ -100,9 +175,31 @@ export class BattleEngine {
     this.paragonTempoMult = 1 + tempoPts * 0.02;
     this.paragonFortuneMult = 1 + Math.min(0.5, fortunePts * 0.02);
 
-    this.talentRank = (id) => getTalentRank(save, id);
-    this.hasTalent = (id) => getTalentRank(save, id) > 0;
+    this._talentRanks = Object.create(null);
+    if (save.talentRanks && typeof save.talentRanks === 'object') {
+      for (const id of Object.keys(save.talentRanks)) {
+        const r = getTalentRank(save, id);
+        if (r > 0) this._talentRanks[id] = r;
+      }
+    }
+    if (Array.isArray(save.talents)) {
+      for (const id of save.talents) {
+        if (this._talentRanks[id] === undefined) {
+          const r = getTalentRank(save, id);
+          if (r > 0) this._talentRanks[id] = r;
+        }
+      }
+    }
+    this.talentRank = (id) => this._talentRanks[id] || 0;
+    this.hasTalent = (id) => (this._talentRanks[id] || 0) > 0;
     this.keystoneRune = (ksId) => getKeystoneRune(save, ksId);
+
+    // Per-frame caches & reusable HUD structures
+    this._frameCacheValid = false;
+    this._aliveAllyCount = 0;
+    this._hasAceResonance = false;
+    this._allyCountsByType = Object.create(null);
+    this._hudCandidateCodes = new Set();
 
     // 4 Attributes + 5/10/20 Point Milestones + Blind-Typing Bonus + Paragon
     this.kbMode = getEffectiveKbMode(save);
@@ -430,7 +527,7 @@ export class BattleEngine {
     }
 
     // Prioritize Bosses, chanting possessors & front-most enemies for clean visual focus (max 4 tagged at once)
-    const prioritized = [...alive].sort((a, b) => {
+    alive.sort((a, b) => {
       if (a.isBoss !== b.isBoss) return a.isBoss ? -1 : 1;
       if (Boolean(a.possessing) !== Boolean(b.possessing)) return a.possessing ? -1 : 1;
       return a.x - b.x;
@@ -441,7 +538,7 @@ export class BattleEngine {
     if (this.lockedTarget?.kind === 'enemy') {
       taggedSet.add(this.lockedTarget.uid);
     }
-    for (const e of prioritized) {
+    for (const e of alive) {
       if (taggedSet.size >= MAX_TAGGED_ENEMIES) break;
       taggedSet.add(e.uid);
     }
@@ -458,7 +555,7 @@ export class BattleEngine {
       keyStats: this.save.keyStats,
       zone: this.save.settings?.typingZone || 'all',
     };
-    for (const e of prioritized) {
+    for (const e of alive) {
       if (!taggedSet.has(e.uid)) continue;
       if (!e.prompt) {
         const used = this.getUsedFirstCodes({ kind: 'enemy', uid: e.uid });
@@ -559,6 +656,7 @@ export class BattleEngine {
       if (!this.paused) {
         this.update(dt);
       }
+      if (!this.running) return;
       this.renderer.render(this);
       this.rafId = requestAnimationFrame(tick);
     };
@@ -1314,10 +1412,7 @@ export class BattleEngine {
   spawnFireZone(x, dmgPerTick, radius = 75, armorBreak = false, duration = 3.0) {
     const a2bRank = this.talentRank('a2b');
     const burnMult = 1 + a2bRank * 0.3;
-    if (this.fireZones.length >= MAX_FIRE_ZONES) {
-      this.fireZones.shift();
-    }
-    this.fireZones.push({
+    pushCapped(this.fireZones, {
       x: Math.max(80, Math.min(945, x)),
       radius,
       dmg: Math.max(6, Math.round(dmgPerTick * burnMult)),
@@ -1325,7 +1420,7 @@ export class BattleEngine {
       life: duration,
       maxLife: duration,
       tickTimer: 0.25,
-    });
+    }, MAX_FIRE_ZONES);
   }
 
   triggerChainLightning(fromX, fromY, primaryEnemy, dmg, maxJumps, slowDuration = 0, color = '#67e8f9', fromTyping = false, skipPrimary = false) {
@@ -2387,7 +2482,9 @@ export class BattleEngine {
       this.superUltLockout = Math.max(0, this.superUltLockout - dt);
     }
     const gy = this.renderer?.groundY || 320;
-    const allyCount = this.allies.filter((a) => a.hp > 0).length;
+    const allyCount = this._frameCacheValid
+      ? this._aliveAllyCount
+      : this.allies.reduce((n, a) => (a.hp > 0 ? n + 1 : n), 0);
 
     if (this.enemyUltWindup > 0) {
       this.enemyUltWindup = Math.max(0, this.enemyUltWindup - dt);
@@ -2576,15 +2673,14 @@ export class BattleEngine {
       const zoneDps = Math.max(6, Math.round((10 + this.stageTier * 5) * (this.isDemon ? 1.45 : 1) * (1 - this.ultDmgReduce)));
       const burnDps = Math.max(6, Math.round((12 + this.stageTier * 5) * (this.isDemon ? 1.45 : 1) * (1 - this.ultDmgReduce)));
       for (const zx of [760, 540, 320]) {
-        if (this.enemyFireZones.length >= 6) this.enemyFireZones.shift();
-        this.enemyFireZones.push({
+        pushCapped(this.enemyFireZones, {
           x: zx,
           radius: 105,
           dps: zoneDps,
           life: zoneSec,
           maxLife: zoneSec,
           tickTimer: 0.35,
-        });
+        }, 6);
       }
       for (const px of [820, 620, 420, 220]) {
         this.spawnExplosion(px, gy - 46, '#f97316', 5);
@@ -3332,18 +3428,22 @@ export class BattleEngine {
   }
 
   findBacklineEnemy(fromX, maxRange = 360) {
-    const candidates = this.enemies.filter(
-      (e) => e.hp > 0 && !e.flying && e.kbTimer <= 0 && e.x > fromX + 45 && e.x - fromX <= maxRange
-    );
-    if (candidates.length === 0) return null;
-    // Prioritize artillery & boss first, then farthest enemy behind frontline
-    candidates.sort((a, b) => {
-      const pa = a.typeId === 'artillery' ? 3 : a.isBoss ? 2 : 1;
-      const pb = b.typeId === 'artillery' ? 3 : b.isBoss ? 2 : 1;
-      if (pb !== pa) return pb - pa;
-      return b.x - a.x;
-    });
-    return candidates[0];
+    let best = null;
+    let bestPrio = 0;
+    let bestX = -Infinity;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.hp <= 0 || e.flying || e.kbTimer > 0) continue;
+      const dx = e.x - fromX;
+      if (dx <= 45 || dx > maxRange) continue;
+      const prio = e.typeId === 'artillery' ? 3 : e.isBoss ? 2 : 1;
+      if (prio > bestPrio || (prio === bestPrio && e.x > bestX)) {
+        best = e;
+        bestPrio = prio;
+        bestX = e.x;
+      }
+    }
+    return best;
   }
 
   getAceAuraMult(ally) {
@@ -3356,7 +3456,427 @@ export class BattleEngine {
     return 1.0;
   }
 
+  _refreshFrameAllyCache() {
+    let aliveCount = 0;
+    let hasAceResonance = false;
+    for (let i = 0; i < this.allies.length; i++) {
+      const a = this.allies[i];
+      if (a.hp <= 0) continue;
+      aliveCount += 1;
+      if (!hasAceResonance && a.passiveId === 'sovereign_resonance' && (a.lv || 1) >= FORM_UNLOCK_LEVEL) {
+        hasAceResonance = true;
+      }
+    }
+    this._aliveAllyCount = aliveCount;
+    this._hasAceResonance = hasAceResonance;
+    this._frameCacheValid = true;
+  }
+
+  stepAllies(dt, reactorActive, gy, ay) {
+    const a1Rank = this.talentRank('a1');
+    const redBonus = a1Rank === 1 ? 1.15 : a1Rank === 2 ? 1.25 : a1Rank >= 3 ? 1.35 : 1.3;
+    const aspdMult =
+      this.spdAspdMult *
+      (this.redOverdriveTimer > 0 ? redBonus : 1.0) *
+      (this.feverTimer > 0 ? 1.25 : 1.0) *
+      (this.cannonFrenzyTimer > 0 ? 1.35 : 1.0);
+    const allyPowerMult = reactorActive ? 1.0 : 0.2;
+
+    for (const a of this.allies) {
+      if (a.merging) continue;
+      if (a.attackAnim > 0) a.attackAnim = Math.max(0, a.attackAnim - dt * 3.4);
+      decTimers(a, ALLY_TIMER_KEYS, dt);
+      if (a.dashCd > 0) a.dashCd = Math.max(0, a.dashCd - dt * allyPowerMult);
+
+      // Pure Humanoid Ace (Lv.2+): Sovereign Resonance heals nearby beast allies by 3% max HP every 3s
+      if (reactorActive && a.passiveId === 'sovereign_resonance' && (a.lv || 1) >= FORM_UNLOCK_LEVEL) {
+        a.aceResonanceTick = (a.aceResonanceTick || 3) - dt;
+        if (a.aceResonanceTick <= 0) {
+          a.aceResonanceTick = 3.0;
+          for (const mate of this.allies) {
+            if (mate.hp > 0 && mate.hp < mate.maxHp && mate.isBeast && Math.abs(mate.x - a.x) <= 260) {
+              const heal = Math.max(3, Math.round(mate.maxHp * 0.03));
+              mate.hp = Math.min(mate.maxHp, mate.hp + heal);
+            }
+          }
+        }
+      }
+      if (a.burnTimer > 0 && a.hp > 0) {
+        a.burnTimer = Math.max(0, a.burnTimer - dt);
+        a.burnTick = (a.burnTick || 0.5) - dt;
+        if (a.burnTick <= 0) {
+          a.burnTick = 0.5;
+          this.damageAlly(a, Math.max(4, Math.round((a.burnDps || 10) * 0.5)));
+          this.spawnExplosion(a.x, unitY(a, gy, ay, 34, 12), '#f25c19', 3);
+          if (a.hp <= 0) continue;
+        }
+      }
+
+      if (a.kbTimer > 0) {
+        a.kbTimer = Math.max(0, a.kbTimer - dt);
+        const prog = 1 - a.kbTimer / a.kbDuration;
+        a.x = Math.max(42, Math.min(955, a.x + a.kbVx * dt));
+        a.kbZ = Math.sin(prog * Math.PI) * a.kbHeight;
+        a.kbRot = -Math.sin(prog * Math.PI) * 0.45;
+        if (a.kbTimer === 0) {
+          a.kbZ = 0;
+          a.kbRot = 0;
+        }
+        continue;
+      }
+
+      if (a.freezeTimer > 0) {
+        a.freezeTimer = Math.max(0, a.freezeTimer - dt);
+        continue;
+      }
+
+      const windAllyAspd = this.windState && this.windState.dir === 1 && a.flying ? 1.22 : 1.0;
+      const windAllyMove = !this.windState
+        ? 1.0
+        : this.windState.dir === 1
+          ? (a.flying ? 1.25 : 1.2)
+          : this.windState.dir === -1
+            ? (a.flying ? 1.0 : 0.76)
+            : 1.0;
+      const unitAspdMult =
+        aspdMult *
+        windAllyAspd *
+        (a.beastFrenzyTimer > 0 ? 1.25 : 1.0) *
+        (a.linkHasteTimer > 0 ? 1.18 : 1.0) *
+        (a.shockTimer > 0 ? 0.55 : 1.0);
+      const shockMoveMult = (a.shockTimer > 0 ? 0.7 : 1.0) * windAllyMove;
+      if (a.attackCd > 0) a.attackCd -= dt * unitAspdMult * allyPowerMult;
+      if (a.diveCd > 0) a.diveCd = Math.max(0, a.diveCd - dt * allyPowerMult);
+      if (a.diveAnim > 0) a.diveAnim = Math.max(0, a.diveAnim - dt * 2.8);
+      if (a.isCombiner && a.signatureCd > 0) {
+        a.signatureCd = Math.max(0, a.signatureCd - dt * allyPowerMult);
+      }
+
+      // Allied Combiner periodic signature burst (gated by active typing reactor!)
+      if (reactorActive && a.isCombiner && a.signatureCd <= 0) {
+        const sigTarget = this.findNearestEnemy(a.x, Math.max(a.range + 90, 240), a.antiAir || a.typeId === 'combine_aegisblade', false);
+        if (sigTarget) {
+          a.signatureCd = 5.6;
+          a.attackAnim = 1;
+          this.triggerCombinerSignature(a, sigTarget);
+        }
+      }
+
+      // Saber Signature Form: Blink-Dash past frontline straight to backline artillery / boss!
+      if (reactorActive && a.typeId === 'saber' && a.dashCd <= 0) {
+        const backTarget = this.findBacklineEnemy(a.x, 360);
+        if (backTarget && backTarget.x - a.x > 72) {
+          const destX = Math.max(60, Math.min(925, backTarget.x - 30));
+          this.recordAfterimages(a, destX);
+          a.x = destX;
+          a.dashCd = 4.5;
+          a.attackCd = a.attackInterval * 0.8;
+          a.attackAnim = 1;
+          if (a.evoStage >= 1) a.invulnTimer = Math.max(a.invulnTimer, 0.75);
+          sound.slash();
+          const dashDmg = Math.round(a.atk * this.getAceAuraMult(a) * 1.35);
+          pushCapped(this.slashes, { x: backTarget.x - 6, y: gy - 36, dir: 1, radius: 46, color: '#67e8f9', accent: '#ef4444', life: 0.22, maxLife: 0.22 }, MAX_SLASHES);
+          this.enemies.forEach((e) => {
+            if (e.hp > 0 && !e.flying && Math.abs(e.x - backTarget.x) <= 68) {
+              this.damageEnemy(e, dashDmg, '#67e8f9', false);
+              if (e.hp <= 0 && a.evoStage >= 2) {
+                a.dashCd = Math.min(a.dashCd, 0.6);
+              }
+            }
+          });
+          // Pure Humanoid Saber (Lv.2+): Assault Link grants nearby allies +18% attack speed for 3.5s
+          if (a.passiveId === 'assault_link' && (a.lv || 1) >= FORM_UNLOCK_LEVEL) {
+            for (const mate of this.allies) {
+              if (mate.hp > 0 && Math.abs(mate.x - a.x) <= 180) {
+                mate.linkHasteTimer = Math.max(mate.linkHasteTimer || 0, 3.5);
+              }
+            }
+          }
+          continue;
+        }
+        // Throttle retry scans when no backline target is in dash range
+        a.dashCd = 0.25;
+      }
+
+      // Beam & Railcannon Combiner prioritize flying targets first!
+      let target = null;
+      if (a.typeId === 'beam' || a.typeId === 'combine_railcannon') {
+        target = this.findNearestEnemy(a.x, a.range, true, true) || this.findNearestEnemy(a.x, a.range, true, false);
+      } else {
+        target = this.findNearestEnemy(a.x, a.range, a.antiAir, false);
+      }
+      const canHitEnemyBase = 955 - a.x <= a.range;
+
+      if (target || canHitEnemyBase) {
+        if (a.attackCd <= 0) {
+          a.attackCd = a.attackInterval;
+          a.attackAnim = 1;
+          if (target) {
+            this.performAllyAttack(a, target);
+          } else {
+            this.performAllyBaseAttack(a);
+          }
+        }
+      } else {
+        a.x = Math.min(955, a.x + a.speed * allyPowerMult * shockMoveMult * dt);
+      }
+    }
+  }
+
+  stepBoss(e, dt, gy, aliveAllyCount) {
+    const bossSwarmRate =
+      aliveAllyCount >= this.swarmThreshold
+        ? 1 + (aliveAllyCount - this.swarmThreshold + 1) * (0.15 + (this.stageTier - 1) * 0.05)
+        : 1;
+    if (!e.charging) {
+      e.chargeTimer -= dt * bossSwarmRate * (e.enraged ? 1.25 : 1);
+      if (e.chargeTimer <= 0) {
+        e.charging = true;
+        e.chargeRemaining = e.enraged ? Math.max(6.2, e.chargeDuration - 1.5) : e.chargeDuration;
+        const isLockedHere = this.lockedTarget?.kind === 'enemy' && this.lockedTarget.uid === e.uid;
+        if (!isLockedHere || !e.prompt || e.prompt.progress === 0) {
+          const { lang, difficulty } = this.save.settings;
+          const used = this.getUsedFirstCodes({ kind: 'enemy', uid: e.uid });
+          e.prompt = generateUniquePrompt(lang, difficulty, 3, used, true, {
+            keyStats: this.save.keyStats,
+            zone: this.save.settings?.typingZone || 'all',
+          });
+        }
+        sound.bossSpawn();
+        this.spawnText(e.x, gy - 132, '⚠️ 快破盾！', '#fde047', 20);
+      }
+    } else {
+      e.chargeRemaining -= dt;
+      if (e.chargeRemaining <= 0) {
+        e.charging = false;
+        e.chargeTimer = Math.max(5.5, 9.0 - (this.stageTier - 1) * 0.8);
+        sound.explosion();
+        this.triggerShake(14, 0.34);
+        this.spawnShockwave(e.x, gy - 50, this.isDemon ? '#c026d3' : '#ef4444', 175);
+        if (this.isDemon && e.enraged) {
+          for (let i = 0; i < DEMON_BOSS_BEAM_OFFSETS.length; i++) {
+            const lx = Math.max(80, Math.min(920, e.x + DEMON_BOSS_BEAM_OFFSETS[i]));
+            pushCapped(this.beams, { x1: lx, y1: 12, x2: lx, y2: gy - 12, color: '#e879f9', width: 12, life: 0.32, maxLife: 0.32 }, MAX_BEAMS);
+          }
+        }
+        this.allies.forEach((a) => {
+          if (Math.abs(a.x - e.x) < 280) {
+            this.applyKnockback(a, 'ally', 1.35);
+            this.damageAlly(a, Math.round(e.atk * 1.35), e);
+          }
+        });
+        if (this.stageTier >= 2) {
+          const summonType = this.stage.yokaiOnly
+            ? (this.isDemon ? 'kamaitachi' : 'chochin')
+            : (this.stageTier >= 3 ? 'ufo' : 'runner');
+          this.spawnEnemy(summonType);
+        }
+        this.spawnText(e.x, gy - 115, '💢 魔王震波！', '#f87171', 20);
+      }
+    }
+  }
+
+  stepEnemies(dt, gy, ay) {
+    const aliveAllyCount = this._aliveAllyCount;
+    const lanternCount = this.getActiveLanternCount();
+    const enemySnapshot = [...this.enemies];
+    for (const e of enemySnapshot) {
+      if (e.hp <= 0) continue;
+      if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt * 3.4);
+      decTimers(e, ENEMY_TIMER_KEYS, dt);
+      if (e.burnTimer > 0 && e.hp > 0) {
+        e.burnTimer = Math.max(0, e.burnTimer - dt);
+        e.burnTick = (e.burnTick || 0.5) - dt;
+        if (e.burnTick <= 0) {
+          e.burnTick += 0.5;
+          const tickDmg = Math.max(1, Math.round((e.burnDps || 10) * 0.5));
+          this.damageEnemy(e, tickDmg, '#fb923c', false);
+          this.spawnExplosion(e.x, unitY(e, gy, ay, 24, 0), '#fb923c', 2);
+          if (e.hp <= 0) continue;
+        }
+      }
+
+      if (e.kbTimer > 0) {
+        e.kbTimer = Math.max(0, e.kbTimer - dt);
+        const prog = 1 - e.kbTimer / e.kbDuration;
+        e.x = Math.max(45, Math.min(955, e.x + e.kbVx * dt));
+        e.kbZ = Math.sin(prog * Math.PI) * e.kbHeight;
+        e.kbRot = Math.sin(prog * Math.PI) * 0.45;
+        if (e.kbTimer === 0) {
+          e.kbZ = 0;
+          e.kbRot = 0;
+        }
+        continue;
+      }
+
+      if (e.merging) {
+        continue;
+      }
+
+      if (e.ccImmuneTimer > 0) {
+        e.ccImmuneTimer = Math.max(0, e.ccImmuneTimer - dt);
+      }
+      if (e.immuneTextCd > 0) {
+        e.immuneTextCd = Math.max(0, e.immuneTextCd - dt);
+      }
+
+      if (e.freezeTimer > 0) {
+        if (e.possessing) this.interruptPossession(e, '❄️ 冰凍打斷！');
+        e.freezeTimer = Math.max(0, e.freezeTimer - dt);
+        if (e.freezeTimer === 0 && e.wasFrozen) {
+          e.wasFrozen = false;
+          e.ccImmuneTimer = e.isBoss ? 5.0 : 3.5;
+        }
+        continue;
+      }
+      if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
+      const windEnemyMove = !this.windState || e.flying
+        ? 1.0
+        : this.windState.dir === 1
+          ? 0.85
+          : this.windState.dir === -1
+            ? 1.16
+            : 1.0;
+      const lanternMoveMult = lanternCount > 0 && e.isYokai ? (1 + Math.min(2, lanternCount) * 0.14) : 1.0;
+      const lanternAspdMult = lanternCount > 0 && e.isYokai ? (1 + Math.min(2, lanternCount) * 0.12) : 1.0;
+      const speedMult = (e.slowTimer > 0 ? 0.52 : 1.0) * windEnemyMove * lanternMoveMult;
+      if (e.attackCd > 0) e.attackCd -= dt * (e.slowTimer > 0 ? 0.52 : 1.0) * lanternAspdMult;
+      if (e.blinkCd > 0) e.blinkCd = Math.max(0, e.blinkCd - dt * speedMult);
+      if (e.possessCd > 0) e.possessCd = Math.max(0, e.possessCd - dt);
+
+      // Menreiki 3-second Possession Chant: hold position & channel until complete or interrupted!
+      if (e.possessing) {
+        const targetAlly = this.allies.find((a) => a.uid === e.possessTargetUid && a.hp > 0);
+        if (!targetAlly) {
+          e.possessing = false;
+          e.possessTargetUid = null;
+          e.possessTimer = 0;
+          e.possessCd = 1.4;
+          this.syncTargetPrompts();
+        } else {
+          e.possessTimer = Math.max(0, e.possessTimer - dt);
+          if (e.possessTimer <= 0) {
+            this.completePossession(e, targetAlly);
+          }
+          continue;
+        }
+      } else if (e.possessCastDuration > 0 && e.possessCd <= 0 && e.x <= 910) {
+        const targetAlly = this.findPossessTarget(e);
+        if (targetAlly) {
+          e.possessing = true;
+          e.possessTargetUid = targetAlly.uid;
+          e.possessTimer = e.possessCastDuration;
+          const ey = (e.flying ? ay : gy) - 34;
+          sound.possessChant();
+          this.spawnShockwave(e.x, ey, '#c06cff', 56);
+          this.spawnText(e.x, ey - 48, '🔮 念咒附身！', '#e9d5ff', 17);
+          this.syncTargetPrompts();
+          continue;
+        }
+      }
+
+      // Yokai Blink-Step (閃身步): leaps cleanly past 1 frontline ally to flank the backline!
+      if (e.blinkStepPx > 0 && e.blinkCd <= 0 && !e.flying) {
+        const frontBlocker = this.findNearestAlly(e.x, e.range + 28, false);
+        if (frontBlocker && frontBlocker.x > 118) {
+          const destX = Math.max(68, Math.min(frontBlocker.x - 46, e.x - e.blinkStepPx));
+          if (destX < frontBlocker.x - 16) {
+            this.recordEnemyAfterimages(e, destX);
+            this.spawnShockwave(e.x, gy - 26, e.accent || '#fbbf24', 36);
+            e.x = destX;
+            e.blinkCd = e.blinkCooldown || 5.8;
+            e.attackCd = Math.min(e.attackCd, 0.28);
+            sound.slash();
+            this.spawnShockwave(destX, gy - 26, e.accent || '#9ae62e', 34);
+            this.spawnText(destX, gy - 68, '💨 閃身步！', e.accent || '#fbbf24', 15);
+            continue;
+          }
+        }
+      }
+
+      // Boss Red-Ring Shield QTE fused directly onto Boss head prompt!
+      if (e.isBoss) {
+        this.stepBoss(e, dt, gy, aliveAllyCount);
+      }
+
+      // Ground melee beasts cannot hit flying Funnel mechas!
+      const canHitAirAllies = e.flying || e.range >= 100 || e.isBoss;
+      const rangedTarget = this.findNearestAlly(e.x, e.range, canHitAirAllies);
+      const canHitPlayerBase = e.x - 42 <= e.range;
+
+      if (rangedTarget || canHitPlayerBase) {
+        if (e.attackCd <= 0) {
+          e.attackCd = e.attackInterval;
+          e.attackAnim = 1;
+          this.performEnemyAttack(e, rangedTarget, gy, ay);
+        }
+      } else {
+        e.x = Math.max(42, e.x - e.speed * speedMult * dt);
+      }
+    }
+  }
+
+  stepVfx(dt) {
+    // Enforce hard caps on peak burst arrays before ticking
+    if (this.beams.length > MAX_BEAMS) this.beams.length = MAX_BEAMS;
+    if (this.shockwaves.length > MAX_SHOCKWAVES) this.shockwaves.length = MAX_SHOCKWAVES;
+    if (this.chainArcs.length > MAX_CHAIN_ARCS) this.chainArcs.length = MAX_CHAIN_ARCS;
+    if (this.slashes.length > MAX_SLASHES) this.slashes.length = MAX_SLASHES;
+    if (this.afterimages.length > MAX_AFTERIMAGES) this.afterimages.length = MAX_AFTERIMAGES;
+
+    for (let i = 0; i < this.beams.length; i++) this.beams[i].life -= dt;
+    compactInPlace(this.beams, (b) => b.life > 0);
+
+    for (let i = 0; i < this.slashes.length; i++) this.slashes[i].life -= dt;
+    compactInPlace(this.slashes, (sl) => sl.life > 0);
+
+    for (let i = 0; i < this.shockwaves.length; i++) this.shockwaves[i].life -= dt;
+    compactInPlace(this.shockwaves, (sw) => sw.life > 0);
+
+    for (let i = 0; i < this.chainArcs.length; i++) this.chainArcs[i].life -= dt;
+    compactInPlace(this.chainArcs, (ca) => ca.life > 0);
+
+    for (let i = 0; i < this.afterimages.length; i++) this.afterimages[i].life -= dt;
+    compactInPlace(this.afterimages, (ai) => ai.life > 0);
+
+    for (let i = 0; i < this.muzzleFlashes.length; i++) this.muzzleFlashes[i].life -= dt;
+    compactInPlace(this.muzzleFlashes, (mf) => mf.life > 0);
+
+    for (let i = 0; i < this.energyOrbs.length; i++) {
+      this.energyOrbs[i].t += dt / this.energyOrbs[i].duration;
+    }
+    compactInPlace(this.energyOrbs, (orb) => orb.t < 1);
+
+    for (let i = 0; i < this.demonShards.length; i++) {
+      const sh = this.demonShards[i];
+      sh.x += sh.vx * dt;
+      sh.y += sh.vy * dt;
+      sh.vy += 320 * dt;
+      sh.rot += sh.vRot * dt;
+      sh.life -= dt;
+    }
+    compactInPlace(this.demonShards, (sh) => sh.life > 0);
+
+    for (let i = 0; i < this.particles.length; i++) {
+      const pt = this.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += 240 * dt;
+      pt.life -= dt;
+    }
+    compactInPlace(this.particles, (pt) => pt.life > 0);
+
+    for (let i = 0; i < this.floatingTexts.length; i++) {
+      const ft = this.floatingTexts[i];
+      ft.y -= 32 * dt;
+      ft.life -= dt;
+    }
+    compactInPlace(this.floatingTexts, (ft) => ft.life > 0);
+  }
+
   update(dt) {
+    const activeAtStart = this.running;
+
     if (this.cannonCutin) {
       this.cannonCutin.timer = Math.max(0, this.cannonCutin.timer - dt);
       if (this.cannonCutin.timer <= 0) {
@@ -3374,16 +3894,7 @@ export class BattleEngine {
         this.enemyCannonCutin = null;
       }
     }
-    if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
-    if (this.feverTimer > 0) this.feverTimer = Math.max(0, this.feverTimer - dt);
-    if (this.redOverdriveTimer > 0) this.redOverdriveTimer = Math.max(0, this.redOverdriveTimer - dt);
-    if (this.cannonFrenzyTimer > 0) this.cannonFrenzyTimer = Math.max(0, this.cannonFrenzyTimer - dt);
-    if (this.overflowTriggerCd > 0) this.overflowTriggerCd = Math.max(0, this.overflowTriggerCd - dt);
-    if (this.cappedBarrageCd > 0) this.cappedBarrageCd = Math.max(0, this.cappedBarrageCd - dt);
-    if (this.enemyBaseHitFlash > 0) this.enemyBaseHitFlash = Math.max(0, this.enemyBaseHitFlash - dt);
-    if (this.playerBaseHitFlash > 0) this.playerBaseHitFlash = Math.max(0, this.playerBaseHitFlash - dt);
-    if (this.reactorTimer > 0) this.reactorTimer = Math.max(0, this.reactorTimer - dt);
-    if (this.combineCooldown > 0) this.combineCooldown = Math.max(0, this.combineCooldown - dt);
+    decTimers(this, GLOBAL_TIMER_KEYS, dt);
     if (this.combineBanner) {
       this.combineBanner.timer = Math.max(0, this.combineBanner.timer - dt);
       if (this.combineBanner.timer <= 0) this.combineBanner = null;
@@ -3541,164 +4052,16 @@ export class BattleEngine {
       }
     }
 
-    // Update Allies (drop into low-power standby when pilot stops typing for > 6.5s)
-    const a1Rank = this.talentRank('a1');
-    const redBonus = a1Rank === 1 ? 1.15 : a1Rank === 2 ? 1.25 : a1Rank >= 3 ? 1.35 : 1.3;
-    const aspdMult =
-      this.spdAspdMult *
-      (this.redOverdriveTimer > 0 ? redBonus : 1.0) *
-      (this.feverTimer > 0 ? 1.25 : 1.0) *
-      (this.cannonFrenzyTimer > 0 ? 1.35 : 1.0);
-    const allyPowerMult = reactorActive ? 1.0 : 0.2;
     const gy = this.renderer?.groundY || 320;
     const ay = this.renderer?.airY || 145;
 
-    for (const a of this.allies) {
-      if (a.merging) continue;
-      if (a.attackAnim > 0) a.attackAnim = Math.max(0, a.attackAnim - dt * 3.4);
-      if (a.hitFlash > 0) a.hitFlash = Math.max(0, a.hitFlash - dt);
-      if (a.overdriveTimer > 0) a.overdriveTimer = Math.max(0, a.overdriveTimer - dt);
-      if (a.invulnTimer > 0) a.invulnTimer = Math.max(0, a.invulnTimer - dt);
-      if (a.dashCd > 0) a.dashCd = Math.max(0, a.dashCd - dt * allyPowerMult);
-      if (a.counterCd > 0) a.counterCd = Math.max(0, a.counterCd - dt);
-      if (a.guardTextCd > 0) a.guardTextCd = Math.max(0, a.guardTextCd - dt);
-      if (a.statusTextCd > 0) a.statusTextCd = Math.max(0, a.statusTextCd - dt);
-      if (a.defBreakTimer > 0) a.defBreakTimer = Math.max(0, a.defBreakTimer - dt);
-      if (a.shockTimer > 0) a.shockTimer = Math.max(0, a.shockTimer - dt);
-      if (a.beastFrenzyTimer > 0) a.beastFrenzyTimer = Math.max(0, a.beastFrenzyTimer - dt);
-      if (a.linkHasteTimer > 0) a.linkHasteTimer = Math.max(0, a.linkHasteTimer - dt);
+    this._refreshFrameAllyCache();
 
-      // Pure Humanoid Ace (Lv.2+): Sovereign Resonance heals nearby beast allies by 3% max HP every 3s
-      if (reactorActive && a.passiveId === 'sovereign_resonance' && (a.lv || 1) >= FORM_UNLOCK_LEVEL) {
-        a.aceResonanceTick = (a.aceResonanceTick || 3) - dt;
-        if (a.aceResonanceTick <= 0) {
-          a.aceResonanceTick = 3.0;
-          for (const mate of this.allies) {
-            if (mate.hp > 0 && mate.hp < mate.maxHp && mate.isBeast && Math.abs(mate.x - a.x) <= 260) {
-              const heal = Math.max(3, Math.round(mate.maxHp * 0.03));
-              mate.hp = Math.min(mate.maxHp, mate.hp + heal);
-            }
-          }
-        }
-      }
-      if (a.burnTimer > 0 && a.hp > 0) {
-        a.burnTimer = Math.max(0, a.burnTimer - dt);
-        a.burnTick = (a.burnTick || 0.5) - dt;
-        if (a.burnTick <= 0) {
-          a.burnTick = 0.5;
-          this.damageAlly(a, Math.max(4, Math.round((a.burnDps || 10) * 0.5)));
-          const burnY = a.flying ? ay - 12 : gy - 34;
-          this.spawnExplosion(a.x, burnY, '#f25c19', 3);
-          if (a.hp <= 0) continue;
-        }
-      }
-
-      if (a.kbTimer > 0) {
-        a.kbTimer = Math.max(0, a.kbTimer - dt);
-        const prog = 1 - a.kbTimer / a.kbDuration;
-        a.x = Math.max(42, Math.min(955, a.x + a.kbVx * dt));
-        a.kbZ = Math.sin(prog * Math.PI) * a.kbHeight;
-        a.kbRot = -Math.sin(prog * Math.PI) * 0.45;
-        if (a.kbTimer === 0) {
-          a.kbZ = 0;
-          a.kbRot = 0;
-        }
-        continue;
-      }
-
-      if (a.freezeTimer > 0) {
-        a.freezeTimer = Math.max(0, a.freezeTimer - dt);
-        continue;
-      }
-
-      const windAllyAspd = this.windState && this.windState.dir === 1 && a.flying ? 1.22 : 1.0;
-      const windAllyMove = !this.windState
-        ? 1.0
-        : this.windState.dir === 1
-          ? (a.flying ? 1.25 : 1.2)
-          : this.windState.dir === -1
-            ? (a.flying ? 1.0 : 0.76)
-            : 1.0;
-      const unitAspdMult =
-        aspdMult *
-        windAllyAspd *
-        (a.beastFrenzyTimer > 0 ? 1.25 : 1.0) *
-        (a.linkHasteTimer > 0 ? 1.18 : 1.0) *
-        (a.shockTimer > 0 ? 0.55 : 1.0);
-      const shockMoveMult = (a.shockTimer > 0 ? 0.7 : 1.0) * windAllyMove;
-      if (a.attackCd > 0) a.attackCd -= dt * unitAspdMult * allyPowerMult;
-      if (a.diveCd > 0) a.diveCd = Math.max(0, a.diveCd - dt * allyPowerMult);
-      if (a.diveAnim > 0) a.diveAnim = Math.max(0, a.diveAnim - dt * 2.8);
-      if (a.isCombiner && a.signatureCd > 0) {
-        a.signatureCd = Math.max(0, a.signatureCd - dt * allyPowerMult);
-      }
-
-      // Allied Combiner periodic signature burst (gated by active typing reactor!)
-      if (reactorActive && a.isCombiner && a.signatureCd <= 0) {
-        const sigTarget = this.findNearestEnemy(a.x, Math.max(a.range + 90, 240), a.antiAir || a.typeId === 'combine_aegisblade', false);
-        if (sigTarget) {
-          a.signatureCd = 5.6;
-          a.attackAnim = 1;
-          this.triggerCombinerSignature(a, sigTarget);
-        }
-      }
-
-      // Saber Signature Form: Blink-Dash past frontline straight to backline artillery / boss!
-      if (reactorActive && a.typeId === 'saber' && a.dashCd <= 0) {
-        const backTarget = this.findBacklineEnemy(a.x, 360);
-        if (backTarget && backTarget.x - a.x > 72) {
-          const destX = Math.max(60, Math.min(925, backTarget.x - 30));
-          this.recordAfterimages(a, destX);
-          a.x = destX;
-          a.dashCd = 4.5;
-          a.attackCd = a.attackInterval * 0.8;
-          a.attackAnim = 1;
-          if (a.evoStage >= 1) a.invulnTimer = Math.max(a.invulnTimer, 0.75);
-          sound.slash();
-          const dashDmg = Math.round(a.atk * this.getAceAuraMult(a) * 1.35);
-          this.slashes.push({ x: backTarget.x - 6, y: gy - 36, dir: 1, radius: 46, color: '#67e8f9', accent: '#ef4444', life: 0.22, maxLife: 0.22 });
-          this.enemies.forEach((e) => {
-            if (e.hp > 0 && !e.flying && Math.abs(e.x - backTarget.x) <= 68) {
-              this.damageEnemy(e, dashDmg, '#67e8f9', false);
-              if (e.hp <= 0 && a.evoStage >= 2) {
-                a.dashCd = Math.min(a.dashCd, 0.6);
-              }
-            }
-          });
-          // Pure Humanoid Saber (Lv.2+): Assault Link grants nearby allies +18% attack speed for 3.5s
-          if (a.passiveId === 'assault_link' && (a.lv || 1) >= FORM_UNLOCK_LEVEL) {
-            for (const mate of this.allies) {
-              if (mate.hp > 0 && Math.abs(mate.x - a.x) <= 180) {
-                mate.linkHasteTimer = Math.max(mate.linkHasteTimer || 0, 3.5);
-              }
-            }
-          }
-          continue;
-        }
-      }
-
-      // Beam & Railcannon Combiner prioritize flying targets first!
-      let target = null;
-      if (a.typeId === 'beam' || a.typeId === 'combine_railcannon') {
-        target = this.findNearestEnemy(a.x, a.range, true, true) || this.findNearestEnemy(a.x, a.range, true, false);
-      } else {
-        target = this.findNearestEnemy(a.x, a.range, a.antiAir, false);
-      }
-      const canHitEnemyBase = 955 - a.x <= a.range;
-
-      if (target || canHitEnemyBase) {
-        if (a.attackCd <= 0) {
-          a.attackCd = a.attackInterval;
-          a.attackAnim = 1;
-          if (target) {
-            this.performAllyAttack(a, target);
-          } else {
-            this.performAllyBaseAttack(a);
-          }
-        }
-      } else {
-        a.x = Math.min(955, a.x + a.speed * allyPowerMult * shockMoveMult * dt);
-      }
+    // Update Allies (drop into low-power standby when pilot stops typing for > 6.5s)
+    this.stepAllies(dt, reactorActive, gy, ay);
+    if (activeAtStart && !this.running) {
+      this._frameCacheValid = false;
+      return;
     }
 
     // Update Fire Zones (Missile & a2b Scorched Earth)
@@ -3720,7 +4083,11 @@ export class BattleEngine {
         }
       }
     }
-    this.fireZones = this.fireZones.filter((z) => z.life > 0);
+    compactInPlace(this.fireZones, (z) => z.life > 0);
+    if (activeAtStart && !this.running) {
+      this._frameCacheValid = false;
+      return;
+    }
 
     // Update Demon Enemy Lava Fire Zones (from Demon Artillery molten meteors)
     for (const ez of this.enemyFireZones) {
@@ -3735,197 +4102,17 @@ export class BattleEngine {
         }
       }
     }
-    this.enemyFireZones = this.enemyFireZones.filter((ez) => ez.life > 0);
+    compactInPlace(this.enemyFireZones, (ez) => ez.life > 0);
+    if (activeAtStart && !this.running) {
+      this._frameCacheValid = false;
+      return;
+    }
 
-    // Update Enemies (snapshot list so possession conversion can safely append)
-    const enemySnapshot = [...this.enemies];
-    for (const e of enemySnapshot) {
-      if (e.hp <= 0) continue;
-      if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt * 3.4);
-      if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
-      if (e.markedTimer > 0) e.markedTimer = Math.max(0, e.markedTimer - dt);
-      if (e.armorBreakTimer > 0) e.armorBreakTimer = Math.max(0, e.armorBreakTimer - dt);
-      if (e.wildPressureTimer > 0) e.wildPressureTimer = Math.max(0, e.wildPressureTimer - dt);
-      if (e.burnTimer > 0 && e.hp > 0) {
-        e.burnTimer = Math.max(0, e.burnTimer - dt);
-        e.burnTick = (e.burnTick || 0.5) - dt;
-        if (e.burnTick <= 0) {
-          e.burnTick += 0.5;
-          const tickDmg = Math.max(1, Math.round((e.burnDps || 10) * 0.5));
-          this.damageEnemy(e, tickDmg, '#fb923c', false);
-          this.spawnExplosion(e.x, (e.flying ? (this.renderer?.airY || 145) : (this.renderer?.groundY || 320) - 24), '#fb923c', 2);
-          if (e.hp <= 0) continue;
-        }
-      }
-
-      if (e.kbTimer > 0) {
-        e.kbTimer = Math.max(0, e.kbTimer - dt);
-        const prog = 1 - e.kbTimer / e.kbDuration;
-        e.x = Math.max(45, Math.min(955, e.x + e.kbVx * dt));
-        e.kbZ = Math.sin(prog * Math.PI) * e.kbHeight;
-        e.kbRot = Math.sin(prog * Math.PI) * 0.45;
-        if (e.kbTimer === 0) {
-          e.kbZ = 0;
-          e.kbRot = 0;
-        }
-        continue;
-      }
-
-      if (e.merging) {
-        continue;
-      }
-
-      if (e.ccImmuneTimer > 0) {
-        e.ccImmuneTimer = Math.max(0, e.ccImmuneTimer - dt);
-      }
-      if (e.immuneTextCd > 0) {
-        e.immuneTextCd = Math.max(0, e.immuneTextCd - dt);
-      }
-
-      if (e.freezeTimer > 0) {
-        if (e.possessing) this.interruptPossession(e, '❄️ 冰凍打斷！');
-        e.freezeTimer = Math.max(0, e.freezeTimer - dt);
-        if (e.freezeTimer === 0 && e.wasFrozen) {
-          e.wasFrozen = false;
-          e.ccImmuneTimer = e.isBoss ? 5.0 : 3.5;
-        }
-        continue;
-      }
-      if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
-      const windEnemyMove = !this.windState || e.flying
-        ? 1.0
-        : this.windState.dir === 1
-          ? 0.85
-          : this.windState.dir === -1
-            ? 1.16
-            : 1.0;
-      const lanternCount = this.getActiveLanternCount();
-      const lanternMoveMult = lanternCount > 0 && e.isYokai ? (1 + Math.min(2, lanternCount) * 0.14) : 1.0;
-      const lanternAspdMult = lanternCount > 0 && e.isYokai ? (1 + Math.min(2, lanternCount) * 0.12) : 1.0;
-      const speedMult = (e.slowTimer > 0 ? 0.52 : 1.0) * windEnemyMove * lanternMoveMult;
-      if (e.attackCd > 0) e.attackCd -= dt * (e.slowTimer > 0 ? 0.52 : 1.0) * lanternAspdMult;
-      if (e.blinkCd > 0) e.blinkCd = Math.max(0, e.blinkCd - dt * speedMult);
-      if (e.possessCd > 0) e.possessCd = Math.max(0, e.possessCd - dt);
-
-      // Menreiki 3-second Possession Chant: hold position & channel until complete or interrupted!
-      if (e.possessing) {
-        const targetAlly = this.allies.find((a) => a.uid === e.possessTargetUid && a.hp > 0);
-        if (!targetAlly) {
-          e.possessing = false;
-          e.possessTargetUid = null;
-          e.possessTimer = 0;
-          e.possessCd = 1.4;
-          this.syncTargetPrompts();
-        } else {
-          e.possessTimer = Math.max(0, e.possessTimer - dt);
-          if (e.possessTimer <= 0) {
-            this.completePossession(e, targetAlly);
-          }
-          continue;
-        }
-      } else if (e.possessCastDuration > 0 && e.possessCd <= 0 && e.x <= 910) {
-        const targetAlly = this.findPossessTarget(e);
-        if (targetAlly) {
-          e.possessing = true;
-          e.possessTargetUid = targetAlly.uid;
-          e.possessTimer = e.possessCastDuration;
-          const ey = (e.flying ? ay : gy) - 34;
-          sound.possessChant();
-          this.spawnShockwave(e.x, ey, '#c06cff', 56);
-          this.spawnText(e.x, ey - 48, '🔮 念咒附身！', '#e9d5ff', 17);
-          this.syncTargetPrompts();
-          continue;
-        }
-      }
-
-      // Yokai Blink-Step (閃身步): leaps cleanly past 1 frontline ally to flank the backline!
-      if (e.blinkStepPx > 0 && e.blinkCd <= 0 && !e.flying) {
-        const frontBlocker = this.findNearestAlly(e.x, e.range + 28, false);
-        if (frontBlocker && frontBlocker.x > 118) {
-          const destX = Math.max(68, Math.min(frontBlocker.x - 46, e.x - e.blinkStepPx));
-          if (destX < frontBlocker.x - 16) {
-            this.recordEnemyAfterimages(e, destX);
-            this.spawnShockwave(e.x, gy - 26, e.accent || '#fbbf24', 36);
-            e.x = destX;
-            e.blinkCd = e.blinkCooldown || 5.8;
-            e.attackCd = Math.min(e.attackCd, 0.28);
-            sound.slash();
-            this.spawnShockwave(destX, gy - 26, e.accent || '#9ae62e', 34);
-            this.spawnText(destX, gy - 68, '💨 閃身步！', e.accent || '#fbbf24', 15);
-            continue;
-          }
-        }
-      }
-
-      // Boss Red-Ring Shield QTE fused directly onto Boss head prompt!
-      if (e.isBoss) {
-        const aliveAllyCount = this.allies.filter((a) => a.hp > 0).length;
-        const bossSwarmRate =
-          aliveAllyCount >= this.swarmThreshold
-            ? 1 + (aliveAllyCount - this.swarmThreshold + 1) * (0.15 + (this.stageTier - 1) * 0.05)
-            : 1;
-        if (!e.charging) {
-          e.chargeTimer -= dt * bossSwarmRate * (e.enraged ? 1.25 : 1);
-          if (e.chargeTimer <= 0) {
-            e.charging = true;
-            e.chargeRemaining = e.enraged ? Math.max(6.2, e.chargeDuration - 1.5) : e.chargeDuration;
-            const isLockedHere = this.lockedTarget?.kind === 'enemy' && this.lockedTarget.uid === e.uid;
-            if (!isLockedHere || !e.prompt || e.prompt.progress === 0) {
-              const { lang, difficulty } = this.save.settings;
-              const used = this.getUsedFirstCodes({ kind: 'enemy', uid: e.uid });
-              e.prompt = generateUniquePrompt(lang, difficulty, 3, used, true, {
-                keyStats: this.save.keyStats,
-                zone: this.save.settings?.typingZone || 'all',
-              });
-            }
-            sound.bossSpawn();
-            this.spawnText(e.x, gy - 132, '⚠️ 快破盾！', '#fde047', 20);
-          }
-        } else {
-          e.chargeRemaining -= dt;
-          if (e.chargeRemaining <= 0) {
-            e.charging = false;
-            e.chargeTimer = Math.max(5.5, 9.0 - (this.stageTier - 1) * 0.8);
-            sound.explosion();
-            this.triggerShake(14, 0.34);
-            this.spawnShockwave(e.x, gy - 50, this.isDemon ? '#c026d3' : '#ef4444', 175);
-            if (this.isDemon && e.enraged) {
-              for (const ox of [-140, -50, 40]) {
-                const lx = Math.max(80, Math.min(920, e.x + ox));
-                this.beams.push({ x1: lx, y1: 12, x2: lx, y2: gy - 12, color: '#e879f9', width: 12, life: 0.32, maxLife: 0.32 });
-              }
-            }
-            this.allies.forEach((a) => {
-              if (Math.abs(a.x - e.x) < 280) {
-                this.applyKnockback(a, 'ally', 1.35);
-                this.damageAlly(a, Math.round(e.atk * 1.35), e);
-              }
-            });
-            if (this.stageTier >= 2) {
-              const summonType = this.stage.yokaiOnly
-                ? (this.isDemon ? 'kamaitachi' : 'chochin')
-                : (this.stageTier >= 3 ? 'ufo' : 'runner');
-              this.spawnEnemy(summonType);
-            }
-            this.spawnText(e.x, gy - 115, '💢 魔王震波！', '#f87171', 20);
-          }
-        }
-      }
-
-      // Ground melee beasts cannot hit flying Funnel mechas!
-      const canHitAirAllies = e.flying || e.range >= 100 || e.isBoss;
-      const rangedTarget = this.findNearestAlly(e.x, e.range, canHitAirAllies);
-      const canHitPlayerBase = e.x - 42 <= e.range;
-
-      if (rangedTarget || canHitPlayerBase) {
-        if (e.attackCd <= 0) {
-          e.attackCd = e.attackInterval;
-          e.attackAnim = 1;
-          this.performEnemyAttack(e, rangedTarget, gy, ay);
-        }
-      } else {
-        e.x = Math.max(42, e.x - e.speed * speedMult * dt);
-      }
+    // Update Enemies & Bosses
+    this.stepEnemies(dt, gy, ay);
+    if (activeAtStart && !this.running) {
+      this._frameCacheValid = false;
+      return;
     }
 
     // Check & advance Yokai Tri-Fusion (百鬼合體) and Allied Mecha Combiner animations!
@@ -3936,14 +4123,24 @@ export class BattleEngine {
 
     // Enemy Fortress anti-swarm ultimates & super-ultimate
     this.stepEnemyFortressUltimate(dt);
+    if (activeAtStart && !this.running) {
+      this._frameCacheValid = false;
+      return;
+    }
 
     // Update Parabolic Projectiles & trigger impact on arrival!
     this.updateProjectiles(dt);
+    if (activeAtStart && !this.running) {
+      this._frameCacheValid = false;
+      return;
+    }
 
     // Cleanup dead units & resync target tags
     const prevEnemyCount = this.enemies.length;
-    this.allies = this.allies.filter((a) => a.hp > 0);
-    this.enemies = this.enemies.filter((e) => e.hp > 0);
+    compactInPlace(this.allies, (a) => a.hp > 0);
+    compactInPlace(this.enemies, (e) => e.hp > 0);
+    this._frameCacheValid = false;
+
     if (this.enemies.length !== prevEnemyCount) {
       this.syncTargetPrompts();
     } else if (!this.enemyBasePrompt && this.enemies.length === 0) {
@@ -3951,51 +4148,7 @@ export class BattleEngine {
     }
 
     // Update beams, slashes, shockwaves, chainArcs, afterimages, muzzle flashes, energy orbs, particles, floating texts
-    for (const b of this.beams) b.life -= dt;
-    this.beams = this.beams.filter((b) => b.life > 0);
-
-    for (const sl of this.slashes) sl.life -= dt;
-    this.slashes = this.slashes.filter((sl) => sl.life > 0);
-
-    for (const sw of this.shockwaves) sw.life -= dt;
-    this.shockwaves = this.shockwaves.filter((sw) => sw.life > 0);
-
-    for (const ca of this.chainArcs) ca.life -= dt;
-    this.chainArcs = this.chainArcs.filter((ca) => ca.life > 0);
-
-    for (const ai of this.afterimages) ai.life -= dt;
-    this.afterimages = this.afterimages.filter((ai) => ai.life > 0);
-
-    for (const mf of this.muzzleFlashes) mf.life -= dt;
-    this.muzzleFlashes = this.muzzleFlashes.filter((mf) => mf.life > 0);
-
-    for (const orb of this.energyOrbs) {
-      orb.t += dt / orb.duration;
-    }
-    this.energyOrbs = this.energyOrbs.filter((orb) => orb.t < 1);
-
-    for (const sh of this.demonShards) {
-      sh.x += sh.vx * dt;
-      sh.y += sh.vy * dt;
-      sh.vy += 320 * dt;
-      sh.rot += sh.vRot * dt;
-      sh.life -= dt;
-    }
-    this.demonShards = this.demonShards.filter((sh) => sh.life > 0);
-
-    for (const pt of this.particles) {
-      pt.x += pt.vx * dt;
-      pt.y += pt.vy * dt;
-      pt.vy += 240 * dt;
-      pt.life -= dt;
-    }
-    this.particles = this.particles.filter((pt) => pt.life > 0);
-
-    for (const ft of this.floatingTexts) {
-      ft.y -= 32 * dt;
-      ft.life -= dt;
-    }
-    this.floatingTexts = this.floatingTexts.filter((ft) => ft.life > 0);
+    this.stepVfx(dt);
 
     if (Math.floor(this.time * 10) !== Math.floor((this.time - dt) * 10)) {
       this.emitHud();
@@ -4003,8 +4156,9 @@ export class BattleEngine {
   }
 
   updateProjectiles(dt) {
-    const remaining = [];
-    for (const p of this.projectiles) {
+    let write = 0;
+    for (let i = 0; i < this.projectiles.length; i++) {
+      const p = this.projectiles[i];
       p.elapsed += dt;
       const t = Math.min(1, p.elapsed / p.duration);
       const prevX = p.x;
@@ -4030,10 +4184,11 @@ export class BattleEngine {
       if (t >= 1) {
         this.resolveProjectileImpact(p);
       } else {
-        remaining.push(p);
+        if (write !== i) this.projectiles[write] = p;
+        write += 1;
       }
     }
-    this.projectiles = remaining;
+    this.projectiles.length = write;
   }
 
   getAllyVisualScale(a) {
@@ -4501,15 +4656,14 @@ export class BattleEngine {
     } else {
       // Enemy projectile impact
       if (p.spawnEnemyFire) {
-        if (this.enemyFireZones.length >= 6) this.enemyFireZones.shift();
-        this.enemyFireZones.push({
+        pushCapped(this.enemyFireZones, {
           x: p.x1,
           radius: 68,
           dps: Math.max(12, Math.round(p.dmg * 0.24)),
           life: 2.6,
           maxLife: 2.6,
           tickTimer: 0.35,
-        });
+        }, 6);
       }
       const gy = this.renderer?.groundY || 320;
       const ay = this.renderer?.airY || 145;
@@ -5633,10 +5787,9 @@ export class BattleEngine {
 
   spawnDemonShards(x, y, count = 9) {
     for (let i = 0; i < count; i++) {
-      if (this.demonShards.length >= 48) this.demonShards.shift();
       const ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
       const spd = 75 + Math.random() * 145;
-      this.demonShards.push({
+      pushCapped(this.demonShards, {
         x,
         y,
         vx: Math.cos(ang) * spd,
@@ -5647,7 +5800,7 @@ export class BattleEngine {
         color: i % 2 === 0 ? '#c084fc' : '#facc15',
         life: 0.55 + Math.random() * 0.25,
         maxLife: 0.8,
-      });
+      }, 48);
     }
   }
 
@@ -5893,9 +6046,11 @@ export class BattleEngine {
     // Pure Humanoid Ace (Lv.2+): Sovereign Resonance grants +8% guard chance to humanoid allies
     let bonusGuard = 0;
     if (!a.isBeast) {
-      const hasAceResonance = this.allies.some(
-        (u) => u.hp > 0 && u.passiveId === 'sovereign_resonance' && (u.lv || 1) >= FORM_UNLOCK_LEVEL
-      );
+      const hasAceResonance = this._frameCacheValid
+        ? this._hasAceResonance
+        : this.allies.some(
+          (u) => u.hp > 0 && u.passiveId === 'sovereign_resonance' && (u.lv || 1) >= FORM_UNLOCK_LEVEL
+        );
       if (hasAceResonance) bonusGuard = 0.08;
     }
 
@@ -6131,6 +6286,7 @@ export class BattleEngine {
   }
 
   finishBattle(victory) {
+    if (!this.running) return;
     this.stop();
     sound.setBgmMode('lobby');
     sound.duckBgmForSpeech(1400);
@@ -6277,51 +6433,47 @@ export class BattleEngine {
   }
 
   spawnShockwave(x, y, color = '#facc15', maxRadius = 56) {
-    this.shockwaves.push({
+    pushCapped(this.shockwaves, {
       x,
       y,
       color,
       maxRadius,
       life: 0.26,
       maxLife: 0.26,
-    });
+    }, MAX_SHOCKWAVES);
   }
 
   spawnMuzzleFlash(x, y, color = '#facc15', radius = 18, life = 0.18) {
-    if (this.muzzleFlashes.length >= 24) this.muzzleFlashes.shift();
-    this.muzzleFlashes.push({
+    pushCapped(this.muzzleFlashes, {
       x,
       y,
       color,
       radius,
       life,
       maxLife: life,
-    });
+    }, MAX_MUZZLE_FLASHES);
   }
 
   spawnEnergyOrbs(x, y, count = 1) {
     for (let i = 0; i < count; i++) {
-      if (this.energyOrbs.length >= 30) this.energyOrbs.shift();
-      this.energyOrbs.push({
+      pushCapped(this.energyOrbs, {
         fromX: x + (i - (count - 1) / 2) * 18,
         fromY: y + (i - (count - 1) / 2) * 8,
         t: -i * 0.08,
         duration: count > 1 ? 0.6 : 0.52,
-      });
+      }, MAX_ENERGY_ORBS);
     }
   }
 
   spawnText(x, y, text, color = '#fff', size = 15) {
-    if (this.floatingTexts.length >= MAX_FLOATING_TEXTS) {
-      this.floatingTexts.shift();
-    }
-    this.floatingTexts.push({ x, y, text, color, size, life: 0.95, maxLife: 0.95 });
+    pushCapped(this.floatingTexts, { x, y, text, color, size, life: 0.95, maxLife: 0.95 }, MAX_FLOATING_TEXTS);
   }
 
   emitHud() {
     const primaryPrompt = this.getLockedPrompt();
     const primaryCode = primaryPrompt ? primaryPrompt.keys[primaryPrompt.progress]?.code : null;
-    const candidateCodes = new Set();
+    const candidateCodes = this._hudCandidateCodes;
+    candidateCodes.clear();
 
     if (this.airdrop && this.airdrop.prompt) {
       const ac = this.airdrop.prompt.keys[this.airdrop.prompt.progress]?.code;
@@ -6331,7 +6483,8 @@ export class BattleEngine {
       const cc = this.combineOffer.prompt.keys[this.combineOffer.prompt.progress]?.code;
       if (cc) candidateCodes.add(cc);
     }
-    for (const e of this.enemies) {
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
       if (e.hp <= 0 || !e.prompt) continue;
       const ec = e.prompt.keys[e.prompt.progress]?.code;
       if (ec) candidateCodes.add(ec);
@@ -6339,6 +6492,47 @@ export class BattleEngine {
     if (this.enemyBasePrompt) {
       const bc = this.enemyBasePrompt.keys[this.enemyBasePrompt.progress]?.code;
       if (bc) candidateCodes.add(bc);
+    }
+
+    // Single-pass ally counts by typeId
+    const counts = this._allyCountsByType;
+    for (let i = 0; i < this.cards.length; i++) {
+      counts[this.cards[i].def.id] = 0;
+    }
+    for (let i = 0; i < this.allies.length; i++) {
+      const a = this.allies[i];
+      if (a.hp > 0 && counts[a.typeId] !== undefined) {
+        counts[a.typeId] += 1;
+      }
+    }
+
+    if (!this._hudCards || this._hudCards.length !== this.cards.length) {
+      this._hudCards = this.cards.map((c) => ({
+        def: c.def,
+        lv: c.lv,
+        evoStage: c.evoStage,
+        form: c.form,
+        cost: c.cost,
+        cooldown: c.cooldown,
+        maxCooldown: c.maxCooldown,
+        activeCount: 0,
+        canAfford: false,
+        cdRatio: 0,
+      }));
+    }
+    for (let i = 0; i < this.cards.length; i++) {
+      const c = this.cards[i];
+      const hc = this._hudCards[i];
+      hc.def = c.def;
+      hc.lv = c.lv;
+      hc.evoStage = c.evoStage;
+      hc.form = c.form;
+      hc.cost = c.cost;
+      hc.cooldown = c.cooldown;
+      hc.maxCooldown = c.maxCooldown;
+      hc.activeCount = counts[c.def.id] || 0;
+      hc.canAfford = this.energy >= c.cost && c.cooldown <= 0;
+      hc.cdRatio = c.maxCooldown > 0 ? Math.min(1, c.cooldown / c.maxCooldown) : 0;
     }
 
     this.callbacks.onHudUpdate({
@@ -6365,12 +6559,7 @@ export class BattleEngine {
       autoDeploy: this.autoDeploy,
       selectedCardIdx: this.selectedCardIdx,
       unitCapPerType: this.unitCapPerType,
-      cards: this.cards.map((c) => ({
-        ...c,
-        activeCount: this.allies.filter((a) => a.typeId === c.def.id).length,
-        canAfford: this.energy >= c.cost && c.cooldown <= 0,
-        cdRatio: c.maxCooldown > 0 ? Math.min(1, c.cooldown / c.maxCooldown) : 0,
-      })),
+      cards: this._hudCards,
       primaryCode,
       candidateCodes,
       enlargeHint: this.enlargeHint,

@@ -509,69 +509,148 @@ function pickWeightedItem(candidates, lang, keyStats, focusZoneCodes) {
   return candidates[candidates.length - 1];
 }
 
-function buildZonePool(lang, difficulty, weight, zone, keyStats, isBoss) {
-  if (!zone || zone === 'all') return null;
+const PROMPT_POOL_CACHE = new Map();
 
-  if (zone === 'weak') {
-    const weakEntries = getWeakestKeyCodes(keyStats, lang, 10);
-    const weakSet = new Set(weakEntries.map((x) => x.code));
-    if (difficulty === 'starter' && !isBoss) {
-      return weakEntries.map(({ code }) => {
-        const k = CODE_TO_KEY[code];
-        const ch = lang === 'zh' ? k.zh : k.en;
-        return { d: ch, k: ch, s: ch, w: '' };
+function buildStaticPool(lang, difficulty, weight, zone, isBoss) {
+  const cacheKey = `${lang}|${zone}|${difficulty}|${weight}|${isBoss ? 1 : 0}`;
+  const cached = PROMPT_POOL_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  let pool = null;
+
+  if (zone && zone !== 'all') {
+    // Specific keyboard row zone: 'home' | 'top' | 'bottom' | 'tones'
+    const zoneCodes = getZoneCodes(zone, lang);
+    const zoneSet = new Set(zoneCodes);
+    const singlePool = zoneCodes.map((code) => {
+      const k = CODE_TO_KEY[code];
+      const ch = lang === 'zh' ? k.zh : k.en;
+      return { d: ch, k: ch, s: ch, w: '' };
+    });
+
+    if (difficulty === 'starter' && weight <= 2 && !isBoss) {
+      pool = singlePool;
+    } else {
+      const allWords = lang === 'zh'
+        ? [...ZH_COMBO, ...ZH_WORDS_3, ...ZH_BOSS_WORDS]
+        : [...EN_SHORT, ...EN_MEDIUM, ...EN_BOSS].map((w) => ({ d: w, k: w, s: w, w: '' }));
+
+      // Prefer words where ALL keys (or majority of keys) belong to this row
+      const pureZoneWords = allWords.filter((it) => {
+        for (const ch of it.k) {
+          const code = lang === 'zh' ? ZH_TO_CODE[ch] : EN_TO_CODE[ch.toUpperCase()];
+          if (!code || !zoneSet.has(code)) return false;
+        }
+        return it.k.length >= 2;
       });
+      if (pureZoneWords.length >= 6) {
+        pool = pureZoneWords;
+      } else {
+        const heavyZoneWords = allWords.filter((it) => {
+          let hits = 0;
+          for (const ch of it.k) {
+            const code = lang === 'zh' ? ZH_TO_CODE[ch] : EN_TO_CODE[ch.toUpperCase()];
+            if (code && zoneSet.has(code)) hits += 1;
+          }
+          return hits >= Math.max(1, Math.ceil(it.k.length * 0.5));
+        });
+        pool = heavyZoneWords.length >= 6 ? heavyZoneWords : singlePool;
+      }
     }
-    const basePool = lang === 'zh'
+  } else if (lang === 'zh') {
+    if (isBoss) {
+      pool = difficulty === 'starter'
+        ? ZH_COMBO.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }))
+        : difficulty === 'combo'
+          ? ZH_WORDS_3.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }))
+          : ZH_BOSS_WORDS.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }));
+    } else if (difficulty === 'starter') {
+      if (weight <= 2) {
+        pool = ZH_SINGLE.map((ch) => ({ d: ch, k: ch, s: ch, w: '' }));
+      } else {
+        pool = ZH_COMBO.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }));
+      }
+    } else if (difficulty === 'combo') {
+      if (weight === 1) {
+        pool = ZH_SINGLE.map((ch) => ({ d: ch, k: ch, s: ch, w: '' }));
+      } else if (weight === 2) {
+        pool = ZH_COMBO.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }));
+      } else {
+        pool = ZH_WORDS_3.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }));
+      }
+    } else {
+      if (weight === 1) {
+        // Mix 2-key syllables & 3-key tone words so Stage 1 word mode covers all 41 keys including tones!
+        pool = [...ZH_COMBO, ...ZH_WORDS_3].map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }));
+      } else if (weight === 2) {
+        pool = ZH_WORDS_3.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }));
+      } else {
+        pool = ZH_BOSS_WORDS.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }));
+      }
+    }
+  } else {
+    // English mode
+    if (isBoss) {
+      pool = difficulty === 'starter'
+        ? EN_SHORT.filter((w) => w.length <= 3).map((w) => ({ d: w, k: w, s: w, w: '' }))
+        : difficulty === 'combo'
+          ? EN_MEDIUM.filter((w) => w.length <= 5).map((w) => ({ d: w, k: w, s: w, w: '' }))
+          : EN_BOSS.map((w) => ({ d: w, k: w, s: w, w: '' }));
+    } else if (difficulty === 'starter') {
+      if (weight <= 2) {
+        pool = EN_SINGLE.map((ch) => ({ d: ch, k: ch, s: ch, w: '' }));
+      } else {
+        pool = EN_SHORT.filter((w) => w.length === 2).map((w) => ({ d: w, k: w, s: w, w: '' }));
+      }
+    } else if (difficulty === 'combo') {
+      if (weight === 1) {
+        pool = EN_SINGLE.map((ch) => ({ d: ch, k: ch, s: ch, w: '' }));
+      } else if (weight === 2) {
+        pool = EN_SHORT.filter((w) => w.length <= 3).map((w) => ({ d: w, k: w, s: w, w: '' }));
+      } else {
+        pool = EN_MEDIUM.filter((w) => w.length === 4).map((w) => ({ d: w, k: w, s: w, w: '' }));
+      }
+    } else {
+      if (weight === 1) {
+        pool = [...EN_SHORT.filter((w) => w.length === 3), ...EN_MEDIUM.filter((w) => w.length === 4)]
+          .map((w) => ({ d: w, k: w, s: w, w: '' }));
+      } else if (weight === 2) {
+        pool = EN_MEDIUM.map((w) => ({ d: w, k: w, s: w, w: '' }));
+      } else {
+        pool = EN_BOSS.map((w) => ({ d: w, k: w, s: w, w: '' }));
+      }
+    }
+  }
+
+  PROMPT_POOL_CACHE.set(cacheKey, pool);
+  return pool;
+}
+
+function buildWeakPool(lang, difficulty, isBoss, weakEntries) {
+  if (difficulty === 'starter' && !isBoss) {
+    return weakEntries.map(({ code }) => {
+      const k = CODE_TO_KEY[code];
+      const ch = lang === 'zh' ? k.zh : k.en;
+      return { d: ch, k: ch, s: ch, w: '' };
+    });
+  }
+  const weakSet = new Set(weakEntries.map((x) => x.code));
+  const baseKey = `weakbase|${lang}|${difficulty}`;
+  let basePool = PROMPT_POOL_CACHE.get(baseKey);
+  if (!basePool) {
+    basePool = lang === 'zh'
       ? (difficulty === 'combo' ? [...ZH_COMBO, ...ZH_WORDS_3] : [...ZH_WORDS_3, ...ZH_BOSS_WORDS])
       : (difficulty === 'combo' ? [...EN_SHORT, ...EN_MEDIUM] : [...EN_MEDIUM, ...EN_BOSS]).map((w) => ({ d: w, k: w, s: w, w: '' }));
-    const matched = basePool.filter((it) => {
-      for (const ch of it.k) {
-        const code = lang === 'zh' ? ZH_TO_CODE[ch] : EN_TO_CODE[ch.toUpperCase()];
-        if (code && weakSet.has(code)) return true;
-      }
-      return false;
-    });
-    return matched.length >= 6 ? matched : null;
+    PROMPT_POOL_CACHE.set(baseKey, basePool);
   }
-
-  // Specific keyboard row zone: 'home' | 'top' | 'bottom' | 'tones'
-  const zoneCodes = getZoneCodes(zone, lang);
-  const zoneSet = new Set(zoneCodes);
-  const singlePool = zoneCodes.map((code) => {
-    const k = CODE_TO_KEY[code];
-    const ch = lang === 'zh' ? k.zh : k.en;
-    return { d: ch, k: ch, s: ch, w: '' };
-  });
-
-  if (difficulty === 'starter' && weight <= 2 && !isBoss) {
-    return singlePool;
-  }
-
-  const allWords = lang === 'zh'
-    ? [...ZH_COMBO, ...ZH_WORDS_3, ...ZH_BOSS_WORDS]
-    : [...EN_SHORT, ...EN_MEDIUM, ...EN_BOSS].map((w) => ({ d: w, k: w, s: w, w: '' }));
-
-  // Prefer words where ALL keys (or majority of keys) belong to this row
-  const pureZoneWords = allWords.filter((it) => {
+  const matched = basePool.filter((it) => {
     for (const ch of it.k) {
       const code = lang === 'zh' ? ZH_TO_CODE[ch] : EN_TO_CODE[ch.toUpperCase()];
-      if (!code || !zoneSet.has(code)) return false;
+      if (code && weakSet.has(code)) return true;
     }
-    return it.k.length >= 2;
+    return false;
   });
-  if (pureZoneWords.length >= 6) return pureZoneWords;
-
-  const heavyZoneWords = allWords.filter((it) => {
-    let hits = 0;
-    for (const ch of it.k) {
-      const code = lang === 'zh' ? ZH_TO_CODE[ch] : EN_TO_CODE[ch.toUpperCase()];
-      if (code && zoneSet.has(code)) hits += 1;
-    }
-    return hits >= Math.max(1, Math.ceil(it.k.length * 0.5));
-  });
-
-  return heavyZoneWords.length >= 6 ? heavyZoneWords : singlePool;
+  return matched.length >= 6 ? matched : null;
 }
 
 /**
@@ -586,73 +665,15 @@ function buildZonePool(lang, difficulty, weight, zone, keyStats, isBoss) {
 export function generateUniquePrompt(lang, difficulty, weight, usedFirstCodes, isBoss = false, options = {}) {
   const keyStats = options?.keyStats || null;
   const zone = options?.zone || 'all';
-  let pool = buildZonePool(lang, difficulty, weight, zone, keyStats, isBoss);
+  let weakEntries = null;
+  let pool = null;
 
+  if (zone === 'weak') {
+    weakEntries = getWeakestKeyCodes(keyStats, lang, 10);
+    pool = buildWeakPool(lang, difficulty, isBoss, weakEntries);
+  }
   if (!pool) {
-    if (lang === 'zh') {
-      if (isBoss) {
-        pool = difficulty === 'starter'
-          ? ZH_COMBO.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }))
-          : difficulty === 'combo'
-            ? ZH_WORDS_3.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }))
-            : ZH_BOSS_WORDS.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }));
-      } else if (difficulty === 'starter') {
-        if (weight <= 2) {
-          pool = ZH_SINGLE.map((ch) => ({ d: ch, k: ch, s: ch, w: '' }));
-        } else {
-          pool = ZH_COMBO.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }));
-        }
-      } else if (difficulty === 'combo') {
-        if (weight === 1) {
-          pool = ZH_SINGLE.map((ch) => ({ d: ch, k: ch, s: ch, w: '' }));
-        } else if (weight === 2) {
-          pool = ZH_COMBO.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }));
-        } else {
-          pool = ZH_WORDS_3.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }));
-        }
-      } else {
-        if (weight === 1) {
-          // Mix 2-key syllables & 3-key tone words so Stage 1 word mode covers all 41 keys including tones!
-          pool = [...ZH_COMBO, ...ZH_WORDS_3].map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }));
-        } else if (weight === 2) {
-          pool = ZH_WORDS_3.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }));
-        } else {
-          pool = ZH_BOSS_WORDS.map((x) => ({ d: x.d, k: x.k, s: x.s, w: x.w }));
-        }
-      }
-    } else {
-      // English mode
-      if (isBoss) {
-        pool = difficulty === 'starter'
-          ? EN_SHORT.filter((w) => w.length <= 3).map((w) => ({ d: w, k: w, s: w, w: '' }))
-          : difficulty === 'combo'
-            ? EN_MEDIUM.filter((w) => w.length <= 5).map((w) => ({ d: w, k: w, s: w, w: '' }))
-            : EN_BOSS.map((w) => ({ d: w, k: w, s: w, w: '' }));
-      } else if (difficulty === 'starter') {
-        if (weight <= 2) {
-          pool = EN_SINGLE.map((ch) => ({ d: ch, k: ch, s: ch, w: '' }));
-        } else {
-          pool = EN_SHORT.filter((w) => w.length === 2).map((w) => ({ d: w, k: w, s: w, w: '' }));
-        }
-      } else if (difficulty === 'combo') {
-        if (weight === 1) {
-          pool = EN_SINGLE.map((ch) => ({ d: ch, k: ch, s: ch, w: '' }));
-        } else if (weight === 2) {
-          pool = EN_SHORT.filter((w) => w.length <= 3).map((w) => ({ d: w, k: w, s: w, w: '' }));
-        } else {
-          pool = EN_MEDIUM.filter((w) => w.length === 4).map((w) => ({ d: w, k: w, s: w, w: '' }));
-        }
-      } else {
-        if (weight === 1) {
-          pool = [...EN_SHORT.filter((w) => w.length === 3), ...EN_MEDIUM.filter((w) => w.length === 4)]
-            .map((w) => ({ d: w, k: w, s: w, w: '' }));
-        } else if (weight === 2) {
-          pool = EN_MEDIUM.map((w) => ({ d: w, k: w, s: w, w: '' }));
-        } else {
-          pool = EN_BOSS.map((w) => ({ d: w, k: w, s: w, w: '' }));
-        }
-      }
-    }
+    pool = buildStaticPool(lang, difficulty, weight, zone === 'weak' ? 'all' : zone, isBoss);
   }
 
   // Filter out colliding first keys
@@ -663,8 +684,8 @@ export function generateUniquePrompt(lang, difficulty, weight, usedFirstCodes, i
   });
 
   const candidates = valid.length > 0 ? valid : pool;
-  const focusCodes = zone === 'weak'
-    ? new Set(getWeakestKeyCodes(keyStats, lang, 8).map((x) => x.code))
+  const focusCodes = weakEntries
+    ? new Set(weakEntries.slice(0, 8).map((x) => x.code))
     : null;
   const chosen = pickWeightedItem(candidates, lang, keyStats, focusCodes);
   return buildPrompt(chosen.d, chosen.k, lang, chosen.s, chosen.w || '');

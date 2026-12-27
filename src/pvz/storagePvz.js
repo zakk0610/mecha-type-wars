@@ -1,24 +1,59 @@
-// LocalStorage Persistence + Save Transfer Code + Pilot RPG & Progressive Unlock Helpers
+// LocalStorage Persistence + Save Transfer Code + Pilot RPG & Progressive Unlock Helpers (PvZ Mode)
 
 import { MECHA_UNITS, BASE_TURRETS, TALENT_TREES } from './gameDataPvz.js';
 import {
   isSwitchableMecha,
   canSwitchMechaForm,
   getMechaFormSpec,
-  getActiveMechaForm,
 } from '../engine/mechaForms.js';
+import {
+  MECHA_PRICE_STEP_RATE,
+  clampInt,
+  normalizeKeyStats,
+  encodeSaveCode,
+  decodeSaveCode,
+  loadSaveFromStorage,
+  persistSaveToStorage,
+  resetSaveInStorage,
+  isUnitUnlocked,
+  isTurretUnlocked,
+  getPurchasedMechaCountFor,
+  getUnitUnlockCostFor,
+  unlockUnitWithGoldFor,
+  unlockTurretWithGold,
+  expForNextLevel,
+  addPilotExp,
+  getTotalStars,
+  UNIT_UPGRADE_BASE_COST,
+  UNIT_UPGRADE_STEP_COST,
+  UNIT_UPGRADE_PRICE_REF,
+  getUnitUpgradeCostFor,
+  getEvolutionStage,
+  toggleUnitForm,
+  getDominantTalentBranch as getDominantTalentBranchForTrees,
+} from '../engine/saveCodec.js';
+
+export {
+  MECHA_PRICE_STEP_RATE,
+  UNIT_UPGRADE_BASE_COST,
+  UNIT_UPGRADE_STEP_COST,
+  UNIT_UPGRADE_PRICE_REF,
+  isUnitUnlocked,
+  isTurretUnlocked,
+  unlockTurretWithGold,
+  expForNextLevel,
+  addPilotExp,
+  getTotalStars,
+  getEvolutionStage,
+  getEvolutionStage as getBaseEvolutionStage,
+  toggleUnitForm,
+};
 
 const STORAGE_KEY = 'mecha_type_wars_pvz_v1';
 
 const INITIAL_UNITS = ['shield', 'beam'];
 const INITIAL_TURRETS = [];
 const VALID_TALENT_IDS = new Set(TALENT_TREES.flatMap((t) => t.nodes.map((n) => n.id)));
-
-function clampInt(val, min, max, fallback) {
-  const n = Number(val);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(min, Math.min(max, Math.floor(n)));
-}
 
 export const MAX_UNIT_LEVEL = 20;
 
@@ -172,7 +207,7 @@ function normalizeSave(parsed) {
     turretLevels,
     settings,
     stageStars,
-    keyStats: safeParsed.keyStats && typeof safeParsed.keyStats === 'object' ? { ...safeParsed.keyStats } : {},
+    keyStats: normalizeKeyStats(safeParsed.keyStats),
     unlockedUnits,
     unlockedTurrets,
     deck,
@@ -182,113 +217,42 @@ function normalizeSave(parsed) {
 }
 
 export function loadSave() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createDefaultSave();
-    return normalizeSave(JSON.parse(raw));
-  } catch {
-    return createDefaultSave();
-  }
+  return loadSaveFromStorage(STORAGE_KEY, createDefaultSave, normalizeSave);
 }
 
 export function persistSave(save) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
-  } catch {
-    // Ignore quota/sandbox errors
-  }
+  persistSaveToStorage(STORAGE_KEY, save);
 }
 
 export function resetSave() {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem(STORAGE_KEY);
-    }
-  } catch {
-    // Ignore storage/sandbox errors
-  }
-  return createDefaultSave();
+  return resetSaveInStorage(STORAGE_KEY, createDefaultSave);
 }
 
 export function exportSaveCode(save) {
-  const json = JSON.stringify(save);
-  const bytes = new TextEncoder().encode(json);
-  let bin = '';
-  bytes.forEach((b) => { bin += String.fromCharCode(b); });
-  return 'MTW1-' + btoa(bin);
+  return encodeSaveCode(save);
 }
 
 export function importSaveCode(code) {
-  const trimmed = (code || '').trim();
-  if (!trimmed.startsWith('MTW1-')) throw new Error('存檔代碼格式不正確');
-  let parsed;
-  try {
-    const bin = atob(trimmed.slice(5));
-    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-    const json = new TextDecoder().decode(bytes);
-    parsed = JSON.parse(json);
-  } catch {
-    throw new Error('存檔代碼無效，請確認是否複製完整');
-  }
-  if (!parsed || typeof parsed.level !== 'number') throw new Error('存檔資料損毀');
+  const parsed = decodeSaveCode(code);
   const merged = normalizeSave(parsed);
   persistSave(merged);
   return merged;
-}
-
-export function isUnitUnlocked(save, unitId) {
-  return Array.isArray(save.unlockedUnits) && save.unlockedUnits.includes(unitId);
-}
-
-export function isTurretUnlocked(save, turretId) {
-  return Array.isArray(save.unlockedTurrets) && save.unlockedTurrets.includes(turretId);
 }
 
 export function syncStageUnlocks() {
   return { newUnits: [], newTurrets: [] };
 }
 
-export const MECHA_PRICE_STEP_RATE = 0.4;
-
 export function getPurchasedMechaCount(save) {
-  if (!save || !Array.isArray(save.unlockedUnits)) return 0;
-  const starterSet = new Set(INITIAL_UNITS);
-  const validSet = new Set(MECHA_UNITS.map((u) => u.id));
-  let count = 0;
-  for (const id of new Set(save.unlockedUnits)) {
-    if (validSet.has(id) && !starterSet.has(id)) count += 1;
-  }
-  return count;
+  return getPurchasedMechaCountFor(save, MECHA_UNITS, INITIAL_UNITS);
 }
 
 export function getUnitUnlockCost(save, unitDef) {
-  if (!unitDef || !unitDef.unlockGold || unitDef.unlockGold <= 0) return 0;
-  const purchased = getPurchasedMechaCount(save);
-  const mult = 1 + purchased * MECHA_PRICE_STEP_RATE;
-  return Math.round((unitDef.unlockGold * mult) / 10) * 10;
+  return getUnitUnlockCostFor(save, unitDef, MECHA_UNITS, INITIAL_UNITS);
 }
 
 export function unlockUnitWithGold(save, unitDef) {
-  if (!unitDef || isUnitUnlocked(save, unitDef.id)) return false;
-  const cost = getUnitUnlockCost(save, unitDef);
-  if (save.gold < cost) return false;
-  save.gold -= cost;
-  save.unlockedUnits.push(unitDef.id);
-  if (save.deck.length < 5 && !save.deck.includes(unitDef.id)) {
-    save.deck.push(unitDef.id);
-  }
-  return true;
-}
-
-export function unlockTurretWithGold(save, turretDef) {
-  if (!turretDef || isTurretUnlocked(save, turretDef.id)) return false;
-  if (save.gold < turretDef.unlockGold) return false;
-  save.gold -= turretDef.unlockGold;
-  save.unlockedTurrets.push(turretDef.id);
-  if (!save.selectedTurret) {
-    save.selectedTurret = turretDef.id;
-  }
-  return true;
+  return unlockUnitWithGoldFor(save, unitDef, MECHA_UNITS, INITIAL_UNITS);
 }
 
 export function getTurretUpgradeCost(currentLevel) {
@@ -309,32 +273,13 @@ export function upgradeTurretLevel(save, turretId) {
   return true;
 }
 
-export function expForNextLevel(level) {
-  return 25 + (level - 1) * 18;
-}
-
-export function addPilotExp(save, amount) {
-  let leveledUp = 0;
-  save.exp += amount;
-  while (save.exp >= expForNextLevel(save.level)) {
-    save.exp -= expForNextLevel(save.level);
-    save.level += 1;
-    leveledUp += 1;
-  }
-  return leveledUp;
-}
-
 export function getTotalStatPoints(save) {
   return (save.level - 1) * 2;
 }
 
 export function getAvailableStatPoints(save) {
-  const spent = Object.values(save.statPointsSpent).reduce((a, b) => a + b, 0);
+  const spent = Object.values(save.statPointsSpent || {}).reduce((a, b) => a + b, 0);
   return Math.max(0, getTotalStatPoints(save) - spent);
-}
-
-export function getTotalStars(save) {
-  return Object.values(save.stageStars).reduce((a, b) => a + b, 0);
 }
 
 export function getTotalTalentPoints(save) {
@@ -345,42 +290,10 @@ export function getAvailableTalentPoints(save) {
   return Math.max(0, getTotalTalentPoints(save) - save.talents.length);
 }
 
-export const UNIT_UPGRADE_BASE_COST = 60;
-export const UNIT_UPGRADE_STEP_COST = 55;
-export const UNIT_UPGRADE_PRICE_REF = 360;
-
 export function getUnitUpgradeCost(currentLevel, unitDef = null) {
-  const lv = Math.max(1, Math.floor(Number(currentLevel) || 1));
-  const base = UNIT_UPGRADE_BASE_COST + (lv - 1) * UNIT_UPGRADE_STEP_COST;
-  const resolvedDef = typeof unitDef === 'string'
-    ? MECHA_UNITS.find((u) => u.id === unitDef)
-    : unitDef;
-  const unlockGold = Math.max(0, Number(resolvedDef?.unlockGold) || 0);
-  if (unlockGold <= 0) return base;
-  const mult = 1 + unlockGold / UNIT_UPGRADE_PRICE_REF;
-  return Math.round((base * mult) / 5) * 5;
+  return getUnitUpgradeCostFor(currentLevel, unitDef, MECHA_UNITS);
 }
 
-export function getEvolutionStage(level) {
-  if (level >= 10) return 2;
-  if (level >= 5) return 1;
-  return 0;
-}
-
-export function getBaseEvolutionStage(pilotLevel) {
-  if (pilotLevel >= 10) return 2;
-  if (pilotLevel >= 5) return 1;
-  return 0;
-}
-
-export function toggleUnitForm(save, unitId) {
-  if (!save || !isSwitchableMecha(unitId)) return false;
-  const lv = save.unitLevels?.[unitId] || 1;
-  if (!canSwitchMechaForm(unitId, lv)) return false;
-  if (!save.unitForms || typeof save.unitForms !== 'object') {
-    save.unitForms = {};
-  }
-  const current = getActiveMechaForm(unitId, save.unitForms, lv);
-  save.unitForms[unitId] = current === 'beast' ? 'humanoid' : 'beast';
-  return true;
+export function getDominantTalentBranch(save) {
+  return getDominantTalentBranchForTrees(save, TALENT_TREES);
 }

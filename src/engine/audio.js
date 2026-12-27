@@ -34,6 +34,7 @@ export class SoundEngine {
     this.bgmDuckGain = null;
     this.bgmMasterGain = null;
     this.noiseBuffer = null;
+    this.panBuses = new Map();
 
     // BGM sequencer state
     this.bgmPlaying = false;
@@ -45,9 +46,14 @@ export class SoundEngine {
     this.bgmNextNoteTime = 0;
     this.bgmTimerId = null;
 
-    // TTS ducking state
+    // TTS ducking & voice cache state
     this.isDucking = false;
     this.duckRestoreTimer = null;
+    this.speechSeq = 0;
+    this._activeUtterance = null;
+    this._voiceCache = { zh: null, en: null };
+    this._voicesLoaded = false;
+    this._voicesBound = false;
 
     // Gesture unlock & visibility handlers
     this.unlocked = false;
@@ -133,11 +139,19 @@ export class SoundEngine {
           this.pausedByVisibility = true;
           this._stopScheduler();
         }
-      } else if (this.pausedByVisibility) {
-        this.pausedByVisibility = false;
-        if (this.bgmWantPlay && !this.muted && this.bgmEnabled) {
-          this.unlockAudio();
-          this._startScheduler();
+        if (this.ctx && this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
+          this.ctx.suspend().catch(() => {});
+        }
+      } else {
+        if (this.ctx && this.ctx.state === 'suspended' && !this.muted && typeof this.ctx.resume === 'function') {
+          this.ctx.resume().catch(() => {});
+        }
+        if (this.pausedByVisibility) {
+          this.pausedByVisibility = false;
+          if (this.bgmWantPlay && !this.muted && this.bgmEnabled) {
+            this.unlockAudio();
+            this._startScheduler();
+          }
         }
       }
     });
@@ -190,19 +204,29 @@ export class SoundEngine {
     return buf;
   }
 
-  _createPanner(ctx, panValue = 0) {
-    if (typeof ctx.createStereoPanner === 'function') {
-      const p = ctx.createStereoPanner();
-      p.pan.setValueAtTime(panValue, ctx.currentTime);
-      return p;
+  _getPanBus(panValue = 0, sendReverb = true) {
+    if (!this.ctx || !this.bgmMasterBus) return null;
+    const rounded = Math.round(panValue * 100) / 100;
+    const key = `${rounded}|${sendReverb ? 1 : 0}`;
+    let bus = this.panBuses.get(key);
+    if (!bus) {
+      if (typeof this.ctx.createStereoPanner === 'function') {
+        bus = this.ctx.createStereoPanner();
+        bus.pan.setValueAtTime(rounded, this.ctx.currentTime);
+      } else {
+        bus = this.ctx.createGain();
+        bus.gain.setValueAtTime(1.0, this.ctx.currentTime);
+      }
+      bus.connect(this.bgmMasterBus);
+      if (sendReverb && this.reverbSend) bus.connect(this.reverbSend);
+      this.panBuses.set(key, bus);
     }
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(1.0, ctx.currentTime);
-    return g;
+    return bus;
   }
 
   _initBgmBus(ctx) {
     this.waves.organ = this._createOrganWave(ctx);
+    this.panBuses = new Map();
 
     this.bgmMasterBus = ctx.createGain();
     this.bgmMasterBus.gain.setValueAtTime(1.0, ctx.currentTime);
@@ -267,6 +291,14 @@ export class SoundEngine {
       data[i] = Math.random() * 2 - 1;
     }
     this.noiseBuffer = buffer;
+
+    // Pre-create shared fixed-pan buses so per-note scheduling never allocates StereoPannerNodes
+    for (const [panVal, wet] of [
+      [-0.45, true], [-0.35, true], [-0.18, true], [-0.08, true], [-0.06, true],
+      [0, true], [0.22, false], [0.3, true], [0.35, true], [0.45, true],
+    ]) {
+      this._getPanBus(panVal, wet);
+    }
   }
 
   _applyBusParams(rampSec = 0.22) {
@@ -434,9 +466,9 @@ export class SoundEngine {
     if (leadEv && leadEv.midi > 0) {
       const dur = stepDur * (leadEv.gate || 1.6);
       if (track.leadVoice === 'fmFlute') {
-        this._playFmFlute(leadEv.midi, time, dur, 0.21 * (leadEv.vel || 1), -0.06, Boolean(leadEv.vib));
+        this._playFmVoice('flute', leadEv.midi, time, dur, 0.21 * (leadEv.vel || 1), -0.06, Boolean(leadEv.vib));
       } else {
-        this._playFmBrass(leadEv.midi, time, dur, (isChorus ? 0.22 : 0.19) * (leadEv.vel || 1), -0.08, Boolean(leadEv.vib), false);
+        this._playFmVoice('brass', leadEv.midi, time, dur, (isChorus ? 0.22 : 0.19) * (leadEv.vel || 1), -0.08, Boolean(leadEv.vib));
       }
     }
 
@@ -444,7 +476,7 @@ export class SoundEngine {
     const harmEv = track.harmony?.[step];
     if (harmEv && harmEv.midi > 0 && (isChorus || isPinch || comboTier >= 1)) {
       const dur = stepDur * (harmEv.gate || 1.5);
-      this._playFmBrass(harmEv.midi, time, dur, isChorus ? 0.135 : 0.11, 0.3, Boolean(harmEv.vib), true);
+      this._playFmVoice('horn', harmEv.midi, time, dur, isChorus ? 0.135 : 0.11, 0.3, Boolean(harmEv.vib));
     }
 
     // 3. FM Harpsichord Baroque Arpeggio (full 16ths at Combo >= 10 or Pinch; 8ths in Chorus / Combo >= 5)
@@ -453,7 +485,8 @@ export class SoundEngine {
       comboTier >= 2 || isPinch || ((comboTier >= 1 || isChorus) && step % 2 === 0)
     );
     if (playArp) {
-      this._playFmHarpsichord(
+      this._playFmVoice(
+        'harpsichord',
         arpMidi,
         time,
         stepDur * 1.15,
@@ -507,8 +540,8 @@ export class SoundEngine {
     }
   }
 
-  // --- 2-op FM Heroic Brass (Sound Blaster OPL2/OPL3 style) ---
-  _playFmBrass(midi, time, dur, gain, pan = 0, vibrato = false, warmHorn = false) {
+  // --- Unified 2-op FM Voice (brass / horn / flute / harpsichord) ---
+  _playFmVoice(preset, midi, time, dur, gain, pan = 0, vibrato = false) {
     const freq = midiToFreq(midi);
     if (!freq || !this.ctx || !this.bgmMasterBus) return;
     const ctx = this.ctx;
@@ -516,148 +549,97 @@ export class SoundEngine {
     const carrier = ctx.createOscillator();
     const mod = ctx.createOscillator();
     const modGain = ctx.createGain();
+    const env = ctx.createGain();
+    const panBus = this._getPanBus(pan, true);
 
-    carrier.type = 'sawtooth';
     carrier.frequency.setValueAtTime(freq, time);
     mod.type = 'sine';
-    mod.frequency.setValueAtTime(freq * (warmHorn ? 1.0 : 2.0), time);
+    let stopAt;
 
-    // Classic brass lip swell bloom over 45ms
-    const peakMod = freq * (warmHorn ? 0.85 : 1.35);
-    modGain.gain.setValueAtTime(freq * 0.15, time);
-    modGain.gain.linearRampToValueAtTime(peakMod, time + 0.045);
-    modGain.gain.exponentialRampToValueAtTime(Math.max(10, peakMod * 0.38), time + Math.max(0.09, dur * 0.75));
-    mod.connect(modGain);
-    modGain.connect(carrier.frequency);
+    if (preset === 'harpsichord') {
+      carrier.type = 'triangle';
+      mod.frequency.setValueAtTime(freq * 3.0, time);
+      modGain.gain.setValueAtTime(freq * 2.2, time);
+      modGain.gain.exponentialRampToValueAtTime(freq * 0.08, time + 0.11);
 
-    if (vibrato && dur > 0.26) {
-      const lfo = ctx.createOscillator();
-      const lfoGain = ctx.createGain();
-      lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(5.4, time);
-      lfoGain.gain.setValueAtTime(0.0001, time);
-      lfoGain.gain.setValueAtTime(0.0001, time + 0.14);
-      lfoGain.gain.linearRampToValueAtTime(freq * 0.0075, time + 0.28);
-      lfo.connect(lfoGain);
-      lfoGain.connect(carrier.frequency);
-      lfo.start(time);
-      lfo.stop(time + dur + 0.05);
+      stopAt = time + Math.max(0.09, dur) + 0.03;
+      env.gain.setValueAtTime(0.0001, time);
+      env.gain.linearRampToValueAtTime(gain, time + 0.004);
+      env.gain.exponentialRampToValueAtTime(0.0001, stopAt);
+
+      carrier.connect(env);
+    } else if (preset === 'flute') {
+      carrier.type = 'sine';
+      mod.frequency.setValueAtTime(freq * 2.0, time);
+      modGain.gain.setValueAtTime(freq * 0.65, time);
+      modGain.gain.exponentialRampToValueAtTime(freq * 0.14, time + 0.07);
+
+      if (vibrato || dur > 0.24) {
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(5.6, time);
+        lfoGain.gain.setValueAtTime(0.0001, time);
+        lfoGain.gain.setValueAtTime(0.0001, time + 0.12);
+        lfoGain.gain.linearRampToValueAtTime(freq * 0.009, time + 0.26);
+        lfo.connect(lfoGain);
+        lfoGain.connect(carrier.frequency);
+        lfo.start(time);
+        lfo.stop(time + dur + 0.05);
+      }
+
+      stopAt = time + Math.max(0.07, dur) + 0.04;
+      env.gain.setValueAtTime(0.0001, time);
+      env.gain.linearRampToValueAtTime(gain, time + 0.032);
+      env.gain.setValueAtTime(gain * 0.82, time + Math.max(0.05, dur * 0.82));
+      env.gain.exponentialRampToValueAtTime(0.0001, stopAt);
+
+      carrier.connect(env);
+    } else {
+      // 'brass' or 'horn' (Sound Blaster OPL2/OPL3 style)
+      const warmHorn = preset === 'horn';
+      carrier.type = 'sawtooth';
+      mod.frequency.setValueAtTime(freq * (warmHorn ? 1.0 : 2.0), time);
+
+      const peakMod = freq * (warmHorn ? 0.85 : 1.35);
+      modGain.gain.setValueAtTime(freq * 0.15, time);
+      modGain.gain.linearRampToValueAtTime(peakMod, time + 0.045);
+      modGain.gain.exponentialRampToValueAtTime(Math.max(10, peakMod * 0.38), time + Math.max(0.09, dur * 0.75));
+
+      if (vibrato && dur > 0.26) {
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(5.4, time);
+        lfoGain.gain.setValueAtTime(0.0001, time);
+        lfoGain.gain.setValueAtTime(0.0001, time + 0.14);
+        lfoGain.gain.linearRampToValueAtTime(freq * 0.0075, time + 0.28);
+        lfo.connect(lfoGain);
+        lfoGain.connect(carrier.frequency);
+        lfo.start(time);
+        lfo.stop(time + dur + 0.05);
+      }
+
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.Q.setValueAtTime(1.2, time);
+      filt.frequency.setValueAtTime(1100, time);
+      filt.frequency.linearRampToValueAtTime(warmHorn ? 2700 : 3800, time + 0.045);
+      filt.frequency.exponentialRampToValueAtTime(warmHorn ? 1600 : 2100, time + Math.max(0.1, dur));
+
+      stopAt = time + Math.max(0.06, dur) + 0.04;
+      env.gain.setValueAtTime(0.0001, time);
+      env.gain.linearRampToValueAtTime(gain, time + 0.026);
+      env.gain.setValueAtTime(gain * 0.78, time + Math.max(0.04, dur * 0.8));
+      env.gain.exponentialRampToValueAtTime(0.0001, stopAt);
+
+      carrier.connect(filt);
+      filt.connect(env);
     }
 
-    const filt = ctx.createBiquadFilter();
-    filt.type = 'lowpass';
-    filt.Q.setValueAtTime(1.2, time);
-    filt.frequency.setValueAtTime(1100, time);
-    filt.frequency.linearRampToValueAtTime(warmHorn ? 2700 : 3800, time + 0.045);
-    filt.frequency.exponentialRampToValueAtTime(warmHorn ? 1600 : 2100, time + Math.max(0.1, dur));
-
-    const env = ctx.createGain();
-    const stopAt = time + Math.max(0.06, dur) + 0.04;
-    env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(gain, time + 0.026);
-    env.gain.setValueAtTime(gain * 0.78, time + Math.max(0.04, dur * 0.8));
-    env.gain.exponentialRampToValueAtTime(0.0001, stopAt);
-
-    const panner = this._createPanner(ctx, pan);
-
-    carrier.connect(filt);
-    filt.connect(env);
-    env.connect(panner);
-    panner.connect(this.bgmMasterBus);
-    if (this.reverbSend) panner.connect(this.reverbSend);
-
-    carrier.start(time);
-    mod.start(time);
-    carrier.stop(stopAt + 0.01);
-    mod.stop(stopAt + 0.01);
-  }
-
-  // --- 2-op FM Singing Fantasy Flute (Camp / Airship Theme) ---
-  _playFmFlute(midi, time, dur, gain, pan = 0, vibrato = false) {
-    const freq = midiToFreq(midi);
-    if (!freq || !this.ctx || !this.bgmMasterBus) return;
-    const ctx = this.ctx;
-
-    const carrier = ctx.createOscillator();
-    const mod = ctx.createOscillator();
-    const modGain = ctx.createGain();
-
-    carrier.type = 'sine';
-    carrier.frequency.setValueAtTime(freq, time);
-    mod.type = 'sine';
-    mod.frequency.setValueAtTime(freq * 2.0, time);
-
-    modGain.gain.setValueAtTime(freq * 0.65, time);
-    modGain.gain.exponentialRampToValueAtTime(freq * 0.14, time + 0.07);
     mod.connect(modGain);
     modGain.connect(carrier.frequency);
-
-    if (vibrato || dur > 0.24) {
-      const lfo = ctx.createOscillator();
-      const lfoGain = ctx.createGain();
-      lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(5.6, time);
-      lfoGain.gain.setValueAtTime(0.0001, time);
-      lfoGain.gain.setValueAtTime(0.0001, time + 0.12);
-      lfoGain.gain.linearRampToValueAtTime(freq * 0.009, time + 0.26);
-      lfo.connect(lfoGain);
-      lfoGain.connect(carrier.frequency);
-      lfo.start(time);
-      lfo.stop(time + dur + 0.05);
-    }
-
-    const env = ctx.createGain();
-    const stopAt = time + Math.max(0.07, dur) + 0.04;
-    env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(gain, time + 0.032);
-    env.gain.setValueAtTime(gain * 0.82, time + Math.max(0.05, dur * 0.82));
-    env.gain.exponentialRampToValueAtTime(0.0001, stopAt);
-
-    const panner = this._createPanner(ctx, pan);
-
-    carrier.connect(env);
-    env.connect(panner);
-    panner.connect(this.bgmMasterBus);
-    if (this.reverbSend) panner.connect(this.reverbSend);
-
-    carrier.start(time);
-    mod.start(time);
-    carrier.stop(stopAt + 0.01);
-    mod.stop(stopAt + 0.01);
-  }
-
-  // --- 2-op FM Harpsichord / Lute Pluck ---
-  _playFmHarpsichord(midi, time, dur, gain, pan = 0) {
-    const freq = midiToFreq(midi);
-    if (!freq || !this.ctx || !this.bgmMasterBus) return;
-    const ctx = this.ctx;
-
-    const carrier = ctx.createOscillator();
-    const mod = ctx.createOscillator();
-    const modGain = ctx.createGain();
-
-    carrier.type = 'triangle';
-    carrier.frequency.setValueAtTime(freq, time);
-    mod.type = 'sine';
-    mod.frequency.setValueAtTime(freq * 3.0, time);
-
-    modGain.gain.setValueAtTime(freq * 2.2, time);
-    modGain.gain.exponentialRampToValueAtTime(freq * 0.08, time + 0.11);
-    mod.connect(modGain);
-    modGain.connect(carrier.frequency);
-
-    const env = ctx.createGain();
-    const stopAt = time + Math.max(0.09, dur) + 0.03;
-    env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(gain, time + 0.004);
-    env.gain.exponentialRampToValueAtTime(0.0001, stopAt);
-
-    const panner = this._createPanner(ctx, pan);
-
-    carrier.connect(env);
-    env.connect(panner);
-    panner.connect(this.bgmMasterBus);
-    if (this.reverbSend) panner.connect(this.reverbSend);
+    env.connect(panBus);
 
     carrier.start(time);
     mod.start(time);
@@ -692,13 +674,11 @@ export class SoundEngine {
       env.gain.setValueAtTime(gainPerNote * 0.85, time + Math.max(atk + 0.05, dur * 0.82));
       env.gain.exponentialRampToValueAtTime(0.0001, stopAt);
 
-      const panner = this._createPanner(ctx, i % 2 === 0 ? -0.35 : 0.35);
+      const panBus = this._getPanBus(i % 2 === 0 ? -0.35 : 0.35, true);
 
       osc.connect(filt);
       filt.connect(env);
-      env.connect(panner);
-      panner.connect(this.bgmMasterBus);
-      if (this.reverbSend) panner.connect(this.reverbSend);
+      env.connect(panBus);
 
       osc.start(time);
       osc.stop(stopAt + 0.02);
@@ -807,11 +787,10 @@ export class SoundEngine {
     gain.gain.setValueAtTime(vol, time);
     gain.gain.exponentialRampToValueAtTime(0.001, time + decay);
 
-    const pan = this._createPanner(this.ctx, 0.22);
+    const panBus = this._getPanBus(0.22, false);
     src.connect(hp);
     hp.connect(gain);
-    gain.connect(pan);
-    pan.connect(dest);
+    gain.connect(panBus || dest);
     src.start(time);
     src.stop(time + decay + 0.01);
   }
@@ -828,12 +807,10 @@ export class SoundEngine {
     gain.gain.setValueAtTime(vol, time);
     gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.62);
 
-    const pan = this._createPanner(this.ctx, -0.18);
+    const panBus = this._getPanBus(-0.18, true);
     src.connect(hp);
     hp.connect(gain);
-    gain.connect(pan);
-    pan.connect(dest);
-    if (this.reverbSend) pan.connect(this.reverbSend);
+    gain.connect(panBus || dest);
     src.start(time);
     src.stop(time + 0.65);
   }
@@ -883,25 +860,25 @@ export class SoundEngine {
   }
 
   // ============================================================
-  // Procedural Sound Effects (SFX)
+  // Procedural Sound Effects (SFX) — scheduled on AudioContext clock
   // ============================================================
-  playTone(freq, duration, type = 'sine', volume = 0.12, endFreq = null) {
+  playTone(freq, duration, type = 'sine', volume = 0.12, endFreq = null, delaySec = 0) {
     const ctx = this.ensureCtx();
     if (!ctx) return;
-    const now = ctx.currentTime;
+    const start = ctx.currentTime + Math.max(0, delaySec);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.setValueAtTime(freq, start);
     if (endFreq !== null) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), start + duration);
     }
-    gain.gain.setValueAtTime(volume, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
     osc.connect(gain);
     gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + duration);
+    osc.start(start);
+    osc.stop(start + duration);
   }
 
   keyHit(combo = 1) {
@@ -918,29 +895,24 @@ export class SoundEngine {
     this.playTone(420, 0.28, 'sawtooth', 0.12, 110);
     this.playTone(260, 0.34, 'triangle', 0.09, 75);
     const ctx = this.ensureCtx();
-    if (!ctx) return;
-    // Short filtered noise burst for steam hiss
+    if (!ctx || !this.noiseBuffer) return;
+    // Reuse pre-allocated noiseBuffer for filtered steam hiss
     const dur = 0.32;
-    const bufSize = Math.max(1, Math.floor(ctx.sampleRate * dur));
-    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
-    }
+    const now = ctx.currentTime;
     const src = ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = this.noiseBuffer;
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1900, ctx.currentTime);
-    filter.frequency.exponentialRampToValueAtTime(650, ctx.currentTime + dur);
+    filter.frequency.setValueAtTime(1900, now);
+    filter.frequency.exponentialRampToValueAtTime(650, now + dur);
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.11, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
     src.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
-    src.start(ctx.currentTime);
-    src.stop(ctx.currentTime + dur);
+    src.start(now);
+    src.stop(now + dur);
   }
 
   overheatJam() {
@@ -949,18 +921,18 @@ export class SoundEngine {
 
   summon(isAce = false) {
     if (isAce) {
-      this.playTone(330, 0.12, 'sawtooth', 0.12, 660);
-      setTimeout(() => this.playTone(554, 0.14, 'triangle', 0.14, 880), 80);
-      setTimeout(() => this.playTone(660, 0.25, 'triangle', 0.15, 1320), 170);
+      this.playTone(330, 0.12, 'sawtooth', 0.12, 660, 0);
+      this.playTone(554, 0.14, 'triangle', 0.14, 880, 0.08);
+      this.playTone(660, 0.25, 'triangle', 0.15, 1320, 0.17);
     } else {
-      this.playTone(440, 0.1, 'triangle', 0.12, 740);
-      setTimeout(() => this.playTone(660, 0.12, 'sine', 0.1, 880), 60);
+      this.playTone(440, 0.1, 'triangle', 0.12, 740, 0);
+      this.playTone(660, 0.12, 'sine', 0.1, 880, 0.06);
     }
   }
 
   overdrive() {
-    this.playTone(580, 0.14, 'sawtooth', 0.11, 1160);
-    setTimeout(() => this.playTone(880, 0.18, 'triangle', 0.13, 1480), 75);
+    this.playTone(580, 0.14, 'sawtooth', 0.11, 1160, 0);
+    this.playTone(880, 0.18, 'triangle', 0.13, 1480, 0.075);
   }
 
   laser() {
@@ -968,8 +940,8 @@ export class SoundEngine {
   }
 
   slash() {
-    this.playTone(760, 0.09, 'sawtooth', 0.09, 210);
-    setTimeout(() => this.playTone(520, 0.06, 'triangle', 0.07, 150), 30);
+    this.playTone(760, 0.09, 'sawtooth', 0.09, 210, 0);
+    this.playTone(520, 0.06, 'triangle', 0.07, 150, 0.03);
   }
 
   shieldHit() {
@@ -978,9 +950,9 @@ export class SoundEngine {
 
   sniperKill(combo = 1) {
     const base = 360 + Math.min(combo, 12) * 28;
-    this.playTone(base, 0.11, 'sawtooth', 0.14, base * 1.65);
-    setTimeout(() => this.playTone(150, 0.18, 'sawtooth', 0.14, 48), 35);
-    setTimeout(() => this.playTone(base * 1.5, 0.13, 'triangle', 0.12, base * 2.1), 65);
+    this.playTone(base, 0.11, 'sawtooth', 0.14, base * 1.65, 0);
+    this.playTone(150, 0.18, 'sawtooth', 0.14, 48, 0.035);
+    this.playTone(base * 1.5, 0.13, 'triangle', 0.12, base * 2.1, 0.065);
   }
 
   explosion() {
@@ -996,63 +968,61 @@ export class SoundEngine {
 
   cannon(type = 'knockback') {
     if (type === 'freeze') {
-      this.playTone(1320, 0.35, 'sine', 0.14, 460);
-      setTimeout(() => this.playTone(1760, 0.22, 'triangle', 0.09, 880), 55);
+      this.playTone(1320, 0.35, 'sine', 0.14, 460, 0);
+      this.playTone(1760, 0.22, 'triangle', 0.09, 880, 0.055);
     } else if (type === 'burn') {
-      this.playTone(185, 0.45, 'sawtooth', 0.16, 72);
-      setTimeout(() => this.playTone(460, 0.32, 'sawtooth', 0.11, 140), 65);
+      this.playTone(185, 0.45, 'sawtooth', 0.16, 72, 0);
+      this.playTone(460, 0.32, 'sawtooth', 0.11, 140, 0.065);
     } else {
-      this.playTone(220, 0.4, 'sawtooth', 0.16, 65);
-      setTimeout(() => this.playTone(640, 0.25, 'square', 0.1, 180), 70);
+      this.playTone(220, 0.4, 'sawtooth', 0.16, 65, 0);
+      this.playTone(640, 0.25, 'square', 0.1, 180, 0.07);
     }
   }
 
   enemyCannonCutin(type = 'shock', isSuper = false) {
     const startFreq = isSuper ? 140 : type === 'frost' ? 390 : type === 'lava' ? 190 : type === 'void' ? 170 : type === 'yokai' ? 260 : 220;
     const endFreq = isSuper ? 720 : type === 'frost' ? 1040 : type === 'pierce' ? 960 : type === 'void' ? 840 : type === 'yokai' ? 780 : 620;
-    this.playTone(startFreq, 0.26, 'sawtooth', isSuper ? 0.15 : 0.12, endFreq);
-    setTimeout(() => {
-      this.playTone(startFreq * 0.75, 0.22, 'square', isSuper ? 0.12 : 0.09, endFreq * 0.65);
-    }, 55);
+    this.playTone(startFreq, 0.26, 'sawtooth', isSuper ? 0.15 : 0.12, endFreq, 0);
+    this.playTone(startFreq * 0.75, 0.22, 'square', isSuper ? 0.12 : 0.09, endFreq * 0.65, 0.055);
   }
 
   enemyCannon(type = 'shock', isSuper = false) {
     if (isSuper || type === 'super') {
-      this.playTone(135, 0.58, 'sawtooth', 0.19, 38);
-      setTimeout(() => this.playTone(540, 0.36, 'square', 0.13, 120), 60);
-      setTimeout(() => this.playTone(210, 0.42, 'sawtooth', 0.14, 48), 150);
+      this.playTone(135, 0.58, 'sawtooth', 0.19, 38, 0);
+      this.playTone(540, 0.36, 'square', 0.13, 120, 0.06);
+      this.playTone(210, 0.42, 'sawtooth', 0.14, 48, 0.15);
     } else if (type === 'frost') {
-      this.playTone(1120, 0.36, 'sine', 0.14, 340);
-      setTimeout(() => this.playTone(1580, 0.24, 'triangle', 0.1, 680), 55);
+      this.playTone(1120, 0.36, 'sine', 0.14, 340, 0);
+      this.playTone(1580, 0.24, 'triangle', 0.1, 680, 0.055);
     } else if (type === 'lava') {
-      this.playTone(155, 0.48, 'sawtooth', 0.16, 58);
-      setTimeout(() => this.playTone(390, 0.34, 'sawtooth', 0.12, 110), 70);
+      this.playTone(155, 0.48, 'sawtooth', 0.16, 58, 0);
+      this.playTone(390, 0.34, 'sawtooth', 0.12, 110, 0.07);
     } else if (type === 'pierce') {
-      this.playTone(880, 0.28, 'sawtooth', 0.15, 190);
-      setTimeout(() => this.playTone(310, 0.32, 'square', 0.12, 85), 55);
+      this.playTone(880, 0.28, 'sawtooth', 0.15, 190, 0);
+      this.playTone(310, 0.32, 'square', 0.12, 85, 0.055);
     } else if (type === 'void') {
-      this.playTone(145, 0.5, 'sawtooth', 0.16, 44);
-      setTimeout(() => this.playTone(620, 0.34, 'triangle', 0.13, 185), 50);
-      setTimeout(() => this.playTone(280, 0.28, 'square', 0.1, 90), 125);
+      this.playTone(145, 0.5, 'sawtooth', 0.16, 44, 0);
+      this.playTone(620, 0.34, 'triangle', 0.13, 185, 0.05);
+      this.playTone(280, 0.28, 'square', 0.1, 90, 0.125);
     } else if (type === 'yokai') {
-      this.playTone(220, 0.42, 'sawtooth', 0.15, 76);
-      setTimeout(() => this.playTone(980, 0.24, 'square', 0.11, 320), 55);
-      setTimeout(() => this.playTone(520, 0.3, 'triangle', 0.11, 140), 115);
+      this.playTone(220, 0.42, 'sawtooth', 0.15, 76, 0);
+      this.playTone(980, 0.24, 'square', 0.11, 320, 0.055);
+      this.playTone(520, 0.3, 'triangle', 0.11, 140, 0.115);
     } else {
-      this.playTone(185, 0.42, 'sawtooth', 0.16, 52);
-      setTimeout(() => this.playTone(480, 0.24, 'square', 0.1, 145), 65);
+      this.playTone(185, 0.42, 'sawtooth', 0.16, 52, 0);
+      this.playTone(480, 0.24, 'square', 0.1, 145, 0.065);
     }
   }
 
   bossSpawn() {
-    this.playTone(140, 0.55, 'sawtooth', 0.18, 55);
-    setTimeout(() => this.playTone(110, 0.5, 'square', 0.15, 45), 220);
+    this.playTone(140, 0.55, 'sawtooth', 0.18, 55, 0);
+    this.playTone(110, 0.5, 'square', 0.15, 45, 0.22);
   }
 
   bossBreak() {
-    this.playTone(440, 0.12, 'triangle', 0.16, 880);
-    setTimeout(() => this.playTone(660, 0.14, 'triangle', 0.16, 1100), 90);
-    setTimeout(() => this.playTone(880, 0.3, 'sawtooth', 0.14, 1560), 180);
+    this.playTone(440, 0.12, 'triangle', 0.16, 880, 0);
+    this.playTone(660, 0.14, 'triangle', 0.16, 1100, 0.09);
+    this.playTone(880, 0.3, 'sawtooth', 0.14, 1560, 0.18);
   }
 
   knockback() {
@@ -1080,8 +1050,8 @@ export class SoundEngine {
   }
 
   airdrop() {
-    this.playTone(587, 0.1, 'triangle', 0.13, 880);
-    setTimeout(() => this.playTone(880, 0.16, 'sine', 0.14, 1175), 90);
+    this.playTone(587, 0.1, 'triangle', 0.13, 880, 0);
+    this.playTone(880, 0.16, 'sine', 0.14, 1175, 0.09);
   }
 
   combineStart() {
@@ -1104,14 +1074,14 @@ export class SoundEngine {
   victory() {
     const notes = [523, 659, 784, 1046];
     notes.forEach((n, i) => {
-      setTimeout(() => this.playTone(n, 0.22, 'triangle', 0.15), i * 110);
+      this.playTone(n, 0.22, 'triangle', 0.15, null, i * 0.11);
     });
   }
 
   defeat() {
     const notes = [392, 349, 311, 261];
     notes.forEach((n, i) => {
-      setTimeout(() => this.playTone(n, 0.25, 'sine', 0.12), i * 140);
+      this.playTone(n, 0.25, 'sine', 0.12, null, i * 0.14);
     });
   }
 
@@ -1126,31 +1096,74 @@ export class SoundEngine {
     return trimmed;
   }
 
+  _refreshVoiceCache() {
+    if (typeof window === 'undefined' || !window.speechSynthesis || typeof window.speechSynthesis.getVoices !== 'function') {
+      return;
+    }
+    const voices = window.speechSynthesis.getVoices();
+    if (!Array.isArray(voices) || voices.length === 0) return;
+    this._voiceCache.zh = voices.find((v) => /zh[-_]tw/i.test(v.lang)) || voices.find((v) => /^zh/i.test(v.lang)) || null;
+    this._voiceCache.en = voices.find((v) => /en[-_]us/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang)) || null;
+    this._voicesLoaded = true;
+  }
+
+  _getCachedVoice(lang) {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return null;
+    if (!this._voicesBound) {
+      this._voicesBound = true;
+      const onChanged = () => this._refreshVoiceCache();
+      if (typeof window.speechSynthesis.addEventListener === 'function') {
+        window.speechSynthesis.addEventListener('voiceschanged', onChanged);
+      } else {
+        window.speechSynthesis.onvoiceschanged = onChanged;
+      }
+    }
+    if (!this._voicesLoaded) {
+      this._refreshVoiceCache();
+    }
+    return lang === 'en' ? this._voiceCache.en : this._voiceCache.zh;
+  }
+
   speak(text, lang = 'zh') {
     if (!this.ttsEnabled || this.muted) return;
     const spoken = this.formatSpeechText(text, lang);
     if (!spoken) return;
     if (typeof window === 'undefined' || !window.speechSynthesis) return;
+    const seq = ++this.speechSeq;
     try {
+      if (this._activeUtterance) {
+        this._activeUtterance.onend = null;
+        this._activeUtterance.onerror = null;
+        this._activeUtterance = null;
+      }
+      window.speechSynthesis.cancel();
       const estDurationMs = Math.max(850, spoken.length * 360 + 450);
       this.duckBgmForSpeech(estDurationMs);
-      window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(spoken);
       u.lang = lang === 'zh' ? 'zh-TW' : 'en-US';
-      const voices = typeof window.speechSynthesis.getVoices === 'function' ? window.speechSynthesis.getVoices() : [];
-      if (voices.length > 0) {
-        const picked = lang === 'zh'
-          ? voices.find((v) => /zh[-_]tw/i.test(v.lang)) || voices.find((v) => /^zh/i.test(v.lang))
-          : voices.find((v) => /en[-_]us/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang));
-        if (picked) u.voice = picked;
-      }
+      const picked = this._getCachedVoice(lang);
+      if (picked) u.voice = picked;
       u.rate = lang === 'zh' ? 1.15 : 1.05;
       u.volume = 0.9;
-      u.onend = () => this.restoreBgmFromSpeech();
-      u.onerror = () => this.restoreBgmFromSpeech();
+      u.onend = () => {
+        if (this.speechSeq === seq) {
+          this._activeUtterance = null;
+          this.restoreBgmFromSpeech();
+        }
+      };
+      u.onerror = () => {
+        if (this.speechSeq === seq) {
+          this._activeUtterance = null;
+          this.restoreBgmFromSpeech();
+        }
+      };
+      this._activeUtterance = u;
       window.speechSynthesis.speak(u);
     } catch {
-      this.restoreBgmFromSpeech();
+      if (this.speechSeq === seq) {
+        this._activeUtterance = null;
+        this.restoreBgmFromSpeech();
+      }
     }
   }
 }
