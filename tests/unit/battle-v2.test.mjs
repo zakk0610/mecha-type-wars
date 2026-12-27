@@ -20,6 +20,11 @@ import {
   getDominantTalentBranch,
 } from '../../src/engine/storage.js';
 import { BattleEngine } from '../../src/engine/battle.js';
+import {
+  isMegaCannonBeam,
+  getMegaCannonGeometry,
+  drawMegaCannonBeam,
+} from '../../src/engine/megaBeamRenderer.js';
 
 function createStubRenderer() {
   return { groundY: 320, airY: 145, render() {}, resize() {}, destroy() {} };
@@ -1429,5 +1434,76 @@ test('enemy fortress cannons fire stage-themed beams, effects, and non-blocking 
   superEng.stop();
   assert.equal(superEng.enemyCannonCutin, null, 'stop() must clear active enemy banner cut-in');
 });
+
+test('ultimate base cannons emit >= 80% screen-height mega beams covering both sky and ground', () => {
+  const expectedKinds = {
+    knockback: 'shock_cannon',
+    freeze: 'freeze_cannon',
+    burn: 'burn_cannon',
+    pierce: 'pierce_cannon',
+  };
+
+  for (const [turretId, expectedKind] of Object.entries(expectedKinds)) {
+    const save = createDefaultSave();
+    save.settings.cannonCutin = false;
+    save.unlockedTurrets = ['knockback', 'freeze', 'burn', 'pierce'];
+    save.selectedTurret = turretId;
+    const renderer = { width: 960, height: 380, groundY: 332, airY: 160, render() {}, resize() {}, destroy() {} };
+    const eng = new BattleEngine(STAGES[0], save, renderer, createStubCallbacks().callbacks);
+    eng.running = true;
+    eng.cannonCharge = eng.turretDef.chargeTime;
+    assert.equal(eng.fireBaseCannon(), true, `${turretId} cannon must fire`);
+
+    const mega = eng.beams.find((b) => b.kind === expectedKind);
+    assert.ok(mega, `${turretId} must emit ${expectedKind} beam`);
+    assert.equal(mega.fullScreenBeam, true, `${turretId} beam must be flagged fullScreenBeam`);
+    assert.ok(mega.heightRatio >= 0.8, `${turretId} heightRatio must be >= 0.8 (got ${mega.heightRatio})`);
+    assert.ok(mega.width >= renderer.height * 0.8, `${turretId} beam width must be >= 80% of canvas height`);
+    assert.equal(isMegaCannonBeam(mega), true);
+
+    // Check coverage across small, standard, and tall canvas heights during full-blast plateau
+    for (const H of [280, 380, 460]) {
+      const groundY = H - 48;
+      const airY = Math.max(108, Math.round(H * 0.42));
+      const midBeam = { ...mega, centerY: Math.round(H * 0.48), life: mega.maxLife * 0.65 };
+      const geom = getMegaCannonGeometry(960, H, 120, midBeam.centerY, 960, midBeam, 0.25);
+      assert.ok(geom.curH >= H * 0.8, `Plateau mega-beam height must be >= 80% of H=${H} (got ${geom.curH})`);
+      assert.ok(geom.topY < airY, `Mega-beam top (${geom.topY}) must cover flying enemies at airY=${airY}`);
+      assert.ok(geom.bottomY >= groundY - 4, `Mega-beam bottom (${geom.bottomY}) must cover ground enemies at groundY=${groundY}`);
+    }
+  }
+
+  // Verify drawMegaCannonBeam runs cleanly without shadowBlur on a mock 2D context
+  let shadowBlurTouched = false;
+  const noop = () => {};
+  const mockCtx = {
+    save: noop,
+    restore: noop,
+    beginPath: noop,
+    closePath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    ellipse: noop,
+    rect: noop,
+    fillRect: noop,
+    fill: noop,
+    stroke: noop,
+    set shadowBlur(v) {
+      if (v > 0) shadowBlurTouched = true;
+    },
+  };
+  for (const kind of ['shock_cannon', 'freeze_cannon', 'burn_cannon', 'pierce_cannon', 'enemy_super_cannon']) {
+    drawMegaCannonBeam(mockCtx, 960, 380, 120, 182, 960, 182, {
+      kind,
+      width: 319,
+      heightRatio: 0.84,
+      fullScreenBeam: true,
+      life: 0.5,
+      maxLife: 0.76,
+    }, 0.26);
+  }
+  assert.equal(shadowBlurTouched, false, 'Mega-cannon beam renderer must never use shadowBlur');
+});
+
 
 

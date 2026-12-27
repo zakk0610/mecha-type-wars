@@ -6,6 +6,7 @@
 
 import { preloadAllSprites, getSprite, getMechaSprite } from './sprites.js';
 import { drawCannonCutin, drawEnemyCannonCutin } from './cannonCutinRenderer.js';
+import { isMegaCannonBeam, drawMegaCannonBeam } from './megaBeamRenderer.js';
 import { drawPlayerBaseTurret, drawEnemyFortressTurret } from './turretRenderer.js';
 import { drawTalentArmamentBack, drawTalentArmamentFront } from './talentArmamentRenderer.js';
 
@@ -2410,218 +2411,15 @@ export class BattleRenderer {
   }
 
   drawBeam(ctx, x1, y1, x2, y2, b, time = 0) {
+    if (isMegaCannonBeam(b)) {
+      drawMegaCannonBeam(ctx, this.width, this.height, x1, y1, x2, y2, b, time);
+      return;
+    }
+
     const alpha = Math.max(0, b.life / b.maxLife);
     const w = b.width || 6;
     ctx.save();
     ctx.lineCap = 'round';
-    if (b.kind === 'freeze_cannon' || b.kind === 'enemy_freeze_cannon') {
-      const isEnemy = b.kind === 'enemy_freeze_cannon';
-      // Glacial Ice-Crystal Ray with diamond frost shards along the beam
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.globalAlpha = alpha * 0.88;
-      ctx.strokeStyle = isEnemy ? '#0c1938' : '#082f49';
-      ctx.lineWidth = w + 10;
-      ctx.stroke();
-
-      ctx.globalAlpha = alpha * 0.96;
-      ctx.strokeStyle = isEnemy ? '#0284c7' : '#06b6d4';
-      ctx.lineWidth = w + 2;
-      ctx.stroke();
-
-      ctx.strokeStyle = isEnemy ? '#7dd3fc' : '#a5f3fc';
-      ctx.lineWidth = Math.max(8, w * 0.58);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(3, w * 0.24);
-      ctx.stroke();
-
-      // Batched diamond ice crystal shards along the ray
-      const shards = 10;
-      ctx.fillStyle = '#e0f2fe';
-      ctx.strokeStyle = isEnemy ? '#0369a1' : '#0891b2';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      for (let i = 1; i < shards; i++) {
-        const f = i / shards;
-        const px = x1 + (x2 - x1) * f;
-        const side = i % 2 === 0 ? 1 : -1;
-        const py = y1 + (y2 - y1) * f + side * (w * 0.55 + Math.sin(time * 28 + i) * 4);
-        const s = 9 + (i % 3) * 3;
-        ctx.moveTo(px, py - s);
-        ctx.lineTo(px + s * 0.65, py);
-        ctx.lineTo(px, py + s);
-        ctx.lineTo(px - s * 0.65, py);
-        ctx.closePath();
-      }
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
-
-    if (b.kind === 'burn_cannon' || b.kind === 'enemy_burn_cannon') {
-      const isEnemy = b.kind === 'enemy_burn_cannon';
-      // Blazing Crimson-Gold / Obsidian-Lava Inferno Cannon Column
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.globalAlpha = alpha * 0.9;
-      ctx.strokeStyle = isEnemy ? '#1c070a' : '#450a0a';
-      ctx.lineWidth = w + 10;
-      ctx.stroke();
-
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = isEnemy ? '#b91c1c' : '#dc2626';
-      ctx.lineWidth = w + 2;
-      ctx.stroke();
-
-      ctx.strokeStyle = '#f97316';
-      ctx.lineWidth = Math.max(8, w * 0.6);
-      ctx.stroke();
-
-      // Undulating white-gold plasma flame ribbon
-      ctx.beginPath();
-      const segs = 12;
-      for (let i = 0; i <= segs; i++) {
-        const f = i / segs;
-        const px = x1 + (x2 - x1) * f;
-        const amp = i === 0 || i === segs ? 0 : Math.sin(time * 40 + i * 1.9) * (w * 0.34);
-        const py = y1 + (y2 - y1) * f + amp;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = Math.max(4, w * 0.28);
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
-
-    if (b.kind === 'enemy_shock_cannon') {
-      // Crimson-Red Shockwave Cannon with twin jagged lightning arcs
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.globalAlpha = alpha * 0.9;
-      ctx.strokeStyle = '#2a0610';
-      ctx.lineWidth = w + 10;
-      ctx.stroke();
-
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = '#e11d48';
-      ctx.lineWidth = w + 2;
-      ctx.stroke();
-
-      ctx.strokeStyle = '#fda4af';
-      ctx.lineWidth = Math.max(7, w * 0.48);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(3, w * 0.2);
-      ctx.stroke();
-
-      // Jagged crimson-gold shock arcs along beam
-      ctx.beginPath();
-      const segs = 12;
-      for (let i = 0; i <= segs; i++) {
-        const f = i / segs;
-        const px = x1 + (x2 - x1) * f;
-        const side = i % 2 === 0 ? 1 : -1;
-        const amp = i === 0 || i === segs ? 0 : side * (w * 0.48 + Math.sin(time * 46 + i * 2.3) * 4);
-        const py = y1 + (y2 - y1) * f + amp;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.6;
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
-
-    if (b.kind === 'enemy_pierce_cannon') {
-      // High-Velocity Orange-Gold Armor-Piercing Rail Beam with focus rings
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.globalAlpha = alpha * 0.9;
-      ctx.strokeStyle = '#270d04';
-      ctx.lineWidth = w + 8;
-      ctx.stroke();
-
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = '#ea580c';
-      ctx.lineWidth = w;
-      ctx.stroke();
-
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = Math.max(6, w * 0.46);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(3, w * 0.22);
-      ctx.stroke();
-
-      // Batched accelerator rings along beam
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 2.4;
-      for (let i = 1; i <= 5; i++) {
-        const f = i / 6;
-        const rx = x1 + (x2 - x1) * f;
-        const ry = y1 + (y2 - y1) * f;
-        ctx.beginPath();
-        ctx.ellipse(rx, ry, 6, w * 0.72, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.restore();
-      return;
-    }
-
-    if (b.kind === 'enemy_super_cannon') {
-      // Obsidian-Magenta-Gold Demon Super-Cannon Obliteration Beam
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.globalAlpha = alpha * 0.94;
-      ctx.strokeStyle = '#090514';
-      ctx.lineWidth = w + 14;
-      ctx.stroke();
-
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = '#a21caf';
-      ctx.lineWidth = w + 4;
-      ctx.stroke();
-
-      ctx.strokeStyle = '#f0abfc';
-      ctx.lineWidth = Math.max(10, w * 0.52);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(4, w * 0.24);
-      ctx.stroke();
-
-      // Dual counter-phase golden lightning ribbons
-      const segs = 14;
-      for (const dir of [1, -1]) {
-        ctx.beginPath();
-        for (let i = 0; i <= segs; i++) {
-          const f = i / segs;
-          const px = x1 + (x2 - x1) * f;
-          const amp = i === 0 || i === segs ? 0 : Math.sin(time * 48 + i * 1.7) * (w * 0.44) * dir;
-          const py = y1 + (y2 - y1) * f + amp;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.strokeStyle = dir > 0 ? '#facc15' : '#f43f5e';
-        ctx.lineWidth = 3.2;
-        ctx.stroke();
-      }
-      ctx.restore();
-      return;
-    }
 
     if (b.kind === 'demon_breath') {
       // Piercing Obsidian-Crimson Dragon Emperor Flame Breath!

@@ -914,4 +914,33 @@ test('PvZ burn cannon requires gold purchase and applies all-lane burn beam + 5s
   assert.ok(mob0.hp < hp0Mid, 'PvZ burning enemy must continue taking burn DoT');
 });
 
+test('PvZ all 4 base cannons emit >= 80% screen-height mega beams', () => {
+  const expectedStyles = {
+    knockback: 'shock_cannon',
+    freeze: 'freeze_cannon',
+    burn: 'burn_cannon',
+    pierce: 'pierce_cannon',
+  };
+  const stubRenderer = { width: 1040, height: 520, render() {}, resize() {}, destroy() {} };
+
+  for (const [turretId, style] of Object.entries(expectedStyles)) {
+    const save = createDefaultSave();
+    save.settings.cannonCutin = false;
+    save.settings.skipPrep = true;
+    save.unlockedTurrets = ['knockback', 'freeze', 'burn', 'pierce'];
+    save.selectedTurret = turretId;
+    const eng = new BattleEngine(STAGES[0], save, stubRenderer, {});
+    eng.running = true;
+    eng.cannonCharge = eng.turretDef.chargeTime;
+    assert.equal(eng.fireBaseCannon(), true, `PvZ ${turretId} cannon must fire`);
+
+    const primary = eng.beams.find((b) => b.style === style && b.megaPrimary);
+    assert.ok(primary, `PvZ ${turretId} cannon must emit primary ${style} mega beam`);
+    assert.equal(primary.fullScreenBeam, true);
+    assert.ok(primary.heightRatio >= 0.8, `PvZ ${turretId} heightRatio must be >= 0.8`);
+    assert.ok(primary.width >= stubRenderer.height * 0.8, `PvZ ${turretId} beam width must cover >= 80% screen height`);
+  }
+});
+
+
 

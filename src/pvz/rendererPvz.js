@@ -7,6 +7,7 @@
 
 import { preloadAllSprites, getSprite, getMechaSprite } from '../engine/sprites.js';
 import { drawCannonCutin } from '../engine/cannonCutinRenderer.js';
+import { isMegaCannonBeam, drawMegaCannonBeam } from '../engine/megaBeamRenderer.js';
 import { drawTalentArmamentBack, drawTalentArmamentFront } from '../engine/talentArmamentRenderer.js';
 
 const STAGE_THEMES = {
@@ -361,7 +362,7 @@ export class BattleRenderer {
       this.drawChainArcs(ctx, state.chainArcs, toX, toLaneCenterY);
     }
     for (const b of state.beams || []) {
-      this.drawBeam(ctx, toX(b.x1), toLaneCenterY(b.lane1), toX(b.x2), toLaneCenterY(b.lane2), b, state.time);
+      this.drawBeam(ctx, toX(b.x1), toLaneCenterY(b.lane1), toX(b.x2), toLaneCenterY(b.lane2), b, state.time, m);
     }
     for (const orb of state.energyOrbs || []) {
       this.drawEnergyOrb(ctx, orb, m, toX, toLaneCenterY);
@@ -1829,83 +1830,32 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawBeam(ctx, x1, y1, x2, y2, b, time = 0) {
+  drawBeam(ctx, x1, y1, x2, y2, b, time = 0, m = null) {
+    if (b.megaCompanion) return;
+    if (isMegaCannonBeam(b)) {
+      const W = m?.W || this.width;
+      const H = m?.H || this.height;
+      const cy = m ? m.boardY + m.boardH * 0.5 : H * 0.52;
+      const startX = m ? m.boardX - 8 : x1;
+      drawMegaCannonBeam(
+        ctx,
+        W,
+        H,
+        startX,
+        cy,
+        W + 48,
+        cy,
+        { ...b, centerY: cy, muzzleY: cy },
+        time
+      );
+      return;
+    }
+
     const alpha = Math.max(0, b.life / b.maxLife);
     const w = b.width || 6;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.lineCap = 'round';
-
-    if (b.style === 'freeze_cannon') {
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.strokeStyle = '#082f49';
-      ctx.lineWidth = w + 6;
-      ctx.stroke();
-      ctx.strokeStyle = '#06b6d4';
-      ctx.lineWidth = w;
-      ctx.stroke();
-      ctx.strokeStyle = '#a5f3fc';
-      ctx.lineWidth = Math.max(5, w * 0.55);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(2.5, w * 0.24);
-      ctx.stroke();
-
-      const shards = 8;
-      ctx.fillStyle = '#e0f2fe';
-      ctx.strokeStyle = '#0891b2';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      for (let i = 1; i < shards; i++) {
-        const f = i / shards;
-        const px = x1 + (x2 - x1) * f;
-        const side = i % 2 === 0 ? 1 : -1;
-        const py = y1 + (y2 - y1) * f + side * (w * 0.52);
-        const s = 6 + (i % 2) * 2.5;
-        ctx.moveTo(px, py - s);
-        ctx.lineTo(px + s * 0.65, py);
-        ctx.lineTo(px, py + s);
-        ctx.lineTo(px - s * 0.65, py);
-        ctx.closePath();
-      }
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
-
-    if (b.style === 'burn_cannon') {
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.strokeStyle = '#450a0a';
-      ctx.lineWidth = w + 6;
-      ctx.stroke();
-      ctx.strokeStyle = '#dc2626';
-      ctx.lineWidth = w;
-      ctx.stroke();
-      ctx.strokeStyle = '#f97316';
-      ctx.lineWidth = Math.max(5, w * 0.56);
-      ctx.stroke();
-
-      ctx.beginPath();
-      const segs = 10;
-      for (let i = 0; i <= segs; i++) {
-        const f = i / segs;
-        const px = x1 + (x2 - x1) * f;
-        const amp = i === 0 || i === segs ? 0 : Math.sin(time * 38 + i * 1.9) * (w * 0.34);
-        const py = y1 + (y2 - y1) * f + amp;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = Math.max(2.5, w * 0.25);
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
 
     if (b.style === 'pulse_twin') {
       const dx = x2 - x1;

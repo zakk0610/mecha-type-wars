@@ -1539,28 +1539,39 @@ export class BattleEngine {
   executeBaseCannonImpact(cutin = null) {
     if (!this.running) return;
     sound.cannon(this.turretDef.id);
-    this.triggerShake(15, 0.36);
+    this.triggerShake(18, 0.46);
 
     const gy = this.renderer?.groundY || 320;
+    const canvasH = this.renderer?.height || 380;
+    const airY = this.renderer?.airY || Math.round(canvasH * 0.42);
+    const heightRatio = 0.84;
+    const beamCenterY = Math.round(canvasH * 0.48);
     const dmg = Math.round(this.turretDef.baseDmg * this.cannonDmgMult * this.chipAtkMult);
     const beamKind =
       this.turretDef.id === 'freeze'
         ? 'freeze_cannon'
         : this.turretDef.id === 'burn'
           ? 'burn_cannon'
-          : 'cannon';
+          : this.turretDef.id === 'pierce'
+            ? 'pierce_cannon'
+            : 'shock_cannon';
     this.beams.push({
       x1: 32,
-      y1: gy - 52,
-      x2: 990,
-      y2: gy - 54,
+      y1: beamCenterY,
+      x2: 1020,
+      y2: beamCenterY,
       color: this.turretDef.color,
-      width: beamKind === 'freeze_cannon' || beamKind === 'burn_cannon' ? 34 : 30,
-      life: 0.52,
-      maxLife: 0.52,
+      width: Math.round(canvasH * heightRatio),
+      heightRatio,
+      fullScreenBeam: true,
+      centerY: beamCenterY,
+      muzzleY: gy - 52,
+      life: 0.76,
+      maxLife: 0.76,
       kind: beamKind,
     });
-    this.spawnShockwave(480, gy - 56, this.turretDef.color, 130);
+    this.spawnShockwave(480, gy - 56, this.turretDef.color, 150);
+    this.spawnShockwave(480, airY, this.turretDef.color, 135);
 
     const alive = this.enemies.filter((e) => e.hp > 0);
     if (this.turretDef.id === 'pierce') {
@@ -1583,7 +1594,7 @@ export class BattleEngine {
       this.spawnFireZone(780, zoneTick, 125, true, burnSec);
       for (const px of [240, 440, 640, 840]) {
         this.spawnExplosion(px, gy - 46, '#f97316', 5);
-        this.spawnExplosion(px, gy - 56, '#fde047', 4);
+        this.spawnExplosion(px, airY, '#fde047', 4);
       }
       alive.forEach((e) => {
         e.burnTimer = Math.max(e.burnTimer || 0, burnSec);
@@ -1595,7 +1606,11 @@ export class BattleEngine {
       if (this.turretDef.id === 'freeze') {
         for (const px of [240, 440, 640, 840]) {
           this.spawnExplosion(px, gy - 52, '#67e8f9', 5);
-          this.spawnExplosion(px, gy - 58, '#e0f2fe', 4);
+          this.spawnExplosion(px, airY, '#e0f2fe', 4);
+        }
+      } else {
+        for (const px of [260, 520, 780]) {
+          this.spawnExplosion(px, airY, '#7dd3fc', 4);
         }
       }
       alive.forEach((e) => {
@@ -1685,6 +1700,8 @@ export class BattleEngine {
     if (!this.running || this.enemyBaseHp <= 0) return;
 
     const gy = this.renderer?.groundY || 320;
+    const canvasH = this.renderer?.height || 380;
+    const beamCenterY = Math.round(canvasH * 0.48);
     const aliveAllies = this.allies.filter((a) => a.hp > 0);
     this.enemyUltCount += 1;
 
@@ -1702,16 +1719,21 @@ export class BattleEngine {
       this.superUltCount += 1;
       this.superUltLockout = Math.max(32, 42 - (this.stageTier - 2) * 3);
       sound.enemyCannon('super', true);
-      this.triggerShake(20, 0.5);
+      this.triggerShake(20, 0.54);
+      const superRatio = 0.88;
       this.beams.push({
         x1: 955,
-        y1: gy - 64,
-        x2: 40,
-        y2: gy - 50,
+        y1: beamCenterY,
+        x2: -20,
+        y2: beamCenterY,
         color: cannonDef.color,
-        width: 46,
-        life: 0.6,
-        maxLife: 0.6,
+        width: Math.round(canvasH * superRatio),
+        heightRatio: superRatio,
+        fullScreenBeam: true,
+        centerY: beamCenterY,
+        muzzleY: gy - 64,
+        life: 0.76,
+        maxLife: 0.76,
         kind: cannonDef.beamKind,
       });
       this.spawnShockwave(720, gy - 56, '#d946ef', 175);
@@ -1756,16 +1778,21 @@ export class BattleEngine {
     // Normal Enemy Fortress Cannon: elemental beams & effects mirroring Player Base Cannons
     const normalDef = getEnemyCannonDef(this.stage, false, this.isDemon);
     sound.enemyCannon(normalDef.id, false);
-    this.triggerShake(14, 0.36);
+    this.triggerShake(16, 0.42);
+    const enemyRatio = 0.8;
     this.beams.push({
       x1: 955,
-      y1: gy - 62,
-      x2: 40,
-      y2: gy - 50,
+      y1: beamCenterY,
+      x2: -20,
+      y2: beamCenterY,
       color: normalDef.color,
-      width: normalDef.id === 'frost' || normalDef.id === 'lava' ? 34 : 30,
-      life: 0.48,
-      maxLife: 0.48,
+      width: Math.round(canvasH * enemyRatio),
+      heightRatio: enemyRatio,
+      fullScreenBeam: true,
+      centerY: beamCenterY,
+      muzzleY: gy - 62,
+      life: 0.62,
+      maxLife: 0.62,
       kind: normalDef.beamKind,
     });
     this.spawnShockwave(520, gy - 56, normalDef.color, 140);

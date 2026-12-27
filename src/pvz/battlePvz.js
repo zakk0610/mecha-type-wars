@@ -2470,17 +2470,38 @@ export class BattleEngine {
     if (!this.running || this.phase !== 'combat') return;
 
     const dmg = Math.round(this.turretDef.baseDmg * this.defMult);
+    const canvasH = this.renderer?.height || 520;
+    const heightRatio = 0.84;
+    const megaWidth = Math.round(canvasH * heightRatio);
     sound.cannon(this.turretDef.id);
-    this.shakeTimer = 0.4;
-    this.shakeIntensity = 9;
+    this.shakeTimer = 0.46;
+    this.shakeIntensity = 12;
 
     for (let l = 0; l < this.lanes; l++) {
-      this.laneFlashes.push({ lane: l, color: this.turretDef.color, life: 0.38, maxLife: 0.38 });
+      this.laneFlashes.push({ lane: l, color: this.turretDef.color, life: 0.42, maxLife: 0.42 });
     }
 
     const callout = cutin?.title || `${this.turretDef.name}！`;
     if (this.turretDef.id === 'knockback') {
       this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, `⚡ ${callout}`, '#38bdf8', 21);
+      for (let l = 0; l < this.lanes; l++) {
+        this.beams.push({
+          x1: -0.3,
+          lane1: l,
+          x2: this.cols + 0.4,
+          lane2: l,
+          color: '#38bdf8',
+          width: megaWidth,
+          heightRatio,
+          fullScreenBeam: true,
+          megaPrimary: l === 0,
+          megaCompanion: l > 0,
+          life: 0.74,
+          maxLife: 0.74,
+          style: 'shock_cannon',
+        });
+        this.spawnParticles(this.cols * 0.45, l, '#7dd3fc', 4);
+      }
       for (const e of this.enemies) {
         if (e.hp <= 0) continue;
         if (e.charging) {
@@ -2497,12 +2518,16 @@ export class BattleEngine {
         this.beams.push({
           x1: -0.3,
           lane1: l,
-          x2: this.cols + 0.2,
+          x2: this.cols + 0.4,
           lane2: l,
           color: '#22d3ee',
-          width: 16,
-          life: 0.48,
-          maxLife: 0.48,
+          width: megaWidth,
+          heightRatio,
+          fullScreenBeam: true,
+          megaPrimary: l === 0,
+          megaCompanion: l > 0,
+          life: 0.74,
+          maxLife: 0.74,
           style: 'freeze_cannon',
         });
         this.spawnParticles(this.cols * 0.45, l, '#67e8f9', 4);
@@ -2521,12 +2546,16 @@ export class BattleEngine {
         this.beams.push({
           x1: -0.3,
           lane1: l,
-          x2: this.cols + 0.2,
+          x2: this.cols + 0.4,
           lane2: l,
           color: '#ef4444',
-          width: 16,
-          life: 0.48,
-          maxLife: 0.48,
+          width: megaWidth,
+          heightRatio,
+          fullScreenBeam: true,
+          megaPrimary: l === 0,
+          megaCompanion: l > 0,
+          life: 0.74,
+          maxLife: 0.74,
           style: 'burn_cannon',
         });
         this.spawnParticles(this.cols * 0.45, l, '#f97316', 5);
@@ -2542,12 +2571,26 @@ export class BattleEngine {
       }
     } else if (this.turretDef.id === 'pierce') {
       this.addFloatingText(this.cols * 0.45, this.lanes * 0.4, `🔥 ${callout}`, '#f97316', 21);
+      this.beams.push({
+        x1: -0.3,
+        lane1: (this.lanes - 1) * 0.5,
+        x2: this.cols + 0.4,
+        lane2: (this.lanes - 1) * 0.5,
+        color: '#f97316',
+        width: megaWidth,
+        heightRatio,
+        fullScreenBeam: true,
+        megaPrimary: true,
+        life: 0.74,
+        maxLife: 0.74,
+        style: 'pierce_cannon',
+      });
       const targets = [...this.enemies]
         .filter((e) => e.hp > 0)
         .sort((a, b) => (b.isBoss ? 100 : 0) + (b.armored ? 40 : 0) - a.x - ((a.isBoss ? 100 : 0) + (a.armored ? 40 : 0) - b.x))
         .slice(0, 4);
       for (const e of targets) {
-        this.beams.push({ x1: -0.3, lane1: e.lane, x2: e.x, lane2: e.lane, color: '#f97316', width: 12, life: 0.35, maxLife: 0.35 });
+        this.shockwaves.push({ x: e.x, lane: e.lane, radius: 12, maxRadius: 88, color: '#facc15', life: 0.34, maxLife: 0.34 });
         this.damageEnemyDirect(e, dmg, '#f97316', { breakArmor: true, kbCols: 0.9, showDmg: true });
       }
     }
