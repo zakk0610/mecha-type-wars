@@ -2230,15 +2230,6 @@ body {
   text-shadow: 0 1px 0 rgba(15, 23, 42, 0.55);
 }
 
-.hangar-unit-role {
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.4;
-  letter-spacing: 0.02em;
-  color: #bae6fd;
-  margin-top: 2px;
-}
-
 .hangar-unit-stats {
   display: flex;
   flex-wrap: wrap;
@@ -2272,7 +2263,7 @@ body {
 .hangar-role-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 4px;

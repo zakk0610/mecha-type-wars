@@ -20,7 +20,7 @@ export const STAR_LABELS = {
 
 export const TRACK_LABELS = {
   native_beast: '原生獸型',
-  switchable_humanoid: '可切換雙形態',
+  switchable_humanoid: '雙形態',
   pure_humanoid: '人型',
 };
 
@@ -28,83 +28,83 @@ export const FORM_PASSIVES = {
   // Switchable Humanoid — Humanoid Passives
   tactical_cover: {
     id: 'tactical_cover',
-    name: '戰術掩護',
+    name: '舉盾護友',
     form: 'humanoid',
-    desc: '幫身後隊友擋下部分傷害，格擋成功還會補回護盾',
+    desc: '幫身後隊友擋傷，格擋成功會補護盾',
   },
   precision_counter: {
     id: 'precision_counter',
-    name: '精密反擊',
+    name: '格擋反擊',
     form: 'humanoid',
-    desc: '格擋成功時立刻加快攻擊反擊',
+    desc: '格擋成功會立刻反擊',
   },
   armor_regroup: {
     id: 'armor_regroup',
-    name: '裝甲整頓',
+    name: '格擋修復',
     form: 'humanoid',
-    desc: '格擋成功時幫自己補血，並加快電鏈攻擊',
+    desc: '格擋成功會回血，並加快下次攻擊',
   },
 
   // Switchable Humanoid — Beast Passives (turn low def / 1-star block into offense)
   scar_retaliation: {
     id: 'scar_retaliation',
-    name: '傷痕反噬',
+    name: '怒氣反擊',
     form: 'beast',
-    desc: '挨打沒擋住會累積怒氣，讓下一次攻擊變得更痛',
+    desc: '被破防時會累積怒氣，下次攻擊更痛',
   },
   predator_instinct: {
     id: 'predator_instinct',
-    name: '捕食本能',
+    name: '追擊回血',
     form: 'beast',
-    desc: '打受傷的敵人更痛，還會幫自己補血',
+    desc: '攻擊受傷的敵人傷害更高，並為自己回血',
   },
   wild_pressure: {
     id: 'wild_pressure',
-    name: '野性威壓',
+    name: '重擊破甲',
     form: 'beast',
-    desc: '命中敵人會破甲讓它更怕打，專剋重甲怪',
+    desc: '命中敵人會破甲，讓目標承受更多傷害',
   },
 
   // Native Beast — Lv.2+ Humanoid Passives (restored v4.6 humanoid forms)
   aerial_lock: {
     id: 'aerial_lock',
-    name: '高空警戒',
+    name: '反擊俯衝',
     form: 'humanoid',
-    desc: '格擋成功時立刻加快攻擊，並縮短高空俯衝冷卻',
+    desc: '格擋成功會加快攻擊，並縮短俯衝冷卻',
   },
   blast_bulwark: {
     id: 'blast_bulwark',
-    name: '防爆裝填',
+    name: '格擋快填',
     form: 'humanoid',
-    desc: '格擋成功時幫自己補血，並讓下一發火砲更快射出',
+    desc: '格擋成功會回血，並加快下一發火砲',
   },
 
   // Native Beast — Lv.2+ Beast Soul Gauge
   sky_hunt_soul: {
     id: 'sky_hunt_soul',
-    name: '獵殺獸魂',
+    name: '獵空獸魂',
     form: 'beast',
-    desc: '2 級解鎖獸魂條：挨打或打倒敵人集氣，滿了就狂化變強並補血',
+    desc: '2 級解鎖：被破防或擊倒敵人集滿獸魂，發動狂化並回血',
   },
   volcano_rage_soul: {
     id: 'volcano_rage_soul',
     name: '烈焰獸魂',
     form: 'beast',
-    desc: '2 級解鎖獸魂條：挨打或打倒敵人集氣，滿了就狂化變強並補血',
+    desc: '2 級解鎖：被破防或擊倒敵人集滿獸魂，發動狂化並回血',
   },
 
   // Pure Humanoid — Lv.2+ Squad Synergy Engine
   assault_link: {
     id: 'assault_link',
-    name: '突襲連攜',
+    name: '突襲加速',
     form: 'humanoid',
-    desc: '2 級解鎖團隊連攜：突刺或橫掃命中時，讓周圍隊友攻擊變快',
+    desc: '2 級解鎖：突刺或橫掃命中時，讓周圍隊友攻速變快',
   },
   sovereign_resonance: {
     id: 'sovereign_resonance',
-    name: '戰皇共振',
+    name: '戰皇光環',
     form: 'humanoid',
-    desc: '2 級解鎖體系光環：持續幫身旁獸型隊友補血、讓人型隊友更會格擋',
+    desc: '2 級解鎖：幫周圍獸型隊友回血，讓人型隊友更容易格擋',
   },
 };
 
@@ -180,7 +180,7 @@ export const MECHA_FORM_SPECS = {
     defaultForm: 'beast',
     forms: {
       beast: {
-        label: '原生獸型・超音巨鷹',
+        label: '獸型・超音巨鷹',
         passiveId: 'sky_hunt_soul',
         stars: { atk: 4, hp: 4, def: 2, block: 1, mobility: 5 }, // 16★
         mods: { hpMult: 1, atkMult: 1, defMult: 1, speedMult: 1, guardChance: 0.15 },
@@ -201,7 +201,7 @@ export const MECHA_FORM_SPECS = {
     defaultForm: 'beast',
     forms: {
       beast: {
-        label: '原生獸型・暴龍重砲',
+        label: '獸型・暴龍重砲',
         passiveId: 'volcano_rage_soul',
         stars: { atk: 5, hp: 5, def: 2, block: 1, mobility: 3 }, // 16★
         mods: { hpMult: 1, atkMult: 1, defMult: 1, speedMult: 1, guardChance: 0.15 },

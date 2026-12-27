@@ -58,6 +58,11 @@ const FORBIDDEN_PATTERNS = [
   /每多買 1 台/,
   /附帶目標血量百分比/,
   /純人型/,
+  /扛線最穩/,
+  /挨打沒擋住/,
+  /出戰前可免費切換/,
+  /另一形態/,
+  /形態被動/,
 ];
 
 test('user-facing UI copy contains zero forbidden jargon or age-labeled difficulty strings', () => {
@@ -99,7 +104,7 @@ test('both Classic and PvZ lobbies use 機甲 tab and collapse dense card detail
     for (const attr of ['data-stat-info', 'data-talent-info', 'data-unit-info', 'data-turret-info', 'data-stage-info']) {
       assert.ok(content.includes(attr), `${rel} must provide ? detail trigger ${attr}`);
     }
-    for (const removedCls of ['class="stat-desc"', 'class="talent-node-desc"', 'class="milestone-pill', 'class="evo-perk-pill']) {
+    for (const removedCls of ['class="stat-desc"', 'class="talent-node-desc"', 'class="milestone-pill', 'class="evo-perk-pill', 'class="hangar-unit-role"']) {
       assert.equal(content.includes(removedCls), false, `${rel} must not inline dense small text block ${removedCls}`);
     }
   }

@@ -33,7 +33,6 @@ import {
   getActiveMechaForm,
   getFormDetail,
   getStarRows,
-  getStarTotal,
   resolveEffectiveMechaStats,
 } from '../engine/mechaForms.js';
 import { sound } from '../engine/audio.js';
@@ -585,13 +584,13 @@ function renderHangarTab(container) {
           const unlockAltLabel = formSpec?.defaultForm === 'beast' ? '人型' : '獸型';
           const formControlHtml = switchable
             ? (unlocked && canSwitch
-              ? `<button type="button" class="form-toggle-pill ${form === 'beast' ? 'is-beast' : 'is-humanoid'}" data-toggle-form="${u.id}" title="戰前免費切換：人型高格擋、獸型高血高攻">
+              ? `<button type="button" class="form-toggle-pill ${form === 'beast' ? 'is-beast' : 'is-humanoid'}" data-toggle-form="${u.id}" title="切換人型或獸型">
                   <span class="${form === 'humanoid' ? 'is-active' : ''}">🤖 人型</span>
                   <span class="form-toggle-sep">/</span>
                   <span class="${form === 'beast' ? 'is-active' : ''}">🐾 獸型</span>
                 </button>`
-              : `<span class="form-track-pill is-locked" title="升至 ${FORM_UNLOCK_LEVEL} 級解鎖${unlockAltLabel}切換">🔒 ${FORM_UNLOCK_LEVEL} 級解鎖${unlockAltLabel}</span>`)
-            : `<span class="form-track-pill ${formSpec?.track === 'native_beast' ? 'is-native-beast' : 'is-pure-humanoid'}">${formSpec?.track === 'native_beast' ? (lv >= FORM_UNLOCK_LEVEL ? '🐾 原生獸型・獸魂' : '🐾 原生獸型') : (lv >= FORM_UNLOCK_LEVEL ? '🤖 人型・連攜' : '🤖 人型')}</span>`;
+              : `<span class="form-track-pill is-locked" title="${FORM_UNLOCK_LEVEL} 級解鎖${unlockAltLabel}">🔒 ${FORM_UNLOCK_LEVEL} 級解鎖${unlockAltLabel}</span>`)
+            : `<span class="form-track-pill ${formSpec?.track === 'native_beast' ? 'is-native-beast' : 'is-pure-humanoid'}">${formSpec?.track === 'native_beast' ? '🐾 原生獸型' : '🤖 人型'}</span>`;
           return `
             <div class="unit-card-hangar ${inDeck ? 'in-deck' : ''} ${unlocked ? '' : 'locked-unit'}" style="--unit-accent:${u.color};">
               <div class="hangar-card-head">
@@ -610,7 +609,6 @@ function renderHangarTab(container) {
                     </span>
                   </div>
                   <div class="hangar-role-row">
-                    <span class="hangar-unit-role">${u.role}</span>
                     ${formControlHtml}
                   </div>
                   <div class="hangar-unit-stats">
@@ -686,38 +684,30 @@ function renderHangarTab(container) {
       const formSpec = getMechaFormSpec(u.id);
       const formDetail = getFormDetail(u.id, form);
       const starRows = getStarRows(u.id, form);
-      const starTotal = getStarTotal(formDetail?.stars);
       const eff = resolveEffectiveMechaStats(u, { level: lv, form, lvStep: 0.16 });
       const defVal = eff.def;
       const guardPct = Math.round(eff.guardChance * 100);
       const trackLabel = TRACK_LABELS[formSpec?.track] || '人型';
       const switchable = isSwitchableMecha(u.id);
-      const altFormDetail = switchable
-        ? getFormDetail(u.id, form === 'beast' ? 'humanoid' : 'beast')
-        : null;
       const modalItems = [
-        { label: `🛡️ ${formDetail?.label || trackLabel}（共 ${starTotal}★）`, text: `防禦 ${defVal}・格擋機率 ${guardPct}%`, state: 'accent' },
+        { label: `🛡️ ${formDetail?.label || trackLabel}`, text: `防禦 ${defVal}｜格擋 ${guardPct}%`, state: 'accent' },
       ];
       if (formDetail?.passive) {
         modalItems.push({
-          label: `✨ 形態被動・${formDetail.passive.name}`,
+          label: `✨ 被動・${formDetail.passive.name}`,
           text: formDetail.passive.desc,
           state: lv >= FORM_UNLOCK_LEVEL || formSpec?.track === 'switchable_humanoid' ? 'active' : 'locked',
         });
       }
-      if (altFormDetail?.passive) {
-        modalItems.push({
-          label: `🔄 另一形態・${altFormDetail.label}`,
-          text: `被動【${altFormDetail.passive.name}】：${altFormDetail.passive.desc}`,
-          state: lv >= FORM_UNLOCK_LEVEL ? 'neutral' : 'locked',
-        });
-      }
       modalItems.push(
-        ...u.evolutions.map((ev, idx) => ({
-          label: `${evo >= idx ? '✅' : '🔒'} ${ev.lv} 級進化型態`,
-          text: ev.title,
-          state: evo >= idx ? 'active' : 'locked',
-        })),
+        ...u.evolutions.slice(1).map((ev, i) => {
+          const idx = i + 1;
+          return {
+            label: `${evo >= idx ? '✅' : '🔒'} ${ev.lv} 級進化`,
+            text: ev.title,
+            state: evo >= idx ? 'active' : 'locked',
+          };
+        }),
       );
       showInfoModal({
         title: evoTitle,
@@ -727,12 +717,8 @@ function renderHangarTab(container) {
         starRows,
         items: modalItems,
         note: unlocked
-          ? (switchable
-            ? (lv >= FORM_UNLOCK_LEVEL
-              ? '人型主打防禦格擋，獸型主打高血高攻，出戰前可免費切換！'
-              : `升至 ${FORM_UNLOCK_LEVEL} 級自動解鎖「人型 / 獸型」免費戰前切換！`)
-            : '升級會變強，5 級和 10 級外觀還會進化！')
-          : `花 ${buyCost} 金幣就能解鎖出戰！`,
+          ? (switchable && lv < FORM_UNLOCK_LEVEL ? `升到 ${FORM_UNLOCK_LEVEL} 級解鎖形態切換` : '')
+          : `${buyCost} 金幣解鎖`,
       });
     };
   });
@@ -1029,7 +1015,7 @@ function startBattle(stage) {
       btn.type = 'button';
       btn.className = 'b-card';
       btn.dataset.cardIdx = String(idx);
-      btn.title = `${evoTitle}・${c.def.role}`;
+      btn.title = evoTitle;
       btn.innerHTML = `
         <div class="cd-wave-mask" style="transform:scaleY(0)"></div>
         <img class="b-card-thumb" src="${spriteUrl}" alt="${evoTitle}" />
