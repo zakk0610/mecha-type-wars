@@ -61,12 +61,15 @@ describe('v5.0 Mecha Evolution Sprites & Registry', () => {
     }
     for (const id of ['shield', 'beam', 'falcon', 'missile', 'funnel']) {
       assert.ok(src.includes(`mecha_${id}_humanoid.webp`), `sprites.js missing import for mecha_${id}_humanoid.webp`);
+      assert.ok(src.includes(`mecha_${id}_humanoid_evo.webp`), `sprites.js missing import for mecha_${id}_humanoid_evo.webp`);
     }
     assert.ok(src.includes('export const MECHA_EVO_SPRITE_URLS'), 'Missing MECHA_EVO_SPRITE_URLS export');
+    assert.ok(src.includes('export const MECHA_HUMANOID_EVO_SPRITE_URLS'), 'Missing MECHA_HUMANOID_EVO_SPRITE_URLS export');
     assert.ok(src.includes('export function getMechaSpriteUrl('), 'Missing getMechaSpriteUrl export');
     assert.ok(src.includes('export function getMechaSpriteKey('), 'Missing getMechaSpriteKey export');
     assert.ok(src.includes('export function getMechaSprite('), 'Missing getMechaSprite export');
     assert.ok(src.includes('`ally:${k}:evo`'), 'preloadAllSprites must preload ally:<id>:evo keys');
+    assert.ok(src.includes('`ally:${k}:humanoid_evo`'), 'preloadAllSprites must preload ally:<id>:humanoid_evo keys');
   });
 
   it('Classic and PvZ UIs and Canvas renderers all route mecha visuals through evo-aware helpers', () => {
@@ -251,7 +254,9 @@ describe('Hangar Mecha Zoom Preview Lightbox', () => {
         const lv5Variants = buildMechaPreviewVariants(unit, { level: 5, form: null, getSpriteUrl: stubGetSpriteUrl });
         assert.equal(lv5Variants.find((v) => v.isCurrent)?.id, 'evo', `${unit.id} Lv5 should default to evo look`);
       } else {
-        assert.equal(lv1Variants.length, 3, `${unit.id} dual-form mecha should expose humanoid + beast + evo beast tabs`);
+        assert.equal(lv1Variants.length, 4, `${unit.id} dual-form mecha should expose humanoid + humanoid_evo + beast + beast_evo tabs`);
+        const humanoidEvoVariants = buildMechaPreviewVariants(unit, { level: 6, form: 'humanoid', getSpriteUrl: stubGetSpriteUrl });
+        assert.equal(humanoidEvoVariants.find((v) => v.isCurrent)?.id, 'humanoid_evo', `${unit.id} Lv6 humanoid should default to humanoid_evo`);
         const beastEvoVariants = buildMechaPreviewVariants(unit, { level: 6, form: 'beast', getSpriteUrl: stubGetSpriteUrl });
         assert.equal(beastEvoVariants.find((v) => v.isCurrent)?.id, 'beast_evo', `${unit.id} Lv6 beast should default to beast_evo`);
       }

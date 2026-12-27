@@ -281,7 +281,7 @@ export function resolveMechaVisualVariant(unitId, evoStage = 0, form = null) {
     const resolved = form === 'humanoid' || form === 'beast'
       ? form
       : (spec.defaultForm || 'humanoid');
-    if (resolved === 'humanoid') return 'humanoid';
+    if (resolved === 'humanoid') return evoStage >= 1 ? 'humanoid_evo' : 'humanoid';
   }
   return evoStage >= 1 ? 'evo' : 'base';
 }

@@ -116,22 +116,27 @@ describe('v5.1 Beast Roster Ratio & Equal-Star Form Switching System', () => {
     }
   });
 
-  it('has valid restored v4.6 humanoid WebP sprites on disk and routes sprite keys by form for all 5 dual-form mechas', () => {
+  it('has valid humanoid base + evo WebP sprites on disk and routes sprite keys by form & evo for all 5 dual-form mechas', () => {
     for (const id of ['shield', 'beam', 'falcon', 'missile', 'funnel']) {
-      const fp = path.join(ROOT, 'src/assets/sprites', `mecha_${id}_humanoid.webp`);
-      assert.ok(fs.existsSync(fp), `Missing humanoid sprite: ${fp}`);
-      const buf = fs.readFileSync(fp);
-      assert.ok(buf.length > 512);
-      assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF');
-      assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP');
+      for (const suffix of ['_humanoid', '_humanoid_evo']) {
+        const fp = path.join(ROOT, 'src/assets/sprites', `mecha_${id}${suffix}.webp`);
+        assert.ok(fs.existsSync(fp), `Missing humanoid sprite: ${fp}`);
+        const buf = fs.readFileSync(fp);
+        assert.ok(buf.length > 512);
+        assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF');
+        assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP');
+      }
 
       assert.equal(resolveMechaVisualVariant(id, 0, 'humanoid'), 'humanoid');
+      assert.equal(resolveMechaVisualVariant(id, 1, 'humanoid'), 'humanoid_evo');
+      assert.equal(resolveMechaVisualVariant(id, 2, 'humanoid'), 'humanoid_evo');
       assert.equal(resolveMechaVisualVariant(id, 0, 'beast'), 'base');
       assert.equal(resolveMechaVisualVariant(id, 1, 'beast'), 'evo');
     }
 
-    // Default (form=null) respects each mecha's defaultForm
+    // Default (form=null) respects each mecha's defaultForm and evoStage
     assert.equal(resolveMechaVisualVariant('shield', 0, null), 'humanoid');
+    assert.equal(resolveMechaVisualVariant('shield', 1, null), 'humanoid_evo');
     assert.equal(resolveMechaVisualVariant('falcon', 0, null), 'base');
     assert.equal(resolveMechaVisualVariant('missile', 1, null), 'evo');
     assert.equal(resolveMechaVisualVariant('saber', 0, null), 'base');

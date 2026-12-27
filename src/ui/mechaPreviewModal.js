@@ -37,22 +37,26 @@ export function buildMechaPreviewVariants(unit, { level = 1, form = null, getSpr
 
   const candidates = [];
   if (switchable) {
-    const humanoidUrl = getSpriteUrl(unit.id, 0, 'humanoid');
+    const humanoidBaseUrl = getSpriteUrl(unit.id, 0, 'humanoid');
+    const humanoidEvoUrl = getSpriteUrl(unit.id, 1, 'humanoid');
     const beastBaseUrl = getSpriteUrl(unit.id, 0, 'beast');
     const beastEvoUrl = getSpriteUrl(unit.id, 1, 'beast');
     const isNativeBeast = spec?.defaultForm === 'beast';
+    const awakenedTitle = evo >= 2 ? maxTitle : evoTitle;
 
     if (isNativeBeast) {
       candidates.push(
         { id: 'beast_base', label: '獸型', icon: 'paw', title: baseTitle, spriteUrl: beastBaseUrl, isEvo: false },
-        { id: 'beast_evo', label: '覺醒獸型', icon: 'sparkle', title: evo >= 2 ? maxTitle : evoTitle, spriteUrl: beastEvoUrl, isEvo: true },
-        { id: 'humanoid', label: '人型', icon: 'mecha', title: evo >= 2 ? maxTitle : evo >= 1 ? evoTitle : baseTitle, spriteUrl: humanoidUrl, isEvo: false },
+        { id: 'beast_evo', label: '覺醒獸型', icon: 'sparkle', title: awakenedTitle, spriteUrl: beastEvoUrl, isEvo: true },
+        { id: 'humanoid', label: '人型', icon: 'mecha', title: baseTitle, spriteUrl: humanoidBaseUrl, isEvo: false },
+        { id: 'humanoid_evo', label: '覺醒人型', icon: 'sparkle', title: awakenedTitle, spriteUrl: humanoidEvoUrl, isEvo: true },
       );
     } else {
       candidates.push(
-        { id: 'humanoid', label: '人型', icon: 'mecha', title: evo >= 2 ? maxTitle : evo >= 1 ? evoTitle : baseTitle, spriteUrl: humanoidUrl, isEvo: false },
+        { id: 'humanoid', label: '人型', icon: 'mecha', title: baseTitle, spriteUrl: humanoidBaseUrl, isEvo: false },
+        { id: 'humanoid_evo', label: '覺醒人型', icon: 'sparkle', title: awakenedTitle, spriteUrl: humanoidEvoUrl, isEvo: true },
         { id: 'beast_base', label: '獸型', icon: 'paw', title: baseTitle, spriteUrl: beastBaseUrl, isEvo: false },
-        { id: 'beast_evo', label: '覺醒獸型', icon: 'sparkle', title: evo >= 2 ? maxTitle : evoTitle, spriteUrl: beastEvoUrl, isEvo: true },
+        { id: 'beast_evo', label: '覺醒獸型', icon: 'sparkle', title: awakenedTitle, spriteUrl: beastEvoUrl, isEvo: true },
       );
     }
   } else {
