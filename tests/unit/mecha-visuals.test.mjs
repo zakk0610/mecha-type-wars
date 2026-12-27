@@ -12,6 +12,9 @@ import {
 import { MECHA_UNITS, STAGES } from '../../src/data/gameData.js';
 import { BattleEngine } from '../../src/engine/battle.js';
 import { createDefaultSave } from '../../src/engine/storage.js';
+import { resolveMechaVisualVariant } from '../../src/engine/mechaForms.js';
+import { buildMechaPreviewVariants, showMechaPreviewModal, closeMechaPreviewModal } from '../../src/ui/mechaPreviewModal.js';
+import { uiIcon } from '../../src/ui/icons.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../..');
@@ -218,5 +221,51 @@ describe('Ace Low-Altitude Hover Visuals & Ground Balance Invariants', () => {
     const judgeBeam = engine.beams[engine.beams.length - 1];
     assert.ok(judgeBeam, 'Ace signature skill must emit Judgement Beam');
     assert.equal(judgeBeam.y1, 320 - 68, 'Ace Judgement Beam must align with low-altitude hover height');
+  });
+});
+
+describe('Hangar Mecha Zoom Preview Lightbox', () => {
+  const stubGetSpriteUrl = (unitId, evoStage, form) => {
+    const variant = resolveMechaVisualVariant(unitId, evoStage, form);
+    return `mock://${unitId}/${variant}.webp`;
+  };
+
+  it('registers zoom icon and exposes headless-safe modal helpers', () => {
+    const zoomSvg = uiIcon('zoom', { size: 14 });
+    assert.ok(zoomSvg.includes('<svg') && zoomSvg.includes('circle'), 'zoom icon must render SVG markup');
+    assert.doesNotThrow(() => showMechaPreviewModal({ unit: MECHA_UNITS[0], level: 1, getSpriteUrl: stubGetSpriteUrl }));
+    assert.doesNotThrow(() => closeMechaPreviewModal());
+  });
+
+  it('builds deduplicated preview variants for all 7 mechas and marks the current look active', () => {
+    for (const unit of MECHA_UNITS) {
+      const lv1Variants = buildMechaPreviewVariants(unit, { level: 1, form: null, getSpriteUrl: stubGetSpriteUrl });
+      const urls = new Set(lv1Variants.map((v) => v.spriteUrl));
+      assert.equal(urls.size, lv1Variants.length, `${unit.id} preview variants must be deduplicated`);
+      assert.equal(lv1Variants.filter((v) => v.isCurrent).length, 1, `${unit.id} must have exactly one active variant`);
+
+      if (unit.id === 'saber' || unit.id === 'ace') {
+        assert.equal(lv1Variants.length, 2, `${unit.id} pure humanoid should expose base + evo preview tabs`);
+        assert.equal(lv1Variants.find((v) => v.isCurrent)?.id, 'base');
+
+        const lv5Variants = buildMechaPreviewVariants(unit, { level: 5, form: null, getSpriteUrl: stubGetSpriteUrl });
+        assert.equal(lv5Variants.find((v) => v.isCurrent)?.id, 'evo', `${unit.id} Lv5 should default to evo look`);
+      } else {
+        assert.equal(lv1Variants.length, 3, `${unit.id} dual-form mecha should expose humanoid + beast + evo beast tabs`);
+        const beastEvoVariants = buildMechaPreviewVariants(unit, { level: 6, form: 'beast', getSpriteUrl: stubGetSpriteUrl });
+        assert.equal(beastEvoVariants.find((v) => v.isCurrent)?.id, 'beast_evo', `${unit.id} Lv6 beast should default to beast_evo`);
+      }
+    }
+  });
+
+  it('wires zoom button and preview modal into both Classic and PvZ hangar cards', () => {
+    const mainClassic = fs.readFileSync(path.join(ROOT, 'src/main.js'), 'utf8');
+    const mainPvz = fs.readFileSync(path.join(ROOT, 'src/pvz/mainPvz.js'), 'utf8');
+    for (const [label, src] of [['Classic', mainClassic], ['PvZ', mainPvz]]) {
+      assert.ok(src.includes('class="hangar-zoom-btn"'), `${label} hangar card must render zoom button`);
+      assert.ok(src.includes('data-unit-preview='), `${label} hangar bay must be clickable for zoom preview`);
+      assert.ok(src.includes('showMechaPreviewModal('), `${label} must open showMechaPreviewModal on click`);
+      assert.ok(src.includes('closeMechaPreviewModal()'), `${label} must close preview modal on lobby/battle transitions`);
+    }
   });
 });

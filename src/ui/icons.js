@@ -469,6 +469,14 @@ const ICON_BODY = {
     <path d="M9.6,5.8c0.8-1,2-1.4,3.1-0.9c0.9,0.4,1.3,1.3,0.9,2.1" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-linecap="round"/>
     <circle cx="15.8" cy="5.4" r="0.9" fill="#cbd5e1"/>
   `,
+
+  zoom: `
+    <circle cx="10.5" cy="10.5" r="6.4" fill="#bae6fd" stroke="${INK}" stroke-width="1.8"/>
+    <path d="M7.6 8.2a3.6 3.6 0 0 1 4.2-1.2" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M10.5 7.9v5.2M7.9 10.5h5.2" stroke="#0284c7" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M15.4 15.4l4.8 4.8" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M15.4 15.4l4.8 4.8" stroke="#facc15" stroke-width="1.3" stroke-linecap="round"/>
+  `,
 };
 
 export const EMOJI_TO_ICON_NAME = {

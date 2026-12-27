@@ -90,6 +90,7 @@ import { BattleRenderer } from './engine/renderer.js';
 import { BattleEngine } from './engine/battle.js';
 import { VirtualKeyboardUI } from './ui/keyboard.js';
 import { showInfoModal, closeInfoModal } from './ui/infoModal.js';
+import { showMechaPreviewModal, closeMechaPreviewModal } from './ui/mechaPreviewModal.js';
 import { openStarHelpModal, closeStarHelpModal } from './ui/starHelpModal.js';
 import { uiIcon, uiStars, splitLeadingIcon } from './ui/icons.js';
 
@@ -193,6 +194,7 @@ function renderUnitDots(activeCount, cap, isCapped) {
 // ============================================================
 function renderHome() {
   closeInfoModal();
+  closeMechaPreviewModal();
   document.body.classList.remove('in-battle');
   document.body.dataset.lobbyTab = activeTab;
   const availStat = getAvailableStatPoints(save);
@@ -1165,9 +1167,12 @@ function renderHangarTab(container) {
           return `
             <div class="unit-card-hangar ${inDeck ? 'in-deck' : ''} ${unlocked ? '' : 'locked-unit'}" style="--unit-accent:${u.color};">
               <div class="hangar-card-head">
-                <div class="hangar-bay ${evo >= 2 ? 'evo-max' : evo >= 1 ? 'evo-mid' : ''}">
+                <div class="hangar-bay ${evo >= 2 ? 'evo-max' : evo >= 1 ? 'evo-mid' : ''}" data-unit-preview="${u.id}">
                   <img class="hangar-sprite" src="${spriteUrl}" alt="${evoTitle}" />
                   ${u.flying ? `<span class="hangar-air-badge" title="空中機甲" aria-hidden="true">${uiIcon('wing', { size: 13 })}</span>` : ''}
+                  <button type="button" class="hangar-zoom-btn" data-unit-preview-btn="${u.id}" aria-label="放大欣賞${evoTitle}" title="放大欣賞">
+                    ${uiIcon('zoom', { size: 13 })}
+                  </button>
                 </div>
                 <div style="flex:1;min-width:0;">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
@@ -1214,6 +1219,18 @@ function renderHangarTab(container) {
       </div>
     </div>
   `;
+
+  container.querySelectorAll('[data-unit-preview]').forEach((el) => {
+    el.onclick = (e) => {
+      e.stopPropagation();
+      const u = MECHA_UNITS.find((x) => x.id === el.dataset.unitPreview);
+      if (!u) return;
+      const unlocked = isUnitUnlocked(save, u.id);
+      const lv = save.unitLevels[u.id] || 1;
+      const form = getActiveMechaForm(u.id, save.unitForms, lv);
+      showMechaPreviewModal({ unit: u, level: lv, form, unlocked, getSpriteUrl: getMechaSpriteUrl });
+    };
+  });
 
   container.querySelectorAll('[data-turret-info]').forEach((b) => {
     b.onclick = (e) => {
@@ -1498,6 +1515,7 @@ function showResetConfirmModal() {
 // ============================================================
 function startBattle(stage) {
   closeInfoModal();
+  closeMechaPreviewModal();
   closeStarHelpModal();
   document.body.classList.add('in-battle');
   delete document.body.dataset.lobbyTab;
