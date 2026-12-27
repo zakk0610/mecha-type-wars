@@ -834,7 +834,7 @@ function renderSaveTab(container) {
       accent: '#38bdf8',
       summary: '這台裝置會自動保存遊戲進度，不用每次手動存檔。',
       items: [
-        { label: '換電腦或平板怎麼辦？', text: '先按「複製」保存代碼，再到新裝置貼上並按「匯入」就能接續遊玩。', state: 'accent' },
+        { label: '跨裝置接續遊玩', text: '先按「複製」保存代碼，再到新裝置貼上並按「匯入」就能接續遊玩。', state: 'accent' },
       ],
     });
   };

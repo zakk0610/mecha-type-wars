@@ -31,19 +31,19 @@ function renderInlineWheel(text) {
 export function getStarHelpContent(mode = 'classic') {
   const isPvz = mode === 'pvz';
   return {
-    title: '⭐ 兩種星星有什麼不同？',
+    title: '⭐ 星級說明',
     difficulty: {
       heading: '🎯 打字難度',
-      note: '免切輸入法，不影響關卡星數；難度越高、打得越準，金幣越多！',
+      note: '難度越高，過關金幣獎勵越多',
       items: [
-        { badge: '⭐', label: '單鍵入門', desc: '一個注音或英文字母（基本獎勵）' },
-        { badge: '⭐⭐', label: '短詞練習', desc: '兩鍵注音或 2～3 字母短字（獎勵 +20%）' },
-        { badge: '⭐⭐⭐', label: '詞語挑戰', desc: '完整詞語或英文單字（獎勵 +40%）' },
+        { badge: '⭐', label: '單鍵入門', desc: '單一注音或英文字母' },
+        { badge: '⭐⭐', label: '短詞練習', desc: '兩鍵注音或 2～3 字母短字（金幣 +20%）' },
+        { badge: '⭐⭐⭐', label: '詞語挑戰', desc: '完整詞語或英文單字（金幣 +40%）' },
       ],
     },
     stage: {
-      heading: '⭐ 關卡星數',
-      note: isPvz ? '過關時看有沒有出動 🛞 清道輪' : '過關先拿 1 顆，下面條件達成各再加 1 顆',
+      heading: '⭐ 關卡評價',
+      note: isPvz ? '依過關時出動的 🛞 清道輪數量評分' : '過關先拿 1 顆，達成條件再各加 1 顆',
       items: isPvz
         ? [
             { badge: '⭐⭐⭐', label: '完美守城', desc: '🛞 清道輪都沒出動' },

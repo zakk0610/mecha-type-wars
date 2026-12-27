@@ -741,7 +741,7 @@ function renderAchievementsTab(container) {
 
   document.getElementById('btn-atlas-help').onclick = () => {
     showInfoModal({
-      title: '⌨️ 金鍵圖鑑怎麼點亮？',
+      title: '⌨️ 金鍵圖鑑',
       accent: '#facc15',
       summary: '每顆按鍵會記錄你的練習進度，越打越熟就會升級變色！',
       items: [
@@ -1414,7 +1414,7 @@ function renderSaveTab(container) {
       accent: '#38bdf8',
       summary: '這台裝置會自動保存遊戲進度，不用每次手動存檔。',
       items: [
-        { label: '換電腦或平板怎麼辦？', text: '先按「複製」保存代碼，再到新裝置貼上並按「匯入」就能接續遊玩。', state: 'accent' },
+        { label: '跨裝置接續遊玩', text: '先按「複製」保存代碼，再到新裝置貼上並按「匯入」就能接續遊玩。', state: 'accent' },
       ],
     });
   };

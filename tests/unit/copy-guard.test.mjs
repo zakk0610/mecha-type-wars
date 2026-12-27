@@ -63,6 +63,7 @@ const FORBIDDEN_PATTERNS = [
   /出戰前可免費切換/,
   /另一形態/,
   /形態被動/,
+  /兩種星星有什麼不同/,
 ];
 
 test('user-facing UI copy contains zero forbidden jargon or age-labeled difficulty strings', () => {
