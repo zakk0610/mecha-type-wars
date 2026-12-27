@@ -912,6 +912,135 @@ function createFortressTrack() {
   };
 }
 
+// =========================================================================
+// 7. SHRINE: 百鬼月夜祭 — Hyakki Moonlit Festival (E Hirajoshi/In-sen, 144 BPM)
+// =========================================================================
+function createShrineTrack() {
+  // Japanese pentatonic scale around E (E=76, F=77, A=81, B=83, C=84, E5=88)
+  const lead = buildMelody(BGM_BARS, [
+    // A: Em | C | Am | B (Mystical shakuhachi-like FM flute opening)
+    [[0, 76, 2.0], [3, 77, 1.0], [4, 83, 2.4], [7, 81, 1.0], [8, 76, 1.8], [10, 77, 1.2], [12, 81, 3.2, { vib: true }]],
+    [[0, 84, 2.2], [3, 83, 1.0], [4, 81, 2.0], [7, 77, 1.0], [8, 76, 2.4], [11, 77, 1.0], [12, 83, 3.2]],
+    [[0, 81, 2.0], [3, 83, 1.0], [4, 84, 2.4], [7, 83, 1.0], [8, 81, 1.8], [10, 77, 1.4], [12, 76, 3.2, { vib: true }]],
+    [[0, 83, 2.2], [3, 84, 1.0], [4, 83, 1.8], [6, 81, 1.4], [8, 83, 4.6, { vib: true }], [14, 81, 1.0], [15, 83, 1.0]],
+    // Pre-Chorus: C | D | Em - C | B7 (Festival taiko build-up)
+    [[0, 84, 1.8], [2, 83, 1.0], [3, 81, 1.0], [4, 84, 2.2], [7, 83, 1.0], [8, 88, 2.4], [11, 84, 1.0], [12, 83, 3.0]],
+    [[0, 86, 1.8], [2, 84, 1.0], [3, 83, 1.0], [4, 86, 2.2], [7, 84, 1.0], [8, 83, 2.0], [10, 81, 1.4], [12, 83, 3.0]],
+    [[0, 88, 2.4, { vib: true }], [3, 84, 1.0], [4, 83, 2.0], [7, 81, 1.0], [8, 84, 2.2], [11, 83, 1.0], [12, 81, 3.2]],
+    [[0, 83, 1.6], [2, 81, 1.0], [3, 77, 1.0], [4, 83, 2.0], [6, 84, 1.4], [8, 87, 4.8, { vib: true }], [14, 84, 1.0], [15, 87, 1.0]],
+    // B Chorus: Em | C | Am | B (Blazing Hyakki Parade Brass + Flute!)
+    [[0, 88, 2.8, { vib: true }], [3, 84, 1.0], [4, 83, 2.0], [6, 84, 1.0], [7, 88, 1.0], [8, 89, 2.2], [11, 88, 1.0], [12, 83, 3.2]],
+    [[0, 84, 2.6], [3, 83, 1.0], [4, 81, 1.8], [6, 83, 1.4], [8, 84, 2.2], [11, 88, 1.0], [12, 84, 3.2, { vib: true }]],
+    [[0, 81, 2.6, { vib: true }], [3, 83, 1.0], [4, 84, 1.8], [6, 88, 1.4], [8, 89, 2.2], [11, 88, 1.0], [12, 84, 3.0]],
+    [[0, 83, 2.2], [3, 84, 1.0], [4, 83, 1.8], [6, 81, 1.4], [8, 83, 3.2], [12, 88, 3.4, { vib: true }]],
+    // B': C | Am | Em - F | B7
+    [[0, 88, 2.6], [3, 84, 1.0], [4, 83, 1.8], [6, 81, 1.4], [8, 84, 2.2], [11, 83, 1.0], [12, 81, 3.0]],
+    [[0, 81, 2.2], [3, 83, 1.0], [4, 84, 1.8], [6, 88, 1.4], [8, 84, 2.2], [11, 83, 1.0], [12, 81, 3.0]],
+    [[0, 88, 2.4, { vib: true }], [3, 83, 1.0], [4, 81, 2.0], [7, 77, 1.0], [8, 81, 2.2], [11, 83, 1.0], [12, 84, 3.0]],
+    [[0, 83, 3.8, { vib: true }], [4, 81, 1.4], [6, 77, 1.4], [8, 83, 5.0, { vib: true }]],
+  ]);
+
+  const harmony = buildMelody(BGM_BARS, [
+    [[0, 71, 1.8], [4, 76, 2.2], [8, 71, 1.8], [12, 76, 3.0]],
+    [[0, 76, 2.0], [4, 72, 1.8], [8, 71, 2.0], [12, 76, 3.0]],
+    [[0, 72, 1.8], [4, 76, 2.2], [8, 72, 1.8], [12, 71, 3.0]],
+    [[0, 76, 2.0], [4, 75, 1.8], [8, 75, 4.4, { vib: true }]],
+    [[0, 76, 1.6], [4, 76, 2.0], [8, 84, 2.0], [12, 79, 2.8]],
+    [[0, 81, 1.6], [4, 81, 2.0], [8, 79, 1.8], [12, 79, 2.8]],
+    [[0, 83, 2.2], [4, 76, 1.8], [8, 76, 2.0], [12, 76, 3.0]],
+    [[0, 75, 1.6], [4, 75, 1.8], [8, 83, 4.6, { vib: true }]],
+    [[0, 83, 2.6, { vib: true }], [3, 79, 1.0], [4, 76, 1.8], [8, 84, 2.0], [11, 83, 1.0], [12, 76, 3.0]],
+    [[0, 79, 2.4], [4, 76, 1.8], [8, 79, 2.0], [12, 79, 3.0, { vib: true }]],
+    [[0, 76, 2.4, { vib: true }], [4, 76, 1.8], [8, 84, 2.0], [12, 76, 2.8]],
+    [[0, 75, 2.0], [4, 75, 1.8], [8, 75, 3.0], [12, 83, 3.2, { vib: true }]],
+    [[0, 84, 2.4], [4, 76, 1.8], [8, 76, 2.0], [12, 76, 2.8]],
+    [[0, 76, 2.0], [4, 76, 1.8], [8, 76, 2.0], [12, 76, 2.8]],
+    [[0, 83, 2.2], [4, 76, 1.8], [8, 77, 2.0], [12, 77, 2.8]],
+    [[0, 75, 3.6, { vib: true }], [8, 75, 4.8, { vib: true }]],
+  ]);
+
+  const timpaniRoots = [
+    40, 48, 45, 47,
+    48, 50, [40, 48], 47,
+    40, 48, 45, 47,
+    48, 45, [40, 41], 47,
+  ];
+
+  return {
+    id: 'shrine',
+    name: '百鬼月夜祭',
+    tag: '和風夜行',
+    keyLabel: 'E 陰旋調',
+    bpm: 144,
+    bars: BGM_BARS,
+    leadVoice: 'fmFlute',
+    harmVoice: 'fmBrass',
+    padVoice: 'strings',
+    baseCutoff: 4250,
+    reverbMix: 0.3,
+    lead,
+    harmony,
+    bass: buildOrchestralBass(BGM_BARS, timpaniRoots, 'gallop'),
+    arp: buildArp(BGM_BARS, [
+      { bar: 0, notes: [64, 65, 69, 71], pattern: 'baroque' },
+      { bar: 1, notes: [60, 64, 67, 72], pattern: 'baroque' },
+      { bar: 2, notes: [57, 60, 64, 69], pattern: 'baroque' },
+      { bar: 3, notes: [59, 63, 66, 71], pattern: 'baroque' },
+      { bar: 4, notes: [60, 64, 67, 72], pattern: 'updown' },
+      { bar: 5, notes: [62, 66, 69, 74], pattern: 'updown' },
+      { bar: 6, step: 0, len: 8, notes: [64, 65, 71, 76], pattern: 'up' },
+      { bar: 6, step: 8, len: 8, notes: [60, 64, 69, 72], pattern: 'up' },
+      { bar: 7, notes: [59, 63, 66, 71], pattern: 'up' },
+      { bar: 8, notes: [64, 65, 69, 71], pattern: 'updown' },
+      { bar: 9, notes: [60, 64, 67, 72], pattern: 'updown' },
+      { bar: 10, notes: [57, 60, 64, 69], pattern: 'updown' },
+      { bar: 11, notes: [59, 63, 66, 71], pattern: 'up' },
+      { bar: 12, notes: [60, 64, 67, 72], pattern: 'baroque' },
+      { bar: 13, notes: [57, 60, 64, 69], pattern: 'baroque' },
+      { bar: 14, step: 0, len: 8, notes: [64, 65, 71, 76], pattern: 'up' },
+      { bar: 14, step: 8, len: 8, notes: [65, 69, 72, 77], pattern: 'up' },
+      { bar: 15, notes: [59, 63, 66, 71], pattern: 'up' },
+    ]),
+    pads: buildPads(BGM_BARS, [
+      { bar: 0, notes: [40, 47, 52, 55] }, { bar: 1, notes: [48, 52, 55, 60] },
+      { bar: 2, notes: [45, 52, 57, 60] }, { bar: 3, notes: [47, 51, 54, 59] },
+      { bar: 4, notes: [48, 52, 55, 60] }, { bar: 5, notes: [50, 54, 57, 62] },
+      { bar: 6, step: 0, dur: 7, notes: [40, 47, 52, 55] }, { bar: 6, step: 8, dur: 7, notes: [48, 52, 55, 60] },
+      { bar: 7, notes: [47, 51, 54, 59] },
+      { bar: 8, notes: [40, 47, 52, 55] }, { bar: 9, notes: [48, 52, 55, 60] },
+      { bar: 10, notes: [45, 52, 57, 60] }, { bar: 11, notes: [47, 51, 54, 59] },
+      { bar: 12, notes: [48, 52, 55, 60] }, { bar: 13, notes: [45, 52, 57, 60] },
+      { bar: 14, step: 0, dur: 7, notes: [40, 47, 52, 55] }, { bar: 14, step: 8, dur: 7, notes: [41, 48, 53, 57] },
+      { bar: 15, notes: [47, 51, 54, 59] },
+    ]),
+    timpaniRoots,
+    timpani: parseBars([
+      'T..tT..tT.t.T...', 'T..tT..tT.t.T.t.', 'T..tT..tT.t.T...', 'T.t.T.t.T.t.T...',
+      'T..tT..tT.t.T...', 'T..tT..tT.t.T.t.', 'T..tT..tT.t.T...', 'TtTtTtTtT.t.T...',
+      'T.t.T..tT.t.T.t.', 'T.t.T..tT.t.T.t.', 'T.t.T..tT.t.T.t.', 'T.t.T.t.T.t.T...',
+      'T.t.T..tT.t.T.t.', 'T.t.T..tT.t.T.t.', 'T...T...T.t.T.t.', 'TtTtTtTtT.t.T...',
+    ]),
+    snare: parseBars([
+      '....S.ssS...S.ss', '....S.ssS...S.SS', '....S.ssS...S.ss', '....S.ssS.ssS.SS',
+      '....S.ssS...S.ss', '....S.ssS...S.SS', '....S.ssS...S.ss', '....S.ssS.SSSSSS',
+      '....S.ssS..sS.ss', '....S.ssS..sS.SS', '....S.ssS..sS.ss', '....S.ssS.ssS.SS',
+      '....S.ssS..sS.ss', '....S.ssS..sS.SS', '....S...S...S...', '....S.ssS.SSSSSS',
+    ]),
+    hat: parseBars([
+      'X.x.x.o.X.x.x.o.', 'X.x.x.o.X.x.x.o.', 'X.x.x.o.X.x.x.o.', 'X.x.x.o.X.x.....',
+      'X.x.x.o.X.x.x.o.', 'X.x.x.o.X.x.x.o.', 'X.x.x.o.X.x.x.o.', 'X.x.X.x.........',
+      'X.x.x.o.X.x.x.o.', 'X.x.x.o.X.x.x.o.', 'X.x.x.o.X.x.x.o.', 'X.x.x.o.X.x.....',
+      'X.x.x.o.X.x.x.o.', 'X.x.x.o.X.x.x.o.', 'X.x.x.o.X.x.x.o.', 'X.x.............',
+    ]),
+    crash: parseBars([
+      'C...............', '................', '................', '................',
+      'C...............', '................', '................', '................',
+      'C...............', '................', 'C...............', '................',
+      'C...............', '................', 'C...............', '................',
+    ]),
+  };
+}
+
 export const BGM_TRACKS = {
   lobby: createLobbyTrack(),
   meadow: createMeadowTrack(),
@@ -919,6 +1048,7 @@ export const BGM_TRACKS = {
   skybridge: createSkybridgeTrack(),
   port: createPortTrack(),
   fortress: createFortressTrack(),
+  shrine: createShrineTrack(),
 };
 
 export const BGM_TRACK_LIST = Object.values(BGM_TRACKS);
@@ -930,11 +1060,13 @@ export const STAGE_THEME_TO_BGM = {
   skybridge: 'skybridge',
   port: 'port',
   fortress: 'fortress',
+  shrine: 'shrine',
   demon_meadow: 'canyon',
   demon_canyon: 'port',
   demon_skybridge: 'skybridge',
   demon_port: 'fortress',
   demon_fortress: 'fortress',
+  demon_shrine: 'shrine',
 };
 
 export function getBgmTrackForStage(stage) {

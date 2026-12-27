@@ -170,7 +170,7 @@ test('save import sanitizes out-of-range numbers, unknown talents, excess ranks,
   const withBought = importSaveCode(exportSaveCode({
     level: 5,
     gold: 200,
-    stageStars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 },
+    stageStars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3 },
     unlockedUnits: ['shield', 'beam', 'saber'],
     unlockedTurrets: ['knockback', 'freeze'],
     selectedTurret: 'freeze',
@@ -180,12 +180,12 @@ test('save import sanitizes out-of-range numbers, unknown talents, excess ranks,
   assert.equal(withBought.selectedTurret, 'freeze');
 });
 
-test('Demon-King unlock, 12 achievements evaluation, idempotent gold claim, and title badge equip work end-to-end', () => {
+test('Demon-King unlock, achievements evaluation, idempotent gold claim, and title badge equip work end-to-end', () => {
   const s = createDefaultSave();
   assert.equal(isDemonModeUnlocked(s), false);
   assert.equal(getTotalDemonStars(s), 0);
 
-  s.stageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 };
+  s.stageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3 };
   assert.equal(isDemonModeUnlocked(s), true);
 
   s.unitLevels.ace = 10;
@@ -234,7 +234,7 @@ test('Demon-King unlock, 12 achievements evaluation, idempotent gold claim, and 
 
   // Clearing with all 3 keystones + all Demon stars unlocks remaining endgame achievements
   evaluateAchievements(s, { victory: true, keystone: 'b4' });
-  s.demonStageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 };
+  s.demonStageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3 };
   const finalBatch = evaluateAchievements(s, {
     victory: true,
     keystone: 'c4',
@@ -246,7 +246,7 @@ test('Demon-King unlock, 12 achievements evaluation, idempotent gold claim, and 
   assert.ok(finalIds.has('demon_dragon'));
   assert.ok(finalIds.has('demon_all_stars'));
   assert.equal(s.achievements.length, 13);
-  assert.equal(getTotalDemonStars(s), 15);
+  assert.equal(getTotalDemonStars(s), 18);
 });
 
 test('expanded achievements (training, collection, skill, bilingual, streak, gattai) and claim-all work end-to-end', () => {
@@ -266,7 +266,7 @@ test('expanded achievements (training, collection, skill, bilingual, streak, gat
   s.totalAirdrops = 10;
   s.totalCannonsFired = 15;
   s.totalGattaiKills = 1;
-  s.blindClearedStages = { 1: true, 2: true, 3: true, 4: true, 5: true };
+  s.blindClearedStages = { 1: true, 2: true, 3: true, 4: true, 5: true, 6: true };
   s.daily.streak = 7;
 
   // First clear: word difficulty in zh + 60 combo + 100% accuracy (20+ hits)

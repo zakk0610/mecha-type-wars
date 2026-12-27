@@ -155,8 +155,8 @@ test('base turrets, Diablo milestone stats, 3x4-tier talent trees, and presets a
   assert.equal(BUILD_PRESETS.length, 3);
 });
 
-test('Demon-King endgame stages and 12 achievements are well-formed with monotonic scaling and valid affixes', () => {
-  assert.equal(DEMON_STAGES.length, 5);
+test('Demon-King endgame stages and 16 achievements are well-formed with monotonic scaling and valid affixes', () => {
+  assert.equal(DEMON_STAGES.length, 6);
   const validAffixes = new Set(Object.keys(DEMON_AFFIXES));
   assert.ok(validAffixes.has('flame') && validAffixes.has('shield') && validAffixes.has('shock'));
 

@@ -326,6 +326,27 @@ textarea {
   line-height: 1.45;
 }
 
+.stage-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.stage-gimmick-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1.5px solid var(--gimmick-color, #38bdf8);
+  letter-spacing: 0.02em;
+}
+
 .btn-primary {
   background: linear-gradient(135deg, #2563eb, #1d4ed8);
   color: #fff;
@@ -1273,6 +1294,8 @@ textarea {
 
 .info-modal-card {
   max-width: 470px;
+  max-height: 86vh;
+  overflow-y: auto;
   text-align: left;
   padding: 20px 22px;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
@@ -1387,6 +1410,64 @@ textarea {
   line-height: 1.55;
   color: #f8fafc;
   font-weight: 700;
+}
+
+.info-collapsible-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.info-collapsible {
+  background: #0f172a;
+  border: 1.5px solid #334155;
+  border-radius: 12px;
+  padding: 9px 12px;
+}
+
+.info-collapsible-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.info-collapsible-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: #e2e8f0;
+}
+
+.info-collapsible-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-left: 4px;
+}
+
+.info-collapsible-toggle.is-open {
+  background: #38bdf8;
+  color: #0f172a;
+  border-color: #7dd3fc;
+}
+
+.info-collapsible-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #1e293b;
+}
+
+.info-collapsible-body[hidden] {
+  display: none;
+}
+
+.info-collapsible-body .info-modal-item {
+  background: #1e293b;
+  padding: 8px 10px;
 }
 
 .info-modal-note {

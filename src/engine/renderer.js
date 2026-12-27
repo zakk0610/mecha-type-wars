@@ -16,11 +16,13 @@ const STAGE_THEMES = {
   skybridge: { skyTop: '#6366f1', skyBot: '#dbeafe', hill: '#93c5fd', ground: '#64748b', lane: '#e2e8f0', border: '#3b82f6' },
   port: { skyTop: '#0284c7', skyBot: '#bae6fd', hill: '#94a3b8', ground: '#475569', lane: '#cbd5e1', border: '#0ea5e9' },
   fortress: { skyTop: '#312e81', skyBot: '#6d28d9', hill: '#4c1d95', ground: '#475569', lane: '#64748b', border: '#f43f5e' },
+  shrine: { skyTop: '#1e1b4b', skyBot: '#4338ca', hill: '#312e81', ground: '#475569', lane: '#94a3b8', border: '#dc2626' },
   demon_meadow: { skyTop: '#1e1b4b', skyBot: '#581c87', hill: '#312e81', ground: '#3b2f5c', lane: '#433863', border: '#c026d3' },
   demon_canyon: { skyTop: '#450a0a', skyBot: '#9a3412', hill: '#7c2d12', ground: '#451a1a', lane: '#522222', border: '#f97316' },
   demon_skybridge: { skyTop: '#0f172a', skyBot: '#3b0764', hill: '#312e81', ground: '#1e293b', lane: '#334155', border: '#e879f9' },
   demon_port: { skyTop: '#172554', skyBot: '#701a75', hill: '#334155', ground: '#27273f', lane: '#353554', border: '#f43f5e' },
   demon_fortress: { skyTop: '#090514', skyBot: '#450a0a', hill: '#1f1235', ground: '#1c1429', lane: '#2d1b3d', border: '#facc15' },
+  demon_shrine: { skyTop: '#1a0616', skyBot: '#7f1d1d', hill: '#3b0724', ground: '#2d1522', lane: '#472536', border: '#facc15' },
 };
 
 export const ACE_HOVER_LIFT_PX = 16;
@@ -194,6 +196,9 @@ export class BattleRenderer {
       this.drawLockSightline(ctx, toX(32), this.groundY - 52, toX(tc.x), tc.y, state.time);
     }
 
+    // 4.4 Stage Environmental Gimmicks (Geothermal geysers, Skybridge wind bands, Demon lightning)
+    this.drawStageGimmickEffects(ctx, W, H, toX, state);
+
     // 4.5 Ground Fire Zones (Missile & Scorched Earth + Demon Molten Lava Zones)
     if (state.fireZones?.length > 0) {
       this.drawFireZones(ctx, toX, state.fireZones, state.time);
@@ -229,9 +234,21 @@ export class BattleRenderer {
     }
 
     const promptDraws = [];
+    const shadowBarrierActive = state.hasActiveShadowCrystal?.();
     for (const e of state.enemies) {
       const sx = toX(e.x);
       const sy = (e.flying ? this.airY : this.groundY) + (e.yJitter || 0);
+      if (shadowBarrierActive) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.72)';
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.14)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy - 24, 34, 24, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
       const isLocked = state.lockedTarget?.kind === 'enemy' && state.lockedTarget.uid === e.uid;
       const topY = this.drawEnemy(ctx, sx, sy, e, state.time, isLocked);
       if (e.prompt) {
@@ -255,6 +272,11 @@ export class BattleRenderer {
     // 5.5 Active Possession Spirit Tethers (Menreiki -> Target Ally)
     if (state.enemies?.some((e) => e.hp > 0 && e.possessing && e.possessTargetUid)) {
       this.drawPossessionTethers(ctx, toX, state.enemies, state.allies, state.time);
+    }
+
+    // 5.6 Shootable Stage Gimmick Targets (Naval Core / Shadow Crystal / Yokai Lantern)
+    if (state.gimmickTargets?.length > 0) {
+      this.drawGimmickTargets(ctx, toX, state, promptDraws);
     }
 
     // 6. Shootable Parachute Airdrop
@@ -353,6 +375,7 @@ export class BattleRenderer {
     }
 
     // 11. Top Combat Status / Enemy Fortress Telegraph Banner
+    this.drawStageGimmickStatusPill(ctx, W, state);
     if (state.enemyUltWindup > 0) {
       const isSuper = state.enemyUltKind === 'super';
       const sec = Math.max(1, Math.ceil(state.enemyUltWindup));
@@ -421,6 +444,298 @@ export class BattleRenderer {
     } else if (state.enemyCannonCutin) {
       drawEnemyCannonCutin(ctx, W, H, state.enemyCannonCutin);
     }
+  }
+
+  drawStageGimmickEffects(ctx, W, H, toX, state) {
+    // Stage 2: Geothermal Vent Warnings & Magma Columns
+    if (state.geysers?.length > 0) {
+      ctx.save();
+      for (const g of state.geysers) {
+        const sx = toX(g.x);
+        const rx = Math.max(34, (g.radius / 1000) * (W - 196));
+        if (g.phase === 'warn') {
+          const pulse = 0.55 + Math.sin(state.time * 18) * 0.35;
+          ctx.fillStyle = `rgba(249, 115, 22, ${0.22 * pulse})`;
+          ctx.strokeStyle = '#f97316';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(sx, this.groundY - 4, rx, 13, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Glowing warning fissure lines
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(sx - rx * 0.55, this.groundY - 4);
+          ctx.lineTo(sx - rx * 0.15, this.groundY - 8);
+          ctx.lineTo(sx + rx * 0.2, this.groundY - 1);
+          ctx.lineTo(sx + rx * 0.55, this.groundY - 5);
+          ctx.stroke();
+        } else {
+          // Erupting cel-shaded magma geyser column
+          const colH = 128 + Math.sin(state.time * 22 + g.uid) * 14;
+          const colW = rx * 0.72;
+          ctx.fillStyle = '#ea580c';
+          ctx.strokeStyle = '#431407';
+          ctx.lineWidth = 3;
+          this.roundRect(ctx, sx - colW * 0.5, this.groundY - colH, colW, colH - 2, 16);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#fde047';
+          this.roundRect(ctx, sx - colW * 0.24, this.groundY - colH + 10, colW * 0.48, colH - 14, 10);
+          ctx.fill();
+
+          // Base lava ring
+          ctx.fillStyle = 'rgba(251, 146, 60, 0.75)';
+          ctx.beginPath();
+          ctx.ellipse(sx, this.groundY - 4, rx, 14, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Stage 3: Skybridge Tailwind / Headwind Flow Ribbons + Demon 3 Thunder Warnings
+    if (state.windState && state.windState.dir !== 0) {
+      const dir = state.windState.dir;
+      const col = dir === 1 ? 'rgba(56, 189, 248, 0.48)' : 'rgba(244, 114, 182, 0.48)';
+      const accent = dir === 1 ? 'rgba(186, 230, 253, 0.65)' : 'rgba(251, 207, 232, 0.65)';
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 6; i++) {
+        const y = 52 + i * 44;
+        const speed = 260 + (i % 3) * 70;
+        const raw = ((state.time * speed * dir) + i * 190) % (W + 180);
+        const x = raw < -90 ? raw + W + 180 : raw > W + 90 ? raw - W - 180 : raw;
+        const len = 68 + (i % 2) * 30;
+        ctx.strokeStyle = i % 2 === 0 ? col : accent;
+        ctx.lineWidth = i % 2 === 0 ? 3.5 : 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x - dir * len * 0.5, y);
+        ctx.lineTo(x + dir * len * 0.5, y);
+        // Clean directional chevron tip
+        const tipX = x + dir * len * 0.5;
+        ctx.lineTo(tipX - dir * 9, y - 5);
+        ctx.moveTo(tipX, y);
+        ctx.lineTo(tipX - dir * 9, y + 5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (state.windLightnings?.length > 0) {
+      ctx.save();
+      for (const bolt of state.windLightnings) {
+        if (bolt.phase !== 'warn') continue;
+        const sx = toX(bolt.x);
+        const pulse = 0.5 + Math.sin(state.time * 24) * 0.4;
+        ctx.strokeStyle = `rgba(232, 121, 249, ${pulse})`;
+        ctx.fillStyle = `rgba(232, 121, 249, ${0.2 * pulse})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(sx, this.groundY - 6, 46, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  drawGimmickTargets(ctx, toX, state, promptDraws) {
+    for (const gt of state.gimmickTargets) {
+      const sx = toX(gt.x);
+      const sy = gt.y;
+      const isLocked = state.lockedTarget?.kind === 'gimmick' && state.lockedTarget.uid === gt.uid;
+      const ttlRatio = Math.max(0, Math.min(1, gt.ttl / (gt.maxTtl || 1)));
+      const secLeft = Math.max(1, Math.ceil(gt.ttl));
+
+      ctx.save();
+      ctx.translate(sx, sy);
+
+      if (isLocked) {
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 34 + Math.sin(state.time * 12) * 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      if (gt.kind === 'naval_core') {
+        // Armored Battleship Energy Core (hex reactor + glowing cyan heart + countdown ring)
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+        ctx.beginPath();
+        ctx.ellipse(0, 38, 28, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = gt.hitFlash > 0 ? '#ffffff' : '#1e293b';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const ang = (i * Math.PI) / 3 - Math.PI / 6;
+          const px = Math.cos(ang) * 26;
+          const py = Math.sin(ang) * 26;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(0, 0, 14 + Math.sin(state.time * 8) * 1.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.arc(-3, -3, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Countdown arc around core
+        ctx.strokeStyle = ttlRatio < 0.35 ? '#f43f5e' : '#facc15';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ttlRatio);
+        ctx.stroke();
+      } else if (gt.kind === 'shadow_crystal') {
+        // Obsidian Shadow Crystal Pillar
+        ctx.fillStyle = 'rgba(88, 28, 135, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(0, 44, 34, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = gt.hitFlash > 0 ? '#ffffff' : '#581c87';
+        ctx.strokeStyle = '#090514';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, -44);
+        ctx.lineTo(20, -14);
+        ctx.lineTo(15, 38);
+        ctx.lineTo(-15, 38);
+        ctx.lineTo(-20, -14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner magenta crystal highlight facet
+        ctx.fillStyle = '#e879f9';
+        ctx.beginPath();
+        ctx.moveTo(0, -34);
+        ctx.lineTo(9, -10);
+        ctx.lineTo(4, 24);
+        ctx.lineTo(-4, 24);
+        ctx.lineTo(-9, -10);
+        ctx.closePath();
+        ctx.fill();
+
+        // Pulsing barrier ring
+        const rPulse = 30 + ((state.time * 24) % 20);
+        ctx.strokeStyle = 'rgba(232, 121, 249, 0.55)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, rPulse, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (gt.kind === 'yokai_lantern') {
+        // Floating Japanese Yokai-Fire Paper Lantern
+        // Warm glow aura ring
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.24)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 29 + Math.sin(state.time * 7) * 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Top & bottom lacquer caps
+        ctx.fillStyle = '#1c1917';
+        ctx.strokeStyle = '#090514';
+        ctx.lineWidth = 2.6;
+        this.roundRect(ctx, -11, -24, 22, 6, 2);
+        ctx.fill();
+        ctx.stroke();
+        this.roundRect(ctx, -10, 18, 20, 6, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Crimson-amber ribbed lantern body
+        ctx.fillStyle = gt.hitFlash > 0 ? '#ffffff' : '#dc2626';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 18, 20, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 10, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Horizontal ribs
+        ctx.strokeStyle = '#450a0a';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-16, -7);
+        ctx.lineTo(16, -7);
+        ctx.moveTo(-16, 7);
+        ctx.lineTo(16, 7);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      if (gt.prompt) {
+        const badgeLabel =
+          gt.kind === 'naval_core'
+            ? `⚓ 艦核 ${secLeft}秒`
+            : gt.kind === 'shadow_crystal'
+              ? '🔮 魔晶柱'
+              : '🏮 妖火燈籠';
+        promptDraws.push({
+          x: sx,
+          y: sy < 110 ? sy + 78 : sy - 46,
+          prompt: gt.prompt,
+          isLocked,
+          isGimmick: true,
+          gimmickBadge: badgeLabel,
+          tagColor: gt.color || '#facc15',
+          priority: isLocked ? 3 : 2,
+        });
+      }
+    }
+  }
+
+  drawStageGimmickStatusPill(ctx, W, state) {
+    let label = null;
+    let border = '#38bdf8';
+    if (state.windState && state.windState.dir === 1) {
+      label = '💨 順風加速';
+      border = '#38bdf8';
+    } else if (state.windState && state.windState.dir === -1) {
+      label = state.isDemon ? '⛈️ 雷暴逆風' : '💨 逆風阻礙';
+      border = '#f472b6';
+    } else if (state.hasActiveShadowCrystal?.()) {
+      label = '🔮 敵軍結界減傷';
+      border = '#c084fc';
+    } else if ((state.getActiveLanternCount?.() || 0) > 0) {
+      label = '🏮 妖怪加速回血';
+      border = '#fb923c';
+    }
+    if (!label) return;
+
+    ctx.save();
+    ctx.font = '900 13px "Noto Sans TC", sans-serif';
+    const bw = Math.ceil(ctx.measureText(label).width) + 22;
+    const bx = W - bw - 14;
+    const by = 12;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 2.2;
+    this.roundRect(ctx, bx, by, bw, 28, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, bx + bw / 2, by + 18.5);
+    ctx.restore();
   }
 
   drawBackdropDecor(ctx, W, time, theme) {
@@ -2002,7 +2317,7 @@ export class BattleRenderer {
     const chipGap = 4;
     const keysRowW = keyCount * chipW + (keyCount - 1) * chipGap;
 
-    const hasHeader = Boolean(p.wordLabel || isBoss || isPossessing || isPossessedMecha || pd.isAirdrop || pd.isBaseTarget);
+    const hasHeader = Boolean(p.wordLabel || isBoss || isPossessing || isPossessedMecha || pd.isAirdrop || pd.isGimmick || pd.isBaseTarget);
     const headerText = isBoss
       ? (p.wordLabel ? `💥 ${pd.chargeSec}秒・${p.wordLabel}` : `💥 破盾 ${pd.chargeSec}秒`)
       : isPossessing
@@ -2011,9 +2326,11 @@ export class BattleRenderer {
           ? (p.wordLabel ? `👻 附身・${p.wordLabel}` : '👻 附身機甲')
           : pd.isAirdrop
             ? (p.wordLabel ? `${pd.chipBadge}・${p.wordLabel}` : `${pd.chipBadge}`)
-            : pd.isBaseTarget
-              ? `🎯 基地${p.wordLabel ? `・${p.wordLabel}` : ''}`
-              : p.wordLabel;
+            : pd.isGimmick
+              ? (p.wordLabel ? `${pd.gimmickBadge}・${p.wordLabel}` : `${pd.gimmickBadge}`)
+              : pd.isBaseTarget
+                ? `🎯 基地${p.wordLabel ? `・${p.wordLabel}` : ''}`
+                : p.wordLabel;
 
     ctx.save();
     ctx.font = '900 13px "Noto Sans TC", sans-serif';

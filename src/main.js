@@ -7,7 +7,6 @@ import {
   MECHA_UNITS,
   BASE_TURRETS,
   ENEMY_TYPES,
-  YOKAI_GATTAI_RECIPE,
   STAGES,
   DEMON_STAGES,
   TRAINING_MODES,
@@ -18,6 +17,7 @@ import {
   TALENT_TIER_REQ,
   BUILD_PRESETS,
   ACHIEVEMENTS,
+  getStageGimmickDef,
 } from './data/gameData.js';
 import {
   KEYBOARD_ROWS,
@@ -291,14 +291,9 @@ function renderHome() {
   else renderSaveTab(content);
 }
 
-function getStageUnlocks(stageId) {
-  const rewards = [];
-  for (const t of BASE_TURRETS) {
-    if (t.unlockStage === stageId) {
-      rewards.push({ name: t.name, unlocked: isTurretUnlocked(save, t.id) });
-    }
-  }
-  return rewards;
+function getStageUnlocks() {
+  // Non-starter mechas and base cannons are purchased with gold only.
+  return [];
 }
 
 function getSprintRank(hits) {
@@ -397,6 +392,7 @@ function renderStagesTab(container) {
         const locked = isDemonTab && !demonUnlocked;
         const blindCleared = Boolean(save.blindClearedStages?.[st.id]);
         const bgUrl = getStageBgUrl(st.theme);
+        const gimmickDef = !isTrainingTab ? getStageGimmickDef(st) : null;
 
         let trainingBadgeHtml = '';
         if (isTrainingTab && st.trainingKind === 'sprint') {
@@ -427,6 +423,11 @@ function renderStagesTab(container) {
                     <button type="button" class="help-btn help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
                   </span>
                 </div>
+                ${gimmickDef ? `
+                  <div class="stage-tag-row">
+                    <span class="stage-gimmick-pill" style="--gimmick-color:${gimmickDef.color};">${gimmickDef.icon} ${gimmickDef.badge}</span>
+                  </div>
+                ` : ''}
                 ${pendingRewards.length > 0 ? `<div class="stage-gift-pill ui-inline">${uiIcon('gift', { size: 14 })}<span>解鎖：${pendingRewards.map((r) => r.name).join('・')}</span></div>` : ''}
               </div>
               <div class="stage-card-foot">
@@ -550,24 +551,21 @@ function renderStagesTab(container) {
       const stageYokais = stageEnemyIds
         .map((id) => ENEMY_TYPES[id])
         .filter((e) => e && e.isYokai);
-      const hasGattaiTrio = (YOKAI_GATTAI_RECIPE.members || []).every((m) => stageEnemyIds.includes(m));
+      const gimmickDef = !isTrainingTab ? getStageGimmickDef(st) : null;
       const items = [
+        ...(gimmickDef
+          ? [{
+            label: `${gimmickDef.icon} 場地特色・${gimmickDef.badge}`,
+            text: isDemonTab && gimmickDef.demonDesc ? gimmickDef.demonDesc : gimmickDef.desc,
+            state: 'accent',
+          }]
+          : []),
         { label: '💰 基礎獎勵', text: `${st.rewardGold} 金幣起（難度越高、開盲打獎越多）`, state: 'accent' },
         ...(st.trainingKind === 'sprint'
           ? [{ label: '🎁 寶箱條件', text: `打滿 ${MYSTERY_CHEST_SPRINT_MIN_HITS} 鍵即可開戰利品寶箱`, state: 'accent' }]
           : st.trainingKind === 'endless'
             ? [{ label: '🎁 寶箱條件', text: `守住第 ${MYSTERY_CHEST_ENDLESS_MIN_WAVE} 波以上即可開戰利品寶箱`, state: 'accent' }]
             : []),
-        ...(stageYokais.length > 0
-          ? stageYokais.map((yk) => ({
-            label: `👹 ${yk.name}（${yk.skillName}）`,
-            text: yk.skillDesc,
-            state: 'neutral',
-          }))
-          : []),
-        ...(hasGattaiTrio
-          ? [{ label: '✨ 百鬼合體警報', text: '獨眼機傘妖＋提燈鬼火靈＋赤鬼鐵棒手同場將合體為「百鬼合體大將」！', state: 'accent' }]
-          : []),
         ...(isDemonTab && st.affixPool
           ? [{ label: '👑 魔王詞綴', text: st.affixPool.map((k) => affixLabelMap[k] || k).join('、'), state: 'accent' }]
           : []),
@@ -580,12 +578,24 @@ function renderStagesTab(container) {
           state: r.unlocked ? 'active' : 'locked',
         })),
       ];
+      const collapsibleSections = stageYokais.length > 0
+        ? [{
+          label: '👹 敵軍技能',
+          summary: `共 ${stageYokais.length} 種`,
+          items: stageYokais.map((yk) => ({
+            label: `${yk.name}・${yk.skillName}`,
+            text: yk.skillDesc,
+            state: 'neutral',
+          })),
+        }]
+        : [];
       showInfoModal({
         title: st.name,
         badge: starStr,
         accent: isDemonTab ? '#c026d3' : '#38bdf8',
         summary: brief,
         items,
+        collapsibleSections,
       });
     };
   });

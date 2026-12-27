@@ -57,14 +57,22 @@ test('mechas start with 2 starters, base cannons start empty, and both are purch
   assert.deepEqual(save.deck, ['shield', 'beam']);
   assert.equal(getPurchasedMechaCount(save), 0);
 
-  // Clearing stages 1..5 must NOT grant any mechas or base turrets for free
-  for (let st = 1; st <= 5; st++) {
+  // Clearing stages 1..6 must NOT grant any mechas or base turrets for free
+  for (let st = 1; st <= 6; st++) {
     const res = syncStageUnlocks(save, st);
     assert.deepEqual(res.newUnits, []);
     assert.deepEqual(res.newTurrets, []);
   }
   assert.deepEqual(save.unlockedUnits, ['shield', 'beam']);
   assert.deepEqual(save.unlockedTurrets, []);
+
+  // Base turrets unlock strictly via gold purchase
+  const freezeDef = BASE_TURRETS.find((t) => t.id === 'freeze');
+  save.gold = freezeDef.unlockGold - 10;
+  assert.equal(unlockTurretWithGold(save, freezeDef), false);
+  save.gold = freezeDef.unlockGold;
+  assert.equal(unlockTurretWithGold(save, freezeDef), true);
+  assert.ok(save.unlockedTurrets.includes('freeze'));
 
   // Buying mechas requires enough gold, and each purchase raises subsequent mecha prices (+40% per bought mecha)
   const falcon = MECHA_UNITS.find((u) => u.id === 'falcon');

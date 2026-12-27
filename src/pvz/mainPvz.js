@@ -4,7 +4,7 @@ import brandLogoUrl from '../assets/brand_logo.webp';
 
 const faviconEl = typeof document !== 'undefined' ? document.getElementById('app-favicon') : null;
 if (faviconEl) faviconEl.href = brandLogoUrl;
-import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, YOKAI_GATTAI_RECIPE, STAGES, PILOT_STATS, TALENT_TREES } from './gameDataPvz.js';
+import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, STAGES, PILOT_STATS, TALENT_TREES } from './gameDataPvz.js';
 import { CODE_TO_KEY } from '../data/keyboardMap.js';
 import {
   loadSave,
@@ -173,14 +173,9 @@ function renderHome() {
   else renderSaveTab(content);
 }
 
-function getStageUnlocks(stageId) {
-  const rewards = [];
-  for (const t of BASE_TURRETS) {
-    if (t.unlockStage === stageId) {
-      rewards.push({ name: t.name, unlocked: isTurretUnlocked(save, t.id) });
-    }
-  }
-  return rewards;
+function getStageUnlocks() {
+  // Non-starter mechas and base cannons are purchased with gold only.
+  return [];
 }
 
 function renderStagesTab(container) {
@@ -286,32 +281,33 @@ function renderStagesTab(container) {
       const stageYokais = stageEnemyIds
         .map((id) => ENEMY_TYPES[id])
         .filter((e) => e && e.isYokai);
-      const hasGattaiTrio = (YOKAI_GATTAI_RECIPE.members || []).every((m) => stageEnemyIds.includes(m));
       const items = [
         { label: '🌊 敵軍波次', text: `共 ${st.waves.length} 波敵軍`, state: 'accent' },
         { label: '💰 過關獎勵', text: `${st.rewardGold} 金幣`, state: 'accent' },
-        ...(stageYokais.length > 0
-          ? stageYokais.map((yk) => ({
-            label: `${yk.icon || '👹'} ${yk.name}（${yk.skillName}）`,
-            text: yk.skillDesc,
-            state: 'neutral',
-          }))
-          : []),
-        ...(hasGattaiTrio
-          ? [{ label: '✨ 百鬼合體警報', text: '獨眼機傘妖＋提燈鬼火靈＋赤鬼鐵棒手同場將合體為「百鬼合體大將」！', state: 'accent' }]
-          : []),
         ...unlocks.map((r) => ({
           label: r.unlocked ? '✅ 已解鎖' : '🎁 過關解鎖',
           text: r.name,
           state: r.unlocked ? 'active' : 'locked',
         })),
       ];
+      const collapsibleSections = stageYokais.length > 0
+        ? [{
+          label: '👹 敵軍技能',
+          summary: `共 ${stageYokais.length} 種`,
+          items: stageYokais.map((yk) => ({
+            label: `${yk.name}・${yk.skillName}`,
+            text: yk.skillDesc,
+            state: 'neutral',
+          })),
+        }]
+        : [];
       showInfoModal({
         title: st.name,
         badge: starStr,
         accent: '#38bdf8',
         summary: brief,
         items,
+        collapsibleSections,
       });
     };
   });

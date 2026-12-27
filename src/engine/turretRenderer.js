@@ -508,6 +508,86 @@ export function drawEnemyFortressTurret(ctx, etx, ety, opts = {}) {
     ctx.arc(-2, 0, 7, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  } else if (activeId === 'void') {
+    // Stage 5 Obsidian Void-Crystal Cannon: dark-obsidian twin crystal prongs + magenta prism core
+    ctx.fillStyle = '#1e102b';
+    ctx.beginPath();
+    ctx.moveTo(-2, -15);
+    ctx.lineTo(-40, -17);
+    ctx.lineTo(-48, -8);
+    ctx.lineTo(-32, -6);
+    ctx.lineTo(-2, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-2, 15);
+    ctx.lineTo(-40, 17);
+    ctx.lineTo(-48, 8);
+    ctx.lineTo(-32, 6);
+    ctx.lineTo(-2, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Floating violet crystal prism between prongs
+    ctx.fillStyle = '#c084fc';
+    ctx.beginPath();
+    ctx.moveTo(-42, 0);
+    ctx.lineTo(-27, -7);
+    ctx.lineTo(-14, 0);
+    ctx.lineTo(-27, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#3b1c52';
+    ctx.beginPath();
+    ctx.arc(0, 0, 15.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#e879f9';
+    ctx.beginPath();
+    ctx.moveTo(-2, -8);
+    ctx.lineTo(5, 0);
+    ctx.lineTo(-2, 8);
+    ctx.lineTo(-9, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (activeId === 'yokai') {
+    // Stage 6 Hyakki Shrine Cannon: vermilion-lacquer & gold thunder-drum barrel
+    ctx.fillStyle = '#7f1d1d';
+    roundRectPath(ctx, -40, -12, 38, 24, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Gold lacquer trim collars
+    ctx.fillStyle = '#facc15';
+    roundRectPath(ctx, -44, -13.5, 7, 27, 2.5);
+    ctx.fill();
+    ctx.stroke();
+    roundRectPath(ctx, -22, -13, 5, 26, 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing yokai-flame core strip
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-35, -4, 14, 8);
+
+    ctx.fillStyle = '#450a0a';
+    ctx.beginPath();
+    ctx.arc(0, 0, 15.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.arc(-2, 0, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   } else {
     // Spiked Shockwave Fortress Cannon (shock): twin crimson-iron fang rails + pulsing red orb
     ctx.fillStyle = armorDark;

@@ -17,6 +17,7 @@ import {
   getCannonCutinConfig,
   getEnemyCannonDef,
   getEnemyCannonCutinConfig,
+  getStageGimmickDef,
 } from '../data/gameData.js';
 import { CODE_TO_KEY, FINGER_LABELS, generateUniquePrompt } from '../data/keyboardMap.js';
 import {
@@ -132,9 +133,32 @@ export class BattleEngine {
     this.chipAtkMult = 1.0;
     this.chipCdMult = 1.0;
 
+    // Stage Environmental Gimmicks (Classic 6 Stages + Demon 1-6 Escalations)
+    this.stageGimmick = stage.gimmick || null;
+    this.stageGimmickDef = getStageGimmickDef(stage);
+    this.geysers = []; // Stage 2: { uid, x, radius, phase:'warn'|'erupt', timer, maxTimer, tickTimer }
+    this.nextGeyserAt = this.isDemon ? 7.5 : 9.0;
+    this.windState = this.stageGimmick === 'sky_wind'
+      ? { dir: 1, timer: 6.5, phaseLen: 7.5, cycleIdx: 0, lightningTimer: 3.0 }
+      : null;
+    this.windLightnings = []; // Demon 3 thunderstorm bolts: { x, phase:'warn'|'strike', timer, maxTimer }
+    this.gimmickTargets = []; // Stage 4/5/6 shootable objects: naval_core | shadow_crystal | yokai_lantern
+    this.nextGimmickTargetAt =
+      this.stageGimmick === 'naval_core'
+        ? (this.isDemon ? 8.5 : 10.0)
+        : this.stageGimmick === 'shadow_crystal'
+          ? (this.isDemon ? 9.5 : 11.0)
+          : this.stageGimmick === 'yokai_lantern'
+            ? (this.isDemon ? 7.5 : 8.5)
+            : 99999;
+    this.lanternHealTick = 2.0;
+
     // Shootable parachute airdrop (no modal interruption!)
     this.airdrop = null; // { uid, x, y, targetY, sway, prompt, chip }
-    this.nextAirdropAt = Math.max(9, 16 - this.talentRank('c3b') * 3);
+    const baseFirstAirdrop = this.stageGimmick === 'supply_boost'
+      ? (this.isDemon ? 6.0 : 7.0)
+      : 16;
+    this.nextAirdropAt = Math.max(5.5, baseFirstAirdrop - this.talentRank('c3b') * 2.5);
 
     // Wallet & Energy (typing-powered reactor: stays in standby until pilot types)
     const c3Rank = this.talentRank('c3');
@@ -303,6 +327,11 @@ export class BattleEngine {
     ) {
       used.add(this.airdrop.prompt.keys[0].code);
     }
+    for (const gt of this.gimmickTargets) {
+      if (!gt.prompt || !gt.prompt.keys[0]) continue;
+      if (excludeTarget?.kind === 'gimmick' && excludeTarget.uid === gt.uid) continue;
+      used.add(gt.prompt.keys[0].code);
+    }
     if (
       this.enemyBasePrompt &&
       this.enemyBasePrompt.keys[0] &&
@@ -324,8 +353,24 @@ export class BattleEngine {
         if (!stillAlive || !stillAlive.prompt) this.lockedTarget = null;
       } else if (this.lockedTarget.kind === 'airdrop') {
         if (!this.airdrop || this.airdrop.uid !== this.lockedTarget.uid) this.lockedTarget = null;
+      } else if (this.lockedTarget.kind === 'gimmick') {
+        const aliveGt = this.gimmickTargets.find((g) => g.uid === this.lockedTarget.uid);
+        if (!aliveGt || !aliveGt.prompt) this.lockedTarget = null;
       } else if (this.lockedTarget.kind === 'base') {
         if (!this.enemyBasePrompt) this.lockedTarget = null;
+      }
+    }
+
+    // Keep shootable stage gimmick targets tagged with collision-free prompts
+    const gimmickPromptOpts = {
+      keyStats: this.save.keyStats,
+      zone: this.save.settings?.typingZone || 'all',
+    };
+    for (const gt of this.gimmickTargets) {
+      if (!gt.prompt) {
+        const used = this.getUsedFirstCodes({ kind: 'gimmick', uid: gt.uid });
+        const weight = gt.kind === 'shadow_crystal' ? 2 : 1;
+        gt.prompt = generateUniquePrompt(lang, difficulty, weight, used, false, gimmickPromptOpts);
       }
     }
 
@@ -389,6 +434,10 @@ export class BattleEngine {
     if (this.lockedTarget.kind === 'airdrop') {
       return this.airdrop && this.airdrop.uid === this.lockedTarget.uid ? this.airdrop.prompt : null;
     }
+    if (this.lockedTarget.kind === 'gimmick') {
+      const gt = this.gimmickTargets.find((g) => g.uid === this.lockedTarget.uid);
+      return gt ? gt.prompt : null;
+    }
     if (this.lockedTarget.kind === 'base') {
       return this.enemyBasePrompt;
     }
@@ -408,6 +457,10 @@ export class BattleEngine {
     }
     if (target.kind === 'airdrop' && this.airdrop) {
       return { x: this.airdrop.x, y: this.airdrop.y };
+    }
+    if (target.kind === 'gimmick') {
+      const gt = this.gimmickTargets.find((g) => g.uid === target.uid);
+      if (gt) return { x: gt.x, y: gt.y };
     }
     return { x: 960, y: gy - 72 };
   }
@@ -456,6 +509,9 @@ export class BattleEngine {
     this.cannonCutin = null;
     this.enemyCannonCutin = null;
     this.gattaiAnims = [];
+    this.geysers = [];
+    this.gimmickTargets = [];
+    this.windLightnings = [];
     sound.setBgmCombo(0);
     if (this.rafId) cancelAnimationFrame(this.rafId);
   }
@@ -545,6 +601,321 @@ export class BattleEngine {
   }
 
   // ============================================================
+  // Stage-Specific Environmental Gimmicks (Stages 1–6 + Demon 1–6)
+  // ============================================================
+  hasActiveShadowCrystal() {
+    return this.gimmickTargets.some((g) => g.kind === 'shadow_crystal');
+  }
+
+  getActiveLanternCount() {
+    let count = 0;
+    for (const g of this.gimmickTargets) {
+      if (g.kind === 'yokai_lantern') count += 1;
+    }
+    return count;
+  }
+
+  spawnStageGimmickTarget(kind, xOverride = null) {
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
+    const { lang, difficulty } = this.save.settings;
+    const used = this.getUsedFirstCodes();
+    const weight = kind === 'shadow_crystal' ? 2 : 1;
+    const prompt = generateUniquePrompt(lang, difficulty, weight, used, false, {
+      keyStats: this.save.keyStats,
+      zone: this.save.settings?.typingZone || 'all',
+    });
+
+    let x = xOverride;
+    let y = gy - 44;
+    let ttl = 12;
+    let badge = '⚓ 搶奪艦核';
+    let color = '#38bdf8';
+
+    if (kind === 'naval_core') {
+      if (x === null) x = 440 + Math.random() * 170;
+      y = gy - 46;
+      ttl = this.isDemon ? 9.5 : 12.0;
+      badge = '⚓ 戰艦能源核';
+      color = '#38bdf8';
+      this.spawnText(x, y - 52, '⚓ 搶奪艦核！', '#38bdf8', 18);
+    } else if (kind === 'shadow_crystal') {
+      if (x === null) x = 640 + Math.random() * 145;
+      y = gy - 54;
+      ttl = this.isDemon ? 18.0 : 16.0;
+      badge = '🔮 暗影魔晶柱';
+      color = '#c084fc';
+      this.spawnText(x, y - 62, '🔮 魔晶結界！', '#e879f9', 18);
+    } else if (kind === 'yokai_lantern') {
+      if (x === null) x = 510 + Math.random() * 260;
+      y = ay - 14 + (Math.random() - 0.5) * 18;
+      ttl = this.isDemon ? 15.0 : 14.0;
+      badge = '🏮 妖火燈籠';
+      color = '#f97316';
+      this.spawnText(x, y - 42, '🏮 妖火燈籠！', '#fb923c', 18);
+    }
+
+    const gt = {
+      uid: this.uidCounter++,
+      kind,
+      x,
+      y,
+      baseY: y,
+      ttl,
+      maxTtl: ttl,
+      sway: Math.random() * Math.PI * 2,
+      hitFlash: 0,
+      badge,
+      color,
+      prompt,
+    };
+    this.gimmickTargets.push(gt);
+    sound.airdrop();
+    return gt;
+  }
+
+  resolveGimmickTargetDestroyed(gt) {
+    if (!gt) return;
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
+    sound.sniperKill(this.combo);
+    this.triggerShake(10, 0.24);
+
+    if (gt.kind === 'naval_core') {
+      this.addEnergy(110);
+      this.spawnEnergyOrbs(gt.x, gt.y, 3);
+      for (const a of this.allies) {
+        if (a.hp > 0) {
+          a.shieldHp = Math.min(Math.round(a.maxHp * 0.6), (a.shieldHp || 0) + Math.round(a.maxHp * 0.25));
+        }
+      }
+      this.spawnShockwave(gt.x, gt.y, '#38bdf8', 110);
+      this.spawnExplosion(gt.x, gt.y, '#facc15', 16);
+      this.spawnText(gt.x, gt.y - 46, '⚓ 艦核到手！', '#38bdf8', 21);
+    } else if (gt.kind === 'shadow_crystal') {
+      this.addEnergy(65);
+      this.spawnEnergyOrbs(gt.x, gt.y, 2);
+      this.spawnShockwave(gt.x, gt.y, '#e879f9', 150);
+      this.spawnExplosion(gt.x, gt.y, '#c084fc', 18);
+      for (const e of this.enemies) {
+        if (e.hp > 0 && Math.abs(e.x - gt.x) <= 220) {
+          e.freezeTimer = Math.max(e.freezeTimer || 0, 2.2);
+          e.armorBreakTimer = Math.max(e.armorBreakTimer || 0, 4.0);
+        }
+      }
+      this.spawnText(gt.x, gt.y - 54, '💥 結界瓦解！', '#e879f9', 21);
+    } else if (gt.kind === 'yokai_lantern') {
+      this.addEnergy(85);
+      this.spawnEnergyOrbs(gt.x, gt.y, 2);
+      this.spawnShockwave(gt.x, gt.y, '#fb923c', 145);
+      this.spawnExplosion(gt.x, gt.y, '#ef4444', 18);
+      const blastDmg = Math.round(115 * this.atkMult * (this.isDemon ? 1.5 : 1.0));
+      for (const e of this.enemies) {
+        if (e.hp > 0 && Math.abs(e.x - gt.x) <= 200) {
+          const ty = (e.flying ? ay : gy) - 34;
+          this.damageEnemy(e, blastDmg, '#fb923c', true, false, true);
+          if (e.hp > 0 && !e.isBoss && e.kbTimer <= 0) {
+            this.applyKnockback(e, 'enemy', 0.8);
+          }
+          this.spawnExplosion(e.x, ty, '#f97316', 5);
+        }
+      }
+      this.spawnText(gt.x, gt.y - 44, '🏮 妖火反噬！', '#fde047', 21);
+    }
+  }
+
+  resolveGimmickTargetExpired(gt) {
+    if (!gt) return;
+    if (gt.kind === 'naval_core') {
+      this.spawnShockwave(gt.x, gt.y, '#f43f5e', 90);
+      this.spawnExplosion(gt.x, gt.y, '#f43f5e', 12);
+      for (const e of this.enemies) {
+        if (e.hp > 0 && Math.abs(e.x - gt.x) <= 240) {
+          e.hp = Math.min(e.maxHp, e.hp + Math.round(e.maxHp * 0.14));
+        }
+      }
+      if (this.isDemon && this.enemies.length < 14) {
+        const mob = this.spawnEnemy('kitsune');
+        if (mob) mob.x = Math.min(920, gt.x + 120);
+      }
+      this.spawnText(gt.x, gt.y - 44, '💢 敵軍奪核！', '#f87171', 19);
+    }
+  }
+
+  updateStageGimmick(dt) {
+    if (!this.stageGimmick || this.isTraining) return;
+    const gy = this.renderer?.groundY || 320;
+
+    // 1. Stage 2 Geothermal Eruptions (hits ground allies & enemies, flying immune)
+    if (this.stageGimmick === 'geothermal') {
+      if (this.time >= this.nextGeyserAt && this.geysers.length < (this.isDemon ? 2 : 1)) {
+        const interval = this.isDemon ? 10.5 : 13.0;
+        this.nextGeyserAt = this.time + interval;
+        const slots = this.isDemon ? [380 + Math.random() * 110, 560 + Math.random() * 120] : [430 + Math.random() * 180];
+        for (const gx of slots) {
+          this.geysers.push({
+            uid: this.uidCounter++,
+            x: gx,
+            radius: 74,
+            phase: 'warn',
+            timer: 2.2,
+            maxTimer: 2.2,
+            tickTimer: 0.2,
+          });
+        }
+        this.spawnText(slots[0], gy - 88, '🌋 地熱噴發！', '#fb923c', 18);
+      }
+      for (const g of this.geysers) {
+        g.timer -= dt;
+        if (g.phase === 'warn' && g.timer <= 0) {
+          g.phase = 'erupt';
+          g.timer = 4.2;
+          g.maxTimer = 4.2;
+          g.tickTimer = 0.05;
+          sound.explosion();
+          this.triggerShake(7, 0.2);
+          this.spawnShockwave(g.x, gy - 14, '#f97316', g.radius);
+        } else if (g.phase === 'erupt' && g.timer > 0) {
+          g.tickTimer -= dt;
+          if (g.tickTimer <= 0) {
+            g.tickTimer = 0.5;
+            this.spawnExplosion(g.x + (Math.random() - 0.5) * 40, gy - 46, '#f97316', 3);
+            for (const a of this.allies) {
+              if (a.hp > 0 && !a.flying && Math.abs(a.x - g.x) <= g.radius) {
+                this.damageAlly(a, Math.max(8, Math.round(a.maxHp * 0.055)));
+              }
+            }
+            if (this.hits > 0) {
+              for (const e of this.enemies) {
+                if (e.hp > 0 && !e.flying && Math.abs(e.x - g.x) <= g.radius) {
+                  const dmg = e.isBoss
+                    ? Math.max(16, Math.round(e.maxHp * 0.015))
+                    : Math.max(18, Math.round(e.maxHp * 0.045));
+                  this.damageEnemy(e, dmg, '#fb923c', false);
+                }
+              }
+            }
+          }
+        }
+      }
+      this.geysers = this.geysers.filter((g) => g.phase === 'warn' || g.timer > 0);
+    }
+
+    // 2. Stage 3 Skybridge Gusts (alternating Tailwind / Calm / Headwind + Demon 3 Lightning)
+    if (this.stageGimmick === 'sky_wind' && this.windState) {
+      this.windState.timer -= dt;
+      if (this.windState.timer <= 0) {
+        this.windState.cycleIdx = (this.windState.cycleIdx + 1) % 4;
+        const dirs = [1, 0, -1, 0];
+        const lens = [7.5, 3.8, 7.5, 3.8];
+        this.windState.dir = dirs[this.windState.cycleIdx];
+        this.windState.phaseLen = lens[this.windState.cycleIdx];
+        this.windState.timer = this.windState.phaseLen;
+        if (this.windState.dir === 1) {
+          this.spawnText(480, 92, '💨 順風加速！', '#38bdf8', 19);
+        } else if (this.windState.dir === -1) {
+          this.spawnText(480, 92, this.isDemon ? '⛈️ 雷暴逆風！' : '💨 逆風來襲！', '#f472b6', 19);
+          this.windState.lightningTimer = 2.0;
+        }
+      }
+
+      if (this.isDemon && this.windState.dir === -1) {
+        this.windState.lightningTimer -= dt;
+        if (this.windState.lightningTimer <= 0) {
+          this.windState.lightningTimer = 3.2;
+          const groundAllies = this.allies.filter((a) => a.hp > 0 && !a.flying);
+          const lx = groundAllies.length > 0
+            ? groundAllies[Math.floor(Math.random() * groundAllies.length)].x
+            : 340 + Math.random() * 260;
+          this.windLightnings.push({ x: lx, phase: 'warn', timer: 1.35, maxTimer: 1.35 });
+        }
+      }
+      for (const bolt of this.windLightnings) {
+        bolt.timer -= dt;
+        if (bolt.phase === 'warn' && bolt.timer <= 0) {
+          bolt.phase = 'strike';
+          bolt.timer = 0.35;
+          bolt.maxTimer = 0.35;
+          sound.explosion();
+          this.beams.push({ x1: bolt.x, y1: 12, x2: bolt.x, y2: gy - 12, color: '#e879f9', width: 12, life: 0.3, maxLife: 0.3 });
+          this.spawnShockwave(bolt.x, gy - 18, '#facc15', 66);
+          for (const a of this.allies) {
+            if (a.hp > 0 && !a.flying && Math.abs(a.x - bolt.x) <= 68) {
+              this.damageAlly(a, Math.max(14, Math.round(a.maxHp * 0.14)));
+              if (a.hp > 0) a.shockTimer = Math.max(a.shockTimer || 0, 1.8);
+            }
+          }
+        }
+      }
+      this.windLightnings = this.windLightnings.filter((b) => b.phase === 'warn' || b.timer > 0);
+    }
+
+    // 3. Shootable Gimmick Targets (Stage 4 Naval Core / Stage 5 Shadow Crystal / Stage 6 Yokai Lantern)
+    if (
+      this.stageGimmick === 'naval_core' ||
+      this.stageGimmick === 'shadow_crystal' ||
+      this.stageGimmick === 'yokai_lantern'
+    ) {
+      const maxActive = this.stageGimmick === 'yokai_lantern' && this.isDemon ? 2 : 1;
+      if (this.time >= this.nextGimmickTargetAt && this.gimmickTargets.length < maxActive) {
+        if (this.stageGimmick === 'naval_core') {
+          this.nextGimmickTargetAt = this.time + (this.isDemon ? 15.0 : 18.0);
+          this.spawnStageGimmickTarget('naval_core');
+        } else if (this.stageGimmick === 'shadow_crystal') {
+          this.nextGimmickTargetAt = this.time + (this.isDemon ? 17.0 : 20.0);
+          this.spawnStageGimmickTarget('shadow_crystal');
+        } else if (this.stageGimmick === 'yokai_lantern') {
+          this.nextGimmickTargetAt = this.time + (this.isDemon ? 14.5 : 16.0);
+          if (this.isDemon) {
+            if (this.gimmickTargets.length < 2) this.spawnStageGimmickTarget('yokai_lantern', 515 + Math.random() * 75);
+            if (this.gimmickTargets.length < 2) this.spawnStageGimmickTarget('yokai_lantern', 690 + Math.random() * 85);
+          } else {
+            this.spawnStageGimmickTarget('yokai_lantern');
+          }
+        }
+      }
+
+      const expired = [];
+      for (const gt of this.gimmickTargets) {
+        gt.ttl -= dt;
+        gt.sway += dt * 3.0;
+        if (gt.hitFlash > 0) gt.hitFlash = Math.max(0, gt.hitFlash - dt);
+        if (gt.kind === 'yokai_lantern') {
+          gt.y = gt.baseY + Math.sin(gt.sway) * 8;
+        }
+        if (gt.ttl <= 0) {
+          expired.push(gt);
+        }
+      }
+      if (expired.length > 0) {
+        const expiredIds = new Set(expired.map((g) => g.uid));
+        this.gimmickTargets = this.gimmickTargets.filter((g) => !expiredIds.has(g.uid));
+        if (this.lockedTarget?.kind === 'gimmick' && expiredIds.has(this.lockedTarget.uid)) {
+          this.lockedTarget = null;
+        }
+        for (const gt of expired) {
+          this.resolveGimmickTargetExpired(gt);
+        }
+      }
+
+      // Stage 6 Yokai Lantern periodic heal aura for living Yokai
+      if (this.stageGimmick === 'yokai_lantern' && this.getActiveLanternCount() > 0) {
+        this.lanternHealTick -= dt;
+        if (this.lanternHealTick <= 0) {
+          this.lanternHealTick = 2.0;
+          const healPct = this.getActiveLanternCount() >= 2 ? 0.055 : 0.035;
+          for (const e of this.enemies) {
+            if (e.hp > 0 && e.isYokai && e.hp < e.maxHp) {
+              e.hp = Math.min(e.maxHp, e.hp + Math.max(6, Math.round(e.maxHp * healPct)));
+              this.spawnExplosion(e.x, (e.flying ? (this.renderer?.airY || 145) : gy) - 26, '#fb923c', 2);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // ============================================================
   // Battle Cats Knockback (KB) Parabolic Bounce Physics
   // ============================================================
   applyKnockback(unit, side, strength = 1.0) {
@@ -631,12 +1002,19 @@ export class BattleEngine {
       }
     }
 
-    // 2. Match Airdrop first if player aims at it
+    // 2. Match Airdrop & Shootable Stage Gimmick Targets first if player aims at them
     if (this.airdrop && this.airdrop.prompt) {
       const ap = this.airdrop.prompt;
       if (ap.keys[ap.progress]?.code === code) {
         this.lockedTarget = { kind: 'airdrop', uid: this.airdrop.uid };
         this.onCorrectKeystroke(code, ap, fromVirtual);
+        return;
+      }
+    }
+    for (const gt of this.gimmickTargets) {
+      if (gt.prompt && gt.prompt.keys[gt.prompt.progress]?.code === code) {
+        this.lockedTarget = { kind: 'gimmick', uid: gt.uid };
+        this.onCorrectKeystroke(code, gt.prompt, fromVirtual);
         return;
       }
     }
@@ -973,6 +1351,12 @@ export class BattleEngine {
         this.damageEnemy(e, baseChipDmg, isCrit ? '#fde047' : '#38bdf8', true, isCrit, true);
         if (isCrit) this.triggerCritEffects(e, baseChipDmg, true);
       }
+    } else if (!isFinisher && target?.kind === 'gimmick') {
+      const gt = this.gimmickTargets.find((g) => g.uid === target.uid);
+      if (gt) {
+        gt.hitFlash = 0.14;
+        this.spawnExplosion(gt.x, gt.y, '#fde047', 4);
+      }
     } else if (!isFinisher && target?.kind === 'base') {
       this.damageEnemyBase(Math.round(baseChipDmg * 0.65), true);
     }
@@ -1011,6 +1395,17 @@ export class BattleEngine {
       this.applyAirdropReward(drop.chip, drop.x, drop.y);
       if ((this.save?.totalAirdrops || 0) >= 10) {
         this.callbacks.onAchievementCheck?.({ maxCombo: this.maxCombo, bossBreaks: this.bossBreaks, kbMode: this.kbMode });
+      }
+      return;
+    }
+
+    // 1.5 Shootable Stage Gimmick Target Destroyed! (Naval Core / Shadow Crystal / Yokai Lantern)
+    if (target.kind === 'gimmick') {
+      const idx = this.gimmickTargets.findIndex((g) => g.uid === target.uid);
+      if (idx !== -1) {
+        const gt = this.gimmickTargets[idx];
+        this.gimmickTargets.splice(idx, 1);
+        this.resolveGimmickTargetDestroyed(gt);
       }
       return;
     }
@@ -1697,7 +2092,8 @@ export class BattleEngine {
     }
 
     if (allyCount >= this.swarmThreshold) {
-      this.enemyUltCharge += dt * this.getSwarmChargeRate(allyCount);
+      const crystalBoost = this.isDemon && this.hasActiveShadowCrystal() ? 1.35 : 1.0;
+      this.enemyUltCharge += dt * this.getSwarmChargeRate(allyCount) * crystalBoost;
       if (this.enemyUltCharge >= this.enemyUltCooldown) {
         const escalateByCount =
           this.stageTier >= 3 &&
@@ -1897,6 +2293,47 @@ export class BattleEngine {
         this.spawnExplosion(a.x, gy - 42, '#fb923c', 7);
         if (a.hp > 0 && a.kbTimer <= 0) {
           this.applyKnockback(a, 'ally', 0.72);
+        }
+      }
+    } else if (normalDef.id === 'void') {
+      // Stage 5 Obsidian Fortress Cannon: void-crystal blast + shield shred + temporary defense break
+      const defBreakSec = normalDef.defBreakDuration || 3.0;
+      for (const px of [800, 580, 360, 180]) {
+        this.spawnExplosion(px, gy - 54, '#c084fc', 5);
+        this.spawnExplosion(px, gy - 48, '#e879f9', 4);
+      }
+      this.spawnShockwave(460, gy - 54, '#a855f7', 145);
+      for (const a of aliveAllies) {
+        if (a.shieldHp > 0) {
+          a.shieldHp = Math.floor(a.shieldHp * 0.6);
+        }
+        const rawHit = Math.max(Math.round(baseDmg * 1.05), Math.round(a.maxHp * (this.isDemon ? 0.25 : 0.19)));
+        const hitDmg = Math.max(12, Math.round(rawHit * (1 - this.ultDmgReduce)));
+        this.damageAlly(a, hitDmg);
+        if (a.hp > 0) {
+          a.defBreakTimer = Math.max(a.defBreakTimer || 0, defBreakSec);
+          if (a.kbTimer <= 0) this.applyKnockback(a, 'ally', 0.68);
+        }
+      }
+    } else if (normalDef.id === 'yokai') {
+      // Stage 6 Hyakki Shrine Cannon: crimson yokai-fire + golden thunderwave (burn + shock slow)
+      const burnSec = normalDef.burnDuration || 3.5;
+      const shockSec = normalDef.shockDuration || 2.0;
+      const burnDps = Math.max(8, Math.round((12 + this.stageTier * 5) * (this.isDemon ? 1.25 : 1) * (1 - this.ultDmgReduce)));
+      for (const px of [810, 610, 410, 210]) {
+        this.spawnExplosion(px, gy - 54, '#dc2626', 5);
+        this.spawnExplosion(px, gy - 58, '#facc15', 4);
+      }
+      this.spawnShockwave(480, gy - 56, '#facc15', 140);
+      for (const a of aliveAllies) {
+        const rawHit = Math.max(Math.round(baseDmg * 0.95), Math.round(a.maxHp * (this.isDemon ? 0.23 : 0.18)));
+        const hitDmg = Math.max(12, Math.round(rawHit * (1 - this.ultDmgReduce)));
+        this.damageAlly(a, hitDmg);
+        if (a.hp > 0) {
+          a.burnTimer = Math.max(a.burnTimer || 0, burnSec);
+          a.burnDps = Math.max(a.burnDps || 0, burnDps);
+          a.burnTick = Math.min(a.burnTick || 0.5, 0.5);
+          a.shockTimer = Math.max(a.shockTimer || 0, shockSec);
         }
       }
     } else {
@@ -2643,7 +3080,8 @@ export class BattleEngine {
 
     // Shootable Parachute Airdrop (slow drift across the sky; never pauses!)
     if (!this.airdrop && this.time >= this.nextAirdropAt) {
-      this.nextAirdropAt = this.time + Math.max(14, 26 - this.talentRank('c3b') * 5);
+      const baseAirdropInterval = this.stageGimmick === 'supply_boost' ? 18.5 : 26;
+      this.nextAirdropAt = this.time + Math.max(11, baseAirdropInterval - this.talentRank('c3b') * 4.5);
       this.spawnAirdrop();
     }
     if (this.airdrop) {
@@ -2654,6 +3092,9 @@ export class BattleEngine {
         this.airdrop = null;
       }
     }
+
+    // Stage-Specific Environmental Gimmicks (Stages 2–6 + Demon Escalations)
+    this.updateStageGimmick(dt);
 
     // Wave spawner
     this.waveStates.forEach((w) => {
@@ -2789,12 +3230,21 @@ export class BattleEngine {
         continue;
       }
 
+      const windAllyAspd = this.windState && this.windState.dir === 1 && a.flying ? 1.22 : 1.0;
+      const windAllyMove = !this.windState
+        ? 1.0
+        : this.windState.dir === 1
+          ? (a.flying ? 1.25 : 1.2)
+          : this.windState.dir === -1
+            ? (a.flying ? 1.0 : 0.76)
+            : 1.0;
       const unitAspdMult =
         aspdMult *
+        windAllyAspd *
         (a.beastFrenzyTimer > 0 ? 1.25 : 1.0) *
         (a.linkHasteTimer > 0 ? 1.18 : 1.0) *
         (a.shockTimer > 0 ? 0.55 : 1.0);
-      const shockMoveMult = a.shockTimer > 0 ? 0.7 : 1.0;
+      const shockMoveMult = (a.shockTimer > 0 ? 0.7 : 1.0) * windAllyMove;
       if (a.attackCd > 0) a.attackCd -= dt * unitAspdMult * allyPowerMult;
       if (a.diveCd > 0) a.diveCd = Math.max(0, a.diveCd - dt * allyPowerMult);
       if (a.diveAnim > 0) a.diveAnim = Math.max(0, a.diveAnim - dt * 2.8);
@@ -2933,8 +3383,18 @@ export class BattleEngine {
         continue;
       }
       if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
-      const speedMult = e.slowTimer > 0 ? 0.52 : 1.0;
-      if (e.attackCd > 0) e.attackCd -= dt * speedMult;
+      const windEnemyMove = !this.windState || e.flying
+        ? 1.0
+        : this.windState.dir === 1
+          ? 0.85
+          : this.windState.dir === -1
+            ? 1.16
+            : 1.0;
+      const lanternCount = this.getActiveLanternCount();
+      const lanternMoveMult = lanternCount > 0 && e.isYokai ? (1 + Math.min(2, lanternCount) * 0.14) : 1.0;
+      const lanternAspdMult = lanternCount > 0 && e.isYokai ? (1 + Math.min(2, lanternCount) * 0.12) : 1.0;
+      const speedMult = (e.slowTimer > 0 ? 0.52 : 1.0) * windEnemyMove * lanternMoveMult;
+      if (e.attackCd > 0) e.attackCd -= dt * (e.slowTimer > 0 ? 0.52 : 1.0) * lanternAspdMult;
       if (e.blinkCd > 0) e.blinkCd = Math.max(0, e.blinkCd - dt * speedMult);
       if (e.possessCd > 0) e.possessCd = Math.max(0, e.possessCd - dt);
 
@@ -3033,7 +3493,10 @@ export class BattleEngine {
               }
             });
             if (this.stageTier >= 2) {
-              this.spawnEnemy(this.stageTier >= 3 ? 'ufo' : 'runner');
+              const summonType = this.stage.yokaiOnly
+                ? (this.isDemon ? 'kamaitachi' : 'chochin')
+                : (this.stageTier >= 3 ? 'ufo' : 'runner');
+              this.spawnEnemy(summonType);
             }
             this.spawnText(e.x, gy - 115, '💢 魔王震波！', '#f87171', 20);
           }
@@ -4279,6 +4742,11 @@ export class BattleEngine {
     if (c2Rank > 0 && (e.slowTimer > 0 || e.freezeTimer > 0)) {
       const chillMult = c2Rank === 1 ? 1.2 : c2Rank === 2 ? 1.35 : 1.5;
       dmg = Math.round(dmg * chillMult);
+    }
+
+    // Stage 5 Shadow Crystal Barrier: reduces incoming enemy damage by 28% while a crystal stands!
+    if (this.hasActiveShadowCrystal()) {
+      dmg = Math.max(1, Math.round(dmg * 0.72));
     }
 
     // Demon-King Boss single-hit burst cap (prevents 3-second full-Diablo melts while preserving sustained DPS!)

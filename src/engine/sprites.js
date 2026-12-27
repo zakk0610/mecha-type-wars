@@ -61,6 +61,7 @@ import bgCanyonUrl from '../assets/backgrounds/bg_canyon.webp';
 import bgSkybridgeUrl from '../assets/backgrounds/bg_skybridge.webp';
 import bgPortUrl from '../assets/backgrounds/bg_port.webp';
 import bgFortressUrl from '../assets/backgrounds/bg_fortress.webp';
+import bgShrineUrl from '../assets/backgrounds/bg_shrine.webp';
 
 import cutinDefaultUrl from '../assets/cutins/cutin_default.webp';
 import cutinAssaultUrl from '../assets/cutins/cutin_assault.webp';
@@ -171,6 +172,7 @@ export const STAGE_BG_URLS = {
   skybridge: bgSkybridgeUrl,
   port: bgPortUrl,
   fortress: bgFortressUrl,
+  shrine: bgShrineUrl,
 };
 
 export const CUTIN_SPRITE_URLS = {

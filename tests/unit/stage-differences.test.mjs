@@ -1,0 +1,229 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  BASE_TURRETS,
+  ENEMY_TYPES,
+  STAGES,
+  DEMON_STAGES,
+  STAGE_GIMMICKS,
+  getStageGimmickDef,
+  getEnemyCannonDef,
+} from '../../src/data/gameData.js';
+import { BASE_TURRETS as PVZ_BASE_TURRETS } from '../../src/pvz/gameDataPvz.js';
+import { createDefaultSave } from '../../src/engine/storage.js';
+import { BattleEngine } from '../../src/engine/battle.js';
+import { getBgmTrackForStage, BGM_TRACKS } from '../../src/engine/bgmTracks.js';
+import { isMegaCannonBeam } from '../../src/engine/megaBeamRenderer.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '../..');
+
+function createStubRenderer() {
+  return {
+    groundY: 320,
+    airY: 140,
+    worldWidth: 960,
+    width: 960,
+    height: 420,
+    render() {},
+    resize() {},
+  };
+}
+
+function createCallbacks() {
+  return {
+    onHudUpdate() {},
+    onBattleEnd() {},
+    onKeyFeedback() {},
+    onExpGain() {},
+  };
+}
+
+test('both Classic and PvZ base cannons have zero stage-clear unlocks (gold-only purchase)', () => {
+  for (const t of BASE_TURRETS) {
+    assert.equal(t.unlockStage, undefined, `Classic turret ${t.id} must not unlock by stage clear`);
+  }
+  for (const t of PVZ_BASE_TURRETS) {
+    assert.equal(t.unlockStage, undefined, `PvZ turret ${t.id} must not unlock by stage clear`);
+  }
+});
+
+test('Stage 6 (月夜鳥居) and Demon 6 (紅月妖城) are 100% pure Japanese yokai stages with shrine backdrop and BGM', () => {
+  assert.equal(STAGES.length, 6);
+  assert.equal(DEMON_STAGES.length, 6);
+
+  const stage6 = STAGES[5];
+  const demon6 = DEMON_STAGES[5];
+  assert.equal(stage6.id, 6);
+  assert.equal(stage6.theme, 'shrine');
+  assert.equal(stage6.yokaiOnly, true);
+  assert.equal(demon6.theme, 'demon_shrine');
+  assert.equal(demon6.yokaiOnly, true);
+
+  for (const st of [stage6, demon6]) {
+    const allIds = [
+      ...st.waves.map((w) => w.type),
+      st.bossType,
+      ...(st.bossEscorts || []),
+      ...(st.counterPushSquad || []),
+    ];
+    for (const id of allIds) {
+      assert.ok(ENEMY_TYPES[id]?.isYokai, `Stage ${st.name} must only spawn Japanese yokai, found ${id}`);
+    }
+  }
+
+  // Dedicated shrine WebP backdrop and 256-step BGM track exist
+  const bgPath = path.join(ROOT, 'src/assets/backgrounds/bg_shrine.webp');
+  assert.ok(fs.existsSync(bgPath), 'bg_shrine.webp must exist');
+  assert.ok(fs.statSync(bgPath).size > 10000, 'bg_shrine.webp must be a valid non-empty image');
+  assert.equal(getBgmTrackForStage(stage6), 'shrine');
+  assert.equal(getBgmTrackForStage(demon6), 'shrine');
+  assert.ok(BGM_TRACKS.shrine);
+
+  // Every normal stage 1..6 maps to a distinct enemy fortress cannon and a unique stage gimmick
+  const cannonIds = new Set(STAGES.map((st) => getEnemyCannonDef(st, false, false).id));
+  assert.equal(cannonIds.size, 6, 'Stages 1..6 must each have a unique enemy fortress cannon');
+  const gimmickIds = new Set(STAGES.map((st) => st.gimmick));
+  assert.equal(gimmickIds.size, 6, 'Stages 1..6 must each have a unique stage gimmick');
+  for (const st of [...STAGES, ...DEMON_STAGES]) {
+    const gDef = getStageGimmickDef(st);
+    assert.ok(gDef && STAGE_GIMMICKS[st.gimmick], `Stage ${st.name} must define a valid STAGE_GIMMICKS entry`);
+  }
+});
+
+test('Stage 2 geothermal vents damage ground units while leaving flying units unharmed', () => {
+  const save = createDefaultSave();
+  save.unlockedUnits = ['shield', 'falcon'];
+  save.deck = ['shield', 'falcon'];
+  const eng = new BattleEngine(STAGES[1], save, createStubRenderer(), createCallbacks());
+  eng.running = true;
+  eng.hits = 5;
+  eng.reactorTimer = 6.5;
+
+  const groundAlly = eng.spawnAlly(eng.cards.find((c) => c.def.id === 'shield'));
+  const flyingAlly = eng.spawnAlly(eng.cards.find((c) => c.def.id === 'falcon'));
+  groundAlly.x = 500;
+  flyingAlly.x = 500;
+  groundAlly.shieldHp = 0;
+  flyingAlly.shieldHp = 0;
+  const gHpBefore = groundAlly.hp;
+  const fHpBefore = flyingAlly.hp;
+
+  const enemy = eng.spawnEnemy('tank');
+  enemy.x = 500;
+  const eHpBefore = enemy.hp;
+
+  eng.geysers.push({ uid: 999, x: 500, radius: 74, phase: 'erupt', timer: 3.0, maxTimer: 4.2, tickTimer: 0.05 });
+  eng.updateStageGimmick(0.2);
+
+  assert.ok(groundAlly.hp < gHpBefore, 'Ground ally inside erupting geothermal vent must take damage');
+  assert.equal(flyingAlly.hp, fHpBefore, 'Flying ally must be immune to geothermal eruption');
+  assert.ok(enemy.hp < eHpBefore, 'Ground enemy inside erupting geothermal vent must take damage');
+});
+
+test('Stage 3 skybridge wind slows ground allies in headwind while flying allies remain immune', () => {
+  const save = createDefaultSave();
+  save.unlockedUnits = ['shield', 'falcon'];
+  save.deck = ['shield', 'falcon'];
+  const eng = new BattleEngine(STAGES[2], save, createStubRenderer(), createCallbacks());
+  eng.running = true;
+  eng.reactorTimer = 6.5;
+  eng.windState.dir = -1;
+  eng.windState.timer = 5;
+
+  const groundAlly = eng.spawnAlly(eng.cards.find((c) => c.def.id === 'shield'));
+  const flyingAlly = eng.spawnAlly(eng.cards.find((c) => c.def.id === 'falcon'));
+  groundAlly.x = 120;
+  flyingAlly.x = 120;
+  const gSpeed = groundAlly.speed;
+  const fSpeed = flyingAlly.speed;
+
+  eng.update(0.5);
+  const gMoved = groundAlly.x - 120;
+  const fMoved = flyingAlly.x - 120;
+  assert.ok(gMoved < gSpeed * 0.5 * 0.85, 'Headwind must slow ground ally advance');
+  assert.ok(fMoved >= fSpeed * 0.5 * 0.95, 'Flying ally must remain immune to headwind slowdown');
+});
+
+test('Stage 4 naval core, Stage 5 shadow crystal & void cannon, and Stage 6 yokai lantern & yokai cannon execute end-to-end', () => {
+  // Stage 4: Naval Core typing capture grants shield + energy
+  const s4 = createDefaultSave();
+  const eng4 = new BattleEngine(STAGES[3], s4, createStubRenderer(), createCallbacks());
+  eng4.running = true;
+  const ally4 = eng4.spawnAlly(eng4.cards[0]);
+  ally4.shieldHp = 0;
+  const energyBefore = eng4.energy;
+  const core = eng4.spawnStageGimmickTarget('naval_core', 520);
+  const firstCode = core.prompt.keys[0].code;
+  eng4.handleKeyCode(firstCode);
+  for (let i = 1; i < core.prompt.keys.length; i++) {
+    eng4.handleKeyCode(core.prompt.keys[i].code);
+  }
+  assert.equal(eng4.gimmickTargets.length, 0, 'Typing naval core word must capture and remove it');
+  assert.ok(ally4.shieldHp > 0, 'Capturing naval core must grant shield to allies');
+  assert.ok(eng4.energy > energyBefore, 'Capturing naval core must grant bonus energy');
+
+  // Stage 5: Shadow Crystal reduces incoming enemy damage & Void Cannon inflicts defense break
+  const s5 = createDefaultSave();
+  const eng5 = new BattleEngine(STAGES[4], s5, createStubRenderer(), createCallbacks());
+  eng5.running = true;
+  const targetA = eng5.spawnEnemy('tank');
+  const targetB = eng5.spawnEnemy('tank');
+  targetA.maxHp = 5000;
+  targetA.hp = 5000;
+  targetB.maxHp = 5000;
+  targetB.hp = 5000;
+  eng5.damageEnemy(targetA, 200, '#fff', false, false, false, true);
+  const dmgWithoutCrystal = 5000 - targetA.hp;
+
+  const crystal = eng5.spawnStageGimmickTarget('shadow_crystal', 680);
+  assert.equal(eng5.hasActiveShadowCrystal(), true);
+  eng5.damageEnemy(targetB, 200, '#fff', false, false, false, true);
+  const dmgWithCrystal = 5000 - targetB.hp;
+  assert.ok(dmgWithCrystal < dmgWithoutCrystal, 'Active shadow crystal must reduce damage taken by enemies');
+
+  // Shattering crystal stuns nearby enemies
+  targetB.x = 660;
+  for (const k of crystal.prompt.keys) eng5.handleKeyCode(k.code);
+  assert.equal(eng5.hasActiveShadowCrystal(), false);
+  assert.ok(targetB.freezeTimer >= 2.0, 'Shattering shadow crystal must stun nearby enemies');
+
+  // Stage 5 Void Cannon applies defBreakTimer
+  const ally5 = eng5.spawnAlly(eng5.cards[0]);
+  ally5.maxHp = 2000;
+  ally5.hp = 2000;
+  eng5.executeEnemyFortressUltimate('normal');
+  assert.ok(ally5.defBreakTimer > 0, 'Stage 5 Void Cannon must apply defBreakTimer to allies');
+  assert.ok(eng5.beams.some((b) => b.kind === 'enemy_void_cannon'), 'Stage 5 must fire enemy_void_cannon beam');
+  assert.equal(isMegaCannonBeam({ kind: 'enemy_void_cannon' }), true, 'Stage 5 Void Cannon must use mega-beam renderer');
+
+  // Stage 6: Yokai Lantern heals yokai & extinguishing blasts nearby enemies + Yokai Cannon burns & shocks
+  const s6 = createDefaultSave();
+  const eng6 = new BattleEngine(STAGES[5], s6, createStubRenderer(), createCallbacks());
+  eng6.running = true;
+  const yokaiMob = eng6.spawnEnemy('oni');
+  yokaiMob.x = 600;
+  yokaiMob.hp = Math.round(yokaiMob.maxHp * 0.5);
+  const hpBeforeHeal = yokaiMob.hp;
+  const lantern = eng6.spawnStageGimmickTarget('yokai_lantern', 600);
+  eng6.lanternHealTick = 0.05;
+  eng6.updateStageGimmick(0.2);
+  assert.ok(yokaiMob.hp > hpBeforeHeal, 'Active yokai lantern must heal living yokai');
+
+  const hpBeforeBlast = yokaiMob.hp;
+  for (const k of lantern.prompt.keys) eng6.handleKeyCode(k.code);
+  assert.equal(eng6.getActiveLanternCount(), 0);
+  assert.ok(yokaiMob.hp < hpBeforeBlast, 'Extinguishing yokai lantern must blast nearby enemies');
+
+  const ally6 = eng6.spawnAlly(eng6.cards[0]);
+  ally6.maxHp = 2000;
+  ally6.hp = 2000;
+  eng6.executeEnemyFortressUltimate('normal');
+  assert.ok(ally6.burnTimer > 0 && ally6.shockTimer > 0, 'Stage 6 Yokai Cannon must apply burn & shock');
+  assert.ok(eng6.beams.some((b) => b.kind === 'enemy_yokai_cannon'), 'Stage 6 must fire enemy_yokai_cannon beam');
+  assert.equal(isMegaCannonBeam({ kind: 'enemy_yokai_cannon' }), true, 'Stage 6 Yokai Cannon must use mega-beam renderer');
+});

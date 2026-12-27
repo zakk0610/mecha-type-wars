@@ -969,7 +969,7 @@ export function getBaseEvolutionStage(pilotLevel) {
 }
 
 export function isDemonModeUnlocked(save) {
-  return Boolean((save?.stageStars?.[5] || 0) > 0);
+  return Boolean((save?.stageStars?.[5] || 0) > 0 || (save?.stageStars?.[6] || 0) > 0);
 }
 
 export function getTotalDemonStars(save) {

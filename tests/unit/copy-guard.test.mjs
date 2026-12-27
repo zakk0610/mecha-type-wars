@@ -67,6 +67,11 @@ const FORBIDDEN_PATTERNS = [
   /大魔王/,
   /有機會撐住/,
   /前排挨打/,
+  /合體成員/,
+  /百鬼合體警報/,
+  /（非大砲）/,
+  /純妖怪/,
+  /純百鬼/,
 ];
 
 test('user-facing UI copy contains zero forbidden jargon or age-labeled difficulty strings', () => {
@@ -247,6 +252,19 @@ test('all 6 cannon cut-in artworks exist and cannonCutinRenderer maintains zero-
       false,
       'turretRenderer.js must never assign ctx.shadowBlur (Canvas hot-loop perf invariant)'
     );
+  }
+});
+
+test('stage info modal hides monster skill list behind a collapsed ? toggle by default', () => {
+  const modalSrc = fs.readFileSync(path.resolve('src/ui/infoModal.js'), 'utf8');
+  assert.ok(modalSrc.includes('collapsibleSections'), 'infoModal must support collapsibleSections');
+  assert.ok(modalSrc.includes('aria-expanded="false"'), 'collapsible section must start collapsed');
+  assert.ok(modalSrc.includes('info-collapsible-body" id="info-collapsible-body-${idx}" hidden'), 'collapsible body must be hidden by default');
+
+  for (const rel of ['src/main.js', 'src/pvz/mainPvz.js']) {
+    const src = fs.readFileSync(path.resolve(rel), 'utf8');
+    assert.ok(src.includes('collapsibleSections'), `${rel} must place stage enemy skills inside collapsibleSections`);
+    assert.equal(src.includes('百鬼合體警報'), false, `${rel} must not inline gattai member spoiler alert`);
   }
 });
 

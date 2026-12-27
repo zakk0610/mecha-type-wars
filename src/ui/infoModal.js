@@ -50,9 +50,19 @@ export function closeInfoModal() {
  * @param {string} [opts.accent] - Optional border/title accent CSS color
  * @param {string} [opts.summary] - Optional primary explanation paragraph
  * @param {Array<{label?: string, text: string, state?: 'active'|'locked'|'accent'|'neutral'}>} [opts.items] - Structured detail lines
+ * @param {Array<{label: string, summary?: string, items: Array<{label?: string, text: string, state?: string}>}>} [opts.collapsibleSections] - Hidden-by-default detail groups toggled via an inline "?" button
  * @param {string} [opts.note] - Optional footer tip or lock requirement callout
  */
-export function showInfoModal({ title, badge = '', accent = '#38bdf8', summary = '', starRows = [], items = [], note = '' }) {
+export function showInfoModal({
+  title,
+  badge = '',
+  accent = '#38bdf8',
+  summary = '',
+  starRows = [],
+  items = [],
+  collapsibleSections = [],
+  note = '',
+}) {
   if (typeof document === 'undefined') return;
   closeInfoModal();
 
@@ -77,18 +87,53 @@ export function showInfoModal({ title, badge = '', accent = '#38bdf8', summary =
     `
     : '';
 
+  const renderItemCard = (item) => {
+    const stateCls = item.state ? `is-${item.state}` : '';
+    return `
+      <div class="info-modal-item ${stateCls}">
+        ${item.label ? `<div class="info-modal-item-label ui-inline">${renderWithLeadingIcon(item.label, 15)}</div>` : ''}
+        <div class="info-modal-item-text">${escapeHtml(item.text)}</div>
+      </div>
+    `;
+  };
+
   const itemsHtml = items.length > 0
     ? `
       <div class="info-modal-list">
-        ${items.map((item) => {
-          const stateCls = item.state ? `is-${item.state}` : '';
-          return `
-            <div class="info-modal-item ${stateCls}">
-              ${item.label ? `<div class="info-modal-item-label ui-inline">${renderWithLeadingIcon(item.label, 15)}</div>` : ''}
-              <div class="info-modal-item-text">${escapeHtml(item.text)}</div>
+        ${items.map(renderItemCard).join('')}
+      </div>
+    `
+    : '';
+
+  const sections = Array.isArray(collapsibleSections)
+    ? collapsibleSections.filter((s) => s && Array.isArray(s.items) && s.items.length > 0)
+    : [];
+
+  const collapsibleHtml = sections.length > 0
+    ? `
+      <div class="info-collapsible-group">
+        ${sections.map((sec, idx) => `
+          <div class="info-collapsible" data-collapsible-idx="${idx}">
+            <div class="info-collapsible-head">
+              <div class="info-collapsible-title ui-inline">
+                ${renderWithLeadingIcon(sec.label, 15)}
+                ${sec.summary ? `<span class="info-collapsible-count">${escapeHtml(sec.summary)}</span>` : ''}
+              </div>
+              <button
+                type="button"
+                class="help-btn help-btn-sm info-collapsible-toggle"
+                data-collapsible-toggle="${idx}"
+                aria-expanded="false"
+                aria-controls="info-collapsible-body-${idx}"
+                title="展開詳細說明"
+                aria-label="展開${escapeHtml(sec.label)}"
+              >?</button>
             </div>
-          `;
-        }).join('')}
+            <div class="info-collapsible-body" id="info-collapsible-body-${idx}" hidden>
+              ${sec.items.map(renderItemCard).join('')}
+            </div>
+          </div>
+        `).join('')}
       </div>
     `
     : '';
@@ -105,12 +150,25 @@ export function showInfoModal({ title, badge = '', accent = '#38bdf8', summary =
       ${summary ? `<p class="info-modal-summary">${escapeHtml(summary)}</p>` : ''}
       ${starRowsHtml}
       ${itemsHtml}
+      ${collapsibleHtml}
       ${note ? `<div class="info-modal-note ui-inline">${renderWithLeadingIcon(note, 15)}</div>` : ''}
       <div class="modal-actions">
         <button type="button" class="btn-primary info-modal-ok" id="btn-info-ok">知道了</button>
       </div>
     </div>
   `;
+
+  modal.querySelectorAll('[data-collapsible-toggle]').forEach((btn) => {
+    btn.onclick = () => {
+      const idx = btn.dataset.collapsibleToggle;
+      const body = modal.querySelector(`#info-collapsible-body-${idx}`);
+      if (!body) return;
+      const nextOpen = body.hidden;
+      body.hidden = !nextOpen;
+      btn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      btn.classList.toggle('is-open', nextOpen);
+    };
+  });
 
   const onKeyDown = (e) => {
     if (e.key === 'Escape') cleanup();

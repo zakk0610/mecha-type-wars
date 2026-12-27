@@ -1008,8 +1008,8 @@ export class SoundEngine {
   }
 
   enemyCannonCutin(type = 'shock', isSuper = false) {
-    const startFreq = isSuper ? 140 : type === 'frost' ? 390 : type === 'lava' ? 190 : 220;
-    const endFreq = isSuper ? 720 : type === 'frost' ? 1040 : type === 'pierce' ? 960 : 620;
+    const startFreq = isSuper ? 140 : type === 'frost' ? 390 : type === 'lava' ? 190 : type === 'void' ? 170 : type === 'yokai' ? 260 : 220;
+    const endFreq = isSuper ? 720 : type === 'frost' ? 1040 : type === 'pierce' ? 960 : type === 'void' ? 840 : type === 'yokai' ? 780 : 620;
     this.playTone(startFreq, 0.26, 'sawtooth', isSuper ? 0.15 : 0.12, endFreq);
     setTimeout(() => {
       this.playTone(startFreq * 0.75, 0.22, 'square', isSuper ? 0.12 : 0.09, endFreq * 0.65);
@@ -1030,6 +1030,14 @@ export class SoundEngine {
     } else if (type === 'pierce') {
       this.playTone(880, 0.28, 'sawtooth', 0.15, 190);
       setTimeout(() => this.playTone(310, 0.32, 'square', 0.12, 85), 55);
+    } else if (type === 'void') {
+      this.playTone(145, 0.5, 'sawtooth', 0.16, 44);
+      setTimeout(() => this.playTone(620, 0.34, 'triangle', 0.13, 185), 50);
+      setTimeout(() => this.playTone(280, 0.28, 'square', 0.1, 90), 125);
+    } else if (type === 'yokai') {
+      this.playTone(220, 0.42, 'sawtooth', 0.15, 76);
+      setTimeout(() => this.playTone(980, 0.24, 'square', 0.11, 320), 55);
+      setTimeout(() => this.playTone(520, 0.3, 'triangle', 0.11, 140), 115);
     } else {
       this.playTone(185, 0.42, 'sawtooth', 0.16, 52);
       setTimeout(() => this.playTone(480, 0.24, 'square', 0.1, 145), 65);
