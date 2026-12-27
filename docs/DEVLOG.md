@@ -494,7 +494,6 @@
 
 ---
 
-<<<<<<< HEAD
 ## 2026-12-26｜v4.4 耐玩度全面評估 × 「練到不看鍵盤盲打」核心循環與數值大升級
 
 - **三向獨立深度評估（實機瀏覽器試玩 × 遊戲心理學 × 10 萬次蒙地卡羅與實戰模擬）**：
@@ -522,6 +521,8 @@
   - 新增 **基地大砲強化 1→10 級（`turretLevels`）** 與機甲上限擴充至 20 級，大幅擴大中後期金幣有效消耗槽。
 - **驗證與回歸**：
   - 於 `keyboard.test.mjs`、`storage.test.mjs`、`battle-v2.test.mjs`、`gamedata.test.mjs` 補齊 100% 41/26 鍵覆蓋、分區過濾、弱鍵加權、盲打防滑鼠作弊、每日任務請假盾、狂熱模式、滅星砲百分比傷害與 60 秒／無盡模式等回歸測試；`npm run lint`、63 項單元測試、`build`、`build:single` 與 Playwright 實機驗證全數綠燈。
+- **透過 `/learn` 持久化盲打留存與反倒掛設計規範**：
+  - 同步更新全域 Skill `tw-kids-game-ux-guardrails`（新增 §8 技能型兒童遊戲盲打留存與反倒掛紅線）及專案 Skill [`docs/skills/tw-typing-input-system.md`](skills/tw-typing-input-system.md)（三段式盲打漸進撤除、`fromVirtual` 防偷雞、分區／弱鍵加權與 100% 41/26 鍵覆蓋測試清單）、[`docs/skills/tug-of-war-td-design.md`](skills/tug-of-war-td-design.md)（新增 §5 中長期耐玩度、狂熱／變數開箱、防斷崖與後期金幣回收規範）。
 
 ---
 
