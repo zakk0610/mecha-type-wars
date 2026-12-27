@@ -454,6 +454,14 @@ const ICON_BODY = {
     <polygon points="11.6,5.6 20.8,12 11.6,18.4" fill="#f59e0b" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
     <polygon points="12.6,7.4 18.6,12 12.6,12" fill="#fef08a"/>
   `,
+  empty_box: `
+    <polygon points="4.5,11 19.5,11 18,19.8 6,19.8" fill="#64748b" stroke="#0f172a" stroke-width="1.6" stroke-linejoin="round"/>
+    <polygon points="5.5,11 18.5,11 17.5,14 6.5,14" fill="#334155"/>
+    <polygon points="4.5,11 2.4,7.4 9.5,8.2 11.2,11" fill="#94a3b8" stroke="#0f172a" stroke-width="1.5" stroke-linejoin="round"/>
+    <polygon points="19.5,11 21.6,7.4 14.5,8.2 12.8,11" fill="#94a3b8" stroke="#0f172a" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M9.6,5.8c0.8-1,2-1.4,3.1-0.9c0.9,0.4,1.3,1.3,0.9,2.1" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-linecap="round"/>
+    <circle cx="15.8" cy="5.4" r="0.9" fill="#cbd5e1"/>
+  `,
 };
 
 export const EMOJI_TO_ICON_NAME = {

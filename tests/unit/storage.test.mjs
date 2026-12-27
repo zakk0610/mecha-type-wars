@@ -342,3 +342,48 @@ test('daily missions, streak grace shield, turret upgrades, and difficulty x bli
   assert.equal(s.daily.streak, 1, '1-day grace shield must preserve streak');
   assert.equal(s.daily.shieldAvailable, false);
 });
+
+import { buildMysteryChestPool } from '../../src/engine/storage.js';
+
+test('1-star starter difficulty reduces EXP multiplier to 0.5x while keeping gold 1.0x, and mystery chest has exact 1/3 chance of 0 reward', () => {
+  const s = createDefaultSave();
+  s.settings.difficulty = 'starter';
+  s.settings.kbMode = 'guide';
+  const starterMult = getRewardMultiplier(s);
+  assert.equal(starterMult.diffMult, 1.0);
+  assert.equal(starterMult.expDiffMult, 0.5);
+  assert.equal(starterMult.expTotalMult, 0.5);
+
+  s.settings.difficulty = 'combo';
+  const comboMult = getRewardMultiplier(s);
+  assert.equal(comboMult.expDiffMult, 1.35);
+  assert.equal(comboMult.expTotalMult, 1.35);
+
+  s.settings.difficulty = 'word';
+  const wordMult = getRewardMultiplier(s);
+  assert.equal(wordMult.expDiffMult, 1.75);
+  assert.equal(wordMult.expTotalMult, 1.75);
+
+  // Mystery chest pool always contains 3 crates with exactly 1 empty (0 gold, 0 exp) -> 1/3 chance of 0
+  const emptySlotCounts = [0, 0, 0];
+  const samples = 600;
+  let seed = 42;
+  const seededRng = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < samples; i++) {
+    const pool = buildMysteryChestPool(200, 80, seededRng);
+    assert.equal(pool.length, 3);
+    const empties = pool.filter((c) => c.isEmpty && c.gold === 0 && c.exp === 0);
+    assert.equal(empties.length, 1, 'Exactly 1 of 3 crates must yield 0 reward');
+    const winners = pool.filter((c) => !c.isEmpty && c.gold > 0);
+    assert.equal(winners.length, 2, 'The other 2 crates must grant positive rewards');
+    const emptyIdx = pool.findIndex((c) => c.isEmpty);
+    emptySlotCounts[emptyIdx] += 1;
+  }
+  for (const cnt of emptySlotCounts) {
+    assert.ok(cnt > samples * 0.24 && cnt < samples * 0.43, `Each slot must be ~1/3 empty, got ${cnt}/${samples}`);
+  }
+});
+

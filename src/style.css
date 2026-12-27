@@ -2797,6 +2797,12 @@ body {
   transform: scale(1.08);
 }
 
+.chest-crate-btn.is-picked-empty {
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, #475569, #334155);
+  transform: scale(1.04);
+}
+
 .chest-crate-btn.is-unpicked {
   opacity: 0.45;
 }
@@ -2807,6 +2813,10 @@ body {
   font-weight: 900;
   color: #4ade80;
   min-height: 20px;
+}
+
+.mystery-chest-result.is-empty {
+  color: #cbd5e1;
 }
 
 @media (max-width: 720px) {

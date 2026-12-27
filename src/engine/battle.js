@@ -163,6 +163,7 @@ export class BattleEngine {
     this.misses = 0;
     this.kills = 0;
     this.earnedExp = 0;
+    this._expFrac = 0;
     this.feverTimer = 0;
     this.feverBonusGold = 0;
     this.consecutiveMisses = 0;
@@ -753,8 +754,14 @@ export class BattleEngine {
 
     sound.keyHit(this.combo);
     sound.setBgmCombo(this.combo);
-    this.earnedExp += 1;
-    this.callbacks.onExpGain(1);
+    const keyExpRate = (this.save.settings?.difficulty || 'starter') === 'starter' ? 0.5 : 1.0;
+    this._expFrac += keyExpRate;
+    const gainedKeyExp = Math.floor(this._expFrac);
+    if (gainedKeyExp > 0) {
+      this._expFrac -= gainedKeyExp;
+      this.earnedExp += gainedKeyExp;
+      this.callbacks.onExpGain(gainedKeyExp);
+    }
     if (this.combo === 30) {
       this.callbacks.onAchievementCheck?.({ maxCombo: this.maxCombo, bossBreaks: this.bossBreaks, kbMode: this.kbMode });
     }
@@ -3431,7 +3438,7 @@ export class BattleEngine {
     }
 
     const goldReward = Math.round(baseGold * multInfo.totalMult) + this.feverBonusGold;
-    const bonusExp = Math.round(baseBonusExp * multInfo.totalMult);
+    const bonusExp = Math.round(baseBonusExp * multInfo.expTotalMult);
 
     this.callbacks.onBattleEnd({
       victory: this.trainingKind === 'sprint' ? true : victory,
@@ -3439,6 +3446,7 @@ export class BattleEngine {
       goldReward,
       feverBonusGold: this.feverBonusGold,
       rewardMult: multInfo.totalMult,
+      expMult: multInfo.expTotalMult,
       kbMode: this.kbMode,
       earnedExp: this.earnedExp + bonusExp,
       bonusExp,

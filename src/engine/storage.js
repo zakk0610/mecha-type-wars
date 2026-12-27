@@ -11,6 +11,7 @@ import {
   ACHIEVEMENTS,
   KB_MODES,
   DIFFICULTY_REWARD_MULT,
+  DIFFICULTY_EXP_MULT,
 } from '../data/gameData.js';
 import {
   CODE_TO_KEY,
@@ -452,12 +453,41 @@ export function getEffectiveKbMode(save) {
 export function getRewardMultiplier(save) {
   const diff = save?.settings?.difficulty || 'starter';
   const diffMult = DIFFICULTY_REWARD_MULT[diff] || 1.0;
+  const expDiffMult = DIFFICULTY_EXP_MULT[diff] ?? diffMult;
   const kbDef = KB_MODES[getEffectiveKbMode(save)] || KB_MODES.guide;
   return {
     diffMult,
+    expDiffMult,
     kbMult: kbDef.rewardMult,
     totalMult: Number((diffMult * kbDef.rewardMult).toFixed(2)),
+    expTotalMult: Number((expDiffMult * kbDef.rewardMult).toFixed(2)),
   };
+}
+
+/**
+ * Builds the 3-crate post-battle mystery chest pool with an exact 1/3 chance of 0 reward.
+ * @param {number} goldReward
+ * @param {number} earnedExp
+ * @param {() => number} [rng]
+ */
+export function buildMysteryChestPool(goldReward, earnedExp, rng = Math.random) {
+  const safeGold = Math.max(0, Number(goldReward) || 0);
+  const safeExp = Math.max(0, Number(earnedExp) || 0);
+  const bonusGold = Math.round(50 + safeGold * 0.45);
+  const jackpotGold = Math.round(90 + safeGold * 0.7);
+  const jackpotExp = Math.max(20, Math.round(safeExp * 0.5));
+
+  const pool = [
+    { id: 'empty', isEmpty: true, icon: 'empty_box', label: '空的！下次好運 (+0)', gold: 0, exp: 0 },
+    { id: 'gold', isEmpty: false, icon: '💰', label: `額外金幣 +${bonusGold}`, gold: bonusGold, exp: 0 },
+    { id: 'jackpot', isEmpty: false, icon: '💎', label: `幸運大獎 +${jackpotGold} 金幣、+${jackpotExp} 經驗`, gold: jackpotGold, exp: jackpotExp },
+  ];
+
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool;
 }
 
 /**

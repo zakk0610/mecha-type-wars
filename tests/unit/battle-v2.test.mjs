@@ -1079,3 +1079,33 @@ test('v4.4 touch-typing upgrades: blind+word boosts rewards, Fever triggers at 1
   eEng.update(0.1);
   assert.equal(eEng.endlessWave, 2, 'Endless mode must advance to Wave 2 at 10 kills');
 });
+
+test('1-star starter difficulty reduces both keystroke EXP and victory bonus EXP compared to 2-star combo', () => {
+  const runTenHitsAndWin = (difficulty) => {
+    const save = createDefaultSave();
+    save.settings.difficulty = difficulty;
+    save.settings.kbMode = 'guide';
+    const cb = createStubCallbacks();
+    const eng = new BattleEngine(STAGES[0], save, createStubRenderer(), cb.callbacks);
+    eng.running = true;
+    eng.enemies = [];
+    for (let i = 0; i < 10; i++) {
+      eng.syncTargetPrompts();
+      const p = eng.getLockedPrompt() || eng.enemyBasePrompt;
+      const code = p.keys[p.progress].code;
+      eng.handleKeyCode(code, { fromVirtual: false });
+    }
+    const keyExp = eng.earnedExp;
+    eng.finishBattle(true);
+    return { keyExp, bonusExp: cb.events.end.bonusExp, totalExp: cb.events.end.earnedExp, gold: cb.events.end.goldReward };
+  };
+
+  const oneStar = runTenHitsAndWin('starter');
+  const twoStar = runTenHitsAndWin('combo');
+  assert.equal(oneStar.keyExp, 5, '1-star starter must award 0.5 EXP per keystroke (5 for 10 hits)');
+  assert.equal(twoStar.keyExp, 10, '2-star combo must award 1.0 EXP per keystroke (10 for 10 hits)');
+  assert.ok(oneStar.bonusExp < twoStar.bonusExp, `1-star bonusExp (${oneStar.bonusExp}) must be lower than 2-star (${twoStar.bonusExp})`);
+  assert.equal(oneStar.bonusExp, Math.round((20 + 8) * 0.5), '1-star Stage 1 bonusExp must use 0.5x multiplier');
+  assert.equal(oneStar.gold, STAGES[0].rewardGold, '1-star gold multiplier remains 1.0x');
+});
+

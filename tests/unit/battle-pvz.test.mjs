@@ -699,3 +699,36 @@ test('10-combo Fever Mode triggers overdrive and emits floating text without thr
   );
 });
 
+test('PvZ 1-star starter difficulty halves keystroke EXP and victory bonus EXP compared to 2-star combo', () => {
+  const runHitsAndWin = (difficulty) => {
+    const save = createDefaultSave();
+    save.settings.skipPrep = true;
+    save.settings.difficulty = difficulty;
+    save.settings.kbCollapsed = false;
+    let res = null;
+    const engine = new BattleEngine(STAGES[0], save, null, {
+      onBattleEnd: (r) => { res = r; },
+    });
+    engine.running = true;
+    const tank = engine.spawnEnemy('tank', 1, false);
+    tank.x = 6.0;
+    tank.hp = 99999;
+    for (let i = 0; i < 10; i++) {
+      engine.syncTargetPrompts();
+      const code = engine.getHudSnapshot().primaryCode;
+      engine.handleKeyCode(code);
+    }
+    const keyExp = engine.earnedExp;
+    engine.finishBattle(true);
+    return { keyExp, bonusExp: res.bonusExp, totalExp: res.earnedExp };
+  };
+
+  const oneStar = runHitsAndWin('starter');
+  const twoStar = runHitsAndWin('combo');
+  assert.equal(oneStar.keyExp, 5, 'PvZ 1-star must award 0.5 EXP per keystroke (5 for 10 hits)');
+  assert.equal(twoStar.keyExp, 10, 'PvZ 2-star must award 1.0 EXP per keystroke (10 for 10 hits)');
+  assert.equal(oneStar.bonusExp, Math.round(50 * 0.5), 'PvZ 1-star Stage 1 bonusExp must use 0.5x multiplier');
+  assert.ok(oneStar.totalExp < twoStar.totalExp);
+});
+
+

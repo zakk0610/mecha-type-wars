@@ -140,6 +140,7 @@ export class BattleEngine {
     this.misses = 0;
     this.kills = 0;
     this.earnedExp = 0;
+    this._expFrac = 0;
     this.redOverdriveTimer = 0;
     this.enlargeHint = false;
     this.pinchActive = false;
@@ -1591,9 +1592,15 @@ export class BattleEngine {
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
     this.enlargeHint = false;
     this.overheatHeat = Math.max(0, this.overheatHeat - OVERHEAT_HIT_COOL);
-    this.earnedExp += 1;
+    const keyExpRate = (this.save.settings?.difficulty || 'starter') === 'starter' ? 0.5 : 1.0;
+    this._expFrac += keyExpRate;
+    const gainedKeyExp = Math.floor(this._expFrac);
     this.recordKeyStat(code, true);
-    this.callbacks.onExpGain?.(1);
+    if (gainedKeyExp > 0) {
+      this._expFrac -= gainedKeyExp;
+      this.earnedExp += gainedKeyExp;
+      this.callbacks.onExpGain?.(gainedKeyExp);
+    }
     this.callbacks.onKeyFeedback?.(code, true);
 
     sound.keyHit(this.combo);
@@ -2137,13 +2144,16 @@ export class BattleEngine {
 
     const totalKeys = this.hits + this.misses;
     const accuracy = totalKeys > 0 ? Math.round((this.hits / totalKeys) * 100) : 100;
-    const diffMult = this.save.settings?.difficulty === 'word' ? 1.75 : this.save.settings?.difficulty === 'combo' ? 1.35 : 1.0;
+    const diff = this.save.settings?.difficulty || 'starter';
+    const diffMult = diff === 'word' ? 1.75 : diff === 'combo' ? 1.35 : 1.0;
+    const expDiffMult = diff === 'word' ? 1.75 : diff === 'combo' ? 1.35 : 0.5;
     const blindMult = this.save.settings?.kbCollapsed ? 1.35 : 1.0;
     const rewardMult = Number((diffMult * blindMult).toFixed(2));
+    const expMult = Number((expDiffMult * blindMult).toFixed(2));
     const baseGold = victory ? this.stage.rewardGold + stars * 25 : Math.round(this.stage.rewardGold * 0.25);
     const baseBonusExp = victory ? 35 + this.stage.id * 15 : 10;
     const goldReward = Math.round(baseGold * rewardMult) + (this.feverBonusGold || 0);
-    const bonusExp = Math.round(baseBonusExp * rewardMult);
+    const bonusExp = Math.round(baseBonusExp * expMult);
 
     this.callbacks.onBattleEnd?.({
       victory,
@@ -2152,6 +2162,7 @@ export class BattleEngine {
       goldReward,
       feverBonusGold: this.feverBonusGold || 0,
       rewardMult,
+      expMult,
       earnedExp: this.earnedExp + bonusExp,
       bonusExp,
       accuracy,

@@ -1010,6 +1010,12 @@ export const DIFFICULTY_REWARD_MULT = {
   word: 1.75,
 };
 
+export const DIFFICULTY_EXP_MULT = {
+  starter: 0.5,
+  combo: 1.35,
+  word: 1.75,
+};
+
 export const SPRINT_RANKS = [
   { minHits: 220, icon: '👑', name: '盲打戰神', color: '#facc15' },
   { minHits: 165, icon: '💎', name: '星鑽飛指', color: '#38bdf8' },

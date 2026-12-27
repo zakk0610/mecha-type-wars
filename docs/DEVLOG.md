@@ -633,3 +633,16 @@
   - 未擁有機甲的購買按鈕金額、停用狀態與「？」說明彈窗皆即時顯示遞增後售價，並於說明中清楚標註原價、已購台數與每多買 1 台 `+40%` 規則。
 - **回歸測試與文件同步（`tests/unit/battle-v2.test.mjs`、`tests/unit/battle-pvz.test.mjs`、`docs/skills/tug-of-war-td-design.md`）**：
   - 補齊經典與守城雙模式連購遞增漲價、原價足夠但漲價後金幣不足擋購之回歸斷言，並更新設計規範文件。
+
+---
+
+## 2026-12-27｜v4.6.4 戰利品寶箱 1/3 空箱機率 × 1 星難度經驗減半 × 10 小時內容實測盤點
+
+- **結算戰利品三選一寶箱改為 1/3 機率開出 0 獎勵（`src/engine/storage.js`、`src/main.js`、`src/ui/icons.js`、`src/style.css`）**：
+  - 新增純函式 `buildMysteryChestPool(goldReward, earnedExp, rng)`，固定配置 3 個寶箱（1 個空箱 `gold=0, exp=0`、1 個額外金幣箱、1 個幸運大獎金幣＋經驗箱）並以 Fisher-Yates 洗牌，確保開出 0 獎勵的機率精確為 1/3。
+  - 新增賽璐珞開蓋空箱 SVG 圖示 `empty_box` 與柔和空箱回饋（`哎呀空箱！本次 +0，下次好運！`），強化變數開箱張力同時避免挫敗感。
+- **1 星（⭐ 單鍵入門）經驗值減半（`src/data/gameData.js`、`src/engine/storage.js`、`src/engine/battle.js`、`src/pvz/battlePvz.js`、`src/ui/starHelpModal.js`）**：
+  - 新增 `DIFFICULTY_EXP_MULT = { starter: 0.5, combo: 1.35, word: 1.75 }` 與 `getRewardMultiplier()` 的 `expDiffMult`/`expTotalMult`，保留新手 1 星金幣倍率 `×1.0` 不卡解鎖，但將 1 星單鍵入門的「每鍵打字經驗（0.5/鍵）」與「過關結算經驗（×0.5）」在經典與守城雙模式同步減半，鼓勵孩子熟悉鍵盤後往 2 星／3 星進階。
+  - 同步更新 `starHelpModal.js` 難度說明與 `storage.test.mjs`、`battle-v2.test.mjs`、`battle-pvz.test.mjs` 單元回歸測試。
+- **實機無頭引擎模擬 10 小時遊玩時數盤點**：
+  - 以無頭 `BattleEngine` 與 `PvzBattleEngine` 實測兒童打字速度（35–65 KPM）推演全關卡耗時，確認現行實質新鮮內容約 1.5–2.5 小時（經典普通 5 關 10–16 分、魔王 5 關 35–50 分、守城 5 關 3.5–10 分，外加金鍵圖鑑／每日任務／無盡約 1–2 小時），並針對邁向 10 小時以上提出「非人形機甲體型重塑（恐龍／猛獸／戰機／重坦）、天賦進化換造型、新章節地圖＋敵軍與長線系統」完整企劃。

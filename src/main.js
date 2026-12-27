@@ -62,6 +62,7 @@ import {
   recordBattleDailyProgress,
   claimDailyMission,
   claimDailyBonusChest,
+  buildMysteryChestPool,
 } from './engine/storage.js';
 import { sound } from './engine/audio.js';
 import { MECHA_SPRITE_URLS, getStageBgUrl, preloadAllSprites } from './engine/sprites.js';
@@ -1799,18 +1800,9 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
     ...(unlocks?.newTurrets || []).map((t) => t.name),
   ];
 
-  // Variable Reward (RPE): 1-click mystery crate on victory or training completion!
+  // Variable Reward (RPE): 1-click mystery crate on victory or training completion (1/3 chance of 0!)
   const showChest = res.victory || isSprint || (isEndless && (res.endlessWave || 1) >= 2);
-  const chestPool = [
-    { icon: '💰', label: `額外金幣 +${Math.round(50 + res.goldReward * 0.45)}`, gold: Math.round(50 + res.goldReward * 0.45), exp: 0 },
-    { icon: '✨', label: `特訓經驗 +${Math.max(30, Math.round(res.earnedExp * 0.8))}`, gold: 0, exp: Math.max(30, Math.round(res.earnedExp * 0.8)) },
-    { icon: '💎', label: `幸運大獎 +${Math.round(90 + res.goldReward * 0.7)} 金幣`, gold: Math.round(90 + res.goldReward * 0.7), exp: 20 },
-  ];
-  // Shuffle crates
-  for (let i = chestPool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [chestPool[i], chestPool[j]] = [chestPool[j], chestPool[i]];
-  }
+  const chestPool = buildMysteryChestPool(res.goldReward, res.earnedExp);
 
   const titleIcon = isSprint
     ? 'timer'
@@ -1884,14 +1876,24 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
         if (prize.gold > 0) save.gold += prize.gold;
         if (prize.exp > 0) addPilotExp(save, prize.exp);
         persistSave(save);
-        sound.summon(true);
+        if (prize.isEmpty) sound.keyMiss();
+        else sound.summon(true);
         crateBtns.forEach((b, i) => {
           const item = chestPool[i];
           b.disabled = true;
           b.innerHTML = uiIcon(item.icon, { size: 26 });
-          b.classList.add(i === pickedIdx ? 'is-picked' : 'is-unpicked');
+          if (i === pickedIdx) {
+            b.classList.add(prize.isEmpty ? 'is-picked-empty' : 'is-picked');
+          } else {
+            b.classList.add('is-unpicked');
+          }
         });
-        if (resultEl) resultEl.innerHTML = `${uiIcon('celebrate', { size: 16 })}<span>開出：${prize.label}！</span>`;
+        if (resultEl) {
+          resultEl.classList.toggle('is-empty', Boolean(prize.isEmpty));
+          resultEl.innerHTML = prize.isEmpty
+            ? `${uiIcon('empty_box', { size: 16 })}<span>哎呀空箱！本次 +0，下次好運！</span>`
+            : `${uiIcon('celebrate', { size: 16 })}<span>開出：${prize.label}！</span>`;
+        }
       };
     });
   }
