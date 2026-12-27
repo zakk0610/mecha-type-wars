@@ -2147,8 +2147,8 @@ export class BattleEngine {
       duration: recipe.duration || 1.15,
     });
     sound.bossSpawn();
-    this.spawnShockwave(avgX, targetY, '#ffaa1d', 95);
-    this.spawnText(avgX, targetY - 62, '✨ 百鬼合體！', '#ffaa1d', 20);
+    this.spawnShockwave(avgX, targetY, '#d4af37', 95);
+    this.spawnText(avgX, targetY - 62, '✨ 百鬼合體！', '#d4af37', 20);
   }
 
   updateYokaiGattai(dt) {
@@ -2204,9 +2204,9 @@ export class BattleEngine {
         }
         sound.explosion();
         this.triggerShake(13, 0.34);
-        this.spawnShockwave(anim.targetX, gy - 48, '#ffaa1d', 145);
-        this.spawnShockwave(anim.targetX, gy - 48, '#e11d48', 96);
-        this.spawnExplosion(anim.targetX, gy - 44, '#ffaa1d', 18);
+        this.spawnShockwave(anim.targetX, gy - 48, '#d4af37', 145);
+        this.spawnShockwave(anim.targetX, gy - 48, '#4a1c40', 96);
+        this.spawnExplosion(anim.targetX, gy - 44, '#d4af37', 18);
         this.spawnText(anim.targetX, gy - 118, '👺 百鬼合體大將！', '#fde047', 22);
         this.syncTargetPrompts();
       } else {
@@ -2239,7 +2239,7 @@ export class BattleEngine {
       ally.burnTimer = Math.max(ally.burnTimer || 0, source.burnDuration);
       ally.burnDps = Math.max(ally.burnDps || 0, scaledDps);
       ally.burnTick = Math.min(ally.burnTick || 0.5, 0.5);
-      this.spawnExplosion(ally.x, uy, '#ff6b1a', 6);
+      this.spawnExplosion(ally.x, uy, '#f25c19', 6);
       if ((ally.statusTextCd || 0) <= 0) {
         ally.statusTextCd = 0.9;
         this.spawnText(ally.x, uy - 34, '🔥 燃燒！', '#fb923c', 14);
@@ -2249,7 +2249,7 @@ export class BattleEngine {
     // 3. Temporary Defense Disable (暫時防禦失效)
     if ((source.defBreakDuration || 0) > 0 && ally.hp > 0) {
       ally.defBreakTimer = Math.max(ally.defBreakTimer || 0, source.defBreakDuration);
-      this.spawnShockwave(ally.x, uy, '#e859b8', 42);
+      this.spawnShockwave(ally.x, uy, '#ff5ca8', 42);
       if ((ally.statusTextCd || 0) <= 0) {
         ally.statusTextCd = 0.9;
         this.spawnText(ally.x, uy - 38, '💔 防禦失效', '#f472b6', 14);
@@ -2263,10 +2263,10 @@ export class BattleEngine {
       ally.kbVx = 0;
       ally.kbZ = 0;
       ally.kbRot = 0;
-      this.spawnExplosion(ally.x, uy, '#7dd3fc', 7);
+      this.spawnExplosion(ally.x, uy, '#7cd4fd', 7);
       if ((ally.statusTextCd || 0) <= 0) {
         ally.statusTextCd = 0.9;
-        this.spawnText(ally.x, uy - 34, '❄️ 冰凍！', '#7dd3fc', 15);
+        this.spawnText(ally.x, uy - 34, '❄️ 冰凍！', '#7cd4fd', 15);
       }
     }
 
@@ -2491,7 +2491,7 @@ export class BattleEngine {
           a.burnTick = 0.5;
           this.damageAlly(a, Math.max(4, Math.round((a.burnDps || 10) * 0.5)));
           const burnY = a.flying ? ay - 12 : gy - 34;
-          this.spawnExplosion(a.x, burnY, '#ff6b1a', 3);
+          this.spawnExplosion(a.x, burnY, '#f25c19', 3);
           if (a.hp <= 0) continue;
         }
       }
@@ -2671,7 +2671,7 @@ export class BattleEngine {
             e.blinkCd = e.blinkCooldown || 5.8;
             e.attackCd = Math.min(e.attackCd, 0.28);
             sound.slash();
-            this.spawnShockwave(destX, gy - 26, e.accent || '#5eead4', 34);
+            this.spawnShockwave(destX, gy - 26, e.accent || '#9ae62e', 34);
             this.spawnText(destX, gy - 68, '💨 閃身步！', e.accent || '#fbbf24', 15);
             continue;
           }
@@ -3482,8 +3482,8 @@ export class BattleEngine {
     // ⚡ 雷鼓機童子 (Raijin): Row-Chaining Thunder Drum Arc (電一排 - distinct from base cannons!)
     if (e.typeId === 'raijin') {
       sound.laser();
-      this.spawnMuzzleFlash(e.x - 14, ey, '#f5d016', 20, 0.2);
-      this.spawnShockwave(e.x, ey, '#f5d016', 54);
+      this.spawnMuzzleFlash(e.x - 14, ey, '#f5d936', 20, 0.2);
+      this.spawnShockwave(e.x, ey, '#f5d936', 54);
       if (target) {
         const maxChain = e.chainRowMax || 4;
         const maxSpan = e.chainRowSpan || 240;
@@ -3503,18 +3503,18 @@ export class BattleEngine {
             y1: prevY,
             x2: ally.x,
             y2: ayPos,
-            color: '#f5d016',
+            color: '#f5d936',
             life: 0.3,
             maxLife: 0.3,
           });
           const hitDmg = Math.max(6, Math.round(e.atk * (falloff[idx] || 0.55)));
           this.damageAlly(ally, hitDmg, e);
           this.applyYokaiDebuffs(ally, { shockDuration: e.shockDuration || 2.0 }, gy, ay);
-          this.spawnExplosion(ally.x, ayPos, '#f5d016', 5);
+          this.spawnExplosion(ally.x, ayPos, '#f5d936', 5);
           prevX = ally.x;
           prevY = ayPos;
         });
-        this.spawnText(rowTargets[0].x, gy - 82, '⚡ 電一排！', '#f5d016', 16);
+        this.spawnText(rowTargets[0].x, gy - 82, '⚡ 電一排！', '#f5d936', 16);
       } else {
         this.chainArcs.push({
           kind: 'yokai_lightning',
@@ -3522,7 +3522,7 @@ export class BattleEngine {
           y1: ey,
           x2: 44,
           y2: gy - 64,
-          color: '#f5d016',
+          color: '#f5d936',
           life: 0.3,
           maxLife: 0.3,
         });
@@ -3534,7 +3534,7 @@ export class BattleEngine {
     // ❄️ 冰霜機雪女 (Yukionna): Cryo-Fan Ice Shard (Freezes ally mecha!)
     if (e.typeId === 'yukionna') {
       sound.laser();
-      this.spawnMuzzleFlash(e.x - 14, ey + 2, '#7dd3fc', 18, 0.18);
+      this.spawnMuzzleFlash(e.x - 14, ey + 2, '#7cd4fd', 18, 0.18);
       this.projectiles.push({
         side: 'enemy',
         kind: 'frost_fan',
@@ -3549,8 +3549,8 @@ export class BattleEngine {
         elapsed: 0,
         duration: 0.28,
         radius: 7.5,
-        color: '#435d8a',
-        accent: '#7dd3fc',
+        color: '#26408b',
+        accent: '#7cd4fd',
         smoke: false,
         dmg: e.atk,
         freezeDuration: e.freezeDuration || 2.6,
@@ -3564,7 +3564,7 @@ export class BattleEngine {
 
     // 🔥 提燈鬼火靈 (Chochin): Ghost-Fire Orb (Ignites ally mecha!)
     if (e.typeId === 'chochin') {
-      this.spawnMuzzleFlash(e.x - 12, ey + 4, '#38f2c0', 17, 0.18);
+      this.spawnMuzzleFlash(e.x - 12, ey + 4, '#25a8f5', 17, 0.18);
       this.projectiles.push({
         side: 'enemy',
         kind: 'ghost_fire',
@@ -3579,8 +3579,8 @@ export class BattleEngine {
         elapsed: 0,
         duration: 0.28,
         radius: 7,
-        color: '#ff6b1a',
-        accent: '#38f2c0',
+        color: '#e69b1a',
+        accent: '#25a8f5',
         smoke: false,
         dmg: e.atk,
         burnDuration: e.burnDuration || 4.0,
@@ -3595,7 +3595,7 @@ export class BattleEngine {
 
     // 💧 鐵殼機河童 (Kappa): Corrosive Hydro-Bolt (Temporarily disables defense!)
     if (e.typeId === 'kappa') {
-      this.spawnMuzzleFlash(e.x - 14, ey + 6, '#2dd4bf', 15, 0.16);
+      this.spawnMuzzleFlash(e.x - 14, ey + 6, '#38bdf8', 15, 0.16);
       this.projectiles.push({
         side: 'enemy',
         kind: 'kappa_water',
@@ -3610,8 +3610,8 @@ export class BattleEngine {
         elapsed: 0,
         duration: 0.24,
         radius: 6.5,
-        color: '#2f6f5e',
-        accent: '#2dd4bf',
+        color: '#4f8f2e',
+        accent: '#d99b26',
         smoke: false,
         dmg: e.atk,
         defBreakDuration: e.defBreakDuration || 3.5,
@@ -3626,7 +3626,7 @@ export class BattleEngine {
     // 🦊 九尾咒狐機 (Kitsune): AoE Curse-Seal Orb (Area Defense Disable!)
     if (e.typeId === 'kitsune') {
       sound.laser();
-      this.spawnMuzzleFlash(e.x - 14, ey - 2, '#e859b8', 20, 0.2);
+      this.spawnMuzzleFlash(e.x - 14, ey - 2, '#ff5ca8', 20, 0.2);
       this.projectiles.push({
         side: 'enemy',
         kind: 'kitsune_orb',
@@ -3641,8 +3641,8 @@ export class BattleEngine {
         elapsed: 0,
         duration: 0.34,
         radius: 8,
-        color: '#6b2d5c',
-        accent: '#e859b8',
+        color: '#c92b6b',
+        accent: '#ff5ca8',
         smoke: false,
         dmg: e.atk,
         defBreakDuration: e.defBreakDuration || 4.5,
@@ -3727,9 +3727,9 @@ export class BattleEngine {
       const yokaiEffectSrc = e.isYokai ? { ...e, isEnemyEntity: true } : null;
       if (e.aoe) {
         if (e.typeId === 'wanyudo' || e.typeId === 'yokai_gattai') {
-          this.spawnShockwave(target.x, gy - 26, e.accent || '#ff6b1a', e.aoeRadius * 0.9);
+          this.spawnShockwave(target.x, gy - 26, e.accent || '#f25c19', e.aoeRadius * 0.9);
         } else if (e.typeId === 'gashadokuro') {
-          this.spawnShockwave(target.x, gy - 34, '#b84dff', e.aoeRadius * 0.95);
+          this.spawnShockwave(target.x, gy - 34, '#14c98e', e.aoeRadius * 0.95);
         }
         this.allies.forEach((a) => {
           if (a.hp > 0 && Math.abs(a.x - target.x) <= e.aoeRadius && (!a.flying || e.isBoss || e.isGattai)) {

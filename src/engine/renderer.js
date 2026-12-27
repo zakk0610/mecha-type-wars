@@ -883,13 +883,13 @@ export class BattleRenderer {
 
       // Ground rotating dual Yokai fusion magic circle
       ctx.globalAlpha = 0.78;
-      ctx.strokeStyle = '#ffaa1d';
+      ctx.strokeStyle = '#d4af37';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.ellipse(cx, this.groundY + 2, ringR * 1.15, ringR * 0.28, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.strokeStyle = '#e11d48';
+      ctx.strokeStyle = '#7436b8';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.ellipse(cx, this.groundY + 2, ringR * 0.76, ringR * 0.18, 0, 0, Math.PI * 2);
@@ -900,7 +900,7 @@ export class BattleRenderer {
         const ang = time * 4.5 + (i * Math.PI) / 3;
         const rx = cx + Math.cos(ang) * ringR * 0.95;
         const ry = cy + Math.sin(ang) * ringR * 0.55;
-        ctx.fillStyle = i % 2 === 0 ? '#ffaa1d' : '#e859b8';
+        ctx.fillStyle = i % 2 === 0 ? '#d4af37' : '#ff5ca8';
         ctx.beginPath();
         ctx.arc(rx, ry, 5 - p * 1.5, 0, Math.PI * 2);
         ctx.fill();
@@ -912,7 +912,7 @@ export class BattleRenderer {
         if (!m) continue;
         const mx = toX(m.x);
         const my = (m.flying ? this.airY : this.groundY) - 38;
-        ctx.strokeStyle = '#ffaa1d';
+        ctx.strokeStyle = '#d4af37';
         ctx.lineWidth = 6 * (1 - p * 0.3);
         ctx.beginPath();
         ctx.moveTo(mx, my);
@@ -926,11 +926,11 @@ export class BattleRenderer {
       // Pulsing central fusion energy sphere
       const coreR = 14 + p * 34 + Math.sin(time * 36) * 4;
       ctx.globalAlpha = 0.4 + p * 0.52;
-      ctx.fillStyle = '#e11d48';
+      ctx.fillStyle = '#4a1c40';
       ctx.beginPath();
       ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ffaa1d';
+      ctx.fillStyle = '#d4af37';
       ctx.beginPath();
       ctx.arc(cx, cy, coreR * 0.68, 0, Math.PI * 2);
       ctx.fill();
@@ -956,7 +956,7 @@ export class BattleRenderer {
       ctx.globalAlpha = alpha;
       if (ca.kind === 'yokai_lightning') {
         const segs = 4;
-        ctx.strokeStyle = '#4c3575';
+        ctx.strokeStyle = '#7436b8';
         ctx.lineWidth = 9;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
@@ -969,7 +969,7 @@ export class BattleRenderer {
         ctx.lineTo(x2, y2);
         ctx.stroke();
 
-        ctx.strokeStyle = ca.color || '#f5d016';
+        ctx.strokeStyle = ca.color || '#f5d936';
         ctx.lineWidth = 5;
         ctx.stroke();
 
@@ -1302,7 +1302,7 @@ export class BattleRenderer {
         const phase = ((time * 1.9 + k * 0.33 + u.uid * 0.17) % 1);
         const ex = Math.sin(time * 9 + k * 2.4 + u.uid) * drawSize * 0.26;
         const ey = flBaseY - phase * drawSize * 0.85;
-        ctx.fillStyle = k % 2 === 0 ? '#fef08a' : '#ff6b1a';
+        ctx.fillStyle = k % 2 === 0 ? '#fef08a' : '#f25c19';
         ctx.beginPath();
         ctx.arc(ex, ey, 2.8 * (1 - phase * 0.5), 0, Math.PI * 2);
         ctx.fill();
@@ -1312,7 +1312,7 @@ export class BattleRenderer {
     // Temporary Defense Disabled (防禦失效) Shattered Hex-Curse overlay on ally mecha
     if (u.defBreakTimer > 0) {
       const dr = drawSize * 0.38;
-      ctx.strokeStyle = '#e859b8';
+      ctx.strokeStyle = '#ff5ca8';
       ctx.lineWidth = 2.6;
       ctx.setLineDash([7, 5]);
       ctx.beginPath();
@@ -1348,7 +1348,7 @@ export class BattleRenderer {
     if (u.shockTimer > 0) {
       const sr = drawSize * 0.34;
       const jitter = Math.sin(time * 48 + u.uid) * 4;
-      ctx.strokeStyle = '#f5d016';
+      ctx.strokeStyle = '#f5d936';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(-sr, centerY - 6 + jitter);
@@ -2079,7 +2079,7 @@ export class BattleRenderer {
     if (kind === 'frost_fan') {
       // Yukionna spinning cryo-crystal ice shard
       ctx.rotate(time * 14);
-      ctx.fillStyle = '#7dd3fc';
+      ctx.fillStyle = '#7cd4fd';
       ctx.strokeStyle = '#181414';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
@@ -2099,9 +2099,9 @@ export class BattleRenderer {
     }
 
     if (kind === 'ghost_fire') {
-      // Chochin cyan-orange will-o-wisp fireball
+      // Chochin saffron & spirit-blue will-o-wisp fireball
       ctx.rotate(p.angle || 0);
-      ctx.fillStyle = '#ff6b1a';
+      ctx.fillStyle = '#e69b1a';
       ctx.strokeStyle = '#181414';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
@@ -2111,11 +2111,11 @@ export class BattleRenderer {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#38f2c0';
+      ctx.fillStyle = '#25a8f5';
       ctx.beginPath();
       ctx.arc(r * 0.25, 0, r * 0.6, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ecfeff';
+      ctx.fillStyle = '#e0f2fe';
       ctx.beginPath();
       ctx.arc(r * 0.35, 0, r * 0.28, 0, Math.PI * 2);
       ctx.fill();
@@ -2126,14 +2126,14 @@ export class BattleRenderer {
     if (kind === 'kappa_water') {
       // Kappa pressurized corrosive water bolt
       ctx.rotate(p.angle || 0);
-      ctx.fillStyle = '#2dd4bf';
+      ctx.fillStyle = '#38bdf8';
       ctx.strokeStyle = '#181414';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.ellipse(0, 0, r * 1.5, r * 0.82, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#ccfbf1';
+      ctx.fillStyle = '#e0f2fe';
       ctx.beginPath();
       ctx.arc(r * 0.4, -r * 0.2, r * 0.34, 0, Math.PI * 2);
       ctx.fill();
@@ -2142,21 +2142,21 @@ export class BattleRenderer {
     }
 
     if (kind === 'kitsune_orb') {
-      // Kitsune swirling magenta armor-break curse seal orb
+      // Kitsune swirling peony-rose armor-break curse seal orb
       ctx.rotate(time * 10);
-      ctx.fillStyle = '#6b2d5c';
+      ctx.fillStyle = '#c92b6b';
       ctx.strokeStyle = '#181414';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.strokeStyle = '#e859b8';
+      ctx.strokeStyle = '#ff5ca8';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.72, 0, Math.PI * 1.5);
       ctx.stroke();
-      ctx.fillStyle = '#fbcfe8';
+      ctx.fillStyle = '#fce7f3';
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
       ctx.fill();

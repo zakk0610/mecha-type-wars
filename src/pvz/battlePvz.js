@@ -981,7 +981,7 @@ export class BattleEngine {
           if (m.burnTick <= 0) {
             m.burnTick += 0.5;
             this.damageMecha(m, Math.max(4, Math.round((m.burnDps || 12) * 0.5)));
-            this.spawnParticles(m.x, m.lane, '#ff6b1a', 3);
+            this.spawnParticles(m.x, m.lane, '#f25c19', 3);
             if (!this.grid[l][c]) continue;
           }
         }
@@ -1324,7 +1324,7 @@ export class BattleEngine {
                 .sort((a, b) => b.x - a.x)
                 .slice(0, e.chainRowMax || 8);
               sound.laser();
-              this.shockwaves.push({ x: e.x, lane: e.lane, radius: 6, maxRadius: 48, color: '#f5d016', life: 0.24, maxLife: 0.24 });
+              this.shockwaves.push({ x: e.x, lane: e.lane, radius: 6, maxRadius: 48, color: '#f5d936', life: 0.24, maxLife: 0.24 });
               let prevX = e.x - 0.15;
               allInLane.forEach((m, idx) => {
                 this.chainArcs.push({
@@ -1332,7 +1332,7 @@ export class BattleEngine {
                   lane1: e.lane,
                   x2: m.x,
                   lane2: m.lane,
-                  color: '#f5d016',
+                  color: '#f5d936',
                   life: 0.32,
                   maxLife: 0.32,
                 });
@@ -1341,10 +1341,10 @@ export class BattleEngine {
                 if (this.grid[m.lane]?.[m.col]?.uid === m.uid) {
                   m.shockTimer = Math.max(m.shockTimer || 0, e.shockDuration || 2.2);
                 }
-                this.spawnParticles(m.x, m.lane, '#f5d016', 5);
+                this.spawnParticles(m.x, m.lane, '#f5d936', 5);
                 prevX = m.x;
               });
-              this.addFloatingText(lead.x, lead.lane - 0.32, '⚡ 電一排！', '#f5d016', 15);
+              this.addFloatingText(lead.x, lead.lane - 0.32, '⚡ 電一排！', '#f5d936', 15);
             } else {
               const projKind =
                 e.def.id === 'yukionna' ? 'frost_fan' : e.def.id === 'kitsune' ? 'kitsune_orb' : 'ghost_fire';
@@ -1457,7 +1457,7 @@ export class BattleEngine {
       mecha.burnTimer = Math.max(mecha.burnTimer || 0, src.burnDuration);
       mecha.burnDps = Math.max(mecha.burnDps || 0, Math.round(baseDps * (1 + (stageScale - 1) * 0.4)));
       mecha.burnTick = Math.min(mecha.burnTick || 0.5, 0.5);
-      this.spawnParticles(mecha.x, mecha.lane, '#ff6b1a', 6);
+      this.spawnParticles(mecha.x, mecha.lane, '#f25c19', 6);
       if ((mecha.statusTextCd || 0) <= 0) {
         mecha.statusTextCd = 0.9;
         this.addFloatingText(mecha.x, mecha.lane - 0.32, '🔥 燃燒！', '#fb923c', 14);
@@ -1466,7 +1466,7 @@ export class BattleEngine {
 
     if ((src.defBreakDuration || 0) > 0) {
       mecha.defBreakTimer = Math.max(mecha.defBreakTimer || 0, src.defBreakDuration);
-      this.shockwaves.push({ x: mecha.x, lane: mecha.lane, radius: 6, maxRadius: 38, color: '#e859b8', life: 0.24, maxLife: 0.24 });
+      this.shockwaves.push({ x: mecha.x, lane: mecha.lane, radius: 6, maxRadius: 38, color: '#ff5ca8', life: 0.24, maxLife: 0.24 });
       if ((mecha.statusTextCd || 0) <= 0) {
         mecha.statusTextCd = 0.9;
         this.addFloatingText(mecha.x, mecha.lane - 0.34, '💔 防禦失效', '#f472b6', 14);
@@ -1475,10 +1475,10 @@ export class BattleEngine {
 
     if ((src.freezeDuration || 0) > 0) {
       mecha.freezeTimer = Math.max(mecha.freezeTimer || 0, src.freezeDuration);
-      this.spawnParticles(mecha.x, mecha.lane, '#7dd3fc', 7);
+      this.spawnParticles(mecha.x, mecha.lane, '#7cd4fd', 7);
       if ((mecha.statusTextCd || 0) <= 0) {
         mecha.statusTextCd = 0.9;
-        this.addFloatingText(mecha.x, mecha.lane - 0.32, '❄️ 冰凍！', '#7dd3fc', 14);
+        this.addFloatingText(mecha.x, mecha.lane - 0.32, '❄️ 冰凍！', '#7cd4fd', 14);
       }
     }
   }
@@ -1516,8 +1516,8 @@ export class BattleEngine {
       duration: recipe.duration || 1.15,
     });
     sound.bossSpawn();
-    this.shockwaves.push({ x: targetX, lane: targetLane, radius: 10, maxRadius: 72, color: '#ffaa1d', life: 0.36, maxLife: 0.36 });
-    this.addFloatingText(targetX, targetLane - 0.42, '✨ 百鬼合體！', '#ffaa1d', 18);
+    this.shockwaves.push({ x: targetX, lane: targetLane, radius: 10, maxRadius: 72, color: '#d4af37', life: 0.36, maxLife: 0.36 });
+    this.addFloatingText(targetX, targetLane - 0.42, '✨ 百鬼合體！', '#d4af37', 18);
   }
 
   updateYokaiGattai(dt) {
@@ -1567,8 +1567,8 @@ export class BattleEngine {
         sound.explosion();
         this.shakeTimer = 0.32;
         this.shakeIntensity = 8;
-        this.shockwaves.push({ x: anim.targetX, lane: anim.targetLane, radius: 12, maxRadius: 96, color: '#ffaa1d', life: 0.38, maxLife: 0.38 });
-        this.spawnParticles(anim.targetX, anim.targetLane, '#ffaa1d', 18);
+        this.shockwaves.push({ x: anim.targetX, lane: anim.targetLane, radius: 12, maxRadius: 96, color: '#d4af37', life: 0.38, maxLife: 0.38 });
+        this.spawnParticles(anim.targetX, anim.targetLane, '#d4af37', 18);
         this.addFloatingText(anim.targetX, anim.targetLane - 0.45, '👺 百鬼合體大將！', '#fde047', 19);
         this.syncTargetPrompts();
       } else {

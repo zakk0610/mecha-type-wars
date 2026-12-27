@@ -1455,7 +1455,7 @@ export class BattleRenderer {
 
     // Yokai Temporary Defense Disabled (防禦失效) Shattered Shield Ring
     if (u.defBreakTimer > 0) {
-      ctx.strokeStyle = '#e859b8';
+      ctx.strokeStyle = '#ff5ca8';
       ctx.lineWidth = 2.5;
       ctx.setLineDash([6, 4]);
       ctx.beginPath();
@@ -1468,7 +1468,7 @@ export class BattleRenderer {
     if (u.shockTimer > 0) {
       const sr = sW * 0.34;
       const jit = Math.sin(time * 46 + u.uid) * 3.5;
-      ctx.strokeStyle = '#f5d016';
+      ctx.strokeStyle = '#f5d936';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.moveTo(-sr, -sH * 0.5 + jit);
@@ -1503,7 +1503,7 @@ export class BattleRenderer {
       const x2 = toX(ca.x2);
       const y2 = toLaneCenterY(ca.lane2);
       ctx.globalAlpha = alpha;
-      ctx.strokeStyle = '#4c3575';
+      ctx.strokeStyle = '#7436b8';
       ctx.lineWidth = 8;
       ctx.beginPath();
       ctx.moveTo(x1, y1);
@@ -1513,7 +1513,7 @@ export class BattleRenderer {
       }
       ctx.lineTo(x2, y2);
       ctx.stroke();
-      ctx.strokeStyle = ca.color || '#f5d016';
+      ctx.strokeStyle = ca.color || '#f5d936';
       ctx.lineWidth = 4.5;
       ctx.stroke();
       ctx.strokeStyle = '#fefce8';
@@ -1531,7 +1531,7 @@ export class BattleRenderer {
       const cy = toLaneCenterY(anim.targetLane);
       const ringR = 50 - p * 16 + Math.sin(time * 24) * 3;
       ctx.globalAlpha = 0.8;
-      ctx.strokeStyle = '#ffaa1d';
+      ctx.strokeStyle = '#d4af37';
       ctx.lineWidth = 3.2;
       ctx.beginPath();
       ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
@@ -1539,7 +1539,7 @@ export class BattleRenderer {
       for (const uid of anim.memberUids) {
         const m = enemies.find((e) => e.uid === uid && e.hp > 0);
         if (!m) continue;
-        ctx.strokeStyle = '#ffaa1d';
+        ctx.strokeStyle = '#d4af37';
         ctx.lineWidth = 5;
         ctx.beginPath();
         ctx.moveTo(toX(m.x), toLaneCenterY(m.lane));
@@ -1550,11 +1550,11 @@ export class BattleRenderer {
         ctx.stroke();
       }
       const coreR = 12 + p * 26;
-      ctx.fillStyle = '#e11d48';
+      ctx.fillStyle = '#4a1c40';
       ctx.beginPath();
       ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ffaa1d';
+      ctx.fillStyle = '#d4af37';
       ctx.beginPath();
       ctx.arc(cx, cy, coreR * 0.65, 0, Math.PI * 2);
       ctx.fill();
