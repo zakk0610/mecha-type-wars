@@ -24,7 +24,7 @@ import {
   getEnemyCannonCutinConfig,
   getStageGimmickDef,
 } from '../data/gameData.js';
-import { CODE_TO_KEY, FINGER_LABELS, generateUniquePrompt } from '../data/keyboardMap.js';
+import { CODE_TO_KEY, FINGER_LABELS, generateUniquePrompt, recordRecentPromptKey } from '../data/keyboardMap.js';
 import {
   getEvolutionStage,
   getTurretEvolutionStage,
@@ -321,6 +321,7 @@ export class BattleEngine {
     this.sprintRemaining = stage.durationSec || 60;
     this.endlessWave = 1;
     this.stageTier = stage.demonStageNum || stage.id || 1;
+    this.recentPromptKeys = [];
     this.enemySpawnSeq = 0;
     this.bossBreaks = 0;
     this.airdropsCollected = 0;
@@ -551,16 +552,14 @@ export class BattleEngine {
     }
 
     // Assign collision-free prompts to tagged enemies that don't have one yet
-    const promptOpts = {
-      keyStats: this.save.keyStats,
-      zone: this.save.settings?.typingZone || 'all',
-    };
+    const promptOpts = this.getPromptOptions();
     for (const e of alive) {
       if (!taggedSet.has(e.uid)) continue;
       if (!e.prompt) {
         const used = this.getUsedFirstCodes({ kind: 'enemy', uid: e.uid });
         const weight = e.isBoss ? 3 : (e.weight || 1);
         e.prompt = generateUniquePrompt(lang, difficulty, weight, used, Boolean(e.isBoss && e.charging), promptOpts);
+        recordRecentPromptKey(this.recentPromptKeys, e.prompt);
       }
     }
 
@@ -570,11 +569,25 @@ export class BattleEngine {
       if (!this.enemyBasePrompt) {
         const used = this.getUsedFirstCodes({ kind: 'base' });
         this.enemyBasePrompt = generateUniquePrompt(lang, difficulty, 1, used, false, promptOpts);
+        recordRecentPromptKey(this.recentPromptKeys, this.enemyBasePrompt);
       }
     } else if (this.lockedTarget?.kind !== 'base') {
       // Hand focus back to incoming enemies as soon as they enter
       this.enemyBasePrompt = null;
     }
+  }
+
+  getPromptOptions() {
+    const effStageTier = this.trainingKind === 'endless'
+      ? 1 + Math.floor((this.endlessWave - 1) / 3)
+      : (this.stageTier || 1) + (this.isDemon ? 1 : 0);
+    return {
+      keyStats: this.save.keyStats,
+      zone: this.save.settings?.typingZone || 'all',
+      stageTier: effStageTier,
+      stageTheme: this.stage?.theme || '',
+      recentKeys: this.recentPromptKeys,
+    };
   }
 
   getLockedPrompt() {
@@ -691,10 +704,8 @@ export class BattleEngine {
     const used = this.getUsedFirstCodes();
     const chipPool = this.turretDef ? AIRDROP_CHIPS : AIRDROP_CHIPS.filter((c) => c.id !== 'cannon');
     const chip = chipPool[Math.floor(Math.random() * chipPool.length)];
-    const prompt = generateUniquePrompt(lang, difficulty, 1, used, false, {
-      keyStats: this.save.keyStats,
-      zone: this.save.settings?.typingZone || 'all',
-    });
+    const prompt = generateUniquePrompt(lang, difficulty, 1, used, false, this.getPromptOptions());
+    recordRecentPromptKey(this.recentPromptKeys, prompt);
     this.airdrop = {
       uid: this.uidCounter++,
       x: 420 + Math.random() * 240,
@@ -3637,10 +3648,8 @@ export class BattleEngine {
         if (!isLockedHere || !e.prompt || e.prompt.progress === 0) {
           const { lang, difficulty } = this.save.settings;
           const used = this.getUsedFirstCodes({ kind: 'enemy', uid: e.uid });
-          e.prompt = generateUniquePrompt(lang, difficulty, 3, used, true, {
-            keyStats: this.save.keyStats,
-            zone: this.save.settings?.typingZone || 'all',
-          });
+          e.prompt = generateUniquePrompt(lang, difficulty, 3, used, true, this.getPromptOptions());
+          recordRecentPromptKey(this.recentPromptKeys, e.prompt);
         }
         sound.bossSpawn();
         this.spawnText(e.x, gy - 132, '⚠️ 快破盾！', '#fde047', 20);

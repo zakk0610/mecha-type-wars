@@ -78,6 +78,8 @@ import {
   getZoneCodes,
   getKeyMasteryTier,
   getKeyboardMasterySummary,
+  getStageTierWeights,
+  recordRecentPromptKey,
 } from '../../src/data/keyboardMap.js';
 
 test('word-mode banks achieve 100% coverage of all 41 Zhuyin keys (including ˙ ㄦ ㄜ ㄩ ㄝ) and all 26 English letters (including Q)', () => {
@@ -138,4 +140,102 @@ test('finger-zone filtering constrains starter prompts to home row and adaptive 
   const summary = getKeyboardMasterySummary(stats, 'en');
   assert.equal(summary.gold, 25);
   assert.equal(summary.total, 26);
+});
+
+test('expanded T5 elite word banks are valid, crisp in length, and cover all 5 stage themes', () => {
+  for (const entry of WORD_BANKS_FOR_TEST.ZH_ELITE_WORDS) {
+    assert.ok(entry.w && entry.w.length >= 3, `Expected 3-4 char elite ZH word, got ${entry.d}`);
+    assert.ok(entry.k.length >= 6 && entry.k.length <= 11, `Elite ZH key length out of bounds: ${entry.d} (${entry.k.length})`);
+    for (const ch of entry.k) {
+      assert.ok(ZH_TO_CODE[ch], `Invalid Bopomofo "${ch}" in elite ZH word "${entry.d}"`);
+    }
+  }
+  for (const w of WORD_BANKS_FOR_TEST.EN_ELITE) {
+    assert.ok(w.length >= 7 && w.length <= 10, `Elite EN word length out of bounds: ${w}`);
+    for (const ch of w) {
+      assert.ok(EN_TO_CODE[ch], `Invalid English char "${ch}" in elite EN word "${w}"`);
+    }
+  }
+
+  const allZhWords = [
+    ...WORD_BANKS_FOR_TEST.ZH_COMBO,
+    ...WORD_BANKS_FOR_TEST.ZH_WORDS_3,
+    ...WORD_BANKS_FOR_TEST.ZH_BOSS_WORDS,
+    ...WORD_BANKS_FOR_TEST.ZH_ELITE_WORDS,
+  ];
+  const allEnWords = [
+    ...WORD_BANKS_FOR_TEST.EN_SHORT,
+    ...WORD_BANKS_FOR_TEST.EN_MEDIUM,
+    ...WORD_BANKS_FOR_TEST.EN_BOSS,
+    ...WORD_BANKS_FOR_TEST.EN_ELITE,
+  ];
+
+  for (const theme of WORD_BANKS_FOR_TEST.STAGE_THEMES) {
+    const zhCount = allZhWords.filter((it) => Array.isArray(it.tags) && it.tags.includes(theme)).length;
+    const enCount = allEnWords.filter((w) => Array.isArray(WORD_BANKS_FOR_TEST.EN_WORD_TAGS[w]) && WORD_BANKS_FOR_TEST.EN_WORD_TAGS[w].includes(theme)).length;
+    assert.ok(zhCount >= 15, `Expected >= 15 ZH words for theme "${theme}", got ${zhCount}`);
+    assert.ok(enCount >= 15, `Expected >= 15 EN words for theme "${theme}", got ${enCount}`);
+  }
+});
+
+test('stage progression curve scales difficulty with stageTier while respecting starter safety ceiling', () => {
+  const avgTier = (weights) =>
+    Object.entries(weights).reduce((sum, [t, w]) => sum + Number(t) * w, 0);
+
+  // Starter must NEVER exceed T2 even on Stage 5+ / Boss
+  for (const s of [1, 2, 3, 4, 5, 6]) {
+    for (const w of [1, 2, 3]) {
+      for (const boss of [false, true]) {
+        const tw = getStageTierWeights('starter', w, boss, s);
+        for (const tierStr of Object.keys(tw)) {
+          assert.ok(Number(tierStr) <= 2, `Starter exceeded T2 at stage=${s} w=${w} boss=${boss}`);
+        }
+      }
+    }
+  }
+
+  // Later stages must be strictly harder on average across combo and word modes
+  assert.ok(
+    avgTier(getStageTierWeights('combo', 2, false, 5)) > avgTier(getStageTierWeights('combo', 2, false, 1)),
+    'Combo stage 5 should be harder than stage 1'
+  );
+  assert.ok(
+    avgTier(getStageTierWeights('word', 3, true, 5)) > avgTier(getStageTierWeights('word', 3, true, 1)),
+    'Word boss stage 5 should be harder than stage 1'
+  );
+  assert.ok(
+    (getStageTierWeights('word', 3, true, 5)[5] || 0) > 0,
+    'Word stage 5 boss should unlock T5 elite words'
+  );
+});
+
+test('recentKeys cooldown prevents back-to-back repeats and stageTheme boosts matching biome words', () => {
+  const recent = [];
+  for (let i = 0; i < 40; i++) {
+    const p = generateUniquePrompt('zh', 'word', 3, new Set(), true, {
+      stageTier: 5,
+      stageTheme: 'fortress',
+      recentKeys: recent,
+    });
+    const last4 = recent.slice(-4);
+    assert.equal(last4.includes(p.promptKey), false, `Prompt "${p.promptKey}" repeated within last 4 draws!`);
+    recordRecentPromptKey(recent, p, 12);
+    assert.ok(recent.length <= 12);
+  }
+
+  // Theme affinity check on 'port'
+  const portSet = new Set(
+    WORD_BANKS_FOR_TEST.ZH_BOSS_WORDS
+      .filter((x) => Array.isArray(x.tags) && x.tags.includes('port'))
+      .map((x) => `${x.w}:${x.k}`)
+  );
+  let themedHits = 0;
+  let plainHits = 0;
+  for (let i = 0; i < 400; i++) {
+    const pt = generateUniquePrompt('zh', 'word', 3, new Set(), false, { stageTier: 1, stageTheme: 'port' });
+    if (portSet.has(pt.promptKey)) themedHits += 1;
+    const pp = generateUniquePrompt('zh', 'word', 3, new Set(), false, { stageTier: 1 });
+    if (portSet.has(pp.promptKey)) plainHits += 1;
+  }
+  assert.ok(themedHits > plainHits, `Expected port theme affinity (${themedHits}) > plain (${plainHits})`);
 });

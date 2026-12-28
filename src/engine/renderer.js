@@ -2901,9 +2901,10 @@ export class BattleRenderer {
     const isPossessing = Boolean(pd.isPossessing);
     const isPossessedMecha = Boolean(pd.isPossessedMecha);
     const keyCount = p.keys.length;
-    const chipW = isLocked ? 30 : 27;
-    const chipH = isLocked ? 30 : 27;
-    const chipGap = 4;
+    const compact = keyCount >= 8;
+    const chipW = compact ? (isLocked ? 24 : 22) : (isLocked ? 30 : 27);
+    const chipH = compact ? (isLocked ? 26 : 24) : (isLocked ? 30 : 27);
+    const chipGap = compact ? 3 : 4;
     const keysRowW = keyCount * chipW + (keyCount - 1) * chipGap;
 
     const hasHeader = Boolean(p.wordLabel || isBoss || isPossessing || isPossessedMecha || pd.isAirdrop || pd.isCombine || pd.isGimmick || pd.isBaseTarget);

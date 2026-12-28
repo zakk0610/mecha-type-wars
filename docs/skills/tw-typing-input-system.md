@@ -58,6 +58,10 @@
 - **指法分區濾鏡 ＋ `keyStats` 自適應弱鍵加權**：
   - 支援 `all / home / top / bottom / tones / weak` 分區出題，讓孩子先練熟基準排再擴張全鍵盤。
   - `keyStats[code]` 改存 `{ hits, misses, blindHits, recent（近 12 次滑動視窗）}`，由 `generateUniquePrompt` 讀取並對未練鍵／高錯率鍵給予最高 3.5×–4.5× 抽中權重；介面以正向 **4 階金鍵圖鑑（未練 → 🥉銅 → 🥈銀 → 🥇金）** 與一鍵「🎯 弱鍵特訓」取代永久負面錯字標籤。
+- **關卡進度曲線、主題詞庫加權與短期防重複冷卻（v5.4）**：
+  - 題庫拆分為獨立詞庫檔（`src/data/wordBanks.js`）並分級為 **T1～T5**（新增 3–4 字中文熱血詞／成語與 7–10 字母英文長詞），搭配 5 大場景主題標籤（`meadow / canyon / skybridge / port / fortress`，對應關卡加權 `×1.65`）。
+  - **星等定天花板、關卡推斜率**：`getStageTierWeights` 依 `stageTier`（魔界 `+1`、無盡每 3 波 `+1`）逐步拉高進階詞比例，但 `⭐ starter` 嚴格鎖定在 T1–T2，不強迫初學者打聲調或長詞。
+  - **短期防重複冷卻**：戰鬥引擎維護最近 12 題 `recentPromptKeys`，最近 4 題採硬冷卻排除、第 5–12 題權重衰減至 `0.15×`，防止弱鍵小池連洗同一題；畫布字牌在 ≥ 8 鍵時自動微縮字塊尺寸防爆框。
 - **零強制回流與正向定位文案**：按鍵閃光一律用 `requestAnimationFrame`（禁止 `void el.offsetWidth`）；過熱提示採手指定位語氣（如 `🖐️ 放慢找位`），避免強化低頭找鍵反射。
 
 ---

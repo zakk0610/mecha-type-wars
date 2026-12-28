@@ -9,7 +9,7 @@
 
 import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, YOKAI_GATTAI_RECIPE, AIRDROP_CHIPS, GRID_COLS, TALENT_TREES } from './gameDataPvz.js';
 import { AIR_CANNON_DODGE_RATES, DIFFICULTY_REWARD_MULT, getAccuracyRewardMult, getCannonCutinConfig } from '../data/gameData.js';
-import { generateUniquePrompt, CODE_TO_KEY } from '../data/keyboardMap.js';
+import { generateUniquePrompt, CODE_TO_KEY, recordRecentPromptKey } from '../data/keyboardMap.js';
 import { getEvolutionStage, getBaseEvolutionStage } from './storagePvz.js';
 import { getDominantTalentBranch } from '../engine/storage.js';
 import { sound } from '../engine/audio.js';
@@ -101,6 +101,7 @@ export class BattleEngine {
     this.railLane = Math.floor(this.lanes / 2);
     this.railLaneTarget = this.railLane;
     this.railFireFlash = 0;
+    this.recentPromptKeys = [];
 
     // Base Turret (3+ combo charging); null until player buys a base cannon
     this.turretDef = save.selectedTurret
@@ -739,10 +740,15 @@ export class BattleEngine {
     const aim = this.aimTarget && this.aimTarget.hp > 0 ? this.aimTarget : null;
     const isBossFocus = Boolean(aim?.isBoss && aim.charging);
     const weight = aim ? (aim.isBoss ? 3 : aim.def.weight || 1) : 1;
-    return generateUniquePrompt(lang, difficulty, weight, used, isBossFocus, {
+    const prompt = generateUniquePrompt(lang, difficulty, weight, used, isBossFocus, {
       keyStats: this.save.keyStats,
       zone: typingZone || 'all',
+      stageTier: Math.max(1, Number(this.stage?.id) || 1),
+      stageTheme: this.stage?.theme || '',
+      recentKeys: this.recentPromptKeys,
     });
+    recordRecentPromptKey(this.recentPromptKeys, prompt);
+    return prompt;
   }
 
   syncTargetPrompts() {
