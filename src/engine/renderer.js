@@ -2510,6 +2510,76 @@ export class BattleRenderer {
     const drawSize = 94 * s;
     const isDemon = Boolean(e.isDemonEnemy);
 
+    // Collapsed Bone-Pile Revive state (骸骨機武將化為一攤白骨，3 秒後復活)
+    if (e.reviving) {
+      const rem = Math.max(0, e.reviveTimer || 0);
+      const maxT = Math.max(0.1, e.reviveMaxTimer || 3.0);
+      const progress = Math.min(1, 1 - rem / maxT);
+      const rattle = rem <= 0.85 ? Math.sin(time * 48) * (3.2 * (1 - rem / 0.85)) : 0;
+
+      // Ground shadow under bone pile
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 2, 34 * s, 8 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle emerald necromantic gathering ring
+      ctx.strokeStyle = 'rgba(20, 201, 142, 0.55)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 2, (36 - progress * 8) * s, (9 - progress * 2) * s, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.translate(x + rattle, y);
+      const boneOffsetY = -drawSize + drawSize * 0.06;
+      const boneSprite = getSprite('enemy:gashadokuro_bones') || getSprite(`enemy:${e.typeId}`);
+      if (boneSprite) {
+        ctx.drawImage(boneSprite, -drawSize / 2, boneOffsetY, drawSize, drawSize);
+      } else {
+        ctx.fillStyle = '#e4e0d5';
+        this.roundRect(ctx, -26 * s, -22 * s, 52 * s, 22 * s, 8);
+        ctx.fill();
+      }
+
+      // Rising emerald soul wisps (3 deterministic particles)
+      ctx.fillStyle = '#14c98e';
+      for (let i = 0; i < 3; i++) {
+        const ph = ((time * 1.6 + i * 0.33 + e.uid * 0.17) % 1 + 1) % 1;
+        const wx = Math.sin(time * 5 + i * 2.4 + e.uid) * drawSize * 0.24;
+        const wy = -12 - ph * drawSize * 0.42;
+        const wr = (3.4 + progress * 1.4) * (1 - ph * 0.55);
+        ctx.beginPath();
+        ctx.arc(wx, wy, wr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Clean circular countdown indicator above bone pile (3 -> 2 -> 1)
+      const badgeY = boneOffsetY + drawSize * 0.34;
+      const badgeR = 14;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+      ctx.beginPath();
+      ctx.arc(0, badgeY, badgeR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, badgeY, badgeR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#14c98e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, badgeY, badgeR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+      ctx.stroke();
+      ctx.fillStyle = '#e4e0d5';
+      ctx.font = '900 13px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${Math.max(1, Math.ceil(rem))}`, 0, badgeY + 0.5);
+
+      ctx.restore();
+      return y + badgeY - badgeR;
+    }
+
     if (!e.flying) {
       const shadowScale = Math.max(0.35, 1 - kbZ / 72);
       ctx.fillStyle = e.isPossessedMecha

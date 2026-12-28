@@ -347,7 +347,7 @@ export class BattleRenderer {
     for (let l = 0; l < state.lanes; l++) laneBuckets[l].length = 0;
     for (let i = 0; i < state.enemies.length; i++) {
       const e = state.enemies[i];
-      if (e.hp > 0 && e.lane >= 0 && e.lane < state.lanes) {
+      if ((e.hp > 0 || e.reviving) && e.lane >= 0 && e.lane < state.lanes) {
         laneBuckets[e.lane].push(e);
       }
     }
@@ -1667,6 +1667,76 @@ export class BattleRenderer {
 
     const sizeBase = Math.min(m.cellW * 0.92, m.cellH * (span > 1 ? 1.45 : 0.94));
     const drawSize = sizeBase * e.def.scale * (e.scaleBoost || 1);
+
+    // Collapsed Bone-Pile Revive state (骸骨機武將化為一攤白骨，3 秒後復活)
+    if (e.reviving) {
+      const rem = Math.max(0, e.reviveTimer || 0);
+      const maxT = Math.max(0.1, e.reviveMaxTimer || 3.0);
+      const progress = Math.min(1, 1 - rem / maxT);
+      const rattle = rem <= 0.85 ? Math.sin(time * 48) * (3.0 * (1 - rem / 0.85)) : 0;
+      const boneSprite = getSprite('enemy:gashadokuro_bones') || getSprite(`enemy:${e.def.id}`);
+      const spriteTopY = -drawSize + drawSize * 0.08;
+
+      ctx.save();
+      ctx.translate(cx + rattle, footY);
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, drawSize * 0.38, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(20, 201, 142, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, drawSize * (0.4 - progress * 0.08), 7.5 - progress * 1.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (boneSprite) {
+        ctx.drawImage(boneSprite, -drawSize / 2, spriteTopY, drawSize, drawSize);
+      } else {
+        ctx.fillStyle = '#e4e0d5';
+        ctx.fillRect(-drawSize * 0.35, -drawSize * 0.25, drawSize * 0.7, drawSize * 0.25);
+      }
+
+      // Rising emerald soul wisps
+      ctx.fillStyle = '#14c98e';
+      for (let i = 0; i < 3; i++) {
+        const ph = ((time * 1.6 + i * 0.33 + e.uid * 0.17) % 1 + 1) % 1;
+        const wx = Math.sin(time * 5 + i * 2.4 + e.uid) * drawSize * 0.24;
+        const wy = -8 - ph * drawSize * 0.42;
+        const wr = (3 + progress * 1.2) * (1 - ph * 0.55);
+        ctx.beginPath();
+        ctx.arc(wx, wy, wr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Clean circular countdown indicator above bone pile (3 -> 2 -> 1)
+      const badgeY = spriteTopY + drawSize * 0.32;
+      const badgeR = 13;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+      ctx.beginPath();
+      ctx.arc(0, badgeY, badgeR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(0, badgeY, badgeR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#14c98e';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(0, badgeY, badgeR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+      ctx.stroke();
+      ctx.fillStyle = '#e4e0d5';
+      ctx.font = '900 12px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${Math.max(1, Math.ceil(rem))}`, 0, badgeY + 0.5);
+
+      ctx.restore();
+      return { x: cx, y: footY + badgeY - badgeR - 6 };
+    }
+
     const sprite = getSprite(`enemy:${e.def.id}`);
 
     ctx.save();

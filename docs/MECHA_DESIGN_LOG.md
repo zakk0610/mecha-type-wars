@@ -311,6 +311,9 @@
 
 ![v5.5.1 全 7 機 1 級非覺醒、5 級覺醒與 3 台合體機頭身比例總檢表](history/humanoid_proportion_audit_v55.webp)
 
+### 2026-12-28｜v5.5.2 骸骨機武將「一攤白骨」倒下復活立繪（`enemy_gashadokuro_bones.webp`）
+- **單一錨點同風格衍生**：以定版 `enemy_gashadokuro.webp` 為唯一參考，於 `#FF00FF` 洋紅底產出倒下化為一攤白骨之賽璐珞立繪（漂白象牙骷髏與粗骨堆、歪斜黑漆金月武士兜、斜置翡翠妖刀），去背封閉孔洞與二次邊緣 despill 後 `chroma_leak_pixels === 0`，大小 `15.8 KB`，腳底接地線與立姿同鎖 `maxY = 246`，在亮藍天空與暗紫要塞 64–96px 皆清晰辨識。
+
 ---
 
 ## 四、未來造型研發保留區（Roadmap）

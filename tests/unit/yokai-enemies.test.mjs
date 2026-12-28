@@ -461,3 +461,91 @@ test('classic-only Menreiki (附身面靈機) has valid WebP sprite, 3-second ch
   );
   assert.equal(/\.shadowBlur\s*=/.test(renSrc), false, 'Renderer must preserve zero shadowBlur invariant');
 });
+
+test('Gashadokuro bone-pile revive sprite exists and works in both Classic and PvZ (revives once after 3s, prevented by Base Cannon)', () => {
+  // 1. Asset & sprite registration check
+  const bonesFp = path.join(ROOT, 'src/assets/sprites', 'enemy_gashadokuro_bones.webp');
+  assert.ok(fs.existsSync(bonesFp), 'Missing enemy_gashadokuro_bones.webp sprite');
+  const bonesBuf = fs.readFileSync(bonesFp);
+  assert.ok(bonesBuf.length > 1024, 'Bone-pile sprite unexpectedly small');
+  assert.equal(bonesBuf.subarray(0, 4).toString('ascii'), 'RIFF');
+  assert.equal(bonesBuf.subarray(8, 12).toString('ascii'), 'WEBP');
+  const spritesSrc = fs.readFileSync(path.join(ROOT, 'src/engine/sprites.js'), 'utf8');
+  assert.ok(spritesSrc.includes('enemy_gashadokuro_bones.webp'), 'sprites.js must import enemy_gashadokuro_bones.webp');
+  assert.equal(ENEMY_TYPES.gashadokuro.reviveOnce, true);
+  assert.equal(ENEMY_TYPES.gashadokuro.reviveDelay, 3.0);
+  assert.equal(PVZ_ENEMY_TYPES.gashadokuro.reviveOnce, true);
+  assert.equal(PVZ_ENEMY_TYPES.gashadokuro.reviveDelay, 3.0);
+
+  // 2. Classic BattleEngine: normal kill -> collapses into bone pile -> revives once after 3s -> 2nd kill is permanent
+  const classicSave = createDefaultSave();
+  classicSave.selectedTurret = 'knockback';
+  const classic = new BattleEngine(STAGES[3], classicSave, createStubRenderer(), createCallbacks());
+  classic.running = true;
+  const skel = classic.spawnEnemy('gashadokuro');
+  const killsBefore = classic.kills;
+  classic.damageEnemy(skel, skel.maxHp * 3, '#fde047', false, true, true);
+  assert.equal(skel.reviving, true, 'Classic Gashadokuro must collapse into bone pile on first non-cannon death');
+  assert.equal(skel.hp, 0);
+  assert.equal(skel.prompt, null, 'Collapsed bone pile must clear typing prompt');
+  assert.equal(classic.kills, killsBefore, 'Collapse into bones must not double-count kills');
+  assert.ok(classic.enemies.includes(skel), 'Bone pile must remain on battlefield during 3s countdown');
+
+  // Invulnerable while reviving & still bone pile before 3s
+  classic.update(1.5);
+  assert.equal(skel.reviving, true, 'Bone pile must still be reviving at 1.5s');
+  classic.damageEnemy(skel, 9999, '#ffffff', false, false, false, false, false, true);
+  assert.equal(skel.reviving, true, 'Bone pile must ignore damage while reviving');
+
+  // After total 3.0s, revives once with partial HP
+  classic.update(1.6);
+  assert.equal(skel.reviving, false, 'Gashadokuro must finish reviving after 3s');
+  assert.equal(skel.revived, true, 'Gashadokuro must be marked revived');
+  assert.ok(skel.hp > 0 && skel.hp <= skel.maxHp, 'Revived Gashadokuro must have positive HP');
+
+  // Second death is permanent (no second revive)
+  classic.damageEnemy(skel, skel.maxHp * 3, '#fde047', false, true, true);
+  assert.equal(skel.reviving, false, 'Revived Gashadokuro must not revive a second time');
+  assert.equal(classic.kills, killsBefore + 1, 'Permanent death must increment kills');
+
+  // 3. Classic BattleEngine: Base Cannon kill prevents revive completely!
+  const skelCannon = classic.spawnEnemy('gashadokuro');
+  skelCannon.hp = 10;
+  classic.cannonCharge = classic.turretDef.chargeTime;
+  classic.executeBaseCannonImpact();
+  assert.equal(skelCannon.reviving, false, 'Base Cannon kill must prevent Classic Gashadokuro from reviving');
+  assert.ok(skelCannon.hp <= 0, 'Base Cannon must permanently destroy low-HP Gashadokuro');
+
+  // 4. PvZ BattleEngine: normal kill -> bone pile -> revives once after 3s -> 2nd kill permanent
+  const pvzSave = createDefaultPvzSave();
+  pvzSave.selectedTurret = 'knockback';
+  const pvz = new PvzBattleEngine(PVZ_STAGES[3], pvzSave, createStubRenderer(), createCallbacks());
+  pvz.running = true;
+  pvz.phase = 'combat';
+  const pvzSkel = pvz.spawnEnemy('gashadokuro', 2, false);
+  pvzSkel.x = 4.5;
+  const pvzKillsBefore = pvz.kills;
+  pvz.damageEnemyDirect(pvzSkel, pvzSkel.maxHp * 3, '#fde047', { breakArmor: true });
+  assert.equal(pvzSkel.reviving, true, 'PvZ Gashadokuro must collapse into bone pile on first non-cannon death');
+  assert.equal(pvzSkel.hp, 0);
+  assert.equal(pvz.kills, pvzKillsBefore, 'PvZ bone collapse must not prematurely award kill');
+
+  pvz.updateEnemies(1.5);
+  assert.equal(pvzSkel.reviving, true, 'PvZ bone pile must still be reviving at 1.5s');
+  pvz.updateEnemies(1.6);
+  assert.equal(pvzSkel.reviving, false, 'PvZ Gashadokuro must revive after 3s');
+  assert.equal(pvzSkel.revived, true);
+  assert.ok(pvzSkel.hp > 0);
+
+  pvz.damageEnemyDirect(pvzSkel, pvzSkel.maxHp * 3, '#fde047', { breakArmor: true });
+  assert.equal(pvzSkel.reviving, false, 'PvZ Gashadokuro must not revive a second time');
+  assert.equal(pvz.kills, pvzKillsBefore + 1);
+
+  // 5. PvZ BattleEngine: Base Cannon kill prevents revive completely!
+  const pvzCannonSkel = pvz.spawnEnemy('gashadokuro', 1, false);
+  pvzCannonSkel.x = 4.0;
+  pvzCannonSkel.hp = 10;
+  pvz.executeBaseCannonImpact();
+  assert.equal(pvzCannonSkel.reviving, false, 'Base Cannon kill must prevent PvZ Gashadokuro from reviving');
+  assert.ok(pvzCannonSkel.hp <= 0);
+});

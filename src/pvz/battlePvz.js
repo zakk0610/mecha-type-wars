@@ -37,7 +37,7 @@ const OVERHEAT_MAX_LOCK_SEC = 3.5;
 
 const isLifePositive = (item) => item.life > 0;
 const isOrbActive = (orb) => orb.t < 1;
-const isEnemyAlive = (e) => e.hp > 0;
+const isEnemyActive = (e) => e.hp > 0 || e.reviving;
 const isProjActive = (p) => p.t < 1;
 
 export function compactInPlace(arr, pred) {
@@ -883,9 +883,9 @@ export class BattleEngine {
     this.updateSweepers(dt);
     this.updateProjectiles(dt);
 
-    // Cleanup dead enemies in-place
+    // Cleanup dead enemies in-place (keep reviving bone piles on battlefield)
     const prevEnemyCount = this.enemies.length;
-    compactInPlace(this.enemies, isEnemyAlive);
+    compactInPlace(this.enemies, isEnemyActive);
     if (this.enemies.length !== prevEnemyCount) {
       this._recommendedCellDirty = true;
     }
@@ -1006,6 +1006,14 @@ export class BattleEngine {
       immuneKnockback: Boolean(def.immuneKnockback),
       immuneTextCd: 0,
       lastCannonDodged: false,
+      burnFromCannon: false,
+      reviveOnce: Boolean(def.reviveOnce),
+      reviveDelay: def.reviveDelay || 3.0,
+      reviveHpRatio: def.reviveHpRatio || 0.6,
+      revived: false,
+      reviving: false,
+      reviveTimer: 0,
+      reviveMaxTimer: 0,
       chewTime: 0,
       kbAnim: 0,
       // Structural anti-AFK & mark detonation states
@@ -1301,6 +1309,24 @@ export class BattleEngine {
   // ============================================================
   updateEnemies(dt) {
     for (const e of this.enemies) {
+      if (e.reviving) {
+        if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+        e.reviveTimer = Math.max(0, e.reviveTimer - dt);
+        if (e.reviveTimer <= 0) {
+          e.reviving = false;
+          e.revived = true;
+          e.hp = Math.max(1, Math.round(e.maxHp * (e.reviveHpRatio || 0.6)));
+          e.attackTimer = 0.5;
+          e.hitFlash = 0.24;
+          sound.bossSpawn();
+          this.shockwaves.push({ x: e.x, lane: e.lane, radius: 10, maxRadius: 68, color: '#14c98e', life: 0.34, maxLife: 0.34 });
+          this.spawnParticles(e.x, e.lane, '#e4e0d5', 10);
+          this.spawnParticles(e.x, e.lane, '#14c98e', 8);
+          this.addFloatingText(e.x, e.lane - 0.3, '💀 骸骨復活！', '#14c98e', 17);
+        }
+        continue;
+      }
+
       if (e.hp <= 0) continue;
 
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
@@ -1319,10 +1345,11 @@ export class BattleEngine {
         if (e.burnTick <= 0) {
           e.burnTick += 0.5;
           const tickDmg = Math.max(1, Math.round((e.burnDps || 12) * 0.5));
-          this.damageEnemyDirect(e, tickDmg, '#fb923c', { showDmg: true });
+          this.damageEnemyDirect(e, tickDmg, '#fb923c', { showDmg: true, fromCannon: Boolean(e.burnFromCannon) });
           this.spawnParticles(e.x, e.lane, '#fb923c', 2);
           if (e.hp <= 0) continue;
         }
+        if (e.burnTimer <= 0) e.burnFromCannon = false;
       }
 
       if (e.stunTimer > 0) {
@@ -2318,7 +2345,7 @@ export class BattleEngine {
         this.triggerLaneResonance(lane, laneAllies, enemy, lenMult * odMult);
       }
 
-      if (enemy.hp <= 0 && wasAlive) {
+      if (enemy.hp <= 0 && wasAlive && !enemy.reviving) {
         this.awardKillBounty(enemy, lenMult);
       }
       this.refreshAimTarget();
@@ -2538,7 +2565,7 @@ export class BattleEngine {
   }
 
   damageEnemyDirect(enemy, dmg, color = '#fde047', opts = {}) {
-    if (!enemy || enemy.hp <= 0) return;
+    if (!enemy || enemy.hp <= 0 || enemy.reviving) return;
     const wasAlive = enemy.hp > 0;
     if (opts.breakArmor) {
       enemy.armorBrokenTimer = Math.max(enemy.armorBrokenTimer, 4.5);
@@ -2559,6 +2586,29 @@ export class BattleEngine {
     this.spawnParticles(enemy.x, enemy.lane, color, 8);
 
     if (wasAlive && enemy.hp <= 0) {
+      if (enemy.reviveOnce && !enemy.revived && !opts.fromCannon) {
+        enemy.hp = 0;
+        enemy.reviving = true;
+        enemy.reviveTimer = enemy.reviveDelay || 3.0;
+        enemy.reviveMaxTimer = enemy.reviveTimer;
+        enemy.stunTimer = 0;
+        enemy.freezeTimer = 0;
+        enemy.slowTimer = 0;
+        enemy.burnTimer = 0;
+        enemy.burnFromCannon = false;
+        enemy.jumpAnim = 0;
+        enemy.kbAnim = 0;
+        enemy.attackAnim = 0;
+        enemy.charging = false;
+        sound.explosion();
+        this.spawnParticles(enemy.x, enemy.lane, '#e4e0d5', 12);
+        this.spawnParticles(enemy.x, enemy.lane, '#14c98e', 6);
+        this.addFloatingText(enemy.x, enemy.lane - 0.28, '💀 化為白骨！', '#e4e0d5', 16);
+        return;
+      }
+      if (enemy.reviveOnce && !enemy.revived && opts.fromCannon) {
+        this.addFloatingText(enemy.x, enemy.lane - 0.36, '💥 大砲粉碎！', '#fde047', 17);
+      }
       this.awardKillBounty(enemy, 1.0);
     }
   }
@@ -2719,7 +2769,7 @@ export class BattleEngine {
           e.charging = false;
           e.chargeTimer = 8.0;
         }
-        this.damageEnemyDirect(e, dmg, '#f59e0b', { breakArmor: true, kbCols: 1.8 });
+        this.damageEnemyDirect(e, dmg, '#f59e0b', { breakArmor: true, kbCols: 1.8, fromCannon: true });
         e.stunTimer = Math.max(e.stunTimer, 1.2 + this.stunBonus);
       }
     } else if (this.turretDef.id === 'freeze') {
@@ -2744,7 +2794,7 @@ export class BattleEngine {
         this.spawnParticles(this.cols * 0.45, l, '#67e8f9', 4);
       }
       for (const e of this.resolveEnemyCannonDodges(alive, 'freeze')) {
-        this.damageEnemyDirect(e, dmg, '#22d3ee', { breakArmor: true });
+        this.damageEnemyDirect(e, dmg, '#22d3ee', { breakArmor: true, fromCannon: true });
         if (e.hp > 0) {
           this.applyEnemyFreeze(e, freezeSec);
         }
@@ -2772,9 +2822,10 @@ export class BattleEngine {
         this.spawnParticles(this.cols * 0.45, l, '#f97316', 5);
       }
       for (const e of this.resolveEnemyCannonDodges(alive, 'burn')) {
-        this.damageEnemyDirect(e, dmg, '#ef4444', { breakArmor: true });
+        this.damageEnemyDirect(e, dmg, '#ef4444', { breakArmor: true, fromCannon: true });
         if (e.hp > 0) {
           this.applyEnemyBurn(e, burnSec, burnDps);
+          e.burnFromCannon = true;
         }
       }
     } else if (this.turretDef.id === 'pierce') {
@@ -2798,7 +2849,7 @@ export class BattleEngine {
         .slice(0, 4);
       for (const e of this.resolveEnemyCannonDodges(selected, 'pierce')) {
         this.shockwaves.push({ x: e.x, lane: e.lane, radius: 12, maxRadius: 88, color: '#facc15', life: 0.34, maxLife: 0.34 });
-        this.damageEnemyDirect(e, dmg, '#c084fc', { breakArmor: true, kbCols: 0.9, showDmg: true });
+        this.damageEnemyDirect(e, dmg, '#c084fc', { breakArmor: true, kbCols: 0.9, showDmg: true, fromCannon: true });
       }
     }
 

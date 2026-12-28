@@ -51,6 +51,7 @@ import enemyRaijinUrl from '../assets/sprites/enemy_raijin.webp';
 import enemyKitsuneUrl from '../assets/sprites/enemy_kitsune.webp';
 import enemyOniUrl from '../assets/sprites/enemy_oni.webp';
 import enemyGashadokuroUrl from '../assets/sprites/enemy_gashadokuro.webp';
+import enemyGashadokuroBonesUrl from '../assets/sprites/enemy_gashadokuro_bones.webp';
 import enemyYokaiGattaiUrl from '../assets/sprites/enemy_yokai_gattai.webp';
 import enemyMenreikiUrl from '../assets/sprites/enemy_menreiki.webp';
 
@@ -182,6 +183,7 @@ export const ENEMY_SPRITE_URLS = {
   kitsune: enemyKitsuneUrl,
   oni: enemyOniUrl,
   gashadokuro: enemyGashadokuroUrl,
+  gashadokuro_bones: enemyGashadokuroBonesUrl,
   yokai_gattai: enemyYokaiGattaiUrl,
   menreiki: enemyMenreikiUrl,
 };

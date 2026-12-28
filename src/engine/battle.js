@@ -1420,7 +1420,7 @@ export class BattleEngine {
     }
   }
 
-  spawnFireZone(x, dmgPerTick, radius = 75, armorBreak = false, duration = 3.0) {
+  spawnFireZone(x, dmgPerTick, radius = 75, armorBreak = false, duration = 3.0, fromCannon = false) {
     const a2bRank = this.talentRank('a2b');
     const burnMult = 1 + a2bRank * 0.3;
     pushCapped(this.fireZones, {
@@ -1428,6 +1428,7 @@ export class BattleEngine {
       radius,
       dmg: Math.max(6, Math.round(dmgPerTick * burnMult)),
       armorBreak,
+      fromCannon: Boolean(fromCannon),
       life: duration,
       maxLife: duration,
       tickTimer: 0.25,
@@ -1876,7 +1877,7 @@ export class BattleEngine {
       }
 
       // Extra energy shower for direct typing kills (scales generously with word length)
-      if (e.hp <= 0) {
+      if (e.hp <= 0 && !e.reviving) {
         const bonus = Math.round(e.reward * (0.32 + Math.max(0, wordLen - 1) * 0.14));
         if (bonus > 0) {
           this.addEnergy(bonus);
@@ -2381,13 +2382,13 @@ export class BattleEngine {
           : (this.turretDef.hpPercentDmg || 0.07);
         const pctBonus = Math.round(e.maxHp * pctRate);
         const totalHit = Math.round(dmg * bonus) + pctBonus;
-        this.damageEnemy(e, totalHit, '#f97316', true);
+        this.damageEnemy(e, totalHit, '#f97316', true, false, false, false, false, true);
         if (evo >= 2) {
           const splash = Math.max(12, Math.round(totalHit * 0.35));
           this.spawnShockwave(e.x, gy - 48, '#fb923c', 82);
           for (const other of alive) {
             if (other.uid !== e.uid && other.hp > 0 && Math.abs(other.x - e.x) <= 85) {
-              this.damageEnemy(other, splash, '#fb923c', false);
+              this.damageEnemy(other, splash, '#fb923c', false, false, false, false, false, true);
             }
           }
         }
@@ -2402,7 +2403,7 @@ export class BattleEngine {
       const zoneRadius = evo >= 1 ? 155 : 125;
       const zoneXs = evo >= 2 ? [220, 430, 640, 850] : [340, 560, 780];
       for (const zx of zoneXs) {
-        this.spawnFireZone(zx, zoneTick, zoneRadius, true, burnSec);
+        this.spawnFireZone(zx, zoneTick, zoneRadius, true, burnSec, true);
       }
       for (const px of [240, 440, 640, 840]) {
         this.spawnExplosion(px, gy - 46, '#f97316', 5);
@@ -2414,9 +2415,10 @@ export class BattleEngine {
         if (evo >= 2) {
           e.armorBreakTimer = Math.max(e.armorBreakTimer || 0, 5.0);
         }
-        this.damageEnemy(e, dmg, '#ef4444', true);
+        this.damageEnemy(e, dmg, '#ef4444', true, false, false, false, false, true);
         if (e.hp > 0) {
           this.applyEnemyBurn(e, burnSec, burnDps);
+          e.burnFromCannon = true;
         }
       });
     } else {
@@ -2438,7 +2440,7 @@ export class BattleEngine {
           if (evo >= 1) {
             this.applyEnemyFreeze(e, 1.4);
           }
-          this.damageEnemy(e, dmg, '#f59e0b', true);
+          this.damageEnemy(e, dmg, '#f59e0b', true, false, false, false, false, true);
         } else if (this.turretDef.id === 'freeze') {
           if (e.possessing) this.interruptPossession(e, '❄️ 冰凍打斷！');
           const freezeSec = 4.0 + this.stunBonus + (evo >= 1 ? 1.2 : 0);
@@ -2446,11 +2448,11 @@ export class BattleEngine {
           if (evo >= 1) {
             e.markedTimer = Math.max(e.markedTimer || 0, 5.0);
           }
-          this.damageEnemy(e, dmg, '#22d3ee', true);
+          this.damageEnemy(e, dmg, '#22d3ee', true, false, false, false, false, true);
           if (evo >= 2 && e.hp > 0) {
             const shatterDmg = Math.max(10, Math.round(dmg * 0.65));
             this.spawnShockwave(e.x, gy - 44, '#67e8f9', 64);
-            this.damageEnemy(e, shatterDmg, '#67e8f9', false);
+            this.damageEnemy(e, shatterDmg, '#67e8f9', false, false, false, false, false, true);
           }
         }
       });
@@ -2859,6 +2861,14 @@ export class BattleEngine {
       burnTimer: 0,
       burnDps: 0,
       burnTick: 0,
+      burnFromCannon: false,
+      reviveOnce: Boolean(def.reviveOnce),
+      reviveDelay: def.reviveDelay || 3.0,
+      reviveHpRatio: def.reviveHpRatio || 0.6,
+      revived: false,
+      reviving: false,
+      reviveTimer: 0,
+      reviveMaxTimer: 0,
       defBreakTimer: 0,
       shockTimer: 0,
       statusTextCd: 0,
@@ -2986,6 +2996,14 @@ export class BattleEngine {
       burnTimer: 0,
       burnDps: 0,
       burnTick: 0,
+      burnFromCannon: false,
+      reviveOnce: Boolean(def.reviveOnce),
+      reviveDelay: def.reviveDelay || 3.0,
+      reviveHpRatio: def.reviveHpRatio || 0.6,
+      revived: false,
+      reviving: false,
+      reviveTimer: 0,
+      reviveMaxTimer: 0,
       defBreakTimer: 0,
       shockTimer: 0,
       statusTextCd: 0,
@@ -3690,6 +3708,26 @@ export class BattleEngine {
     const lanternCount = this.getActiveLanternCount();
     const enemySnapshot = [...this.enemies];
     for (const e of enemySnapshot) {
+      if (e.reviving) {
+        if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+        e.reviveTimer = Math.max(0, e.reviveTimer - dt);
+        if (e.reviveTimer <= 0) {
+          e.reviving = false;
+          e.revived = true;
+          e.hp = Math.max(1, Math.round(e.maxHp * (e.reviveHpRatio || 0.6)));
+          e.kbRemaining = Math.max(1, Math.min(e.kbCount || 1, 2));
+          e.nextKbHp = e.hp * ((e.kbRemaining - 1) / Math.max(1, e.kbRemaining));
+          e.attackCd = 0.6;
+          e.hitFlash = 0.24;
+          sound.bossSpawn();
+          this.spawnShockwave(e.x, gy - 28, '#14c98e', 62);
+          this.spawnExplosion(e.x, gy - 28, '#e4e0d5', 10);
+          this.spawnExplosion(e.x, gy - 34, '#14c98e', 8);
+          this.spawnText(e.x, gy - 72, '💀 骸骨復活！', '#14c98e', 18);
+          this.syncTargetPrompts();
+        }
+        continue;
+      }
       if (e.hp <= 0) continue;
       if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt * 3.4);
       decTimers(e, ENEMY_TIMER_KEYS, dt);
@@ -3699,10 +3737,11 @@ export class BattleEngine {
         if (e.burnTick <= 0) {
           e.burnTick += 0.5;
           const tickDmg = Math.max(1, Math.round((e.burnDps || 10) * 0.5));
-          this.damageEnemy(e, tickDmg, '#fb923c', false);
+          this.damageEnemy(e, tickDmg, '#fb923c', false, false, false, false, false, Boolean(e.burnFromCannon));
           this.spawnExplosion(e.x, unitY(e, gy, ay, 24, 0), '#fb923c', 2);
           if (e.hp <= 0) continue;
         }
+        if (e.burnTimer <= 0) e.burnFromCannon = false;
       }
 
       if (e.kbTimer > 0) {
@@ -4087,7 +4126,7 @@ export class BattleEngine {
               this.spawnImmuneFloatText(e, '🔥 免燒', '#fb923c');
               continue;
             }
-            this.damageEnemy(e, tickDmg, '#fb923c', false);
+            this.damageEnemy(e, tickDmg, '#fb923c', false, false, false, false, false, Boolean(z.fromCannon));
           }
         }
       }
@@ -4147,12 +4186,11 @@ export class BattleEngine {
     // Cleanup dead units & resync target tags
     const prevEnemyCount = this.enemies.length;
     compactInPlace(this.allies, (a) => a.hp > 0);
-    compactInPlace(this.enemies, (e) => e.hp > 0);
+    compactInPlace(this.enemies, (e) => e.hp > 0 || e.reviving);
     this._frameCacheValid = false;
-
     if (this.enemies.length !== prevEnemyCount) {
       this.syncTargetPrompts();
-    } else if (!this.enemyBasePrompt && this.enemies.length === 0) {
+    } else if (!this.enemyBasePrompt && this.enemies.every((e) => e.hp <= 0)) {
       this.syncTargetPrompts();
     }
 
@@ -5813,8 +5851,8 @@ export class BattleEngine {
     }
   }
 
-  damageEnemy(e, rawDmg, color = '#ffffff', showNumber = false, isCrit = false, fromTyping = false, bypassBossCap = false, fromCombiner = false) {
-    if (e.hp <= 0) return;
+  damageEnemy(e, rawDmg, color = '#ffffff', showNumber = false, isCrit = false, fromTyping = false, bypassBossCap = false, fromCombiner = false, fromCannon = false) {
+    if (e.hp <= 0 || e.reviving) return;
     let dmg = rawDmg;
 
     // Armored mitigation reduced by Strength Armor Pen or melted by Lv.10 Missile Fire Zone
@@ -5973,6 +6011,35 @@ export class BattleEngine {
         this.spawnShockwave(e.x, midY, '#38bdf8', 68);
         this.spawnText(e.x, baseY - 26, '✨ 阻止附身！', '#38bdf8', 18);
       }
+      // Gashadokuro (骸骨機武將) Bone-Pile Revive: collapses into white bones & revives once after 3s unless killed by Base Cannon!
+      if (e.reviveOnce && !e.revived && !fromCannon) {
+        e.hp = 0;
+        e.reviving = true;
+        e.reviveTimer = e.reviveDelay || 3.0;
+        e.reviveMaxTimer = e.reviveTimer;
+        e.prompt = null;
+        if (this.lockedTarget?.kind === 'enemy' && this.lockedTarget.uid === e.uid) {
+          this.lockedTarget = null;
+        }
+        e.kbTimer = 0;
+        e.kbZ = 0;
+        e.kbRot = 0;
+        e.attackAnim = 0;
+        e.freezeTimer = 0;
+        e.slowTimer = 0;
+        e.burnTimer = 0;
+        e.burnFromCannon = false;
+        e.markedTimer = 0;
+        e.armorBreakTimer = 0;
+        e.wildPressureTimer = 0;
+        e.charging = false;
+        sound.explosion();
+        this.spawnExplosion(e.x, (e.flying ? ay : gy) - 28, '#e4e0d5', 12);
+        this.spawnExplosion(e.x, (e.flying ? ay : gy) - 34, '#14c98e', 6);
+        this.spawnText(e.x, (e.flying ? ay : gy) - 62, '💀 化為白骨！', '#e4e0d5', 16);
+        this.syncTargetPrompts();
+        return;
+      }
       this.kills += 1;
       if (e.isGattai || e.typeId === 'yokai_gattai') {
         this.gattaiKills += 1;
@@ -6021,6 +6088,9 @@ export class BattleEngine {
       }
       this.spawnExplosion(e.x, (e.flying ? ay : gy) - 32, e.color, e.isBoss ? 24 : 11);
       this.spawnShockwave(e.x, (e.flying ? ay : gy) - 32, e.accent || '#fde047', e.isBoss ? 90 : 48);
+      if (e.reviveOnce && !e.revived && fromCannon) {
+        this.spawnText(e.x, (e.flying ? ay : gy) - 76, '💥 大砲粉碎！', '#fde047', 17);
+      }
       if (energyGain > 0) {
         this.spawnText(
           e.x,
