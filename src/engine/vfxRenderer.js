@@ -226,6 +226,73 @@ export function drawBeam(ctx, x1, y1, x2, y2, b, time = 0) {
     return;
   }
 
+  if (kind === 'sword_wave') {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const ang = Math.atan2(dy, dx);
+    strokeLayered(ctx, x1, y1, x2, y2, alpha, [
+      { color: '#0f172a', width: w + 8, alphaScale: 0.85 },
+      { color: '#1d4ed8', width: w + 2, alphaScale: 0.94 },
+      { color: b.color || '#38e8ff', width: Math.max(6, w * 0.62) },
+      { color: '#ffffff', width: Math.max(2.5, w * 0.26) },
+    ]);
+    // Sweeping crescent blade-crests racing along the sword wave
+    ctx.translate(x1, y1);
+    ctx.rotate(ang);
+    ctx.globalAlpha = alpha;
+    for (let i = 1; i <= 3; i++) {
+      const f = i / 3;
+      const cx = len * f;
+      const cr = w * (0.72 + f * 0.48);
+      ctx.strokeStyle = '#38e8ff';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.arc(cx - cr * 0.55, 0, cr, -0.92, 0.92);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (kind === 'jade_rail') {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const ang = Math.atan2(dy, dx);
+    strokeLayered(ctx, x1, y1, x2, y2, alpha, [
+      { color: '#052e16', width: w + 6, alphaScale: 0.88 },
+      { color: '#0f9d7a', width: w + 1.5, alphaScale: 0.95 },
+      { color: b.color || '#a3e635', width: Math.max(3.5, w * 0.55) },
+      { color: '#fefce8', width: Math.max(1.8, w * 0.24) },
+    ]);
+    // Diamond EM accelerator shock-nodes spaced along the sniper rail
+    ctx.translate(x1, y1);
+    ctx.rotate(ang);
+    ctx.globalAlpha = alpha;
+    const nodes = Math.max(2, Math.min(5, Math.floor(len / 68)));
+    ctx.fillStyle = '#a3e635';
+    ctx.strokeStyle = '#052e16';
+    ctx.lineWidth = 1.5;
+    for (let i = 1; i <= nodes; i++) {
+      const nx = (len * i) / (nodes + 1);
+      const nr = w * 0.72 + 2;
+      ctx.beginPath();
+      ctx.moveTo(nx + nr * 0.55, 0);
+      ctx.lineTo(nx, -nr);
+      ctx.lineTo(nx - nr * 0.55, 0);
+      ctx.lineTo(nx, nr);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
   if (kind === 'pulse_twin') {
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -388,6 +455,22 @@ export function drawSlash(ctx, x, y, sl) {
     const hasRadius = sl.radius != null;
     const push = (1 - t) * (hasRadius ? 14 : 10);
     const r = hasRadius ? sl.radius : 24 * s;
+    // Translucent hexagonal energy buckler imprint behind shield wave
+    ctx.fillStyle = 'rgba(2, 132, 199, 0.24)';
+    ctx.strokeStyle = sl.accent || (hasRadius ? '#ff9f1c' : '#facc15');
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 - Math.PI / 6;
+      const hx = push + Math.cos(a) * r * 0.56;
+      const hy = Math.sin(a) * r * 0.74;
+      if (i === 0) ctx.moveTo(hx, hy);
+      else ctx.lineTo(hx, hy);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
     ctx.strokeStyle = sl.accent || (hasRadius ? '#ff9f1c' : '#facc15');
     ctx.lineWidth = (hasRadius ? 8 : 7 * s) * t + (hasRadius ? 2 : 1.5);
     ctx.beginPath();
@@ -405,6 +488,306 @@ export function drawSlash(ctx, x, y, sl) {
       ctx.lineWidth = 2.2 * t + 1;
       ctx.beginPath();
       ctx.arc(push, 0, r * 0.64, -0.68, 0.68);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (sl.kind === 'horn_gore') {
+    // Shield Beast (三角盾龍): triple piercing golden-azure triceratops horn gouge streaks!
+    const hasRadius = sl.radius != null;
+    const r = hasRadius ? sl.radius : 28 * s;
+    const thrust = (1 - t) * (hasRadius ? 16 : 11);
+    const horns = [
+      { y: -r * 0.42, len: r * 1.05, tilt: -0.14 },
+      { y: 0, len: r * 1.32, tilt: 0 },
+      { y: r * 0.42, len: r * 1.05, tilt: 0.14 },
+    ];
+    for (let i = 0; i < horns.length; i++) {
+      const h = horns[i];
+      ctx.save();
+      ctx.translate(-r * 0.35 + thrust, h.y);
+      ctx.rotate(h.tilt);
+      ctx.fillStyle = sl.accent || '#ff9f1c';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(h.len, 0);
+      ctx.lineTo(0, -r * 0.18 * t - 2);
+      ctx.lineTo(r * 0.16, 0);
+      ctx.lineTo(0, r * 0.18 * t + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fef9c3';
+      ctx.beginPath();
+      ctx.moveTo(h.len * 0.85, 0);
+      ctx.lineTo(r * 0.18, -r * 0.08 * t - 1);
+      ctx.lineTo(r * 0.18, r * 0.08 * t + 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.strokeStyle = sl.color || '#0284c7';
+    ctx.lineWidth = 3 * t + 1;
+    ctx.beginPath();
+    ctx.arc(thrust - 2, 0, r * 0.9, -0.72, 0.72);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (sl.kind === 'aegis_cleave') {
+    // 聖藍劍盾王: Royal broadsword giant crescent cleave + hex aegis crest + diamond sparks!
+    const r = sl.radius || 56;
+    const sweep = (1 - t) * 14;
+    // Hex shield barrier prism at base
+    ctx.fillStyle = 'rgba(56, 232, 255, 0.22)';
+    ctx.strokeStyle = '#38e8ff';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const hx = -r * 0.22 + sweep * 0.4 + Math.cos(a) * r * 0.42;
+      const hy = Math.sin(a) * r * 0.56;
+      if (i === 0) ctx.moveTo(hx, hy);
+      else ctx.lineTo(hx, hy);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Heavy royal-blue & ice-cyan crescent greatsword blade
+    ctx.fillStyle = sl.accent || '#1d4ed8';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(-8 + sweep, 0, r * 1.12, -1.08, 1.08);
+    ctx.arc(-20 + sweep, 0, r * 0.86, 1.02, -1.02, true);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = sl.color || '#38e8ff';
+    ctx.beginPath();
+    ctx.arc(-6 + sweep, 0, r * 1.06, -0.96, 0.96);
+    ctx.arc(-15 + sweep, 0, r * 0.9, 0.9, -0.9, true);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3 * t + 1;
+    ctx.beginPath();
+    ctx.arc(-4 + sweep, 0, r * 1.02, -0.82, 0.82);
+    ctx.stroke();
+
+    // 3 radiant diamond hilt sparks
+    ctx.fillStyle = '#fef08a';
+    for (let i = -1; i <= 1; i++) {
+      const ang = i * 0.58;
+      const sx = -4 + sweep + Math.cos(ang) * (r * 1.08);
+      const sy = Math.sin(ang) * (r * 1.08);
+      const dr = 5.5 * t + 1.5;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - dr);
+      ctx.lineTo(sx + dr * 0.7, sy);
+      ctx.lineTo(sx, sy + dr);
+      ctx.lineTo(sx - dr * 0.7, sy);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (sl.kind === 'tri_horn_crush') {
+    // 炎盾霸王龍: Giant golden tri-horn magma ram + volcanic impact cone!
+    const r = sl.radius || 56;
+    const thrust = (1 - t) * 16;
+    ctx.fillStyle = 'rgba(217, 83, 30, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(r * 1.15 + thrust, 0);
+    ctx.lineTo(-r * 0.5 + thrust, -r * 0.85);
+    ctx.lineTo(-r * 0.2 + thrust, 0);
+    ctx.lineTo(-r * 0.5 + thrust, r * 0.85);
+    ctx.closePath();
+    ctx.fill();
+
+    const angles = [-0.36, 0, 0.36];
+    for (let i = 0; i < angles.length; i++) {
+      ctx.save();
+      ctx.translate(-r * 0.2 + thrust, 0);
+      ctx.rotate(angles[i]);
+      const hLen = i === 1 ? r * 1.32 : r * 1.02;
+      ctx.fillStyle = sl.accent || '#ffb703';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(hLen, 0);
+      ctx.lineTo(0, -r * 0.22 * t - 3);
+      ctx.lineTo(r * 0.18, 0);
+      ctx.lineTo(0, r * 0.22 * t + 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fef9c3';
+      ctx.beginPath();
+      ctx.moveTo(hLen * 0.84, 0);
+      ctx.lineTo(r * 0.2, -r * 0.08 * t - 1);
+      ctx.lineTo(r * 0.2, r * 0.08 * t + 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (sl.kind === 'wyvern_tail_whip') {
+    // 翠翼狙擊龍: Sinuous S-curved emerald plasma tail whip with serrated blade barbs!
+    const r = sl.radius || 50;
+    const extend = 0.65 + (1 - t) * 0.45;
+    ctx.strokeStyle = '#052e16';
+    ctx.lineWidth = 11 * t + 3;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.85, r * 0.35);
+    ctx.bezierCurveTo(-r * 0.2, -r * 0.85, r * 0.35, r * 0.78, r * 1.05 * extend, -r * 0.25);
+    ctx.stroke();
+
+    ctx.strokeStyle = sl.accent || '#0f9d7a';
+    ctx.lineWidth = 7 * t + 2;
+    ctx.stroke();
+
+    ctx.strokeStyle = sl.color || '#a3e635';
+    ctx.lineWidth = 3.5 * t + 1.2;
+    ctx.stroke();
+
+    // Twin serrated plasma tail-tip barbs
+    const tipX = r * 1.05 * extend;
+    const tipY = -r * 0.25;
+    ctx.fillStyle = '#fef08a';
+    ctx.strokeStyle = '#052e16';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(tipX + 12, tipY - 5);
+    ctx.lineTo(tipX - 6, tipY - 11);
+    ctx.lineTo(tipX - 2, tipY + 1);
+    ctx.lineTo(tipX - 8, tipY + 11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (sl.kind === 'dragon_horn_thrust') {
+    // 緋刃盾龍騎 (Stage 1): Crimson-gold piercing cavalry horn shock-cone!
+    const r = sl.radius || 44;
+    const push = (1 - t) * 16;
+    ctx.strokeStyle = sl.color || '#dc2638';
+    ctx.lineWidth = 6 * t + 2;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.5 + push, -r * 0.62);
+    ctx.lineTo(r * 1.05 + push, 0);
+    ctx.lineTo(-r * 0.5 + push, r * 0.62);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2.8 * t + 1;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.25 + push, -r * 0.36);
+    ctx.lineTo(r * 0.92 + push, 0);
+    ctx.lineTo(-r * 0.25 + push, r * 0.36);
+    ctx.stroke();
+
+    ctx.strokeStyle = sl.accent || '#38f6ff';
+    ctx.lineWidth = 2.5 * t + 1;
+    ctx.beginPath();
+    ctx.ellipse(r * 0.28 + push, 0, r * 0.24, r * 0.64, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (sl.kind === 'samurai_crescent') {
+    // 緋刃盾龍騎 (Stage 2): Twin-tone ice-cyan & crimson serrated lightning katana crescent!
+    const r = sl.radius || 54;
+    const sweep = (1 - t) * 14;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 13 * t + 2.5;
+    ctx.beginPath();
+    ctx.arc(-8 + sweep, 0, r * 1.04, -1.05, 1.05);
+    ctx.stroke();
+
+    ctx.strokeStyle = sl.accent || '#dc2638';
+    ctx.lineWidth = 9 * t + 2;
+    ctx.stroke();
+
+    ctx.strokeStyle = sl.color || '#38f6ff';
+    ctx.lineWidth = 5 * t + 1.4;
+    ctx.beginPath();
+    ctx.arc(-5 + sweep, 0, r * 1.0, -0.96, 0.96);
+    ctx.stroke();
+
+    // Jagged lightning teeth crackling along the katana edge
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.2 * t + 0.8;
+    ctx.beginPath();
+    for (let i = 0; i <= 8; i++) {
+      const a = -0.88 + (i / 8) * 1.76;
+      const rad = r * (i % 2 === 0 ? 1.12 : 0.9);
+      const px = -5 + sweep + Math.cos(a) * rad;
+      const py = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (sl.kind === 'thunder_lance') {
+    // 天鷹重盾王: Royal-blue & violet piercing eagle-crest lance thrust cone + golden wing flare!
+    const r = sl.radius || 52;
+    const push = (1 - t) * 18;
+    // Outer violet lance cone
+    ctx.fillStyle = 'rgba(124, 58, 237, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(r * 1.35 + push, 0);
+    ctx.lineTo(-r * 0.55 + push, -r * 0.72);
+    ctx.lineTo(-r * 0.2 + push, 0);
+    ctx.lineTo(-r * 0.55 + push, r * 0.72);
+    ctx.closePath();
+    ctx.fill();
+
+    // Piercing sapphire-gold lance spearhead
+    ctx.fillStyle = sl.color || '#0369a1';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(r * 1.3 + push, 0);
+    ctx.lineTo(r * 0.1 + push, -r * 0.28);
+    ctx.lineTo(-r * 0.45 + push, 0);
+    ctx.lineTo(r * 0.1 + push, r * 0.28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner violet-white lightning core
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 3 * t + 1;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.4 + push, 0);
+    ctx.lineTo(r * 1.2 + push, 0);
+    ctx.stroke();
+
+    // Spiral shock rings around the lance shaft
+    ctx.strokeStyle = sl.accent || '#7c3aed';
+    ctx.lineWidth = 2.6 * t + 1;
+    for (let i = 0; i < 2; i++) {
+      ctx.beginPath();
+      ctx.ellipse(r * (0.1 + i * 0.42) + push, 0, r * 0.16, r * (0.56 - i * 0.18), 0, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();

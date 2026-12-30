@@ -2016,6 +2016,117 @@ export class BattleRenderer {
         this.roundRect(ctx, -10, oy - 2.5, 20, 5, 2.5);
         ctx.fill();
       }
+    } else if (p.kind === 'raptor_dart') {
+      // Beam Beast (翡翠迅猛龍): jagged emerald plasma fang-claw bolt!
+      ctx.rotate(ang);
+      ctx.fillStyle = 'rgba(190, 242, 100, 0.36)';
+      ctx.beginPath();
+      ctx.moveTo(26, 0);
+      ctx.lineTo(-24, -13);
+      ctx.lineTo(-12, 0);
+      ctx.lineTo(-24, 13);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = p.color || '#16a34a';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(22, -1);
+      ctx.quadraticCurveTo(4, -11, -18, -9);
+      ctx.lineTo(-8, 0);
+      ctx.lineTo(-18, 9);
+      ctx.quadraticCurveTo(4, 11, 22, 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = p.accent || '#bef264';
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.lineTo(-8, -4.5);
+      ctx.lineTo(-3, 0);
+      ctx.lineTo(-8, 4.5);
+      ctx.closePath();
+      ctx.fill();
+    } else if (p.kind === 'buster_missile') {
+      // Missile Humanoid (防爆砲手): armored twin-fin cruise missile with sapphire booster!
+      const r = p.passive ? 10 : 12.5;
+      ctx.rotate(ang);
+      const flicker = 0.85 + Math.sin(time * 40) * 0.2;
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(-r * 2.9 * flicker, 0);
+      ctx.lineTo(-r * 1.1, -r * 0.65);
+      ctx.lineTo(-r * 1.1, r * 0.65);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.moveTo(-r * 2.0 * flicker, 0);
+      ctx.lineTo(-r * 1.05, -r * 0.32);
+      ctx.lineTo(-r * 1.05, r * 0.32);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#475569';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      this.roundRect(ctx, -r * 1.25, -r * 1.15, r * 0.88, r * 2.3, 2.5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.lineWidth = 2.2;
+      this.roundRect(ctx, -r * 1.05, -r * 0.64, r * 2.35, r * 1.28, r * 0.42);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = p.color || '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(r * 1.9, 0);
+      ctx.lineTo(r * 0.72, -r * 0.64);
+      ctx.lineTo(r * 0.72, r * 0.64);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-r * 0.25, -r * 0.6, r * 0.36, r * 1.2);
+    } else if (p.kind === 'astral_plume') {
+      // Funnel Beast (星際鳳凰): radiant magenta-gold astral phoenix orb with sweeping wings!
+      ctx.rotate(ang + Math.sin(time * 18) * 0.16);
+      const r = 10;
+      ctx.fillStyle = 'rgba(244, 114, 182, 0.38)';
+      ctx.beginPath();
+      ctx.moveTo(r * 2.1, 0);
+      ctx.quadraticCurveTo(0, -r * 2.0, -r * 2.2, -r * 1.25);
+      ctx.lineTo(-r * 1.0, 0);
+      ctx.lineTo(-r * 2.2, r * 1.25);
+      ctx.quadraticCurveTo(0, r * 2.0, r * 2.1, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = p.color || '#c026d3';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(r * 1.6, 0);
+      ctx.quadraticCurveTo(-r * 0.1, -r * 1.4, -r * 1.8, -r * 0.88);
+      ctx.lineTo(-r * 0.7, 0);
+      ctx.lineTo(-r * 1.8, r * 0.88);
+      ctx.quadraticCurveTo(-r * 0.1, r * 1.4, r * 1.6, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(r * 0.25, 0, r * 0.58, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     } else if (p.kind === 'missile') {
       // Enlarged finned cel-shaded cartoon rocket!
       const r = p.passive ? 10 : 13;

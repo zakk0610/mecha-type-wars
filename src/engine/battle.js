@@ -2154,6 +2154,7 @@ export class BattleEngine {
           const destX = Math.min(955, targetX + (s === 0 ? -24 : 38));
           this.projectiles.push({
             side: 'ally',
+            kind: u.form === 'humanoid' ? 'buster_missile' : 'rocket',
             x0: u.x + 14,
             y0: gy - 50,
             x1: destX,
@@ -2227,7 +2228,7 @@ export class BattleEngine {
             const dmg = t.flying ? Math.round(baseDmg * 1.65) : baseDmg;
             this.projectiles.push({
               side: 'ally',
-              kind: 'sky_feather',
+              kind: u.form === 'humanoid' ? 'sonic_arrow' : 'sky_feather',
               x0: u.x + 14,
               y0: ay - 14 - idx * 4,
               x1: t.x,
@@ -4438,6 +4439,7 @@ export class BattleEngine {
   startAllyCombine(offer) {
     if (!offer || !offer.def) return false;
     const def = offer.def;
+    if (!getCombinerReadiness(this.save, def).unlocked) return false;
     const liveMembers = offer.memberUids
       .map((uid, idx) => {
         const a = this.allies.find((x) => x.uid === uid && x.hp > 0 && !x.merging && !x.isCombiner);
@@ -4721,17 +4723,18 @@ export class BattleEngine {
       sound.shieldHit();
       this.spawnShockwave(a.x + 24, gy - 48, '#38e8ff', 110);
       pushCapped(this.slashes, {
-        kind: 'cross_slash',
+        kind: 'aegis_cleave',
         x: a.x + 68,
         y: gy - 54,
         dir: 1,
-        radius: 64,
+        radius: 68,
         color: '#38e8ff',
         accent: '#1d4ed8',
         life: 0.28,
         maxLife: 0.28,
       }, MAX_SLASHES);
       pushCapped(this.beams, {
+        kind: 'sword_wave',
         x1: mx,
         y1: uy,
         x2: Math.min(955, a.x + 215),
@@ -4777,7 +4780,7 @@ export class BattleEngine {
         const dropX = Math.min(935, target.x + (i === 0 ? -24 : 36));
         this.projectiles.push({
           side: 'ally',
-          kind: 'rocket',
+          kind: 'cluster_warhead',
           x0: mx - 6,
           y0: uy - 24,
           x1: dropX,
@@ -4968,7 +4971,7 @@ export class BattleEngine {
       this.spawnShockwave(mx + 6, uy - 8, '#0f9d7a', 76);
       const beamEndX = Math.min(955, a.x + 420);
       pushCapped(this.beams, {
-        kind: 'pulse_twin',
+        kind: 'jade_rail',
         x1: mx + 10,
         y1: uy - 10,
         x2: beamEndX,
@@ -5011,8 +5014,19 @@ export class BattleEngine {
       sound.shieldHit();
       this.spawnShockwave(a.x + 18, gy - 44, '#38f6ff', 112);
       pushCapped(this.slashes, {
-        kind: 'cross_slash',
-        x: a.x + 52,
+        kind: 'dragon_horn_thrust',
+        x: a.x + 44,
+        y: gy - 34,
+        dir: 1,
+        radius: 56,
+        color: '#dc2638',
+        accent: '#38f6ff',
+        life: 0.24,
+        maxLife: 0.24,
+      }, MAX_SLASHES);
+      pushCapped(this.slashes, {
+        kind: 'samurai_crescent',
+        x: a.x + 56,
         y: gy - 50,
         dir: 1,
         radius: 68,
@@ -5065,7 +5079,7 @@ export class BattleEngine {
         const dropX = Math.min(935, target.x + (i === 0 ? -20 : 34));
         this.projectiles.push({
           side: 'ally',
-          kind: 'rocket',
+          kind: 'dino_fang_missile',
           x0: mx - 6,
           y0: uy - 22,
           x1: dropX,
@@ -5127,11 +5141,11 @@ export class BattleEngine {
         maxLife: 0.26,
       }, MAX_BEAMS);
       pushCapped(this.slashes, {
-        kind: 'shield_bash',
+        kind: 'thunder_lance',
         x: target.x,
         y: ty,
         dir: 1,
-        radius: 58,
+        radius: 62,
         color: '#0369a1',
         accent: '#7c3aed',
         life: 0.26,
@@ -5173,9 +5187,19 @@ export class BattleEngine {
           this.spawnShockwave(p.x1, p.y1, '#38bdf8', p.aoeRadius * 0.56);
           this.spawnExplosion(p.x1, p.y1, '#facc15', 14);
           this.spawnExplosion(p.x1, p.y1, '#38bdf8', 7);
-        } else if (p.kind === 'plasma_orb') {
-          this.spawnShockwave(p.x1, p.y1, '#a855f7', p.aoeRadius * 0.85);
-          this.spawnExplosion(p.x1, p.y1, '#67e8f9', 9);
+        } else if (p.kind === 'plasma_orb' || p.kind === 'astral_plume') {
+          this.spawnShockwave(p.x1, p.y1, p.color || '#a855f7', p.aoeRadius * 0.85);
+          this.spawnExplosion(p.x1, p.y1, p.accent || '#67e8f9', 9);
+        } else if (p.kind === 'prism_dart' || p.kind === 'phoenix_plume') {
+          this.spawnShockwave(p.x1, p.y1, p.accent || '#f042c8', p.aoeRadius * 0.82);
+          this.spawnExplosion(p.x1, p.y1, p.color || '#facc15', 10);
+          this.spawnExplosion(p.x1, p.y1, p.accent || '#f042c8', 6);
+        } else if (p.kind === 'volcano_boulder' || p.kind === 'cluster_warhead' || p.kind === 'dino_fang_missile') {
+          sound.explosion();
+          this.spawnShockwave(p.x1, p.y1, p.accent || '#ffb703', p.aoeRadius * 0.9);
+          this.spawnShockwave(p.x1, p.y1, p.color || '#d9531e', p.aoeRadius * 0.55);
+          this.spawnExplosion(p.x1, p.y1, p.color || '#ea580c', 12);
+          this.spawnExplosion(p.x1, p.y1, p.accent || '#fde047', 6);
         } else {
           sound.explosion();
           this.spawnShockwave(p.x1, p.y1, p.color, p.aoeRadius * 0.85);
@@ -5335,19 +5359,19 @@ export class BattleEngine {
     };
 
     if (a.typeId === 'combine_aegisblade') {
-      // Pure melee sword-and-shield titan: wide ice-cyan greatblade slash + ground AoE!
+      // Pure melee sword-and-shield titan: royal broadsword crescent cleave + hex aegis barrier wave!
       sound.slash();
       this.spawnMuzzleFlash(mx + 6, uy, '#38e8ff', 24, 0.2);
       pushCapped(this.slashes, {
-        kind: 'cross_slash',
+        kind: 'aegis_cleave',
         x: target.x - 6,
         y: ty,
         dir: 1,
-        radius: 52,
+        radius: 56,
         color: '#38e8ff',
         accent: '#1d4ed8',
-        life: 0.22,
-        maxLife: 0.22,
+        life: 0.24,
+        maxLife: 0.24,
       }, MAX_SLASHES);
       for (const e of this.enemies) {
         if (e.hp > 0 && !e.flying && Math.abs(e.x - target.x) <= a.aoeRadius) {
@@ -5358,13 +5382,13 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_railcannon') {
-      // Pure ranged artillery-sniper titan: lime piercing rail beam (0.58x) + molten rocket (0.47x, True DoT fire 0.24x / 2.7s)!
+      // Pure ranged artillery-sniper titan: EM rail_slug (0.58x) + twin-thruster cluster_warhead (0.47x, True DoT fire 0.24x / 2.7s)!
       sound.laser();
       this.spawnMuzzleFlash(mx + 8, uy, '#84cc16', 22, 0.18);
       target.markedTimer = Math.max(target.markedTimer || 0, 4.5);
       this.projectiles.push({
         side: 'ally',
-        kind: 'pulse_bolt',
+        kind: 'rail_slug',
         x0: mx + 6,
         y0: uy,
         x1: target.x,
@@ -5376,7 +5400,7 @@ export class BattleEngine {
         elapsed: 0,
         duration: 0.16,
         radius: 7,
-        color: '#84cc16',
+        color: '#ea580c',
         accent: '#bef264',
         smoke: false,
         dmg: Math.round(effAtk * 0.58),
@@ -5394,7 +5418,7 @@ export class BattleEngine {
       });
       this.projectiles.push({
         side: 'ally',
-        kind: 'rocket',
+        kind: 'cluster_warhead',
         x0: mx - 4,
         y0: uy - 22,
         x1: target.x,
@@ -5405,7 +5429,7 @@ export class BattleEngine {
         arcHeight: 74,
         elapsed: 0,
         duration: 0.34,
-        radius: 7,
+        radius: 7.2,
         color: '#ea580c',
         accent: '#ff4d1a',
         smoke: true,
@@ -5428,14 +5452,14 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_skywing') {
-      // Pure aerial twin-cannon + star-wing chain titan (2x 0.53x, 1.05x anti-air, 2.8s slow)!
+      // Pure aerial twin-cannon + star-wing prism titan: crystalline prism_dart volley (2x 0.53x, 1.05x anti-air, 2.8s slow)!
       sound.laser();
       this.spawnMuzzleFlash(mx + 6, uy - 4, '#f042c8', 20, 0.18);
       const airBonus = target.flying ? 1.05 : 1.0;
       for (let i = 0; i < 2; i++) {
         this.projectiles.push({
           side: 'ally',
-          kind: 'sky_feather',
+          kind: 'prism_dart',
           x0: mx + 4,
           y0: uy - 8 + i * 12,
           x1: target.x,
@@ -5446,8 +5470,8 @@ export class BattleEngine {
           arcHeight: i === 0 ? 14 : 6,
           elapsed: 0,
           duration: 0.18,
-          radius: 6,
-          color: '#facc15',
+          radius: 6.2,
+          color: '#9333ea',
           accent: '#f042c8',
           glow: 'rgba(240, 66, 200, 0.38)',
           smoke: false,
@@ -5466,22 +5490,22 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_magmasaur') {
-      // 炎盾霸王龍 (beast_beast): dual-range! <=95px tri-horn ram (0.82x + armorBreak 3s + KB 0.65) + sub-rocket (0.42x); >95px heavy magma shell (0.80x) + sub-rocket (0.44x) leaving True DoT fire!
+      // 炎盾霸王龍 (beast_beast): dual-range! <=95px tri_horn_crush ram (0.82x + armorBreak 3s + KB 0.65) + volcano_boulder (0.42x); >95px magma_shell (0.80x) + volcano_boulder (0.44x)!
       const dist = Math.abs(target.x - a.x);
       const fireTick = Math.max(6, Math.round(effAtk * 0.125));
       if (dist <= 95) {
         sound.shieldHit();
         this.spawnMuzzleFlash(mx + 6, uy + 4, '#ffb703', 24, 0.2);
         pushCapped(this.slashes, {
-          kind: 'shield_bash',
+          kind: 'tri_horn_crush',
           x: target.x - 8,
           y: gy - 38,
           dir: 1,
-          radius: 54,
+          radius: 56,
           color: '#d9531e',
           accent: '#ffb703',
-          life: 0.22,
-          maxLife: 0.22,
+          life: 0.24,
+          maxLife: 0.24,
         }, MAX_SLASHES);
         const ramDmg = Math.round(effAtk * 0.82);
         for (const e of this.enemies) {
@@ -5493,7 +5517,7 @@ export class BattleEngine {
         }
         this.projectiles.push({
           side: 'ally',
-          kind: 'rocket',
+          kind: 'volcano_boulder',
           x0: mx - 6,
           y0: uy - 24,
           x1: Math.min(935, target.x + 18),
@@ -5504,7 +5528,7 @@ export class BattleEngine {
           arcHeight: 68,
           elapsed: 0,
           duration: 0.3,
-          radius: 7,
+          radius: 7.2,
           color: '#d9531e',
           accent: '#ffb703',
           smoke: true,
@@ -5559,7 +5583,7 @@ export class BattleEngine {
         });
         this.projectiles.push({
           side: 'ally',
-          kind: 'rocket',
+          kind: 'volcano_boulder',
           x0: mx - 8,
           y0: uy - 24,
           x1: Math.min(935, target.x + 22),
@@ -5570,7 +5594,7 @@ export class BattleEngine {
           arcHeight: 88,
           elapsed: 0,
           duration: 0.4,
-          radius: 6.5,
+          radius: 6.8,
           color: '#d9531e',
           accent: '#ffb703',
           smoke: true,
@@ -5590,14 +5614,14 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_skyphoenix') {
-      // 破空金鳳鷹 (beast_beast): twin underwing supersonic cannons (2x 0.48x, 1.22x anti-air) + 4 feather-bit chain (2 enemies, 0.28x, wildPressure 3s + slow 2.2s)!
+      // 破空金鳳鷹 (beast_beast): twin blazing phoenix_plume volley (2x 0.48x, 1.22x anti-air) + 4 feather-bit chain (2 enemies, 0.28x, wildPressure 3s + slow 2.2s)!
       sound.laser();
       this.spawnMuzzleFlash(mx + 6, uy - 4, '#f2b705', 22, 0.18);
       const airBonus = target.flying ? 1.22 : 1.0;
       for (let i = 0; i < 2; i++) {
         this.projectiles.push({
           side: 'ally',
-          kind: 'sky_feather',
+          kind: 'phoenix_plume',
           x0: mx + 4,
           y0: uy - 8 + i * 14,
           x1: target.x,
@@ -5608,7 +5632,7 @@ export class BattleEngine {
           arcHeight: i === 0 ? 12 : 4,
           elapsed: 0,
           duration: 0.16,
-          radius: 6.2,
+          radius: 6.4,
           color: '#f2b705',
           accent: '#e11d8a',
           glow: 'rgba(225, 29, 138, 0.38)',
@@ -5654,21 +5678,21 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_jadewyvern') {
-      // 翠翼狙擊龍 (beast_beast): <=78px plasma tail blade sweep (1.00x + KB 0.55); ranged streamlined shoulder EM sniper cannon (0.92x, anti-air 1.30x, mark 4.5s, pierce 1 behind 0.75x, wounded <60% +20% & 3% heal)!
+      // 翠翼狙擊龍 (beast_beast): <=78px wyvern_tail_whip sweep (1.00x + KB 0.55); ranged jade_rail EM sniper beam (0.92x, anti-air 1.30x, mark 4.5s, pierce 1 behind 0.75x)!
       const dist = Math.abs(target.x - a.x);
       if (!target.flying && dist <= 78) {
         sound.slash();
         this.spawnMuzzleFlash(mx + 4, uy + 4, '#a3e635', 20, 0.18);
         pushCapped(this.slashes, {
-          kind: 'cross_slash',
+          kind: 'wyvern_tail_whip',
           x: target.x - 4,
           y: gy - 38,
           dir: 1,
-          radius: 48,
+          radius: 52,
           color: '#a3e635',
           accent: '#0f9d7a',
-          life: 0.2,
-          maxLife: 0.2,
+          life: 0.22,
+          maxLife: 0.22,
         }, MAX_SLASHES);
         const tailDmg = Math.round(effAtk * 1.0);
         for (const e of this.enemies) {
@@ -5691,15 +5715,15 @@ export class BattleEngine {
       }
       target.markedTimer = Math.max(target.markedTimer || 0, 4.5);
       pushCapped(this.beams, {
-        kind: 'pulse_twin',
+        kind: 'jade_rail',
         x1: mx + 10,
         y1: uy - 10,
         x2: target.x,
         y2: ty,
         color: '#a3e635',
-        width: 5.2,
-        life: 0.18,
-        maxLife: 0.18,
+        width: 5.8,
+        life: 0.2,
+        maxLife: 0.2,
       }, MAX_BEAMS);
       this.damageEnemy(target, shotDmg, '#a3e635', isCrit, isCrit, false, false, true);
       if (isCrit) this.triggerCritEffects(target, shotDmg, false);
@@ -5711,12 +5735,13 @@ export class BattleEngine {
       if (behind) {
         const by = (behind.flying ? ay - 12 : gy - 36) - (behind.kbZ || 0);
         pushCapped(this.beams, {
+          kind: 'jade_rail',
           x1: target.x,
           y1: ty,
           x2: behind.x,
           y2: by,
           color: '#a3e635',
-          width: 4,
+          width: 4.2,
           life: 0.18,
           maxLife: 0.18,
         }, MAX_BEAMS);
@@ -5729,32 +5754,32 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_dragoon') {
-      // 緋刃盾龍騎 (beast_human): 2-stage combo — shield-mount horn ram (0.42x, every 3rd hit armorBreak 2.5s) + samurai lightning katana (0.60x)!
+      // 緋刃盾龍騎 (beast_human): 2-stage combo — dragon_horn_thrust (0.42x, every 3rd hit armorBreak 2.5s) + samurai_crescent (0.60x)!
       a.attackCount = (a.attackCount || 0) + 1;
       const applyBreak = this.reactorTimer > 0 && a.attackCount % 3 === 0;
       sound.slash();
       this.spawnMuzzleFlash(mx + 6, uy, '#38f6ff', 22, 0.18);
       pushCapped(this.slashes, {
-        kind: 'shield_bash',
+        kind: 'dragon_horn_thrust',
         x: target.x - 10,
         y: gy - 32,
         dir: 1,
-        radius: 42,
+        radius: 44,
         color: '#dc2638',
         accent: '#38f6ff',
-        life: 0.18,
-        maxLife: 0.18,
+        life: 0.19,
+        maxLife: 0.19,
       }, MAX_SLASHES);
       pushCapped(this.slashes, {
-        kind: 'cross_slash',
+        kind: 'samurai_crescent',
         x: target.x - 4,
         y: gy - 44,
         dir: 1,
-        radius: 50,
+        radius: 54,
         color: '#38f6ff',
         accent: '#dc2638',
-        life: 0.22,
-        maxLife: 0.22,
+        life: 0.23,
+        maxLife: 0.23,
       }, MAX_SLASHES);
       const hornDmg = Math.round(effAtk * 0.42);
       const bladeDmg = Math.round(effAtk * 0.6);
@@ -5774,13 +5799,13 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_rexarmor') {
-      // 霸龍砲鎧王 (beast_human): forearm T-Rex jaw EM cannon (0.52x, mark 4.5s, pierce 1 behind 0.70x) + shoulder volcanic rocket (0.42x, fire 0.22x / 2.2s)!
+      // 霸龍砲鎧王 (beast_human): snapping rex_jaw_bolt (0.52x, mark 4.5s, pierce 1 behind 0.70x) + tusked dino_fang_missile (0.42x, fire 0.22x / 2.2s)!
       sound.laser();
       this.spawnMuzzleFlash(mx + 8, uy, '#a8e024', 22, 0.18);
       target.markedTimer = Math.max(target.markedTimer || 0, 4.5);
       this.projectiles.push({
         side: 'ally',
-        kind: 'pulse_bolt',
+        kind: 'rex_jaw_bolt',
         x0: mx + 6,
         y0: uy,
         x1: target.x,
@@ -5791,7 +5816,7 @@ export class BattleEngine {
         arcHeight: 0,
         elapsed: 0,
         duration: 0.16,
-        radius: 6.8,
+        radius: 7.2,
         color: '#a8e024',
         accent: '#e85d04',
         glow: 'rgba(168, 224, 36, 0.36)',
@@ -5811,7 +5836,7 @@ export class BattleEngine {
       });
       this.projectiles.push({
         side: 'ally',
-        kind: 'rocket',
+        kind: 'dino_fang_missile',
         x0: mx - 6,
         y0: uy - 22,
         x1: target.x,
@@ -5822,7 +5847,7 @@ export class BattleEngine {
         arcHeight: 70,
         elapsed: 0,
         duration: 0.32,
-        radius: 6.8,
+        radius: 7,
         color: '#e85d04',
         accent: '#ffb703',
         smoke: true,
@@ -5845,7 +5870,7 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_hawkpaladin') {
-      // 天鷹重盾王 (beast_human): twin wing supersonic cannons (2x 0.41x, 1.22x anti-air) + every 3rd hit electric lance thrust (0.64x, 72px, KB 0.55)!
+      // 天鷹重盾王 (beast_human): twin wing paladin_spear javelins (2x 0.41x, 1.22x anti-air) + every 3rd hit thunder_lance thrust (0.64x, 72px, KB 0.55)!
       a.attackCount = (a.attackCount || 0) + 1;
       sound.laser();
       this.spawnMuzzleFlash(mx + 6, uy - 4, '#7c3aed', 20, 0.18);
@@ -5853,7 +5878,7 @@ export class BattleEngine {
       for (let i = 0; i < 2; i++) {
         this.projectiles.push({
           side: 'ally',
-          kind: 'sky_feather',
+          kind: 'paladin_spear',
           x0: mx + 4,
           y0: uy - 8 + i * 12,
           x1: target.x,
@@ -5864,7 +5889,7 @@ export class BattleEngine {
           arcHeight: i === 0 ? 10 : 4,
           elapsed: 0,
           duration: 0.16,
-          radius: 5.8,
+          radius: 6.2,
           color: '#0369a1',
           accent: '#7c3aed',
           glow: 'rgba(124, 58, 237, 0.38)',
@@ -5896,15 +5921,15 @@ export class BattleEngine {
           maxLife: 0.2,
         }, MAX_BEAMS);
         pushCapped(this.slashes, {
-          kind: 'shield_bash',
+          kind: 'thunder_lance',
           x: target.x,
           y: ty,
           dir: 1,
-          radius: 46,
+          radius: 50,
           color: '#0369a1',
           accent: '#7c3aed',
-          life: 0.2,
-          maxLife: 0.2,
+          life: 0.22,
+          maxLife: 0.22,
         }, MAX_SLASHES);
         for (const e of this.enemies) {
           if (e.hp > 0 && Math.abs(e.x - target.x) <= 72) {
@@ -5918,12 +5943,13 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'missile') {
-      // Heavy cel-shaded finned rocket that leaves burning fire zone on impact!
+      // Beast: cel-shaded finned incendiary rocket | Humanoid: precision twin-fin buster_missile!
       const fireRadius = a.evoStage >= 1 ? 102 : 76;
-      this.spawnMuzzleFlash(mx, uy - 6, '#ff4d1a', 20, 0.2);
+      const missileKind = a.form === 'humanoid' ? 'buster_missile' : 'rocket';
+      this.spawnMuzzleFlash(mx, uy - 6, a.form === 'humanoid' ? '#38bdf8' : '#ff4d1a', 20, 0.2);
       this.projectiles.push({
         side: 'ally',
-        kind: 'rocket',
+        kind: missileKind,
         x0: mx,
         y0: uy - 6,
         x1: target.x,
@@ -5931,7 +5957,7 @@ export class BattleEngine {
         x: mx,
         y: uy - 6,
         angle: -0.4,
-        arcHeight: 74,
+        arcHeight: a.form === 'humanoid' ? 62 : 74,
         elapsed: 0,
         duration: 0.34,
         radius: 7,
@@ -5955,11 +5981,12 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'falcon') {
-      // High-speed aerial striker: twin lightning-yellow / aurora-indigo sky_feather + periodic 4s Dive-Bomb AoE burst!
+      // Beast: sky_feather supersonic wing-blade | Humanoid: sonic_arrow jet dart!
       sound.laser();
       const isDive = a.diveCd <= 0;
       const antiAirBonus = target.flying ? (a.evoStage >= 2 ? 1.45 : 1.25) : 1.0;
       const baseDmg = Math.round(effAtk * antiAirBonus);
+      const featherKind = a.form === 'humanoid' ? 'sonic_arrow' : 'sky_feather';
       if (isDive) {
         a.diveCd = 4.0;
         a.diveAnim = 1;
@@ -5978,7 +6005,7 @@ export class BattleEngine {
             : baseDmg;
         this.projectiles.push({
           side: 'ally',
-          kind: 'sky_feather',
+          kind: featherKind,
           x0: mx,
           y0: uy + yOff,
           x1: target.x,
@@ -6008,23 +6035,24 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'funnel') {
-      // Hovering air unit firing magenta-violet plasma_orb that arcs chain lightning across 2/3 targets!
+      // Humanoid: twin orbiting plasma_orb crystals | Beast: astral_plume phoenix energy orb!
       sound.laser();
       const jumps = a.evoStage >= 1 ? 2 : 1;
       const slowDur = a.slowEffect + (a.evoStage >= 1 ? 0.8 : 0);
       const dmg = a.evoStage >= 2 ? Math.round(effAtk * 1.25) : effAtk;
-      this.spawnMuzzleFlash(mx - 4, uy - 8, '#c026d3', 19, 0.2);
+      const orbKind = a.form === 'beast' ? 'astral_plume' : 'plasma_orb';
+      this.spawnMuzzleFlash(mx - 4, uy - 8, a.form === 'beast' ? '#fde047' : '#c026d3', 19, 0.2);
       this.projectiles.push({
         side: 'ally',
-        kind: 'plasma_orb',
+        kind: orbKind,
         x0: mx - 4,
         y0: uy - 8,
         x1: target.x,
         y1: ty,
         x: mx - 4,
         y: uy - 8,
-        angle: 0,
-        arcHeight: 36,
+        angle: Math.atan2(ty - (uy - 8), target.x - (mx - 4)),
+        arcHeight: a.form === 'beast' ? 28 : 36,
         elapsed: 0,
         duration: 0.24,
         radius: 6.5,
@@ -6046,14 +6074,15 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'beam') {
-      // Fast neon-green pulse_bolt sniper: marks targets (+25% dmg), twin-boost at Lv.5, piercing at Lv.10!
+      // Humanoid: twin precision pulse_bolt | Beast: jagged emerald raptor_dart!
       sound.laser();
       target.markedTimer = Math.max(target.markedTimer || 0, 4.5);
       const beamDmg = a.evoStage >= 1 ? Math.round(effAtk * 1.3) : effAtk;
+      const boltKind = a.form === 'beast' ? 'raptor_dart' : 'pulse_bolt';
       this.spawnMuzzleFlash(mx, uy, '#4ade80', 17, 0.16);
       this.projectiles.push({
         side: 'ally',
-        kind: 'pulse_bolt',
+        kind: boltKind,
         x0: mx,
         y0: uy,
         x1: target.x,
@@ -6061,7 +6090,7 @@ export class BattleEngine {
         x: mx,
         y: uy,
         angle: Math.atan2(ty - uy, target.x - mx),
-        arcHeight: 0,
+        arcHeight: a.form === 'beast' ? 8 : 0,
         elapsed: 0,
         duration: 0.14,
         radius: 5.5,
@@ -6165,19 +6194,19 @@ export class BattleEngine {
       return;
     }
 
-    // Shield Mecha bash
+    // Shield Mecha bash (Humanoid: hex shield_bash | Beast: triceratops horn_gore!)
     sound.shieldHit();
-    this.spawnMuzzleFlash(mx + 4, uy + 2, '#0284c7', 18, 0.16);
+    this.spawnMuzzleFlash(mx + 4, uy + 2, a.form === 'beast' ? '#ff9f1c' : '#0284c7', 18, 0.16);
     this.slashes.push({
-      kind: 'shield_bash',
+      kind: a.form === 'beast' ? 'horn_gore' : 'shield_bash',
       x: mx + 8,
       y: uy + 4,
       dir: 1,
-      radius: Math.round(28 * vs),
+      radius: Math.round((a.form === 'beast' ? 34 : 28) * vs),
       color: '#0284c7',
       accent: '#ff9f1c',
-      life: 0.18,
-      maxLife: 0.18,
+      life: 0.19,
+      maxLife: 0.19,
     });
     this.damageEnemy(target, effAtk, a.color, isCrit, isCrit, false);
     if (isCrit) this.triggerCritEffects(target, effAtk, false);
@@ -6198,24 +6227,34 @@ export class BattleEngine {
       : Math.max(1, Math.round(a.atk * 0.25));
 
     const kindMap = {
-      missile: 'rocket',
-      funnel: 'plasma_orb',
-      beam: 'pulse_bolt',
-      falcon: 'sky_feather',
+      missile: a.form === 'humanoid' ? 'buster_missile' : 'rocket',
+      funnel: a.form === 'beast' ? 'astral_plume' : 'plasma_orb',
+      beam: a.form === 'beast' ? 'raptor_dart' : 'pulse_bolt',
+      falcon: a.form === 'humanoid' ? 'sonic_arrow' : 'sky_feather',
       ace: 'star_nova',
-      combine_railcannon: 'rocket',
-      combine_skywing: 'sky_feather',
+      combine_railcannon: 'rail_slug',
+      combine_skywing: 'prism_dart',
       combine_magmasaur: 'magma_shell',
-      combine_skyphoenix: 'sky_feather',
-      combine_jadewyvern: 'pulse_bolt',
-      combine_rexarmor: 'rocket',
-      combine_hawkpaladin: 'sky_feather',
+      combine_skyphoenix: 'phoenix_plume',
+      combine_jadewyvern: 'jade_rail_dart',
+      combine_rexarmor: 'rex_jaw_bolt',
+      combine_hawkpaladin: 'paladin_spear',
     };
     const projKind = kindMap[a.typeId];
     if (projKind) {
-      const isRocket = projKind === 'rocket' || projKind === 'magma_shell';
-      const isFeather = projKind === 'sky_feather';
-      const isBolt = projKind === 'pulse_bolt';
+      const isRocket = projKind === 'rocket' || projKind === 'buster_missile' || projKind === 'magma_shell';
+      const isFastDart =
+        projKind === 'sky_feather' ||
+        projKind === 'sonic_arrow' ||
+        projKind === 'prism_dart' ||
+        projKind === 'phoenix_plume' ||
+        projKind === 'paladin_spear';
+      const isBolt =
+        projKind === 'pulse_bolt' ||
+        projKind === 'raptor_dart' ||
+        projKind === 'rail_slug' ||
+        projKind === 'jade_rail_dart' ||
+        projKind === 'rex_jaw_bolt';
       if (!isRocket) sound.laser();
       this.spawnMuzzleFlash(
         mx,
@@ -6234,10 +6273,10 @@ export class BattleEngine {
         x: mx,
         y: uy - 4,
         angle: -0.25,
-        arcHeight: isBolt ? 0 : isFeather ? 14 : a.typeId === 'ace' ? 24 : 56,
+        arcHeight: isBolt ? 0 : isFastDart ? 14 : a.typeId === 'ace' ? 24 : 56,
         elapsed: 0,
-        duration: isBolt || isFeather ? 0.16 : a.typeId === 'ace' ? 0.22 : 0.3,
-        radius: a.typeId === 'ace' ? 10.5 : isRocket ? 7.5 : 6,
+        duration: isBolt || isFastDart ? 0.16 : a.typeId === 'ace' ? 0.22 : 0.3,
+        radius: a.typeId === 'ace' ? 10.5 : isRocket ? 7.5 : 6.4,
         color: a.typeId === 'ace' ? '#f59e0b' : a.color,
         accent: a.typeId === 'ace' ? '#fef08a' : a.accent,
         smoke: isRocket,
@@ -6252,29 +6291,68 @@ export class BattleEngine {
       });
       return;
     }
-    if (a.typeId === 'saber' || a.typeId === 'combine_aegisblade' || a.typeId === 'combine_dragoon') {
+    if (a.typeId === 'combine_aegisblade') {
       sound.slash();
-      this.spawnMuzzleFlash(mx + 6, uy, a.accent || '#ef4444', 19, 0.18);
+      this.spawnMuzzleFlash(mx + 6, uy, '#38e8ff', 22, 0.18);
+      pushCapped(this.slashes, {
+        kind: 'aegis_cleave',
+        x: 945,
+        y: gy - 54,
+        dir: 1,
+        radius: Math.round(44 * vs),
+        color: '#38e8ff',
+        accent: '#1d4ed8',
+        life: 0.22,
+        maxLife: 0.22,
+      }, MAX_SLASHES);
+    } else if (a.typeId === 'combine_dragoon') {
+      sound.slash();
+      this.spawnMuzzleFlash(mx + 6, uy, '#38f6ff', 22, 0.18);
+      pushCapped(this.slashes, {
+        kind: 'dragon_horn_thrust',
+        x: 940,
+        y: gy - 42,
+        dir: 1,
+        radius: Math.round(34 * vs),
+        color: '#dc2638',
+        accent: '#38f6ff',
+        life: 0.19,
+        maxLife: 0.19,
+      }, MAX_SLASHES);
+      pushCapped(this.slashes, {
+        kind: 'samurai_crescent',
+        x: 948,
+        y: gy - 54,
+        dir: 1,
+        radius: Math.round(42 * vs),
+        color: '#38f6ff',
+        accent: '#dc2638',
+        life: 0.22,
+        maxLife: 0.22,
+      }, MAX_SLASHES);
+    } else if (a.typeId === 'saber') {
+      sound.slash();
+      this.spawnMuzzleFlash(mx + 6, uy, '#ef4444', 19, 0.18);
       pushCapped(this.slashes, {
         kind: 'cross_slash',
         x: 945,
         y: gy - 54,
         dir: 1,
         radius: Math.round(38 * vs),
-        color: a.typeId === 'saber' ? '#67e8f9' : (a.accent || '#38e8ff'),
-        accent: a.typeId === 'saber' ? '#ef4444' : (a.color || '#1d4ed8'),
+        color: '#67e8f9',
+        accent: '#ef4444',
         life: 0.2,
         maxLife: 0.2,
       }, MAX_SLASHES);
     } else {
       sound.shieldHit();
-      this.spawnMuzzleFlash(mx + 4, uy + 2, '#0284c7', 18, 0.16);
+      this.spawnMuzzleFlash(mx + 4, uy + 2, a.form === 'beast' ? '#ff9f1c' : '#0284c7', 18, 0.16);
       pushCapped(this.slashes, {
-        kind: 'shield_bash',
+        kind: a.form === 'beast' ? 'horn_gore' : 'shield_bash',
         x: 945,
         y: gy - 46,
         dir: 1,
-        radius: Math.round(28 * vs),
+        radius: Math.round((a.form === 'beast' ? 34 : 28) * vs),
         color: '#0284c7',
         accent: '#ff9f1c',
         life: 0.18,

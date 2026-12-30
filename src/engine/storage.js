@@ -182,6 +182,7 @@ export function createDefaultSave() {
     },
     unlockedUnits: [...INITIAL_UNITS],
     unlockedTurrets: [...INITIAL_TURRETS],
+    unlockedCombiners: [],
     deck: [...INITIAL_UNITS], // 2..5 active battle slots
     selectedTurret: null,
     stageStars: {}, // { 1: 3, 2: 2 }
@@ -326,6 +327,11 @@ function normalizeSave(parsed) {
   INITIAL_TURRETS.forEach((id) => unlockedTurretsSet.add(id));
   const unlockedTurrets = BASE_TURRETS.map((t) => t.id).filter((id) => unlockedTurretsSet.has(id));
 
+  const unlockedCombinersSet = new Set(
+    Array.isArray(safeParsed.unlockedCombiners) ? safeParsed.unlockedCombiners : []
+  );
+  const unlockedCombiners = MECHA_COMBINERS.map((c) => c.id).filter((id) => unlockedCombinersSet.has(id));
+
   // Filter deck to unlocked units (1..5 unique)
   const rawDeck = Array.isArray(safeParsed.deck) ? safeParsed.deck : [];
   let deck = [...new Set(rawDeck)].filter((id) => unlockedUnitsSet.has(id)).slice(0, 5);
@@ -469,6 +475,7 @@ function normalizeSave(parsed) {
     keyStats: normalizeKeyStats(safeParsed.keyStats),
     unlockedUnits,
     unlockedTurrets,
+    unlockedCombiners,
     deck,
     selectedTurret,
     talentRanks,
@@ -986,12 +993,47 @@ function normalizeCombinerMember(entry) {
   return { id: String(entry || ''), form: null };
 }
 
+function resolveCombinerDef(combinerOrId) {
+  return typeof combinerOrId === 'string'
+    ? MECHA_COMBINERS.find((c) => c.id === combinerOrId) || null
+    : combinerOrId || null;
+}
+
+export function getCombinerUnlockCost(combinerOrId) {
+  const def = resolveCombinerDef(combinerOrId);
+  return Math.max(0, Number(def?.unlockGold) || 0);
+}
+
+export function isCombinerPurchased(save, combinerOrId) {
+  const def = resolveCombinerDef(combinerOrId);
+  if (!def || !save) return false;
+  return Array.isArray(save.unlockedCombiners) && save.unlockedCombiners.includes(def.id);
+}
+
+export function unlockCombinerWithGold(save, combinerOrId) {
+  const def = resolveCombinerDef(combinerOrId);
+  if (!def || !save) return false;
+  if (isCombinerPurchased(save, def)) return false;
+  const info = getCombinerReadiness(save, def);
+  if (!info.membersMetLevel) return false;
+  const cost = getCombinerUnlockCost(def);
+  if ((save.gold || 0) < cost) return false;
+  save.gold -= cost;
+  if (!Array.isArray(save.unlockedCombiners)) {
+    save.unlockedCombiners = [];
+  }
+  save.unlockedCombiners.push(def.id);
+  return true;
+}
+
 export function getCombinerReadiness(save, combinerOrId) {
-  const def = typeof combinerOrId === 'string'
-    ? MECHA_COMBINERS.find((c) => c.id === combinerOrId)
-    : combinerOrId;
+  const def = resolveCombinerDef(combinerOrId);
   if (!def || !save) {
     return {
+      membersMetLevel: false,
+      purchased: false,
+      canPurchase: false,
+      unlockCost: getCombinerUnlockCost(def),
       unlocked: false,
       allInDeck: false,
       formMatched: false,
@@ -1032,7 +1074,11 @@ export function getCombinerReadiness(save, combinerOrId) {
       canSwitchForm: owned && canSwitchMechaForm(unitId, lv),
     };
   });
-  const unlocked = members.length > 0 && members.every((m) => m.metLevel);
+  const membersMetLevel = members.length > 0 && members.every((m) => m.metLevel);
+  const purchased = isCombinerPurchased(save, def);
+  const unlockCost = getCombinerUnlockCost(def);
+  const canPurchase = membersMetLevel && !purchased;
+  const unlocked = membersMetLevel && purchased;
   const allInDeck = unlocked && members.every((m) => m.inDeck);
   const formMatched = members.length > 0 && members.every((m) => m.formMatched);
   const needsFormSwitch = allInDeck && !formMatched;
@@ -1040,6 +1086,10 @@ export function getCombinerReadiness(save, combinerOrId) {
     ? Math.max(1, Math.ceil(members.reduce((sum, m) => sum + Math.max(1, m.lv), 0) / members.length))
     : 1;
   return {
+    membersMetLevel,
+    purchased,
+    canPurchase,
+    unlockCost,
     unlocked,
     allInDeck,
     formMatched,

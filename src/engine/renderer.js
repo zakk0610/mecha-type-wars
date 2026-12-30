@@ -46,6 +46,15 @@ function drawPlasmaCrystal(ctx, dx, dy, r, fill) {
 const PROJECTILE_DRAWERS = {
   sky_feather(ctx, p, r) {
     ctx.rotate(p.angle || 0);
+    // Supersonic Mach-cone chevron trailing behind the wing-blade
+    ctx.strokeStyle = p.accent || '#6366f1';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.9, -r * 1.25);
+    ctx.lineTo(-r * 0.55, 0);
+    ctx.lineTo(-r * 1.9, r * 1.25);
+    ctx.stroke();
+
     ctx.fillStyle = p.glow || 'rgba(99, 102, 241, 0.38)';
     ctx.beginPath();
     ctx.moveTo(r * 2.5, 0);
@@ -86,6 +95,42 @@ const PROJECTILE_DRAWERS = {
     ctx.fill();
   },
 
+  sonic_arrow(ctx, p, r) {
+    // Falcon Humanoid (音速飛將): sleek indigo-gold supersonic jet dart with glowing Mach ring!
+    ctx.rotate(p.angle || 0);
+    ctx.strokeStyle = '#c7d2fe';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.4, 0, r * 0.42, r * 1.15, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = p.accent || '#6366f1';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(r * 2.4, 0);
+    ctx.lineTo(-r * 0.4, -r * 0.56);
+    ctx.lineTo(-r * 1.9, -r * 0.96);
+    ctx.lineTo(-r * 1.35, 0);
+    ctx.lineTo(-r * 1.9, r * 0.96);
+    ctx.lineTo(-r * 0.4, r * 0.56);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = p.color || '#eab308';
+    ctx.beginPath();
+    ctx.moveTo(r * 1.95, 0);
+    ctx.lineTo(-r * 0.9, -r * 0.3);
+    ctx.lineTo(-r * 0.9, r * 0.3);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    roundRect(ctx, -r * 0.5, -r * 0.12, r * 1.8, r * 0.24, r * 0.12);
+    ctx.fill();
+  },
+
   crimson_bomb(ctx, p, r, time) {
     const pulse = 1 + Math.sin(time * 24) * 0.14;
     ctx.rotate(p.angle || Math.PI);
@@ -110,6 +155,13 @@ const PROJECTILE_DRAWERS = {
 
   pulse_bolt(ctx, p, r) {
     ctx.rotate(p.angle || 0);
+    // Stabilizer chevron ring behind twin precision rail-needles
+    ctx.strokeStyle = p.accent || '#bef264';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.9, 0, r * 0.34, r * 1.35, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
     for (let i = 0; i < PULSE_BOLT_OFFSETS.length; i++) {
       const offsetY = PULSE_BOLT_OFFSETS[i];
       ctx.fillStyle = p.glow || 'rgba(34, 197, 94, 0.34)';
@@ -127,6 +179,521 @@ const PROJECTILE_DRAWERS = {
       roundRect(ctx, -r * 1.4, offsetY - 1.0, r * 2.1, 2.0, 1);
       ctx.fill();
     }
+  },
+
+  raptor_dart(ctx, p, r) {
+    // Beam Beast (翡翠迅猛龍): jagged emerald plasma fang-claw projectile!
+    ctx.rotate(p.angle || 0);
+    ctx.fillStyle = 'rgba(190, 242, 100, 0.34)';
+    ctx.beginPath();
+    ctx.moveTo(r * 2.6, 0);
+    ctx.lineTo(-r * 2.3, -r * 1.25);
+    ctx.lineTo(-r * 1.2, 0);
+    ctx.lineTo(-r * 2.3, r * 1.25);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = p.color || '#16a34a';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(r * 2.3, -r * 0.12);
+    ctx.quadraticCurveTo(r * 0.4, -r * 1.05, -r * 1.8, -r * 0.85);
+    ctx.lineTo(-r * 0.8, 0);
+    ctx.lineTo(-r * 1.8, r * 0.85);
+    ctx.quadraticCurveTo(r * 0.4, r * 1.05, r * 2.3, r * 0.12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = p.accent || '#bef264';
+    ctx.beginPath();
+    ctx.moveTo(r * 1.75, 0);
+    ctx.lineTo(-r * 0.85, -r * 0.45);
+    ctx.lineTo(-r * 0.35, 0);
+    ctx.lineTo(-r * 0.85, r * 0.45);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(r * 0.65, 0, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+  },
+
+  astral_plume(ctx, p, r, time) {
+    // Funnel Beast (星際鳳凰): radiant magenta-gold astral phoenix orb with twin sweeping energy wings!
+    const spin = Math.sin(time * 18 + (p.elapsed || 0) * 12) * 0.18;
+    ctx.rotate((p.angle || 0) + spin);
+    ctx.fillStyle = 'rgba(244, 114, 182, 0.35)';
+    ctx.beginPath();
+    ctx.moveTo(r * 2.1, 0);
+    ctx.quadraticCurveTo(0, -r * 2.1, -r * 2.2, -r * 1.3);
+    ctx.lineTo(-r * 1.0, 0);
+    ctx.lineTo(-r * 2.2, r * 1.3);
+    ctx.quadraticCurveTo(0, r * 2.1, r * 2.1, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = p.color || '#c026d3';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(r * 1.6, 0);
+    ctx.quadraticCurveTo(-r * 0.1, -r * 1.45, -r * 1.8, -r * 0.9);
+    ctx.lineTo(-r * 0.7, 0);
+    ctx.lineTo(-r * 1.8, r * 0.9);
+    ctx.quadraticCurveTo(-r * 0.1, r * 1.45, r * 1.6, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fde047';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(r * 0.25, 0, r * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(r * 0.32, 0, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+  },
+
+  buster_missile(ctx, p, r, time) {
+    // Missile Humanoid (防爆砲手): sleek armored twin-fin gunmetal-orange cruise missile with sapphire booster!
+    ctx.rotate(p.angle || 0);
+    const flicker = 0.85 + Math.sin(time * 40) * 0.2;
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.moveTo(-r * 3.0 * flicker, 0);
+    ctx.lineTo(-r * 1.15, -r * 0.65);
+    ctx.lineTo(-r * 1.15, r * 0.65);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.moveTo(-r * 2.1 * flicker, 0);
+    ctx.lineTo(-r * 1.1, -r * 0.32);
+    ctx.lineTo(-r * 1.1, r * 0.32);
+    ctx.closePath();
+    ctx.fill();
+
+    // Twin box stabilizers
+    ctx.fillStyle = '#475569';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, -r * 1.3, -r * 1.18, r * 0.9, r * 2.36, 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Armored chassis + orange warhead cap
+    ctx.fillStyle = '#cbd5e1';
+    ctx.lineWidth = 1.9;
+    roundRect(ctx, -r * 1.1, -r * 0.64, r * 2.45, r * 1.28, r * 0.45);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = p.color || '#f97316';
+    ctx.beginPath();
+    ctx.moveTo(r * 1.95, 0);
+    ctx.lineTo(r * 0.75, -r * 0.64);
+    ctx.lineTo(r * 0.75, r * 0.64);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-r * 0.25, -r * 0.62, r * 0.38, r * 1.24);
+  },
+
+  rail_slug(ctx, p, r, time) {
+    // 赤核霸砲神 (combine_railcannon primary): hyper-velocity EM tungsten penetrator piercing 3 neon-lime accelerator rings!
+    ctx.rotate(p.angle || 0);
+    const pulse = 1 + Math.sin(time * 32) * 0.12;
+    // Ionized wake
+    ctx.fillStyle = 'rgba(132, 204, 22, 0.32)';
+    roundRect(ctx, -r * 3.8, -r * 0.7, r * 5.6, r * 1.4, r * 0.7);
+    ctx.fill();
+
+    // 3 pulsing EM accelerator rings
+    ctx.strokeStyle = p.accent || '#bef264';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const rx = -r * (0.2 + i * 0.95);
+      const ry = r * (1.15 - i * 0.16) * pulse;
+      ctx.beginPath();
+      ctx.ellipse(rx, 0, r * 0.26, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Armored penetrator lance body
+    ctx.fillStyle = '#ea580c';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(r * 2.55, 0);
+    ctx.lineTo(r * 0.6, -r * 0.52);
+    ctx.lineTo(-r * 2.2, -r * 0.36);
+    ctx.lineTo(-r * 2.2, r * 0.36);
+    ctx.lineTo(r * 0.6, r * 0.52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fefce8';
+    roundRect(ctx, -r * 1.5, -r * 0.18, r * 3.3, r * 0.36, r * 0.18);
+    ctx.fill();
+  },
+
+  cluster_warhead(ctx, p, r, time) {
+    // 赤核霸砲神 (combine_railcannon secondary): twin-thruster armored siege pod with molten core vents!
+    ctx.rotate(p.angle || 0);
+    const flicker = 0.85 + Math.sin(time * 38) * 0.2;
+    // Dual exhaust flames
+    for (const oy of [-r * 0.48, r * 0.48]) {
+      ctx.fillStyle = '#ff4d1a';
+      ctx.beginPath();
+      ctx.moveTo(-r * 2.6 * flicker, oy);
+      ctx.lineTo(-r * 1.0, oy - r * 0.34);
+      ctx.lineTo(-r * 1.0, oy + r * 0.34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.8 * flicker, oy);
+      ctx.lineTo(-r * 1.0, oy - r * 0.16);
+      ctx.lineTo(-r * 1.0, oy + r * 0.16);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Bulky crimson-gunmetal armored pod
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.1;
+    roundRect(ctx, -r * 1.25, -r * 0.96, r * 2.35, r * 1.92, r * 0.55);
+    ctx.fill();
+    ctx.stroke();
+
+    // Crimson nose + glowing lime-amber vents
+    ctx.fillStyle = p.color || '#ea580c';
+    ctx.beginPath();
+    ctx.moveTo(r * 1.75, 0);
+    ctx.lineTo(r * 0.65, -r * 0.85);
+    ctx.lineTo(r * 0.65, r * 0.85);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#bef264';
+    ctx.fillRect(-r * 0.55, -r * 0.52, r * 0.85, r * 0.34);
+    ctx.fillRect(-r * 0.55, r * 0.18, r * 0.85, r * 0.34);
+  },
+
+  prism_dart(ctx, p, r, time) {
+    // 輝星掠空王 (combine_skywing): 4-faceted violet-magenta crystal star-prism lance with rotating golden ring!
+    ctx.rotate(p.angle || 0);
+    // Sparkling pink-gold contrail
+    ctx.fillStyle = 'rgba(240, 66, 200, 0.34)';
+    ctx.beginPath();
+    ctx.moveTo(r * 2.4, 0);
+    ctx.lineTo(-r * 2.9, -r * 0.95);
+    ctx.lineTo(-r * 1.9, 0);
+    ctx.lineTo(-r * 2.9, r * 0.95);
+    ctx.closePath();
+    ctx.fill();
+
+    // Tilted golden star-ring
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.35, 0, r * 0.52, r * 1.28, Math.sin(time * 12) * 0.35, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 4-faceted prism crystal lance
+    ctx.fillStyle = p.color || '#9333ea';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.moveTo(r * 2.45, 0);
+    ctx.lineTo(0, -r * 0.88);
+    ctx.lineTo(-r * 1.65, 0);
+    ctx.lineTo(0, r * 0.88);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = p.accent || '#f042c8';
+    ctx.beginPath();
+    ctx.moveTo(r * 2.1, 0);
+    ctx.lineTo(0, -r * 0.44);
+    ctx.lineTo(-r * 1.1, 0);
+    ctx.lineTo(0, r * 0.44);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(r * 0.25, 0, r * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+  },
+
+  volcano_boulder(ctx, p, r, time) {
+    // 炎盾霸王龍 (combine_magmasaur secondary): spinning jagged volcanic lava-rock meteor!
+    ctx.rotate(p.angle || 0);
+    const flick = 0.85 + Math.sin(time * 34) * 0.2;
+    ctx.fillStyle = '#d9531e';
+    ctx.beginPath();
+    ctx.moveTo(-r * 3.0 * flick, 0);
+    ctx.lineTo(-r * 0.8, -r * 0.95);
+    ctx.lineTo(-r * 1.2, 0);
+    ctx.lineTo(-r * 0.8, r * 0.95);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.rotate(time * 11);
+    ctx.fillStyle = '#292524';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const rad = i % 2 === 0 ? r * 1.32 : r * 0.88;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing golden magma cracks
+    ctx.strokeStyle = p.accent || '#ffb703';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.75, -r * 0.35);
+    ctx.lineTo(0, 0);
+    ctx.lineTo(r * 0.75, -r * 0.4);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(r * 0.2, r * 0.8);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+  },
+
+  phoenix_plume(ctx, p, r, time) {
+    // 破空金鳳鷹 (combine_skyphoenix): blazing gold-rose sinuous phoenix fire-plume!
+    ctx.rotate(p.angle || 0);
+    const wave = Math.sin(time * 28 + (p.elapsed || 0) * 18) * r * 0.32;
+    // Trailing rose-gold flame ribbon
+    ctx.fillStyle = 'rgba(225, 29, 138, 0.42)';
+    ctx.beginPath();
+    ctx.moveTo(r * 2.2, 0);
+    ctx.quadraticCurveTo(0, -r * 1.35 + wave, -r * 2.9, -r * 0.65 - wave);
+    ctx.lineTo(-r * 1.8, 0);
+    ctx.lineTo(-r * 2.9, r * 0.65 + wave);
+    ctx.quadraticCurveTo(0, r * 1.35 - wave, r * 2.2, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Curved golden phoenix feather blade
+    ctx.fillStyle = p.color || '#f2b705';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.moveTo(r * 2.3, 0);
+    ctx.quadraticCurveTo(r * 0.6, -r * 1.05, -r * 1.9, -r * 0.45 + wave * 0.5);
+    ctx.quadraticCurveTo(-r * 0.9, 0, -r * 1.9, r * 0.45 - wave * 0.5);
+    ctx.quadraticCurveTo(r * 0.6, r * 1.05, r * 2.3, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = p.accent || '#e11d8a';
+    ctx.beginPath();
+    ctx.moveTo(r * 1.5, 0);
+    ctx.lineTo(-r * 0.9, -r * 0.36);
+    ctx.lineTo(-r * 0.4, 0);
+    ctx.lineTo(-r * 0.9, r * 0.36);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#fefce8';
+    ctx.beginPath();
+    ctx.arc(r * 0.65, 0, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  },
+
+  jade_rail_dart(ctx, p, r) {
+    // 翠翼狙擊龍 (combine_jadewyvern base attack): winged emerald dragon-scale EM spear dart!
+    ctx.rotate(p.angle || 0);
+    ctx.fillStyle = 'rgba(163, 230, 53, 0.35)';
+    roundRect(ctx, -r * 3.1, -r * 0.45, r * 5.2, r * 0.9, r * 0.45);
+    ctx.fill();
+
+    ctx.fillStyle = p.color || '#0f9d7a';
+    ctx.strokeStyle = '#052e16';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(r * 2.5, 0);
+    ctx.lineTo(r * 0.2, -r * 0.42);
+    ctx.lineTo(-r * 1.6, -r * 1.15);
+    ctx.lineTo(-r * 0.95, 0);
+    ctx.lineTo(-r * 1.6, r * 1.15);
+    ctx.lineTo(r * 0.2, r * 0.42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = p.accent || '#a3e635';
+    ctx.beginPath();
+    ctx.moveTo(r * 2.0, 0);
+    ctx.lineTo(-r * 0.7, -r * 0.28);
+    ctx.lineTo(-r * 0.7, r * 0.28);
+    ctx.closePath();
+    ctx.fill();
+  },
+
+  rex_jaw_bolt(ctx, p, r, time) {
+    // 霸龍砲鎧王 (combine_rexarmor primary): snapping neon-lime & amber T-Rex plasma jaw bite!
+    ctx.rotate(p.angle || 0);
+    const chomp = 0.2 + Math.abs(Math.sin(time * 26)) * 0.28;
+    ctx.fillStyle = 'rgba(168, 224, 36, 0.34)';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.65, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Upper & lower energy fangs snapping forward
+    for (const sign of [-1, 1]) {
+      ctx.save();
+      ctx.rotate(sign * chomp);
+      ctx.fillStyle = p.color || '#a8e024';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.4, sign * r * 0.15);
+      ctx.lineTo(r * 1.85, sign * r * 0.28);
+      ctx.lineTo(r * 1.1, sign * r * 0.92);
+      ctx.lineTo(r * 0.5, sign * r * 0.5);
+      ctx.lineTo(-r * 0.15, sign * r * 0.88);
+      ctx.lineTo(-r * 1.4, sign * r * 0.52);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Fiery amber throat core
+    ctx.fillStyle = p.accent || '#e85d04';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(-r * 0.25, 0, r * 0.52, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fefce8';
+    ctx.beginPath();
+    ctx.arc(-r * 0.18, 0, r * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+  },
+
+  dino_fang_missile(ctx, p, r, time) {
+    // 霸龍砲鎧王 (combine_rexarmor secondary): tusked amber-lime dino-claw siege warhead!
+    ctx.rotate(p.angle || 0);
+    const flicker = 0.85 + Math.sin(time * 38) * 0.2;
+    ctx.fillStyle = '#e85d04';
+    ctx.beginPath();
+    ctx.moveTo(-r * 2.9 * flicker, 0);
+    ctx.lineTo(-r * 1.0, -r * 0.82);
+    ctx.lineTo(-r * 1.0, r * 0.82);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#a8e024';
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.9 * flicker, 0);
+    ctx.lineTo(-r * 0.9, -r * 0.4);
+    ctx.lineTo(-r * 0.9, r * 0.4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Tusked armored body with twin forward fang-fins
+    ctx.fillStyle = p.color || '#e85d04';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(r * 2.05, 0);
+    ctx.lineTo(r * 0.55, -r * 0.86);
+    ctx.lineTo(r * 0.95, -r * 1.32);
+    ctx.lineTo(-r * 1.1, -r * 0.72);
+    ctx.lineTo(-r * 1.1, r * 0.72);
+    ctx.lineTo(r * 0.95, r * 1.32);
+    ctx.lineTo(r * 0.55, r * 0.86);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = p.accent || '#ffb703';
+    ctx.beginPath();
+    ctx.moveTo(r * 1.65, 0);
+    ctx.lineTo(-r * 0.45, -r * 0.44);
+    ctx.lineTo(-r * 0.45, r * 0.44);
+    ctx.closePath();
+    ctx.fill();
+  },
+
+  paladin_spear(ctx, p, r) {
+    // 天鷹重盾王 (combine_hawkpaladin): winged royal-blue & violet knight javelin with golden crossguard!
+    ctx.rotate(p.angle || 0);
+    // Spiraling cyan slipstream wake
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-r * 2.8, -r * 0.45);
+    ctx.quadraticCurveTo(-r * 1.2, r * 0.65, r * 0.4, -r * 0.3);
+    ctx.stroke();
+
+    // Violet energy shaft
+    ctx.fillStyle = p.accent || '#7c3aed';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.7;
+    roundRect(ctx, -r * 2.1, -r * 0.28, r * 2.8, r * 0.56, r * 0.24);
+    ctx.fill();
+    ctx.stroke();
+
+    // Golden eagle-wing crossguard
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(r * 0.55, 0);
+    ctx.lineTo(-r * 0.35, -r * 1.22);
+    ctx.lineTo(-r * 0.1, 0);
+    ctx.lineTo(-r * 0.35, r * 1.22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Sapphire diamond spearhead
+    ctx.fillStyle = p.color || '#0369a1';
+    ctx.beginPath();
+    ctx.moveTo(r * 2.65, 0);
+    ctx.lineTo(r * 0.45, -r * 0.65);
+    ctx.lineTo(r * 0.15, 0);
+    ctx.lineTo(r * 0.45, r * 0.65);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.moveTo(r * 2.15, 0);
+    ctx.lineTo(r * 0.6, -r * 0.26);
+    ctx.lineTo(r * 0.6, r * 0.26);
+    ctx.closePath();
+    ctx.fill();
   },
 
   plasma_orb(ctx, p, r, time) {
@@ -2296,35 +2863,118 @@ export class BattleRenderer {
     const diveP = kbZ <= 0 && u.diveAnim > 0 ? Math.sin(Math.min(1, u.diveAnim) * Math.PI) : 0;
     if (atkP > 0) {
       if (id === 'shield') {
-        offsetX = atkP * 16;
-        tilt = atkP * 0.1;
-        sx = 1 + atkP * 0.1;
+        if (u.form === 'beast') {
+          // Triceratops head-down horn charge ram!
+          offsetX = atkP * 20;
+          offsetY = atkP * 3;
+          tilt = atkP * 0.16;
+          sx = 1 + atkP * 0.13;
+          sy = 1 - atkP * 0.08;
+        } else {
+          // Heavy knight shield-brace thrust
+          offsetX = atkP * 16;
+          tilt = atkP * 0.09;
+          sx = 1 + atkP * 0.1;
+          sy = 1 - atkP * 0.06;
+        }
+      } else if (id === 'saber') {
+        // Deep forward samurai Iaido lunge
+        offsetX = atkP * 26;
+        tilt = atkP * 0.22;
+        sx = 1 + atkP * 0.13;
+      } else if (id === 'combine_aegisblade') {
+        // Heavy knight greatsword cleave (slight lift + bold forward swing)
+        offsetX = atkP * 21;
+        offsetY = -atkP * 7;
+        tilt = atkP * 0.16;
+        sx = 1 + atkP * 0.11;
+      } else if (id === 'combine_dragoon') {
+        // High-speed cavalry charge stomp + blade slash!
+        offsetX = atkP * 27;
+        offsetY = -Math.abs(Math.sin(atkP * Math.PI * 2)) * 5;
+        tilt = atkP * 0.19;
+        sx = 1 + atkP * 0.14;
         sy = 1 - atkP * 0.06;
-      } else if (id === 'saber' || id === 'combine_aegisblade' || id === 'combine_dragoon') {
-        offsetX = atkP * (id === 'saber' ? 24 : 20);
-        tilt = atkP * (id === 'saber' ? 0.2 : 0.15);
+      } else if (id === 'beam') {
+        if (u.form === 'beast') {
+          // Agile Velociraptor leap-snap!
+          offsetX = atkP * 10;
+          offsetY = -atkP * 7;
+          tilt = atkP * 0.11;
+          sx = 1 + atkP * 0.08;
+        } else {
+          // Braced sniper recoil
+          offsetX = -atkP * 9;
+          tilt = -atkP * 0.09;
+          sx = 1 - atkP * 0.05;
+          sy = 1 + atkP * 0.06;
+        }
+      } else if (id === 'combine_railcannon') {
+        // Heavy braced dual-cannon artillery recoil + squat
+        offsetX = -atkP * 14;
+        offsetY = atkP * 5;
+        tilt = -atkP * 0.12;
+        sx = 1 + atkP * 0.09;
+        sy = 1 - atkP * 0.09;
+      } else if (id === 'combine_rexarmor') {
+        // Forearm T-Rex jaw cannon thrust punch!
+        offsetX = atkP * 15;
+        tilt = atkP * 0.08;
         sx = 1 + atkP * 0.12;
-      } else if (id === 'beam' || id === 'combine_railcannon' || id === 'combine_rexarmor' || id === 'combine_jadewyvern') {
-        offsetX = -atkP * 9;
-        tilt = -atkP * 0.09;
-        sx = 1 - atkP * 0.05;
-        sy = 1 + atkP * 0.06;
-      } else if (id === 'falcon' || id === 'combine_skywing' || id === 'combine_skyphoenix' || id === 'combine_hawkpaladin') {
-        offsetX = atkP * 13 + diveP * 22;
-        offsetY = diveP * 18 - atkP * 4;
-        tilt = atkP * 0.14 + diveP * 0.2;
+        sy = 1 - atkP * 0.06;
+      } else if (id === 'combine_jadewyvern') {
+        // Skimming EM sniper snap-recoil + lean
+        offsetX = -atkP * 11;
+        offsetY = -atkP * 5;
+        tilt = -atkP * 0.11;
         sx = 1 + atkP * 0.08;
-      } else if (id === 'missile' || id === 'combine_magmasaur') {
-        offsetX = id === 'combine_magmasaur' ? atkP * 14 : -atkP * 11;
+      } else if (id === 'falcon') {
+        offsetX = atkP * 14 + diveP * 22;
+        offsetY = diveP * 18 - atkP * 5;
+        tilt = atkP * 0.15 + diveP * 0.2;
+        sx = 1 + atkP * 0.09;
+      } else if (id === 'combine_skywing') {
+        // Agile banking prism-wing sweep
+        offsetX = atkP * 12 + diveP * 18;
+        offsetY = -atkP * 9 + diveP * 14;
+        tilt = -atkP * 0.1 + diveP * 0.18;
+        sx = 1 + atkP * 0.1;
+      } else if (id === 'combine_skyphoenix') {
+        // Majestic wing-flap up-lift then swoop
+        offsetX = atkP * 16 + diveP * 24;
+        offsetY = -atkP * 13 + diveP * 20;
+        tilt = atkP * 0.14 + diveP * 0.22;
+        sx = 1 + atkP * 0.11;
+        sy = 1 + atkP * 0.06;
+      } else if (id === 'combine_hawkpaladin') {
+        // Aerial javelin lunge + deep dive thrust
+        offsetX = atkP * 18 + diveP * 26;
+        offsetY = atkP * 5 + diveP * 20;
+        tilt = atkP * 0.18 + diveP * 0.24;
+        sx = 1 + atkP * 0.11;
+      } else if (id === 'missile') {
+        offsetX = -atkP * 11;
         offsetY = atkP * 4;
-        tilt = id === 'combine_magmasaur' ? atkP * 0.08 : -atkP * 0.13;
+        tilt = -atkP * 0.13;
         sx = 1 + atkP * 0.11;
         sy = 1 - atkP * 0.09;
-      } else if (id === 'funnel' || id === 'ace') {
+      } else if (id === 'combine_magmasaur') {
+        // Heavy dino roar-arch & horn lunge
+        offsetX = atkP * 16;
+        offsetY = atkP * 4;
+        tilt = atkP * 0.12;
+        sx = 1 + atkP * 0.13;
+        sy = 1 - atkP * 0.08;
+      } else if (id === 'funnel') {
         offsetY = -atkP * 11;
-        if (id === 'ace') tilt = -atkP * 0.04;
-        sx = 1 + atkP * 0.08;
-        sy = 1 + atkP * 0.08;
+        tilt = u.form === 'beast' ? atkP * 0.1 : -atkP * 0.05;
+        sx = 1 + atkP * 0.09;
+        sy = 1 + atkP * 0.07;
+      } else if (id === 'ace') {
+        offsetY = -atkP * 13;
+        tilt = -atkP * 0.06;
+        sx = 1 + atkP * 0.1;
+        sy = 1 + atkP * 0.09;
       } else {
         offsetX = atkP * 11;
       }

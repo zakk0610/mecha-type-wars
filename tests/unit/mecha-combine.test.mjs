@@ -15,14 +15,22 @@ import {
 } from '../../src/data/gameData.js';
 import {
   createDefaultSave,
+  exportSaveCode,
+  importSaveCode,
   getCombinerReadiness,
+  getCombinerUnlockCost,
+  isCombinerPurchased,
   isCombinerUnlocked,
+  unlockCombinerWithGold,
   applyCombinerForms,
   getUnitCombiners,
   getUnitCombiner,
   evaluateAchievements,
 } from '../../src/engine/storage.js';
 import { BattleEngine } from '../../src/engine/battle.js';
+import { BattleEngine as PvzBattleEngine } from '../../src/pvz/battlePvz.js';
+import { STAGES as PVZ_STAGES } from '../../src/pvz/gameDataPvz.js';
+import { createDefaultSave as createDefaultPvzSave } from '../../src/pvz/storagePvz.js';
 
 function createMockRenderer() {
   return {
@@ -42,7 +50,11 @@ function createCallbacks() {
   };
 }
 
-function makeReadySave(members = [{ id: 'shield', form: 'humanoid' }, { id: 'saber', form: 'humanoid' }], lv = COMBINE_UNLOCK_LEVEL) {
+function makeReadySave(
+  members = [{ id: 'shield', form: 'humanoid' }, { id: 'saber', form: 'humanoid' }],
+  lv = COMBINE_UNLOCK_LEVEL,
+  { unlockAllCombiners = true, unlockedCombiners = null } = {}
+) {
   const save = createDefaultSave();
   const normalized = members.map((m) => (typeof m === 'string' ? { id: m, form: null } : m));
   const ids = normalized.map((m) => m.id);
@@ -51,6 +63,11 @@ function makeReadySave(members = [{ id: 'shield', form: 'humanoid' }, { id: 'sab
   for (const m of normalized) {
     save.unitLevels[m.id] = lv;
     if (m.form) save.unitForms[m.id] = m.form;
+  }
+  if (Array.isArray(unlockedCombiners)) {
+    save.unlockedCombiners = [...unlockedCombiners];
+  } else if (unlockAllCombiners) {
+    save.unlockedCombiners = MECHA_COMBINERS.map((c) => c.id);
   }
   save.settings.autoDeploy = false;
   save.settings.difficulty = 'starter';
@@ -76,6 +93,7 @@ test('all 9 tri-class combiners enforce strict form rules, Lv.5 unlock threshold
   for (const c of MECHA_COMBINERS) {
     assert.equal(c.members.length, 2, `${c.id} must combine 2 units`);
     assert.equal(c.unlockLevel, COMBINE_UNLOCK_LEVEL);
+    assert.ok(c.unlockGold >= 300, `${c.id} must define a gold purchase price >= 300`);
     assert.ok(c.scale >= 1.72, `${c.id} must have giant battlefield scale >= 1.72`);
     assert.ok(COMBINER_CLASS_MODS[c.fusionClass], `${c.id} must reference a valid fusionClass`);
     classCounts[c.fusionClass] += 1;
@@ -98,27 +116,59 @@ test('all 9 tri-class combiners enforce strict form rules, Lv.5 unlock threshold
   assert.deepEqual(classCounts, { human_human: 3, beast_beast: 3, beast_human: 3 });
 });
 
-test('getCombinerReadiness enforces Lv.5 + target forms, and applyCombinerForms / getUnitCombiners work cleanly', () => {
+test('getCombinerReadiness enforces Lv.5 + independent gold purchase per form + target forms, and applyCombinerForms / getUnitCombiners work cleanly', () => {
   const save = createDefaultSave();
   assert.equal(isCombinerUnlocked(save, 'combine_aegisblade'), false);
+  assert.equal(isCombinerPurchased(save, 'combine_aegisblade'), false);
 
-  // Only shield at Lv.5, saber not owned -> locked
+  // Only shield at Lv.5, saber not owned -> locked & cannot purchase
   save.unitLevels.shield = 5;
+  save.gold = 2000;
   assert.equal(isCombinerUnlocked(save, 'combine_aegisblade'), false);
+  assert.equal(unlockCombinerWithGold(save, 'combine_aegisblade'), false);
 
-  // Saber owned at Lv.4 -> still locked
+  // Saber owned at Lv.4 -> still locked & cannot purchase
   save.unlockedUnits.push('saber');
   save.unitLevels.saber = 4;
   assert.equal(isCombinerUnlocked(save, 'combine_aegisblade'), false);
+  assert.equal(unlockCombinerWithGold(save, 'combine_aegisblade'), false);
 
-  // Both Lv.5, saber not yet in deck -> unlocked=true, allInDeck=false, ready=false
+  // Both Lv.5, NOT YET PURCHASED -> membersMetLevel=true, canPurchase=true, unlocked=false!
   save.unitLevels.saber = 5;
+  const unbought = getCombinerReadiness(save, 'combine_aegisblade');
+  assert.equal(unbought.membersMetLevel, true);
+  assert.equal(unbought.purchased, false);
+  assert.equal(unbought.canPurchase, true);
+  assert.equal(unbought.unlocked, false);
+  assert.equal(unbought.ready, false);
+
+  // Insufficient gold -> purchase fails cleanly
+  const aegisCost = getCombinerUnlockCost('combine_aegisblade');
+  save.gold = aegisCost - 10;
+  assert.equal(unlockCombinerWithGold(save, 'combine_aegisblade'), false);
+  assert.equal(save.gold, aegisCost - 10);
+
+  // Enough gold -> purchase succeeds, deducts exact gold, prevents double-purchase
+  save.gold = aegisCost + 50;
+  assert.equal(unlockCombinerWithGold(save, 'combine_aegisblade'), true);
+  assert.equal(save.gold, 50);
+  assert.equal(isCombinerPurchased(save, 'combine_aegisblade'), true);
+  assert.equal(unlockCombinerWithGold(save, 'combine_aegisblade'), false);
+
+  // Different form combiner of the SAME pair (shield[B] + saber[H] -> combine_dragoon) is STILL UNPURCHASED!
+  const dragoonInfo = getCombinerReadiness(save, 'combine_dragoon');
+  assert.equal(dragoonInfo.membersMetLevel, true);
+  assert.equal(dragoonInfo.purchased, false);
+  assert.equal(dragoonInfo.canPurchase, true);
+  assert.equal(dragoonInfo.unlocked, false);
+
+  // Purchased & Lv.5, saber not yet in deck -> unlocked=true, allInDeck=false, ready=false
   const benchInfo = getCombinerReadiness(save, 'combine_aegisblade');
   assert.equal(benchInfo.unlocked, true);
   assert.equal(benchInfo.allInDeck, false);
   assert.equal(benchInfo.ready, false);
 
-  // Both Lv.5 and in deck with humanoid forms -> ready=true
+  // Both Lv.5, purchased, and in deck with humanoid forms -> ready=true
   save.deck.push('saber');
   const readyInfo = getCombinerReadiness(save, 'combine_aegisblade');
   assert.equal(readyInfo.unlocked, true);
@@ -128,11 +178,16 @@ test('getCombinerReadiness enforces Lv.5 + target forms, and applyCombinerForms 
   assert.equal(readyInfo.ready, true);
   assert.equal(readyInfo.level, 5);
 
-  // Railcannon requires missile(humanoid) + beam(humanoid): default missile is beast -> needsFormSwitch=true!
+  // Same-pair alternate form combiners: beam + missile -> Railcannon (H+H) vs Rexarmor (H+B) must be bought separately!
   save.unlockedUnits.push('missile');
   save.deck.push('missile');
   save.unitLevels.beam = 5;
   save.unitLevels.missile = 5;
+  save.gold = 2000;
+  assert.equal(unlockCombinerWithGold(save, 'combine_railcannon'), true);
+  assert.equal(isCombinerUnlocked(save, 'combine_railcannon'), true);
+  assert.equal(isCombinerUnlocked(save, 'combine_rexarmor'), false, 'Buying Railcannon must NOT unlock Rexarmor (different form)');
+
   const railBefore = getCombinerReadiness(save, 'combine_railcannon');
   assert.equal(railBefore.unlocked, true);
   assert.equal(railBefore.allInDeck, true);
@@ -140,7 +195,8 @@ test('getCombinerReadiness enforces Lv.5 + target forms, and applyCombinerForms 
   assert.equal(railBefore.needsFormSwitch, true);
   assert.equal(railBefore.ready, false);
 
-  // Meanwhile Rexarmor (beam[H] + missile[B]) is IMMEDIATELY ready with default forms!
+  // Buy Rexarmor separately -> immediately ready with default forms (beam[H] + missile[B])!
+  assert.equal(unlockCombinerWithGold(save, 'combine_rexarmor'), true);
   const rexInfo = getCombinerReadiness(save, 'combine_rexarmor');
   assert.equal(rexInfo.ready, true);
 
@@ -149,12 +205,47 @@ test('getCombinerReadiness enforces Lv.5 + target forms, and applyCombinerForms 
   assert.equal(save.unitForms.missile, 'humanoid');
   assert.equal(getCombinerReadiness(save, 'combine_railcannon').ready, true);
 
+  // Save export/import preserves valid unlockedCombiners and strips invalid/duplicate entries
+  save.unlockedCombiners.push('combine_aegisblade', 'not_a_real_combiner');
+  const reimported = importSaveCode(exportSaveCode(save));
+  assert.deepEqual(reimported.unlockedCombiners, ['combine_aegisblade', 'combine_railcannon', 'combine_rexarmor']);
+
   // Form-filtered getUnitCombiners & backward-compatible getUnitCombiner
   const shieldHumIds = getUnitCombiners('shield', 'humanoid').map((c) => c.id).sort();
   const shieldBeastIds = getUnitCombiners('shield', 'beast').map((c) => c.id).sort();
   assert.deepEqual(shieldHumIds, ['combine_aegisblade', 'combine_hawkpaladin']);
   assert.deepEqual(shieldBeastIds, ['combine_dragoon', 'combine_magmasaur']);
   assert.equal(getUnitCombiner('shield', 'humanoid').id, 'combine_aegisblade');
+});
+
+test('battle combine offer is blocked when combiner (or its alternate form) has not been purchased with gold', () => {
+  // Lv.5 shield(H) + saber(H) on field, zero combiners purchased -> NO combine offer!
+  const unboughtSave = makeReadySave(
+    [{ id: 'shield', form: 'humanoid' }, { id: 'saber', form: 'humanoid' }],
+    5,
+    { unlockAllCombiners: false, unlockedCombiners: [] }
+  );
+  const eng = new BattleEngine(STAGES[0], unboughtSave, createMockRenderer(), createCallbacks());
+  eng.running = true;
+  eng.energy = 500;
+  eng.deployCard(eng.cards.findIndex((c) => c.def.id === 'shield'), true);
+  eng.deployCard(eng.cards.findIndex((c) => c.def.id === 'saber'), true);
+  eng.updateAllyCombineOffer();
+  assert.equal(eng.combineOffer, null, 'Unpurchased combiner must NOT spawn a golden combine offer');
+
+  // Buying humanoid combine_aegisblade does NOT allow beast+humanoid combine_dragoon to trigger!
+  const altFormSave = makeReadySave(
+    [{ id: 'shield', form: 'beast' }, { id: 'saber', form: 'humanoid' }],
+    5,
+    { unlockAllCombiners: false, unlockedCombiners: ['combine_aegisblade'] }
+  );
+  const altEng = new BattleEngine(STAGES[0], altFormSave, createMockRenderer(), createCallbacks());
+  altEng.running = true;
+  altEng.energy = 500;
+  altEng.deployCard(altEng.cards.findIndex((c) => c.def.id === 'shield'), true);
+  altEng.deployCard(altEng.cards.findIndex((c) => c.def.id === 'saber'), true);
+  altEng.updateAllyCombineOffer();
+  assert.equal(altEng.combineOffer, null, 'Purchasing Aegisblade must NOT allow unpurchased Dragoon to trigger');
 });
 
 test('golden combine prompt spawns with zero prefix collision, completes 1.1s fusion, frees unit caps, and enforces cooldown', () => {
@@ -381,4 +472,192 @@ test('combiner achievements unlock for first summon and titan boss takedown', ()
   const ids = new Set(unlocked.map((a) => a.id));
   assert.ok(ids.has('combine_first'), 'combine_first achievement must unlock');
   assert.ok(ids.has('combine_clash'), 'combine_clash achievement must unlock');
+});
+
+test('all 7 standard mechas (including alternate forms) and all 9 combiners emit unique, non-duplicated projectile/slash/beam effects', () => {
+  const rendererSrc = fs.readFileSync(path.resolve('src/engine/renderer.js'), 'utf8');
+  const vfxSrc = fs.readFileSync(path.resolve('src/engine/vfxRenderer.js'), 'utf8');
+  assert.equal(/shadowBlur\s*=/.test(rendererSrc), false, 'renderer.js must never use shadowBlur');
+  assert.equal(/shadowBlur\s*=/.test(vfxSrc), false, 'vfxRenderer.js must never use shadowBlur');
+
+  // 1. Standard 7 mechas + 5 alternate forms = 12 distinct primary attack effects
+  const standardCases = [
+    { id: 'shield', form: 'humanoid', expected: 'slash:shield_bash' },
+    { id: 'shield', form: 'beast', expected: 'slash:horn_gore' },
+    { id: 'beam', form: 'humanoid', expected: 'proj:pulse_bolt' },
+    { id: 'beam', form: 'beast', expected: 'proj:raptor_dart' },
+    { id: 'falcon', form: 'beast', expected: 'proj:sky_feather' },
+    { id: 'falcon', form: 'humanoid', expected: 'proj:sonic_arrow' },
+    { id: 'missile', form: 'beast', expected: 'proj:rocket' },
+    { id: 'missile', form: 'humanoid', expected: 'proj:buster_missile' },
+    { id: 'saber', form: 'humanoid', expected: 'slash:cross_slash' },
+    { id: 'funnel', form: 'humanoid', expected: 'proj:plasma_orb' },
+    { id: 'funnel', form: 'beast', expected: 'proj:astral_plume' },
+    { id: 'ace', form: 'humanoid', expected: 'proj:star_nova' },
+  ];
+
+  const seenEffects = new Set();
+  for (const tc of standardCases) {
+    const save = makeReadySave([{ id: tc.id, form: tc.form }], 5);
+    const eng = new BattleEngine(STAGES[0], save, createMockRenderer(), createCallbacks());
+    eng.running = true;
+    eng.reactorTimer = 6.0;
+    const card = eng.cards.find((c) => c.def.id === tc.id);
+    const ally = eng.spawnAlly(card);
+    ally.x = 220;
+    const enemy = eng.spawnEnemy('cube');
+    enemy.x = 260;
+    eng.projectiles = [];
+    eng.slashes = [];
+    eng.beams = [];
+
+    eng.performAllyAttack(ally, enemy);
+    const emitted = [
+      ...eng.projectiles.map((p) => `proj:${p.kind}`),
+      ...eng.slashes.map((s) => `slash:${s.kind}`),
+      ...eng.beams.filter((b) => b.kind).map((b) => `beam:${b.kind}`),
+    ];
+    assert.ok(
+      emitted.includes(tc.expected),
+      `${tc.id}(${tc.form}) must emit ${tc.expected}, got [${emitted.join(', ')}]`
+    );
+    assert.equal(seenEffects.has(tc.expected), false, `Duplicate primary attack effect ${tc.expected}`);
+    seenEffects.add(tc.expected);
+  }
+
+  // 2. All 9 combiners emit their own exclusive projectiles/slashes/beams (zero overlap with standard mechas or each other!)
+  const combinerExpectations = {
+    combine_aegisblade: { range: 55, required: ['slash:aegis_cleave'] },
+    combine_railcannon: { range: 200, required: ['proj:rail_slug', 'proj:cluster_warhead'] },
+    combine_skywing: { range: 180, required: ['proj:prism_dart'] },
+    combine_magmasaur: { range: 160, required: ['proj:magma_shell', 'proj:volcano_boulder'], closeRequired: ['slash:tri_horn_crush'] },
+    combine_skyphoenix: { range: 180, required: ['proj:phoenix_plume'] },
+    combine_jadewyvern: { range: 200, required: ['beam:jade_rail'], closeRequired: ['slash:wyvern_tail_whip'], baseRequired: ['proj:jade_rail_dart'] },
+    combine_dragoon: { range: 55, required: ['slash:dragon_horn_thrust', 'slash:samurai_crescent'] },
+    combine_rexarmor: { range: 180, required: ['proj:rex_jaw_bolt', 'proj:dino_fang_missile'] },
+    combine_hawkpaladin: { range: 160, required: ['proj:paladin_spear'], thirdHitRequired: ['slash:thunder_lance'] },
+  };
+
+  for (const c of MECHA_COMBINERS) {
+    const exp = combinerExpectations[c.id];
+    assert.ok(exp, `Missing attack expectation for ${c.id}`);
+    const save = makeReadySave(c.members, 5);
+    const eng = new BattleEngine(STAGES[0], save, createMockRenderer(), createCallbacks());
+    eng.running = true;
+    eng.energy = 500;
+    eng.reactorTimer = 6.0;
+    for (const m of c.members) {
+      eng.deployCard(eng.cards.findIndex((card) => card.def.id === m.id), true);
+    }
+    const combiner = completeCombineFlow(eng);
+    assert.equal(combiner.typeId, c.id);
+    combiner.x = 240;
+
+    const target = eng.spawnEnemy('cube');
+    target.x = combiner.x + exp.range;
+    eng.projectiles = [];
+    eng.slashes = [];
+    eng.beams = [];
+    eng.performAllyAttack(combiner, target);
+
+    const emitted = [
+      ...eng.projectiles.map((p) => `proj:${p.kind}`),
+      ...eng.slashes.map((s) => `slash:${s.kind}`),
+      ...eng.beams.filter((b) => b.kind).map((b) => `beam:${b.kind}`),
+    ];
+    for (const req of exp.required) {
+      assert.ok(emitted.includes(req), `${c.id} must emit ${req}, got [${emitted.join(', ')}]`);
+      assert.equal(seenEffects.has(req), false, `Combiner ${c.id} effect ${req} must be unique across all mechas`);
+      seenEffects.add(req);
+    }
+
+    if (exp.closeRequired) {
+      const closeTarget = eng.spawnEnemy('cube');
+      closeTarget.x = combiner.x + 50;
+      eng.projectiles = [];
+      eng.slashes = [];
+      eng.performAllyAttack(combiner, closeTarget);
+      const closeEmitted = eng.slashes.map((s) => `slash:${s.kind}`);
+      for (const req of exp.closeRequired) {
+        assert.ok(closeEmitted.includes(req), `${c.id} close attack must emit ${req}`);
+        assert.equal(seenEffects.has(req), false, `Combiner ${c.id} close effect ${req} must be unique`);
+        seenEffects.add(req);
+      }
+    }
+
+    if (exp.baseRequired) {
+      eng.projectiles = [];
+      eng.performAllyBaseAttack(combiner);
+      const baseEmitted = eng.projectiles.map((p) => `proj:${p.kind}`);
+      for (const req of exp.baseRequired) {
+        assert.ok(baseEmitted.includes(req), `${c.id} base attack must emit ${req}`);
+        assert.equal(seenEffects.has(req), false, `Combiner ${c.id} base effect ${req} must be unique`);
+        seenEffects.add(req);
+      }
+    }
+
+    if (exp.thirdHitRequired) {
+      combiner.attackCount = 2;
+      eng.slashes = [];
+      eng.performAllyAttack(combiner, target);
+      const thirdEmitted = eng.slashes.map((s) => `slash:${s.kind}`);
+      for (const req of exp.thirdHitRequired) {
+        assert.ok(thirdEmitted.includes(req), `${c.id} 3rd-hit attack must emit ${req}`);
+        assert.equal(seenEffects.has(req), false, `Combiner ${c.id} 3rd-hit effect ${req} must be unique`);
+        seenEffects.add(req);
+      }
+    }
+  }
+
+  // Verify every emitted projectile drawer exists in renderer.js and every slash/beam kind exists in vfxRenderer.js
+  for (const eff of seenEffects) {
+    const [cat, kind] = eff.split(':');
+    if (cat === 'proj') {
+      assert.ok(rendererSrc.includes(`${kind}(ctx,`), `Missing PROJECTILE_DRAWERS.${kind} in renderer.js`);
+    } else if (cat === 'slash') {
+      assert.ok(vfxSrc.includes(`sl.kind === '${kind}'`), `Missing drawSlash branch for ${kind} in vfxRenderer.js`);
+    } else if (cat === 'beam') {
+      assert.ok(vfxSrc.includes(`kind === '${kind}'`), `Missing drawBeam branch for ${kind} in vfxRenderer.js`);
+    }
+  }
+});
+
+test('PvZ dual-form mechas emit distinct form-specific projectiles and slashes', () => {
+  const pvzCases = [
+    { id: 'shield', form: 'beast', expected: 'slash:horn_gore' },
+    { id: 'beam', form: 'beast', expected: 'proj:raptor_dart' },
+    { id: 'missile', form: 'humanoid', expected: 'proj:buster_missile' },
+    { id: 'funnel', form: 'beast', expected: 'proj:astral_plume' },
+  ];
+
+  for (const tc of pvzCases) {
+    const save = createDefaultPvzSave();
+    save.unlockedUnits = [...new Set([...save.unlockedUnits, tc.id])];
+    save.deck = [...new Set([...save.deck, tc.id])].slice(0, 5);
+    save.unitLevels[tc.id] = 5;
+    save.unitForms[tc.id] = tc.form;
+
+    const eng = new PvzBattleEngine(PVZ_STAGES[0], save, { render() {} }, {
+      onHudUpdate() {},
+      onExpGain() {},
+      onKeyFeedback() {},
+      onBattleEnd() {},
+    });
+    eng.running = true;
+    eng.energy = 500;
+    const cardIdx = eng.cards.findIndex((c) => c.def.id === tc.id);
+    assert.ok(eng.placeMechaAt(1, 2, cardIdx));
+    const mecha = eng.grid[1][2];
+    const enemy = eng.spawnEnemy('cube', 1);
+    enemy.x = 3.2;
+    eng.projectiles = [];
+    eng.slashes = [];
+
+    eng.performMechaPassiveAction(mecha, enemy);
+    const emitted = [
+      ...eng.projectiles.map((p) => `proj:${p.kind}`),
+      ...eng.slashes.map((s) => `slash:${s.kind}`),
+    ];
+    assert.ok(emitted.includes(tc.expected), `PvZ ${tc.id}(${tc.form}) must emit ${tc.expected}, got [${emitted.join(', ')}]`);
+  }
 });

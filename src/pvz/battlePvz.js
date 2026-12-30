@@ -1193,25 +1193,27 @@ export class BattleEngine {
     m.attackAnim = 0.34;
     if (id === 'shield') {
       this.playCombatSfx('shield');
-      this.muzzleFlashes.push({ x: m.x + 0.42, lane: m.lane, color: '#0284c7', accent: '#ff9f1c', radius: 22, life: 0.2, maxLife: 0.2 });
-      this.slashes.push({ kind: 'shield_bash', x: m.x + 0.48, lane: m.lane, color: '#0284c7', accent: '#ff9f1c', life: 0.28, maxLife: 0.28, scale: 1.25 });
+      const isBeast = m.form === 'beast';
+      this.muzzleFlashes.push({ x: m.x + 0.42, lane: m.lane, color: isBeast ? '#ff9f1c' : '#0284c7', accent: '#ff9f1c', radius: 22, life: 0.2, maxLife: 0.2 });
+      this.slashes.push({ kind: isBeast ? 'horn_gore' : 'shield_bash', x: m.x + 0.48, lane: m.lane, color: '#0284c7', accent: '#ff9f1c', life: 0.28, maxLife: 0.28, scale: isBeast ? 1.35 : 1.25 });
       this.applyPassiveChip(target, m.atk);
       if (m.lv >= 10) {
         target.slowTimer = Math.max(target.slowTimer, 1.0);
       }
     } else if (id === 'beam') {
       this.playCombatSfx('laser');
+      const isBeast = m.form === 'beast';
       this.muzzleFlashes.push({ x: m.x + 0.38, lane: m.lane, color: '#4ade80', accent: '#fef08a', radius: 18, life: 0.18, maxLife: 0.18 });
       const dist = Math.max(0.5, target.x - m.x);
       this.projectiles.push({
-        kind: 'plasma_bolt',
+        kind: isBeast ? 'raptor_dart' : 'plasma_bolt',
         fromX: m.x + 0.35,
         fromLane: m.lane,
         toX: target.x,
         toLane: target.lane,
         t: 0,
         duration: Math.max(0.22, Math.min(0.48, dist * 0.085)),
-        arc: 0,
+        arc: isBeast ? 0.12 : 0,
         color: '#22c55e',
         accent: '#bef264',
         dmg: m.lv >= 5 ? Math.round(m.atk * 1.5) : m.atk,
@@ -1221,16 +1223,17 @@ export class BattleEngine {
         applyAim: true,
       });
     } else if (id === 'missile') {
-      this.muzzleFlashes.push({ x: m.x + 0.28, lane: m.lane, color: '#f97316', accent: '#ff4d1a', radius: 22, life: 0.22, maxLife: 0.22 });
+      const isHumanoid = m.form === 'humanoid';
+      this.muzzleFlashes.push({ x: m.x + 0.28, lane: m.lane, color: isHumanoid ? '#38bdf8' : '#f97316', accent: '#ff4d1a', radius: 22, life: 0.22, maxLife: 0.22 });
       this.projectiles.push({
-        kind: 'missile',
+        kind: isHumanoid ? 'buster_missile' : 'missile',
         fromX: m.x + 0.25,
         fromLane: m.lane,
         toX: target.x,
         toLane: target.lane,
         t: 0,
         duration: 0.46,
-        arc: 0.72,
+        arc: isHumanoid ? 0.56 : 0.72,
         color: '#f97316',
         accent: '#ff4d1a',
         dmg: m.atk,
@@ -1249,7 +1252,8 @@ export class BattleEngine {
       }
     } else if (id === 'funnel') {
       this.playCombatSfx('laser');
-      this.muzzleFlashes.push({ x: m.x + 0.3, lane: m.lane, color: '#c026d3', accent: '#f472b6', radius: 20, life: 0.22, maxLife: 0.22 });
+      const isBeast = m.form === 'beast';
+      this.muzzleFlashes.push({ x: m.x + 0.3, lane: m.lane, color: isBeast ? '#fde047' : '#c026d3', accent: '#f472b6', radius: 20, life: 0.22, maxLife: 0.22 });
       const targets = [target];
       if (m.lv >= 5) {
         const second = this.enemies.find((e) => e.hp > 0 && e.uid !== target.uid && e.x < this.cols);
@@ -1258,14 +1262,14 @@ export class BattleEngine {
       for (const t of targets) {
         const dist = Math.hypot(t.x - m.x, t.lane - m.lane);
         this.projectiles.push({
-          kind: 'funnel_orb',
+          kind: isBeast ? 'astral_plume' : 'funnel_orb',
           fromX: m.x + 0.25,
           fromLane: m.lane,
           toX: t.x,
           toLane: t.lane,
           t: 0,
           duration: Math.max(0.2, Math.min(0.42, dist * 0.08)),
-          arc: 0.24,
+          arc: isBeast ? 0.18 : 0.24,
           color: '#c026d3',
           accent: '#f472b6',
           dmg: m.atk,
@@ -1929,37 +1933,44 @@ export class BattleEngine {
     for (const p of this.projectiles) {
       p.t += dt / p.duration;
       // Leave visible smoke/spark trails for flying rockets & blasts
-      if ((p.kind === 'missile' || p.kind === 'star_blast') && p.t < 1 && Math.random() < 0.65) {
+      if ((p.kind === 'missile' || p.kind === 'buster_missile' || p.kind === 'star_blast') && p.t < 1 && Math.random() < 0.65) {
         const cx = p.fromX + (p.toX - p.fromX) * p.t;
         const cl = p.fromLane + (p.toLane - p.fromLane) * p.t;
         this.spawnParticles(cx, cl, p.accent || '#fde047', 1);
       }
 
       if (p.t >= 1) {
-        if (p.kind === 'missile') {
+        if (p.kind === 'missile' || p.kind === 'buster_missile') {
           this.playCombatSfx('explosion');
           this.shockwaves.push({
             x: p.toX,
             lane: p.toLane,
             radius: 12,
             maxRadius: p.passive ? 64 : 96,
-            color: '#ff4d1a',
+            color: p.kind === 'buster_missile' ? '#38bdf8' : '#ff4d1a',
             life: 0.32,
             maxLife: 0.32,
           });
           this.spawnParticles(p.toX, p.toLane, '#f97316', p.passive ? 12 : 20);
           for (const e of this.enemies) {
-            if (e.hp <= 0) continue;
-            if (this.enemyCoversLane(e, p.toLane, 1) && Math.abs(e.x - p.toX) <= 1.55) {
-              if (p.passive) {
-                this.applyPassiveChip(e, p.dmg);
-                if (p.applyBurn) e.burnMark = Math.max(e.burnMark, 6.5);
-              } else {
-                this.damageEnemyDirect(e, p.dmg, '#ff4d1a', { breakArmor: true, kbCols: p.kbCols || 0.4 });
+            if (e.hp > 0) {
+              if (this.enemyCoversLane(e, p.toLane, 1) && Math.abs(e.x - p.toX) <= 1.55) {
+                if (p.passive) {
+                  this.applyPassiveChip(e, p.dmg);
+                  if (p.applyBurn) e.burnMark = Math.max(e.burnMark, 6.5);
+                } else {
+                  this.damageEnemyDirect(e, p.dmg, '#ff4d1a', { breakArmor: true, kbCols: p.kbCols || 0.4 });
+                }
               }
             }
           }
-        } else if (p.kind === 'plasma_bolt' || p.kind === 'funnel_orb' || p.kind === 'star_blast') {
+        } else if (
+          p.kind === 'plasma_bolt' ||
+          p.kind === 'raptor_dart' ||
+          p.kind === 'funnel_orb' ||
+          p.kind === 'astral_plume' ||
+          p.kind === 'star_blast'
+        ) {
           const hit =
             this.enemies.find((e) => e.hp > 0 && e.uid === p.targetUid) ||
             this.enemies.find((e) => e.hp > 0 && this.enemyCoversLane(e, p.toLane, 0) && Math.abs(e.x - p.toX) <= 1.2);
@@ -2447,7 +2458,7 @@ export class BattleEngine {
       } else if (id === 'missile') {
         // Blazing 3x3 cross-lane heavy bombardment!
         this.projectiles.push({
-          kind: 'missile',
+          kind: m.form === 'humanoid' ? 'buster_missile' : 'missile',
           fromX: m.x + 0.2,
           fromLane: lane,
           toX: primaryEnemy.x,

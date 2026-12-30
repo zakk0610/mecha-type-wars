@@ -78,6 +78,7 @@ import {
   getCombinerReadiness,
   getUnitCombiners,
   applyCombinerForms,
+  unlockCombinerWithGold,
   syncStageUnlocks,
   getUnitUnlockCost,
   unlockUnitWithGold,
@@ -1632,7 +1633,7 @@ function renderHangarTab(container) {
               const items = MECHA_COMBINERS.filter((c) => (c.fusionClass || 'human_human') === tab.id);
               const hasActive = items.some((c) => {
                 const st = getCombinerReadiness(save, c);
-                return st.ready || st.needsFormSwitch;
+                return st.ready || st.needsFormSwitch || (st.canPurchase && save.gold >= st.unlockCost);
               });
               const isSelected = combineFilter === tab.id;
               return `
@@ -1655,14 +1656,16 @@ function renderHangarTab(container) {
             ? 'is-ready'
             : info.needsFormSwitch
               ? 'is-switch'
-              : info.unlocked
-                ? 'is-bench'
-                : 'is-locked';
+              : info.canPurchase
+                ? 'is-buyable'
+                : info.unlocked
+                  ? 'is-bench'
+                  : 'is-locked';
           const statusText = info.ready
             ? '戰場打字召喚'
             : info.unlocked
               ? '兩機上場即可合體'
-              : `兩機達 ${info.reqLevel} 級解鎖`;
+              : `兩機達 ${info.reqLevel} 級可購買`;
           return `
             <div class="combine-card ${statusCls}" style="--unit-accent:${c.color};">
               <div class="combine-card-head">
@@ -1696,12 +1699,15 @@ function renderHangarTab(container) {
                       `;
                     }).join('')}
                   </div>
-                  ${info.needsFormSwitch
-                    ? `<button type="button" class="combine-switch-btn ui-inline" data-apply-combine-forms="${c.id}"><span>🔄 切換形態</span></button>`
-                    : `<div class="combine-status-pill ${statusCls} ui-inline">
-                        ${info.ready ? uiIcon('sparkle', { size: 13 }) : info.unlocked ? uiIcon('warn', { size: 13 }) : uiIcon('lock', { size: 13 })}
-                        <span>${statusText}</span>
-                      </div>`
+                  ${info.canPurchase
+                    ? `<button type="button" class="btn-gold combine-buy-btn ui-inline ui-inline-center" data-unlock-combiner="${c.id}" ${save.gold < info.unlockCost ? 'disabled' : ''} style="${save.gold < info.unlockCost ? 'opacity:0.48;cursor:not-allowed;' : ''}">${uiIcon('gold', { size: 14 })}<span>${info.unlockCost} 購買合體</span></button>`
+                    : info.needsFormSwitch
+                      ? `<button type="button" class="combine-switch-btn ui-inline" data-apply-combine-forms="${c.id}"><span>🔄 切換形態</span></button>`
+                      : `<div class="combine-status-pill ${statusCls} ui-inline">
+                          ${info.ready ? uiIcon('sparkle', { size: 13 }) : info.unlocked ? uiIcon('warn', { size: 13 }) : uiIcon('lock', { size: 13 })}
+                          <span>${statusText}</span>
+                          ${!info.membersMetLevel ? `<span class="combine-cost-tag ui-inline">・${uiIcon('gold', { size: 12 })}<span>${info.unlockCost}</span></span>` : ''}
+                        </div>`
                   }
                 </div>
               </div>
@@ -1719,6 +1725,17 @@ function renderHangarTab(container) {
       combineFilter = next;
       sound.keyHit(3);
       renderHangarTab(container);
+    };
+  });
+
+  container.querySelectorAll('[data-unlock-combiner]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      if (unlockCombinerWithGold(save, b.dataset.unlockCombiner)) {
+        sound.summon(true);
+        checkAndNotifyAchievements();
+        saveAndRender();
+      }
     };
   });
 
@@ -1765,8 +1782,9 @@ function renderHangarTab(container) {
       showInfoModal({
         title: '✨ 機甲合體',
         accent: '#facc15',
-        summary: `把兩台合體搭檔升到 ${COMBINE_UNLOCK_LEVEL} 級、切好對應形態並編進同一個陣容，就能在戰場合體！`,
+        summary: `把兩台合體搭檔升到 ${COMBINE_UNLOCK_LEVEL} 級並花金幣購買合體，切好形態編進陣容，就能在戰場合體！`,
         items: [
+          { label: '🪙 分開購買', text: '每種合體（包含不同形態組合）都需達 5 級後各自用金幣購買解鎖。', state: 'accent' },
           { label: '🤖 人型合體', text: '兩台人型機甲合體成超強人型戰神，攻守兼備、格擋穩固。', state: 'active' },
           { label: '🐾 雙獸合體', text: '兩台獸型機甲合體成巨大神獸，血厚攻猛、重擊破甲。', state: 'active' },
           { label: '⚡ 人獸合體', text: '獸型搭檔與人型機甲合體成騎乘或野獸武裝，機動靈活、連攜出招。', state: 'active' },
@@ -1789,16 +1807,22 @@ function renderHangarTab(container) {
         ? '✨ 已就緒'
         : info.needsFormSwitch
           ? '🔄 需切換形態'
-          : info.unlocked
-            ? '⚠️ 需同隊上場'
-            : `🔒 需 ${info.reqLevel} 級`;
+          : info.canPurchase
+            ? `🪙 ${info.unlockCost} 金幣購買`
+            : info.unlocked
+              ? '⚠️ 需同隊上場'
+              : `🔒 需 ${info.reqLevel} 級`;
       showInfoModal({
         title: c.name,
         badge: modalBadge,
         accent: c.color,
         summary: c.desc,
         items: [
-          { label: '🤝 合體搭檔', text: `${partnerNames}（兩台皆達 ${info.reqLevel} 級）`, state: info.unlocked ? 'active' : 'locked' },
+          {
+            label: '🤝 合體條件',
+            text: `${partnerNames}皆達 ${info.reqLevel} 級，並花 ${info.unlockCost} 金幣購買此合體`,
+            state: info.unlocked ? 'active' : 'locked',
+          },
           { label: `⚡ 合體特技・${c.signatureName}`, text: c.signatureDesc, state: 'accent' },
           ...info.members.map((m) => {
             const curLabel = m.currentForm === 'beast' ? '獸型' : '人型';
@@ -1813,6 +1837,7 @@ function renderHangarTab(container) {
             };
           }),
         ],
+        note: info.purchased ? '' : `${info.unlockCost} 金幣購買解鎖（每種形態合體各自購買）`,
       });
     };
   });
@@ -1912,7 +1937,9 @@ function renderHangarTab(container) {
         const partnerFormLabel = partner?.requiredForm === 'beast' ? '獸型' : '人型';
         modalItems.push({
           label: `${cInfo.unlocked ? '✨' : '🔒'} 機甲合體・${combiner.name}`,
-          text: `與${partner?.name || ''}（${partnerFormLabel}）都達 ${combiner.unlockLevel} 級可於戰場合體`,
+          text: cInfo.unlocked
+            ? `與${partner?.name || ''}（${partnerFormLabel}）同隊即可於戰場合體`
+            : `與${partner?.name || ''}（${partnerFormLabel}）達 ${combiner.unlockLevel} 級並花 ${cInfo.unlockCost} 金幣購買`,
           state: cInfo.unlocked ? 'active' : 'locked',
         });
       }
