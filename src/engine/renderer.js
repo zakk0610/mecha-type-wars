@@ -586,6 +586,8 @@ const STAGE_THEMES = {
   port: { skyTop: '#0284c7', skyBot: '#bae6fd', hill: '#94a3b8', ground: '#475569', lane: '#cbd5e1', border: '#0ea5e9' },
   fortress: { skyTop: '#312e81', skyBot: '#6d28d9', hill: '#4c1d95', ground: '#475569', lane: '#64748b', border: '#f43f5e' },
   shrine: { skyTop: '#1e1b4b', skyBot: '#4338ca', hill: '#312e81', ground: '#475569', lane: '#94a3b8', border: '#dc2626' },
+  sanctuary: { skyTop: '#2563eb', skyBot: '#fef3c7', hill: '#d6d3d1', ground: '#d97706', lane: '#fef9c3', border: '#f59e0b' },
+  volcano: { skyTop: '#b91c1c', skyBot: '#fdba74', hill: '#7c2d12', ground: '#78350f', lane: '#fed7aa', border: '#f97316' },
   demon_meadow: { skyTop: '#1e1b4b', skyBot: '#581c87', hill: '#312e81', ground: '#3b2f5c', lane: '#433863', border: '#c026d3' },
   demon_canyon: { skyTop: '#450a0a', skyBot: '#9a3412', hill: '#7c2d12', ground: '#451a1a', lane: '#522222', border: '#f97316' },
   demon_skybridge: { skyTop: '#0f172a', skyBot: '#3b0764', hill: '#312e81', ground: '#1e293b', lane: '#334155', border: '#e879f9' },

@@ -53,7 +53,7 @@ test('both Classic and PvZ base cannons have zero stage-clear unlocks (gold-only
 });
 
 test('Stage 6 (月夜鳥居) and Demon 6 (紅月妖城) are 100% pure Japanese yokai stages with shrine backdrop and BGM', () => {
-  assert.equal(STAGES.length, 6);
+  assert.equal(STAGES.length, 8);
   assert.equal(DEMON_STAGES.length, 6);
 
   const stage6 = STAGES[5];
@@ -84,10 +84,11 @@ test('Stage 6 (月夜鳥居) and Demon 6 (紅月妖城) are 100% pure Japanese y
   assert.equal(getBgmTrackForStage(demon6), 'shrine');
   assert.ok(BGM_TRACKS.shrine);
 
-  // Every normal stage 1..6 maps to a distinct enemy fortress cannon and a unique stage gimmick
-  const cannonIds = new Set(STAGES.map((st) => getEnemyCannonDef(st, false, false).id));
+  // Every core normal stage 1..6 maps to a distinct enemy fortress cannon and a unique stage gimmick
+  const coreStages = STAGES.slice(0, 6);
+  const cannonIds = new Set(coreStages.map((st) => getEnemyCannonDef(st, false, false).id));
   assert.equal(cannonIds.size, 6, 'Stages 1..6 must each have a unique enemy fortress cannon');
-  const gimmickIds = new Set(STAGES.map((st) => st.gimmick));
+  const gimmickIds = new Set(coreStages.map((st) => st.gimmick));
   assert.equal(gimmickIds.size, 6, 'Stages 1..6 must each have a unique stage gimmick');
   for (const st of [...STAGES, ...DEMON_STAGES]) {
     const gDef = getStageGimmickDef(st);

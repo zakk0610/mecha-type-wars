@@ -226,7 +226,7 @@ test('lobby screens define properly encoded mecha tactical SVG cursors scoped ou
   );
 });
 
-test('all 6 cannon cut-in artworks exist and cannonCutinRenderer maintains zero-shadowBlur invariant', () => {
+test('all 8 cannon cut-in artworks exist and cannonCutinRenderer maintains zero-shadowBlur invariant', () => {
   for (const name of [
     'cutin_default.webp',
     'cutin_assault.webp',
@@ -234,6 +234,8 @@ test('all 6 cannon cut-in artworks exist and cannonCutinRenderer maintains zero-
     'cutin_navigator.webp',
     'cutin_enemy_fortress.webp',
     'cutin_enemy_demon.webp',
+    'cutin_enemy_shura.webp',
+    'cutin_enemy_omega.webp',
   ]) {
     const filePath = path.resolve('src/assets/cutins', name);
     assert.ok(fs.existsSync(filePath), `Missing cannon cut-in asset: ${name}`);

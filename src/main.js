@@ -609,13 +609,14 @@ function renderStagesTab(container) {
       const stageEnemyIds = Array.from(
         new Set([
           ...(st.waves || []).map((w) => w.type),
+          ...(st.bossType ? [st.bossType] : []),
           ...(st.bossEscorts || []),
           ...(st.counterPushSquad || []),
         ])
       );
-      const stageYokais = stageEnemyIds
+      const stageSpecialEnemies = stageEnemyIds
         .map((id) => ENEMY_TYPES[id])
-        .filter((e) => e && e.isYokai);
+        .filter((e) => e && (e.isYokai || e.isWordArena) && e.skillName && e.skillDesc);
       const gimmickDef = !isTrainingTab ? getStageGimmickDef(st) : null;
       const items = [
         ...(gimmickDef
@@ -643,14 +644,15 @@ function renderStagesTab(container) {
           state: r.unlocked ? 'active' : 'locked',
         })),
       ];
-      const collapsibleSections = stageYokais.length > 0
+      const hasWordArena = stageSpecialEnemies.some((e) => e.isWordArena);
+      const collapsibleSections = stageSpecialEnemies.length > 0
         ? [{
-          label: '👹 敵軍技能',
-          summary: `共 ${stageYokais.length} 種`,
-          items: stageYokais.map((yk) => ({
-            label: `${yk.name}・${yk.skillName}`,
-            text: yk.skillDesc,
-            state: 'neutral',
+          label: hasWordArena ? '⚔️ 敵軍技能' : '👹 敵軍技能',
+          summary: `共 ${stageSpecialEnemies.length} 種`,
+          items: stageSpecialEnemies.map((sp) => ({
+            label: `${sp.name}・${sp.skillName}`,
+            text: sp.skillDesc,
+            state: sp.isBoss ? 'accent' : 'neutral',
           })),
         }]
         : [];

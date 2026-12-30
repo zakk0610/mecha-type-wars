@@ -3022,6 +3022,7 @@ export class BattleEngine {
       wildPressureTimer: 0,
       armorPierce: def.armorPierce || 0,
       isYokai: Boolean(def.isYokai),
+      isWordArena: Boolean(def.isWordArena),
       isGattai: Boolean(def.isGattai),
       pctHpDmg: def.pctHpDmg || 0,
       burnDuration: def.burnDuration || 0,
@@ -6686,6 +6687,151 @@ export class BattleEngine {
       return;
     }
 
+    // 🟣 幽靈提燈法師 (Phantom Mage): Floating Purple Lantern Curse Orb (AoE Defense Disable)
+    if (e.typeId === 'phantom_mage') {
+      sound.laser();
+      this.spawnMuzzleFlash(e.x - 14, ey - 4, '#c76bff', 19, 0.2);
+      this.projectiles.push({
+        side: 'enemy',
+        kind: 'kitsune_orb',
+        x0: e.x - 14,
+        y0: ey - 4,
+        x1: tx,
+        y1: ty,
+        x: e.x - 14,
+        y: ey - 4,
+        angle: Math.atan2(ty - (ey - 4), tx - (e.x - 14)),
+        arcHeight: 36,
+        elapsed: 0,
+        duration: 0.32,
+        radius: 7.5,
+        color: '#463278',
+        accent: '#c76bff',
+        smoke: false,
+        dmg: e.atk,
+        defBreakDuration: e.defBreakDuration || 4.0,
+        aoe: true,
+        aoeRadius: e.aoeRadius || 72,
+        targetUid: target?.uid || null,
+        hitBase: !target,
+      });
+      return;
+    }
+
+    // ⚙️ 發條砲手 (Clockwork Gunner): High-Arc Brass Incendiary Mortar Shell
+    if (e.typeId === 'clockwork_gunner') {
+      sound.explosion();
+      this.spawnMuzzleFlash(e.x - 18, ey - 4, '#ffe066', 20, 0.2);
+      this.projectiles.push({
+        side: 'enemy',
+        kind: 'mortar_shell',
+        x0: e.x - 18,
+        y0: ey - 4,
+        x1: tx,
+        y1: ty,
+        x: e.x - 18,
+        y: ey - 4,
+        angle: -0.45,
+        arcHeight: 72,
+        elapsed: 0,
+        duration: 0.36,
+        radius: 7,
+        color: '#b8763e',
+        accent: '#ffe066',
+        smoke: true,
+        dmg: e.atk,
+        burnDuration: e.burnDuration || 4.0,
+        burnDps: e.inflictBurnDps || 18,
+        aoe: true,
+        aoeRadius: e.aoeRadius || 68,
+        targetUid: target?.uid || null,
+        hitBase: !target,
+      });
+      return;
+    }
+
+    // 🔱 小惡魔槍兵 (Imp Lancer): Aerial Crimson-Spark Trident Chain Strike
+    if (e.typeId === 'imp_lancer') {
+      sound.laser();
+      this.spawnMuzzleFlash(e.x - 14, ey, '#ff758f', 19, 0.18);
+      if (target) {
+        const maxChain = e.chainRowMax || 3;
+        const maxSpan = e.chainRowSpan || 210;
+        const rowTargets = this.allies
+          .filter((a) => a.hp > 0 && a.x <= target.x + 28 && target.x - a.x <= maxSpan)
+          .sort((a, b) => b.x - a.x)
+          .slice(0, maxChain);
+        if (rowTargets.length === 0) rowTargets.push(target);
+        let prevX = e.x - 14;
+        let prevY = ey;
+        const falloff = [1.0, 0.82, 0.68];
+        rowTargets.forEach((ally, idx) => {
+          const ayPos = (ally.flying ? ay - 14 : gy - 36) - (ally.kbZ || 0);
+          this.chainArcs.push({
+            kind: 'yokai_lightning',
+            x1: prevX,
+            y1: prevY,
+            x2: ally.x,
+            y2: ayPos,
+            color: '#ff758f',
+            life: 0.28,
+            maxLife: 0.28,
+          });
+          const hitDmg = Math.max(6, Math.round(e.atk * (falloff[idx] || 0.6)));
+          this.damageAlly(ally, hitDmg, e);
+          this.applyYokaiDebuffs(ally, { shockDuration: e.shockDuration || 2.0 }, gy, ay);
+          this.spawnExplosion(ally.x, ayPos, '#ff758f', 5);
+          prevX = ally.x;
+          prevY = ayPos;
+        });
+      } else {
+        this.chainArcs.push({
+          kind: 'yokai_lightning',
+          x1: e.x - 14,
+          y1: ey,
+          x2: 44,
+          y2: gy - 64,
+          color: '#ff758f',
+          life: 0.28,
+          maxLife: 0.28,
+        });
+        this.damagePlayerBase(e.atk);
+      }
+      return;
+    }
+
+    // 🤖 蒼穹機神王 (Omega Mecha Boss): Piercing Cyan-Gold Plasma Breath Beam + Def-Break & Shock
+    if (e.typeId === 'omega_mecha') {
+      sound.laser();
+      const reachX = Math.max(44, Math.min(tx - 45, e.x - e.range - 55));
+      this.spawnMuzzleFlash(e.x - 28, gy - 64, '#00d9ff', 28, 0.24);
+      this.beams.push({
+        kind: 'demon_breath',
+        x1: e.x - 24,
+        y1: gy - 60,
+        x2: reachX,
+        y2: gy - 40,
+        color: '#00d9ff',
+        width: 20,
+        life: 0.34,
+        maxLife: 0.34,
+      });
+      this.spawnShockwave(tx, gy - 40, '#00d9ff', 98);
+      const effectSrc = { ...e, isEnemyEntity: true };
+      if (target) {
+        this.allies.forEach((a) => {
+          if (a.hp > 0 && a.x >= reachX - 20 && a.x <= e.x + 15) {
+            this.damageAlly(a, e.atk, e);
+            this.applyYokaiDebuffs(a, effectSrc, gy, ay);
+          }
+        });
+        this.spawnExplosion(target.x, gy - 36, '#00d9ff', 12);
+      } else {
+        this.damagePlayerBase(e.atk);
+      }
+      return;
+    }
+
     // Demon Obsidian Dragon Emperor: Piercing Black-Crimson Flame Breath Beam!
     if (isDemonMob && e.typeId === 'boss') {
       const reachX = Math.max(44, Math.min(tx - 40, e.x - e.range - 50));
@@ -6756,26 +6902,26 @@ export class BattleEngine {
     }
 
     if (target) {
-      const yokaiEffectSrc = e.isYokai ? { ...e, isEnemyEntity: true } : null;
+      const specialEffectSrc = (e.isYokai || e.isWordArena) ? { ...e, isEnemyEntity: true } : null;
       if (e.aoe) {
-        if (e.typeId === 'wanyudo' || e.typeId === 'yokai_gattai') {
+        if (e.typeId === 'wanyudo' || e.typeId === 'yokai_gattai' || e.typeId === 'shura_oni') {
           this.spawnShockwave(target.x, gy - 26, e.accent || '#f25c19', e.aoeRadius * 0.9);
-        } else if (e.typeId === 'gashadokuro') {
-          this.spawnShockwave(target.x, gy - 34, '#14c98e', e.aoeRadius * 0.95);
+        } else if (e.typeId === 'gashadokuro' || e.typeId === 'stone_golem') {
+          this.spawnShockwave(target.x, gy - 34, e.accent || '#14c98e', e.aoeRadius * 0.95);
         }
         this.allies.forEach((a) => {
           if (a.hp > 0 && Math.abs(a.x - target.x) <= e.aoeRadius && (!a.flying || e.isBoss || e.isGattai)) {
             this.damageAlly(a, e.atk, e);
-            if (yokaiEffectSrc) this.applyYokaiDebuffs(a, yokaiEffectSrc, gy, ay);
-            if (e.isGattai && a.hp > 0 && a.kbTimer <= 0) {
-              this.applyKnockback(a, 'ally', 0.65);
+            if (specialEffectSrc) this.applyYokaiDebuffs(a, specialEffectSrc, gy, ay);
+            if ((e.isGattai || e.typeId === 'shura_oni') && a.hp > 0 && a.kbTimer <= 0) {
+              this.applyKnockback(a, 'ally', e.typeId === 'shura_oni' ? 0.55 : 0.65);
             }
           }
         });
-        this.spawnExplosion(target.x, gy - 32, isDemonMob ? '#c026d3' : (e.accent || '#f43f5e'), e.isGattai ? 14 : 8);
+        this.spawnExplosion(target.x, gy - 32, isDemonMob ? '#c026d3' : (e.accent || '#f43f5e'), (e.isGattai || e.typeId === 'shura_oni') ? 14 : 8);
       } else {
         this.damageAlly(target, e.atk, e);
-        if (yokaiEffectSrc) this.applyYokaiDebuffs(target, yokaiEffectSrc, gy, ay);
+        if (specialEffectSrc) this.applyYokaiDebuffs(target, specialEffectSrc, gy, ay);
       }
     } else {
       this.damagePlayerBase(e.atk);

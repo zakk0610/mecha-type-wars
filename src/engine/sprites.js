@@ -60,6 +60,14 @@ import enemyGashadokuroUrl from '../assets/sprites/enemy_gashadokuro.webp';
 import enemyGashadokuroBonesUrl from '../assets/sprites/enemy_gashadokuro_bones.webp';
 import enemyYokaiGattaiUrl from '../assets/sprites/enemy_yokai_gattai.webp';
 import enemyMenreikiUrl from '../assets/sprites/enemy_menreiki.webp';
+import enemySlimeKnightUrl from '../assets/sprites/enemy_slime_knight.webp';
+import enemyGoblinRogueUrl from '../assets/sprites/enemy_goblin_rogue.webp';
+import enemyPhantomMageUrl from '../assets/sprites/enemy_phantom_mage.webp';
+import enemyClockworkGunnerUrl from '../assets/sprites/enemy_clockwork_gunner.webp';
+import enemyStoneGolemUrl from '../assets/sprites/enemy_stone_golem.webp';
+import enemyImpLancerUrl from '../assets/sprites/enemy_imp_lancer.webp';
+import enemyShuraOniUrl from '../assets/sprites/enemy_shura_oni.webp';
+import enemyOmegaMechaUrl from '../assets/sprites/enemy_omega_mecha.webp';
 
 import basePlayerUrl from '../assets/sprites/base_player.webp';
 import basePlayerEvo1Url from '../assets/sprites/base_player_evo1.webp';
@@ -78,6 +86,8 @@ import bgSkybridgeUrl from '../assets/backgrounds/bg_skybridge.webp';
 import bgPortUrl from '../assets/backgrounds/bg_port.webp';
 import bgFortressUrl from '../assets/backgrounds/bg_fortress.webp';
 import bgShrineUrl from '../assets/backgrounds/bg_shrine.webp';
+import bgSanctuaryUrl from '../assets/backgrounds/bg_sanctuary.webp';
+import bgVolcanoUrl from '../assets/backgrounds/bg_volcano.webp';
 import bgTalentAssaultUrl from '../assets/backgrounds/bg_talent_assault.webp';
 import bgTalentIronwallUrl from '../assets/backgrounds/bg_talent_ironwall.webp';
 import bgTalentNavigatorUrl from '../assets/backgrounds/bg_talent_navigator.webp';
@@ -88,6 +98,8 @@ import cutinIronwallUrl from '../assets/cutins/cutin_ironwall.webp';
 import cutinNavigatorUrl from '../assets/cutins/cutin_navigator.webp';
 import cutinEnemyFortressUrl from '../assets/cutins/cutin_enemy_fortress.webp';
 import cutinEnemyDemonUrl from '../assets/cutins/cutin_enemy_demon.webp';
+import cutinEnemyShuraUrl from '../assets/cutins/cutin_enemy_shura.webp';
+import cutinEnemyOmegaUrl from '../assets/cutins/cutin_enemy_omega.webp';
 
 export const MECHA_SPRITE_URLS = {
   shield: mechaShieldUrl,
@@ -198,6 +210,14 @@ export const ENEMY_SPRITE_URLS = {
   gashadokuro_bones: enemyGashadokuroBonesUrl,
   yokai_gattai: enemyYokaiGattaiUrl,
   menreiki: enemyMenreikiUrl,
+  slime_knight: enemySlimeKnightUrl,
+  goblin_rogue: enemyGoblinRogueUrl,
+  phantom_mage: enemyPhantomMageUrl,
+  clockwork_gunner: enemyClockworkGunnerUrl,
+  stone_golem: enemyStoneGolemUrl,
+  imp_lancer: enemyImpLancerUrl,
+  shura_oni: enemyShuraOniUrl,
+  omega_mecha: enemyOmegaMechaUrl,
 };
 
 export const BASE_SPRITE_URLS = {
@@ -226,6 +246,8 @@ export const STAGE_BG_URLS = {
   port: bgPortUrl,
   fortress: bgFortressUrl,
   shrine: bgShrineUrl,
+  sanctuary: bgSanctuaryUrl,
+  volcano: bgVolcanoUrl,
 };
 
 export const TALENT_BG_URLS = {
@@ -241,6 +263,8 @@ export const CUTIN_SPRITE_URLS = {
   navigator: cutinNavigatorUrl,
   enemy_fortress: cutinEnemyFortressUrl,
   enemy_demon: cutinEnemyDemonUrl,
+  enemy_shura: cutinEnemyShuraUrl,
+  enemy_omega: cutinEnemyOmegaUrl,
 };
 
 export function getStageBgUrl(theme) {
