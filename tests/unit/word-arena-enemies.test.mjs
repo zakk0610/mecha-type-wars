@@ -101,6 +101,13 @@ test('Classic Stages 7 (Sanctuary) and 8 (Volcano) cover all 8 Word Arena enemie
   for (const id of WORD_ARENA_ENEMY_IDS) {
     assert.ok(coveredIds.has(id), `Stages 7-8 must showcase Word Arena enemy ${id}`);
   }
+
+  // Visual proportion ladder: nimble mobs < heavy tank < Stage 7 boss < Stage 8 kaiju boss
+  assert.ok(ENEMY_TYPES.goblin_rogue.scale < ENEMY_TYPES.slime_knight.scale);
+  assert.ok(ENEMY_TYPES.imp_lancer.scale < ENEMY_TYPES.slime_knight.scale);
+  assert.ok(ENEMY_TYPES.slime_knight.scale < ENEMY_TYPES.stone_golem.scale);
+  assert.ok(ENEMY_TYPES.stone_golem.scale < ENEMY_TYPES.shura_oni.scale);
+  assert.ok(ENEMY_TYPES.shura_oni.scale < ENEMY_TYPES.omega_mecha.scale);
 });
 
 test('Word Arena enemy skills execute cleanly in Classic BattleEngine (freeze, blink, def-break, burn, chain-shock, bosses)', () => {

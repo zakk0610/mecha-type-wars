@@ -1495,7 +1495,7 @@ export const ENEMY_TYPES = {
     freezeDuration: 1.8,
     color: '#2b8cbe',
     accent: '#4df0e5',
-    scale: 1.08,
+    scale: 1.1,
   },
   goblin_rogue: {
     id: 'goblin_rogue',
@@ -1519,7 +1519,7 @@ export const ENEMY_TYPES = {
     pctHpDmg: 0.06,
     color: '#5a8a32',
     accent: '#ffbe4f',
-    scale: 1.06,
+    scale: 0.92,
   },
   phantom_mage: {
     id: 'phantom_mage',
@@ -1543,7 +1543,7 @@ export const ENEMY_TYPES = {
     defBreakDuration: 4.0,
     color: '#463278',
     accent: '#c76bff',
-    scale: 1.12,
+    scale: 1.04,
   },
   clockwork_gunner: {
     id: 'clockwork_gunner',
@@ -1569,7 +1569,7 @@ export const ENEMY_TYPES = {
     burnDps: 18,
     color: '#b8763e',
     accent: '#ffe066',
-    scale: 1.12,
+    scale: 0.98,
   },
   stone_golem: {
     id: 'stone_golem',
@@ -1594,7 +1594,7 @@ export const ENEMY_TYPES = {
     pctHpDmg: 0.1,
     color: '#7a827d',
     accent: '#2ee6b8',
-    scale: 1.46,
+    scale: 1.38,
   },
   imp_lancer: {
     id: 'imp_lancer',
@@ -1618,7 +1618,7 @@ export const ENEMY_TYPES = {
     shockDuration: 2.0,
     color: '#9e2640',
     accent: '#ff758f',
-    scale: 1.12,
+    scale: 0.96,
   },
   shura_oni: {
     id: 'shura_oni',
@@ -1647,7 +1647,7 @@ export const ENEMY_TYPES = {
     burnDps: 24,
     color: '#253540',
     accent: '#ff6b2b',
-    scale: 1.66,
+    scale: 1.88,
   },
   omega_mecha: {
     id: 'omega_mecha',
@@ -1675,7 +1675,7 @@ export const ENEMY_TYPES = {
     shockDuration: 2.2,
     color: '#8f9bb3',
     accent: '#00d9ff',
-    scale: 1.78,
+    scale: 2.04,
   },
 };
 
