@@ -3608,7 +3608,7 @@ export class BattleEngine {
         a.signatureCd = Math.max(0, a.signatureCd - dt * allyPowerMult);
       }
 
-      // Rexarmor (霸龍砲鎧王) close-range auto Rex Steel Claw counter (<=82px, CD 3.2s, gated by typing reactor!)
+      // Rexarmor (轟雷暴龍神) close-range auto Rex Steel Claw counter (<=82px, CD 3.2s, gated by typing reactor!)
       if (reactorActive && a.typeId === 'combine_rexarmor' && (a.clawCounterCd || 0) <= 0) {
         const closeEnemy = this.enemies.find(
           (e) => e.hp > 0 && !e.flying && Math.abs(e.x - a.x) <= 82
@@ -4848,7 +4848,7 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_magmasaur') {
-      // 裂地火盾衝 (beast_beast): armored tri-horn ram charge + 3-missile volcanic salvo leaving True DoT fire!
+      // 熔岩破城衝 (beast_beast): armored tri-horn ram charge + 3-missile volcanic salvo leaving True DoT fire!
       const destX = Math.max(a.x, Math.min(920, Math.min(a.x + 135, target.x - 24)));
       if (destX > a.x + 10) {
         this.recordAfterimages(a, destX);
@@ -4914,12 +4914,12 @@ export class BattleEngine {
           hitBase: false,
         });
       }
-      this.spawnText(a.x, uy - 58, '🌋 裂地火盾衝！', '#ffb703', 17);
+      this.spawnText(a.x, uy - 58, '🌋 熔岩破城衝！', '#ffb703', 17);
       return;
     }
 
     if (a.typeId === 'combine_skyphoenix') {
-      // 鳳羽雷光雨 (beast_beast): high-altitude dive fanning thunder feathers & lightning web across up to 5 foes!
+      // 雷煌鳳羽雨 (beast_beast): high-altitude dive fanning thunder feathers & lightning web across up to 5 foes!
       sound.laser();
       a.diveAnim = 1;
       this.spawnShockwave(mx, uy, '#f2b705', 96);
@@ -4960,12 +4960,12 @@ export class BattleEngine {
         prevX = e.x;
         prevY = ey;
       }
-      this.spawnText(a.x, uy - 50, '⚡ 鳳羽雷光雨！', '#fde047', 17);
+      this.spawnText(a.x, uy - 50, '⚡ 雷煌鳳羽雨！', '#fde047', 17);
       return;
     }
 
     if (a.typeId === 'combine_jadewyvern') {
-      // 疾電貫空射 (beast_beast): full-charge shoulder EM sniper rail beam piercing 420px (up to 5 foes)!
+      // 疾電貫空砲 (beast_beast): full-charge shoulder EM sniper rail beam piercing 420px (up to 5 foes)!
       sound.laser();
       this.spawnMuzzleFlash(mx + 12, uy - 10, '#a3e635', 28, 0.24);
       this.spawnShockwave(mx + 6, uy - 8, '#0f9d7a', 76);
@@ -4991,12 +4991,12 @@ export class BattleEngine {
         const airBonus = e.flying ? 1.3 : 1.0;
         this.damageEnemy(e, Math.round(sigDmg * 0.96 * airBonus), '#a3e635', true, false, false, false, true);
       }
-      this.spawnText(a.x, uy - 56, '⚡ 疾電貫空射！', '#a3e635', 17);
+      this.spawnText(a.x, uy - 56, '⚡ 疾電貫空砲！', '#a3e635', 17);
       return;
     }
 
     if (a.typeId === 'combine_dragoon') {
-      // 龍騎冰鋒斬 (beast_human): mounted charge up to 220px (invuln 0.45s + 12% shield) + slam + grand cross slash + link haste!
+      // 紅蓮龍騎斬 (beast_human): mounted charge up to 220px (invuln 0.45s + 12% shield) + slam + grand cross slash + link haste!
       const destX = Math.max(a.x, Math.min(925, Math.min(a.x + 220, target.x - 24)));
       if (destX > a.x + 8) {
         this.recordAfterimages(a, destX);
@@ -5046,12 +5046,12 @@ export class BattleEngine {
           }
         }
       }
-      this.spawnText(a.x, uy - 54, '⚔️ 龍騎冰鋒斬！', '#38f6ff', 17);
+      this.spawnText(a.x, uy - 54, '⚔️ 紅蓮龍騎斬！', '#38f6ff', 17);
       return;
     }
 
     if (a.typeId === 'combine_rexarmor') {
-      // 龍顎雙軌砲 (beast_human): T-Rex jaw 4-target armor-break beam + 2 shoulder fire missiles + 3s link haste!
+      // 暴龍碎星砲 (beast_human): T-Rex jaw 4-target armor-break beam + 2 shoulder fire missiles + 3s link haste!
       a.linkHasteTimer = Math.max(a.linkHasteTimer || 0, 3.0);
       sound.laser();
       this.spawnMuzzleFlash(mx + 10, uy, '#a8e024', 24, 0.22);
@@ -5110,12 +5110,12 @@ export class BattleEngine {
           hitBase: false,
         });
       }
-      this.spawnText(a.x, uy - 54, '🦖 龍顎雙軌砲！', '#a8e024', 17);
+      this.spawnText(a.x, uy - 54, '🦖 暴龍碎星砲！', '#a8e024', 17);
       return;
     }
 
     if (a.typeId === 'combine_hawkpaladin') {
-      // 鷹翼雷盾衝 (beast_human): restore 18% self shield + 10% shield to ground allies below (180px) + diving lance burst + 3s link haste!
+      // 翔翼雷槍衝 (beast_human): restore 18% self shield + 10% shield to ground allies below (180px) + diving lance burst + 3s link haste!
       a.shieldHp = Math.min(a.maxHp, (a.shieldHp || 0) + Math.round(a.maxHp * 0.18));
       a.linkHasteTimer = Math.max(a.linkHasteTimer || 0, 3.0);
       a.diveAnim = 1;
@@ -5158,7 +5158,7 @@ export class BattleEngine {
           this.damageEnemy(e, Math.round(sigDmg * 1.05 * airBonus), '#7c3aed', true, false, false, false, true);
         }
       }
-      this.spawnText(a.x, uy - 50, '🦅 鷹翼雷盾衝！', '#c4b5fd', 17);
+      this.spawnText(a.x, uy - 50, '🦅 翔翼雷槍衝！', '#c4b5fd', 17);
     }
   }
 
@@ -5490,7 +5490,7 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_magmasaur') {
-      // 炎盾霸王龍 (beast_beast): dual-range! <=95px tri_horn_crush ram (0.82x + armorBreak 3s + KB 0.65) + volcano_boulder (0.42x); >95px magma_shell (0.80x) + volcano_boulder (0.44x)!
+      // 熔岩帝王龍 (beast_beast): dual-range! <=95px tri_horn_crush ram (0.82x + armorBreak 3s + KB 0.65) + volcano_boulder (0.42x); >95px magma_shell (0.80x) + volcano_boulder (0.44x)!
       const dist = Math.abs(target.x - a.x);
       const fireTick = Math.max(6, Math.round(effAtk * 0.125));
       if (dist <= 95) {
@@ -5614,7 +5614,7 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_skyphoenix') {
-      // 破空金鳳鷹 (beast_beast): twin blazing phoenix_plume volley (2x 0.48x, 1.22x anti-air) + 4 feather-bit chain (2 enemies, 0.28x, wildPressure 3s + slow 2.2s)!
+      // 雷煌朱雀 (beast_beast): twin blazing phoenix_plume volley (2x 0.48x, 1.22x anti-air) + 4 feather-bit chain (2 enemies, 0.28x, wildPressure 3s + slow 2.2s)!
       sound.laser();
       this.spawnMuzzleFlash(mx + 6, uy - 4, '#f2b705', 22, 0.18);
       const airBonus = target.flying ? 1.22 : 1.0;
@@ -5678,7 +5678,7 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_jadewyvern') {
-      // 翠翼狙擊龍 (beast_beast): <=78px wyvern_tail_whip sweep (1.00x + KB 0.55); ranged jade_rail EM sniper beam (0.92x, anti-air 1.30x, mark 4.5s, pierce 1 behind 0.75x)!
+      // 翡翠雷翼龍 (beast_beast): <=78px wyvern_tail_whip sweep (1.00x + KB 0.55); ranged jade_rail EM sniper beam (0.92x, anti-air 1.30x, mark 4.5s, pierce 1 behind 0.75x)!
       const dist = Math.abs(target.x - a.x);
       if (!target.flying && dist <= 78) {
         sound.slash();
@@ -5754,7 +5754,7 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_dragoon') {
-      // 緋刃盾龍騎 (beast_human): 2-stage combo — dragon_horn_thrust (0.42x, every 3rd hit armorBreak 2.5s) + samurai_crescent (0.60x)!
+      // 緋紅龍騎士 (beast_human): 2-stage combo — dragon_horn_thrust (0.42x, every 3rd hit armorBreak 2.5s) + samurai_crescent (0.60x)!
       a.attackCount = (a.attackCount || 0) + 1;
       const applyBreak = this.reactorTimer > 0 && a.attackCount % 3 === 0;
       sound.slash();
@@ -5799,7 +5799,7 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_rexarmor') {
-      // 霸龍砲鎧王 (beast_human): snapping rex_jaw_bolt (0.52x, mark 4.5s, pierce 1 behind 0.70x) + tusked dino_fang_missile (0.42x, fire 0.22x / 2.2s)!
+      // 轟雷暴龍神 (beast_human): snapping rex_jaw_bolt (0.52x, mark 4.5s, pierce 1 behind 0.70x) + tusked dino_fang_missile (0.42x, fire 0.22x / 2.2s)!
       sound.laser();
       this.spawnMuzzleFlash(mx + 8, uy, '#a8e024', 22, 0.18);
       target.markedTimer = Math.max(target.markedTimer || 0, 4.5);
@@ -5870,7 +5870,7 @@ export class BattleEngine {
     }
 
     if (a.typeId === 'combine_hawkpaladin') {
-      // 天鷹重盾王 (beast_human): twin wing paladin_spear javelins (2x 0.41x, 1.22x anti-air) + every 3rd hit thunder_lance thrust (0.64x, 72px, KB 0.55)!
+      // 翔鷹聖騎士 (beast_human): twin wing paladin_spear javelins (2x 0.41x, 1.22x anti-air) + every 3rd hit thunder_lance thrust (0.64x, 72px, KB 0.55)!
       a.attackCount = (a.attackCount || 0) + 1;
       sound.laser();
       this.spawnMuzzleFlash(mx + 6, uy - 4, '#7c3aed', 20, 0.18);

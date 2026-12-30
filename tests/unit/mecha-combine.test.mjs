@@ -20,6 +20,8 @@ import {
   getCombinerReadiness,
   getCombinerUnlockCost,
   isCombinerPurchased,
+  getCombinerPreviewStats,
+  getCombinerStarRows,
   isCombinerUnlocked,
   unlockCombinerWithGold,
   applyCombinerForms,
@@ -661,3 +663,64 @@ test('PvZ dual-form mechas emit distinct form-specific projectiles and slashes',
     assert.ok(emitted.includes(tc.expected), `PvZ ${tc.id}(${tc.form}) must emit ${tc.expected}, got [${emitted.join(', ')}]`);
   }
 });
+
+test('getCombinerPreviewStats matches live BattleEngine spawn stats and renders on hangar card + info modal', () => {
+  const expectedNames = {
+    combine_magmasaur: ['熔岩帝王龍', '熔岩破城衝'],
+    combine_skyphoenix: ['雷煌朱雀', '雷煌鳳羽雨'],
+    combine_jadewyvern: ['翡翠雷翼龍', '疾電貫空砲'],
+    combine_dragoon: ['緋紅龍騎士', '紅蓮龍騎斬'],
+    combine_rexarmor: ['轟雷暴龍神', '暴龍碎星砲'],
+    combine_hawkpaladin: ['翔鷹聖騎士', '翔翼雷槍衝'],
+  };
+  for (const [id, [name, sig]] of Object.entries(expectedNames)) {
+    const def = MECHA_COMBINERS.find((c) => c.id === id);
+    assert.ok(def, `${id} must exist`);
+    assert.equal(def.name, name);
+    assert.equal(def.signatureName, sig);
+  }
+  const hawkDef = MECHA_COMBINERS.find((c) => c.id === 'combine_hawkpaladin');
+
+  // Locked save shows Lv.5 baseline preview; upgraded Lv.10 save scales up cleanly
+  const freshSave = createDefaultSave();
+  for (const c of MECHA_COMBINERS) {
+    const baseStats = getCombinerPreviewStats(freshSave, c);
+    assert.ok(baseStats && baseStats.maxHp > 0 && baseStats.atk > 0, `${c.id} preview stats must be positive`);
+    assert.equal(baseStats.isBaselinePreview, true, `${c.id} should flag baseline preview when locked`);
+    assert.equal(baseStats.avgLv, COMBINE_UNLOCK_LEVEL);
+    assert.ok(baseStats.classPassive?.name && baseStats.classPassive?.desc, `${c.id} must expose class passive`);
+
+    const starRows = getCombinerStarRows(c);
+    assert.equal(starRows.length, 5, `${c.id} must return 5 star rows`);
+    for (const row of starRows) {
+      assert.ok(row.value >= 1 && row.value <= 5 && row.starsText.length === 5);
+    }
+
+    const lv10Save = makeReadySave(c.members, 10);
+    const lv10Stats = getCombinerPreviewStats(lv10Save, c);
+    assert.equal(lv10Stats.isBaselinePreview, false);
+    assert.equal(lv10Stats.avgLv, 10);
+    assert.ok(lv10Stats.maxHp > baseStats.maxHp && lv10Stats.atk > baseStats.atk, `${c.id} preview must scale at Lv.10`);
+  }
+
+  // Exact integer parity between preview stats and live BattleEngine summon (0 pilot points)
+  const readySave = makeReadySave([{ id: 'shield', form: 'humanoid' }, { id: 'falcon', form: 'beast' }], 7);
+  const preview = getCombinerPreviewStats(readySave, hawkDef);
+  const engine = new BattleEngine(STAGES[0], readySave, createMockRenderer(), createCallbacks());
+  engine.running = true;
+  engine.energy = 500;
+  engine.deployCard(engine.cards.findIndex((c) => c.def.id === 'shield'), true);
+  engine.deployCard(engine.cards.findIndex((c) => c.def.id === 'falcon'), true);
+  const spawned = completeCombineFlow(engine);
+  assert.equal(spawned.maxHp, preview.maxHp, 'Preview maxHp must match live combiner maxHp');
+  assert.equal(spawned.atk, preview.atk, 'Preview atk must match live combiner atk');
+  assert.equal(spawned.def, preview.def, 'Preview def must match live combiner def');
+  assert.equal(spawned.shieldHp, preview.shieldHp, 'Preview shieldHp must match live combiner shieldHp');
+
+  // Verify hangar UI renders combiner stats on card and inside ? modal
+  const mainSrc = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
+  assert.ok(mainSrc.includes('combine-unit-stats'), 'Hangar combiner cards must render stat chips');
+  assert.ok(mainSrc.includes('getCombinerPreviewStats(save, c)'), 'Hangar must compute live combiner stats');
+  assert.ok(mainSrc.includes('getCombinerStarRows(c)'), 'Combiner ? modal must render 5-axis star rows');
+});
+

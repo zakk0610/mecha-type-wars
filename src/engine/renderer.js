@@ -3032,7 +3032,7 @@ export class BattleRenderer {
       }
     }
 
-    // Low-altitude skimming slipstream streaks for Jadewyvern (翠翼狙擊龍)
+    // Low-altitude skimming slipstream streaks for Jadewyvern (翡翠雷翼龍)
     if (isWyvernSkim && kbZ <= 0) {
       ctx.strokeStyle = 'rgba(163, 230, 53, 0.72)';
       ctx.lineWidth = 2.2;

@@ -444,7 +444,7 @@ export const MECHA_COMBINERS = [
   // ============================================================
   {
     id: 'combine_magmasaur',
-    name: '炎盾霸王龍',
+    name: '熔岩帝王龍',
     fusionClass: 'beast_beast',
     resultForm: 'beast',
     members: [
@@ -456,7 +456,7 @@ export const MECHA_COMBINERS = [
     isLogoHero: false,
     categoryLabel: '重裝巨獸合體',
     desc: '黃金三巨角衝撞破甲震退，背載火山重砲轟出烈焰火海',
-    signatureName: '裂地火盾衝',
+    signatureName: '熔岩破城衝',
     signatureDesc: '三巨角盾冠全速撞飛前排，齊射火山飛彈鋪滿火海',
     scale: 1.86,
     weight: 4,
@@ -482,7 +482,7 @@ export const MECHA_COMBINERS = [
   },
   {
     id: 'combine_skyphoenix',
-    name: '破空金鳳鷹',
+    name: '雷煌朱雀',
     fusionClass: 'beast_beast',
     resultForm: 'beast',
     members: [
@@ -494,7 +494,7 @@ export const MECHA_COMBINERS = [
     isLogoHero: false,
     categoryLabel: '神鳥空戰合體',
     desc: '高空展翅高速連射，放出浮游羽刃電網緩速並重創敵群',
-    signatureName: '鳳羽雷光雨',
+    signatureName: '雷煌鳳羽雨',
     signatureDesc: '展翼俯衝灑落雷光羽彈，連鎖電擊並削弱大批敵人',
     scale: 1.82,
     weight: 4,
@@ -520,7 +520,7 @@ export const MECHA_COMBINERS = [
   },
   {
     id: 'combine_jadewyvern',
-    name: '翠翼狙擊龍',
+    name: '翡翠雷翼龍',
     fusionClass: 'beast_beast',
     resultForm: 'beast',
     members: [
@@ -532,7 +532,7 @@ export const MECHA_COMBINERS = [
     isLogoHero: false,
     categoryLabel: '掠襲狙擊巨獸',
     desc: '展翼高速掠襲鎖定空地，肩背電磁長砲貫穿並標記弱點',
-    signatureName: '疾電貫空射',
+    signatureName: '疾電貫空砲',
     signatureDesc: '肩背電磁長砲滿載蓄能，貫穿敵陣破甲並重創空中目標',
     scale: 1.78,
     weight: 4,
@@ -562,7 +562,7 @@ export const MECHA_COMBINERS = [
   // ============================================================
   {
     id: 'combine_dragoon',
-    name: '緋刃盾龍騎',
+    name: '緋紅龍騎士',
     fusionClass: 'beast_human',
     resultForm: 'hybrid',
     members: [
@@ -574,7 +574,7 @@ export const MECHA_COMBINERS = [
     isLogoHero: false,
     categoryLabel: '龍騎突進合體',
     desc: '武士騎乘三角盾龍全速突進，角盾撞陣接太刀連斬',
-    signatureName: '龍騎冰鋒斬',
+    signatureName: '紅蓮龍騎斬',
     signatureDesc: '發動高速龍騎衝鋒撞退敵群，揮出冰青十字劍氣並加速隊友',
     scale: 1.8,
     weight: 4,
@@ -601,7 +601,7 @@ export const MECHA_COMBINERS = [
   },
   {
     id: 'combine_rexarmor',
-    name: '霸龍砲鎧王',
+    name: '轟雷暴龍神',
     fusionClass: 'beast_human',
     resultForm: 'hybrid',
     members: [
@@ -612,9 +612,9 @@ export const MECHA_COMBINERS = [
     unlockGold: 420,
     isLogoHero: false,
     categoryLabel: '暴龍重鎧合體',
-    desc: '龍頭臂砲鎖定空地並標記弱點，近敵自動揮出暴龍巨爪震退',
-    signatureName: '龍顎雙軌砲',
-    signatureDesc: '張開巨龍臂砲轟出貫穿光束，同步齊射火山飛彈鋪開火海',
+    desc: '胸口龍顎砲鎖定空地並標記弱點，近敵自動揮出暴龍巨爪震退',
+    signatureName: '暴龍碎星砲',
+    signatureDesc: '張開胸口暴龍顎砲轟出貫穿光束，同步齊射火山飛彈鋪開火海',
     scale: 1.84,
     weight: 4,
     range: 235,
@@ -639,7 +639,7 @@ export const MECHA_COMBINERS = [
   },
   {
     id: 'combine_hawkpaladin',
-    name: '天鷹重盾王',
+    name: '翔鷹聖騎士',
     fusionClass: 'beast_human',
     resultForm: 'hybrid',
     members: [
@@ -649,10 +649,10 @@ export const MECHA_COMBINERS = [
     unlockLevel: COMBINE_UNLOCK_LEVEL,
     unlockGold: 360,
     isLogoHero: false,
-    categoryLabel: '飛翼重盾合體',
-    desc: '展翼凌空保護下方隊友，雙翼機砲連射並俯衝騎槍穿刺',
-    signatureName: '鷹翼雷盾衝',
-    signatureDesc: '展開鷹紋光盾掩護全隊，高速俯衝震退敵陣',
+    categoryLabel: '飛翼聖騎合體',
+    desc: '展翼凌空掩護下方隊友，雙翼機砲連射並揮出雷光長槍穿刺',
+    signatureName: '翔翼雷槍衝',
+    signatureDesc: '展開黃金鷹翼光盾掩護全隊，高速俯衝雷槍震退敵陣',
     scale: 1.78,
     weight: 4,
     range: 205,

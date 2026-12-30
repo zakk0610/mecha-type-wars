@@ -4055,6 +4055,17 @@ body:not(.in-battle) [data-star-help] {
   gap: 5px;
 }
 
+.combine-unit-stats {
+  margin-top: 0;
+  gap: 5px;
+}
+
+.combine-shield-chip {
+  color: #bae6fd;
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(14, 116, 144, 0.28);
+}
+
 .combine-plus {
   font-size: 13px;
   font-weight: 900;

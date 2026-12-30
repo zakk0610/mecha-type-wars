@@ -76,6 +76,8 @@ import {
   isUnitUnlocked,
   isTurretUnlocked,
   getCombinerReadiness,
+  getCombinerPreviewStats,
+  getCombinerStarRows,
   getUnitCombiners,
   applyCombinerForms,
   unlockCombinerWithGold,
@@ -1651,6 +1653,8 @@ function renderHangarTab(container) {
       <div class="combine-grid">
         ${MECHA_COMBINERS.filter((c) => (c.fusionClass || 'human_human') === combineFilter).map((c) => {
           const info = getCombinerReadiness(save, c);
+          const cStats = getCombinerPreviewStats(save, c);
+          const highGuard = (cStats?.guardPct ?? 0) >= 40;
           const spriteUrl = getMechaSpriteUrl(c.id, 2, null);
           const statusCls = info.ready
             ? 'is-ready'
@@ -1699,6 +1703,14 @@ function renderHangarTab(container) {
                       `;
                     }).join('')}
                   </div>
+                  ${cStats ? `
+                    <div class="hangar-unit-stats combine-unit-stats">
+                      <span class="ui-stat-chip" title="血量">${uiIcon('heart', { size: 14 })}<span>${cStats.maxHp}</span></span>
+                      <span class="ui-stat-chip" title="攻擊力">${uiIcon('sword', { size: 14 })}<span>${cStats.atk}</span></span>
+                      <span class="ui-stat-chip ui-stat-chip-guard ${highGuard ? 'is-high' : 'is-low'}" title="格擋機率" aria-label="格擋機率 ${cStats.guardPct}%">${uiIcon('shield', { size: 14 })}<span>${cStats.guardPct}%</span></span>
+                      ${cStats.shieldHp > 0 ? `<span class="ui-stat-chip combine-shield-chip" title="開局護盾">${uiIcon('sparkle', { size: 13 })}<span>+${cStats.shieldHp}</span></span>` : ''}
+                    </div>
+                  ` : ''}
                   ${info.canPurchase
                     ? `<button type="button" class="btn-gold combine-buy-btn ui-inline ui-inline-center" data-unlock-combiner="${c.id}" ${save.gold < info.unlockCost ? 'disabled' : ''} style="${save.gold < info.unlockCost ? 'opacity:0.48;cursor:not-allowed;' : ''}">${uiIcon('gold', { size: 14 })}<span>${info.unlockCost} 購買合體</span></button>`
                     : info.needsFormSwitch
@@ -1800,44 +1812,75 @@ function renderHangarTab(container) {
       const c = MECHA_COMBINERS.find((x) => x.id === b.dataset.combinerInfo);
       if (!c) return;
       const info = getCombinerReadiness(save, c);
+      const cStats = getCombinerPreviewStats(save, c);
+      const starRows = getCombinerStarRows(c);
       const partnerNames = info.members
         .map((m) => `${m.name}（${m.requiredForm === 'beast' ? '獸型' : '人型'}）`)
         .join(' ＋ ');
       const modalBadge = info.ready
-        ? '✨ 已就緒'
+        ? `✨ 已就緒・${cStats?.avgLv || info.reqLevel} 級`
         : info.needsFormSwitch
-          ? '🔄 需切換形態'
+          ? `🔄 需切換形態・${cStats?.avgLv || info.reqLevel} 級`
           : info.canPurchase
             ? `🪙 ${info.unlockCost} 金幣購買`
             : info.unlocked
-              ? '⚠️ 需同隊上場'
+              ? `⚠️ 需同隊上場・${cStats?.avgLv || info.reqLevel} 級`
               : `🔒 需 ${info.reqLevel} 級`;
+      const modalItems = [];
+      if (cStats) {
+        const shieldPart = cStats.shieldHp > 0 ? `（護盾 +${cStats.shieldHp}）` : '';
+        modalItems.push({
+          label: `🛡️ 戰力數值・${cStats.avgLv} 級`,
+          text: `血量 ${cStats.maxHp}${shieldPart}｜攻擊 ${cStats.atk}｜防禦 ${cStats.def}｜格擋 ${cStats.guardPct}%`,
+          state: 'accent',
+        });
+        if (cStats.classPassive) {
+          modalItems.push({
+            label: `✨ 被動・${cStats.classPassive.name}`,
+            text: cStats.classPassive.desc,
+            state: 'active',
+          });
+        }
+      }
+      if (c.flying) {
+        modalItems.push({
+          label: '💨 空中閃避',
+          text: '飛在空中避開地面近戰，遇上敵堡主砲還有機會閃開砲擊！',
+          state: 'active',
+        });
+      }
+      modalItems.push(
+        { label: `⚡ 合體特技・${c.signatureName}`, text: c.signatureDesc, state: 'accent' },
+        {
+          label: '🤝 合體條件',
+          text: `${partnerNames}皆達 ${info.reqLevel} 級，並花 ${info.unlockCost} 金幣購買此合體`,
+          state: info.unlocked ? 'active' : 'locked',
+        },
+        ...info.members.map((m) => {
+          const curLabel = m.currentForm === 'beast' ? '獸型' : '人型';
+          const reqLabel = m.requiredForm === 'beast' ? '獸型' : '人型';
+          const formHint = !m.formMatched ? `・需切${reqLabel}` : '';
+          return {
+            label: `${m.metLevel && m.formMatched ? '✅' : m.metLevel ? '🔄' : '🔒'} ${m.name}`,
+            text: m.owned
+              ? `目前 ${m.lv} 級・${curLabel}${m.inDeck ? '・已上場' : '・未上場'}${formHint}`
+              : '尚未購買解鎖',
+            state: m.metLevel && m.formMatched ? 'active' : 'locked',
+          };
+        }),
+      );
       showInfoModal({
         title: c.name,
         badge: modalBadge,
         accent: c.color,
         summary: c.desc,
-        items: [
-          {
-            label: '🤝 合體條件',
-            text: `${partnerNames}皆達 ${info.reqLevel} 級，並花 ${info.unlockCost} 金幣購買此合體`,
-            state: info.unlocked ? 'active' : 'locked',
-          },
-          { label: `⚡ 合體特技・${c.signatureName}`, text: c.signatureDesc, state: 'accent' },
-          ...info.members.map((m) => {
-            const curLabel = m.currentForm === 'beast' ? '獸型' : '人型';
-            const reqLabel = m.requiredForm === 'beast' ? '獸型' : '人型';
-            const formHint = !m.formMatched ? `・需切${reqLabel}` : '';
-            return {
-              label: `${m.metLevel && m.formMatched ? '✅' : m.metLevel ? '🔄' : '🔒'} ${m.name}`,
-              text: m.owned
-                ? `目前 ${m.lv} 級・${curLabel}${m.inDeck ? '・已上場' : '・未上場'}${formHint}`
-                : '尚未購買解鎖',
-              state: m.metLevel && m.formMatched ? 'active' : 'locked',
-            };
-          }),
-        ],
-        note: info.purchased ? '' : `${info.unlockCost} 金幣購買解鎖（每種形態合體各自購買）`,
+        starRows,
+        items: modalItems,
+        note: !info.purchased
+          ? `${info.unlockCost} 金幣購買解鎖（每種形態合體各自購買）`
+          : cStats?.isBaselinePreview
+            ? `目前顯示 ${info.reqLevel} 級合體預覽戰力，升級搭檔可持續變強`
+            : '',
       });
     };
   });

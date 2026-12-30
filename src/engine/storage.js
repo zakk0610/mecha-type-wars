@@ -3,7 +3,9 @@
 import {
   MECHA_UNITS,
   MECHA_COMBINERS,
+  COMBINER_CLASS_MODS,
   COMBINE_UNLOCK_LEVEL,
+  COMBINE_STD_INTERVAL,
   BASE_TURRETS,
   TURRET_UPGRADE_COSTS,
   STAGES,
@@ -28,6 +30,8 @@ import {
   getKeyboardMasterySummary,
 } from '../data/keyboardMap.js';
 import {
+  STAR_KEYS,
+  STAR_LABELS,
   isSwitchableMecha,
   canSwitchMechaForm,
   getMechaFormSpec,
@@ -1147,6 +1151,138 @@ export function getUnitCombiners(unitId, activeForm = null) {
 
 export function getUnitCombiner(unitId, activeForm = null) {
   return getUnitCombiners(unitId, activeForm)[0] || null;
+}
+
+export const COMBINER_CLASS_PASSIVES = {
+  human_human: {
+    name: '戰術光盾',
+    desc: '格擋成功自動補充護盾，並享銀河戰皇格擋加成',
+  },
+  beast_beast: {
+    name: '巨獸獸魂',
+    desc: '激戰與擊倒敵人集滿獸魂，爆發狂化並回復生命',
+  },
+  beast_human: {
+    name: '連攜共振',
+    desc: '發動合體特技後加速衝鋒與連擊，同享雙重戰皇光環',
+  },
+};
+
+const COMBINER_STARS = {
+  combine_aegisblade: { atk: 4, hp: 5, def: 5, block: 5, mobility: 3 },
+  combine_railcannon: { atk: 5, hp: 4, def: 4, block: 4, mobility: 2 },
+  combine_skywing: { atk: 4, hp: 4, def: 3, block: 4, mobility: 4 },
+  combine_magmasaur: { atk: 5, hp: 5, def: 3, block: 1, mobility: 2 },
+  combine_skyphoenix: { atk: 5, hp: 4, def: 2, block: 1, mobility: 5 },
+  combine_jadewyvern: { atk: 5, hp: 4, def: 2, block: 1, mobility: 5 },
+  combine_dragoon: { atk: 5, hp: 5, def: 4, block: 4, mobility: 5 },
+  combine_rexarmor: { atk: 5, hp: 4, def: 3, block: 3, mobility: 3 },
+  combine_hawkpaladin: { atk: 4, hp: 5, def: 4, block: 4, mobility: 5 },
+};
+
+function renderCombinerStars(value) {
+  const v = Math.max(1, Math.min(5, Math.round(Number(value) || 1)));
+  return '★'.repeat(v) + '☆'.repeat(5 - v);
+}
+
+export function getCombinerStarRows(combinerOrId) {
+  const def = typeof combinerOrId === 'string'
+    ? MECHA_COMBINERS.find((c) => c.id === combinerOrId)
+    : combinerOrId;
+  if (!def) return [];
+  const stars = COMBINER_STARS[def.id] || { atk: 4, hp: 4, def: 3, block: 3, mobility: 3 };
+  return STAR_KEYS.map((key) => {
+    const value = stars[key] ?? 3;
+    return {
+      key,
+      label: STAR_LABELS[key],
+      value,
+      starsText: renderCombinerStars(value),
+      delta: 0,
+      trend: 'same',
+      arrows: '',
+    };
+  });
+}
+
+export function getCombinerPreviewStats(save, combinerOrId) {
+  const def = typeof combinerOrId === 'string'
+    ? MECHA_COMBINERS.find((c) => c.id === combinerOrId)
+    : combinerOrId;
+  if (!def) return null;
+
+  const fusionClass = def.fusionClass || 'human_human';
+  const classMod = COMBINER_CLASS_MODS[fusionClass] || COMBINER_CLASS_MODS.human_human;
+  const reqLevel = def.unlockLevel || COMBINE_UNLOCK_LEVEL;
+  const unlockedSet = new Set(save?.unlockedUnits || []);
+  const members = (def.members || []).map((entry) => {
+    const { id: unitId } = normalizeCombinerMember(entry);
+    const owned = unlockedSet.has(unitId);
+    const rawLv = owned ? (save?.unitLevels?.[unitId] || 1) : 0;
+    const effectiveLv = Math.max(reqLevel, rawLv);
+    return {
+      id: unitId,
+      unitDef: MECHA_UNITS.find((u) => u.id === unitId),
+      metLevel: owned && rawLv >= reqLevel,
+      effectiveLv,
+    };
+  });
+
+  const isBaselinePreview = members.length === 0 || !members.every((m) => m.metLevel);
+  const avgLv = members.length > 0
+    ? Math.max(reqLevel, Math.ceil(members.reduce((sum, m) => sum + m.effectiveLv, 0) / members.length))
+    : reqLevel;
+
+  let baseHpSum = 0;
+  let normAtkSum = 0;
+  for (const m of members) {
+    const lvMult = 1 + (Math.max(1, m.effectiveLv) - 1) * 0.14;
+    if (m.unitDef) {
+      baseHpSum += (m.unitDef.baseHp || 100) * lvMult;
+      const unitInterval = m.unitDef.attackInterval || COMBINE_STD_INTERVAL;
+      normAtkSum += (m.unitDef.baseAtk || 20) * Math.sqrt(COMBINE_STD_INTERVAL / unitInterval) * lvMult;
+    }
+  }
+
+  const maxHp = Math.max(
+    1,
+    Math.round(baseHpSum * (classMod.hpMult ?? 1.42) * (def.unitHpFactor ?? 1.0))
+  );
+  const combinerInterval = def.attackInterval || COMBINE_STD_INTERVAL;
+  const atk = Math.max(
+    1,
+    Math.round(
+      normAtkSum *
+        Math.sqrt(combinerInterval / COMBINE_STD_INTERVAL) *
+        (classMod.atkMult ?? 1.38) *
+        (def.unitAtkFactor ?? 1.0)
+    )
+  );
+  const defVal = Math.max(
+    0,
+    Math.round((def.baseDef ?? 8) + (avgLv - 1) * (classMod.defLvStep ?? 0.8))
+  );
+  const shieldRatio = def.shieldRatio ?? 0;
+  const shieldHp = shieldRatio > 0 ? Math.round(maxHp * shieldRatio) : 0;
+  const guardChance = def.guardChance ?? 0.5;
+  const guardPct = Math.round(guardChance * 100);
+  const classPassive = COMBINER_CLASS_PASSIVES[fusionClass] || COMBINER_CLASS_PASSIVES.human_human;
+
+  return {
+    avgLv,
+    isBaselinePreview,
+    maxHp,
+    shieldHp,
+    atk,
+    def: defVal,
+    guardChance,
+    guardPct,
+    speed: def.speed || 60,
+    range: def.range || 80,
+    flying: !!def.flying,
+    antiAir: !!def.antiAir,
+    classPassive,
+  };
 }
 
 export function getUnclaimedAchievementCount(save) {
