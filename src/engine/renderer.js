@@ -46,7 +46,7 @@ function drawPlasmaCrystal(ctx, dx, dy, r, fill) {
 const PROJECTILE_DRAWERS = {
   sky_feather(ctx, p, r) {
     ctx.rotate(p.angle || 0);
-    ctx.fillStyle = 'rgba(99, 102, 241, 0.38)';
+    ctx.fillStyle = p.glow || 'rgba(99, 102, 241, 0.38)';
     ctx.beginPath();
     ctx.moveTo(r * 2.5, 0);
     ctx.lineTo(-r * 2.4, -r * 1.15);
@@ -112,7 +112,7 @@ const PROJECTILE_DRAWERS = {
     ctx.rotate(p.angle || 0);
     for (let i = 0; i < PULSE_BOLT_OFFSETS.length; i++) {
       const offsetY = PULSE_BOLT_OFFSETS[i];
-      ctx.fillStyle = 'rgba(34, 197, 94, 0.34)';
+      ctx.fillStyle = p.glow || 'rgba(34, 197, 94, 0.34)';
       roundRect(ctx, -r * 3.1, offsetY - 3.6, r * 4.4, 7.2, 3.6);
       ctx.fill();
 
@@ -426,6 +426,47 @@ const PROJECTILE_DRAWERS = {
     ctx.fill();
     ctx.stroke();
   },
+
+  magma_shell(ctx, p, r, time) {
+    ctx.rotate(p.angle || 0);
+    const flicker = 0.86 + Math.sin(time * 36) * 0.2;
+    // Blazing molten wake (zero shadowBlur)
+    ctx.fillStyle = '#d9531e';
+    ctx.beginPath();
+    ctx.moveTo(-r * 3.1 * flicker, 0);
+    ctx.lineTo(-r * 0.9, -r * 1.05);
+    ctx.lineTo(-r * 1.35, 0);
+    ctx.lineTo(-r * 0.9, r * 1.05);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = p.accent || '#ffb703';
+    ctx.beginPath();
+    ctx.moveTo(-r * 2.1 * flicker, 0);
+    ctx.lineTo(-r * 0.7, -r * 0.58);
+    ctx.lineTo(-r * 0.7, r * 0.58);
+    ctx.closePath();
+    ctx.fill();
+
+    // Heavy armored volcanic shell
+    ctx.fillStyle = '#27272a';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(r * 0.15, 0, r * 1.35, r * 0.96, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Molten copper armor band & glowing core
+    ctx.fillStyle = p.color || '#d9531e';
+    ctx.beginPath();
+    ctx.arc(r * 0.3, 0, r * 0.76, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(r * 0.45, -r * 0.1, r * 0.36, 0, Math.PI * 2);
+    ctx.fill();
+  },
 };
 
 function drawFreezeOverlay(ctx, drawSize, spriteOffsetY, isEnemy) {
@@ -554,6 +595,54 @@ const STAGE_THEMES = {
 };
 
 export const ACE_HOVER_LIFT_PX = 16;
+export const WYVERN_SKIM_LIFT_PX = 14;
+
+const COMBINER_CLASS_BADGES = {
+  human_human: { text: '✨ 人型合體降臨！', ring: '#facc15' },
+  beast_beast: { text: '🔥 雙獸巨神降臨！', ring: '#fb923c' },
+  beast_human: { text: '⚡ 人獸連攜降臨！', ring: '#38f6ff' },
+};
+
+function drawCombinerFallbackSilhouette(ctx, u, drawSize, spriteOffsetY, centerY) {
+  const r = drawSize * 0.34;
+  ctx.fillStyle = u.color || '#1d4ed8';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 2.6;
+
+  if (u.flying || u.typeId === 'combine_jadewyvern') {
+    // Winged beast / aerial knight silhouette
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.15, centerY - r * 0.55);
+    ctx.lineTo(0, centerY - r * 0.15);
+    ctx.lineTo(r * 1.05, centerY - r * 0.45);
+    ctx.lineTo(r * 0.65, centerY + r * 0.45);
+    ctx.lineTo(-r * 0.75, centerY + r * 0.45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (u.isBeast || u.form === 'beast') {
+    // Heavy quadruped / beast-titan silhouette
+    roundRect(ctx, -r * 1.05, centerY - r * 0.45, r * 2.1, r * 1.05, r * 0.28);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // Heroic mecha / hybrid silhouette
+    roundRect(ctx, -r * 0.72, spriteOffsetY + drawSize * 0.14, r * 1.44, drawSize * 0.72, r * 0.25);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Accent core crest
+  ctx.fillStyle = u.accent || '#38e8ff';
+  ctx.beginPath();
+  ctx.moveTo(0, centerY - r * 0.35);
+  ctx.lineTo(r * 0.38, centerY);
+  ctx.lineTo(0, centerY + r * 0.35);
+  ctx.lineTo(-r * 0.38, centerY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
 
 export class BattleRenderer {
   constructor(canvas) {
@@ -1763,18 +1852,23 @@ export class BattleRenderer {
       const sx = toX(ai.x);
       const sy = (ai.flying ? this.airY : this.groundY) + (ai.yJitter || 0);
       const drawSize = 94 * (ai.scale || 1);
+      const offsetY = ai.flying ? -drawSize * 0.65 : -drawSize + drawSize * 0.06;
       ctx.globalAlpha = Math.max(0, (ai.life / ai.maxLife) * 0.45);
       const sprite = ai.side === 'enemy'
         ? getSprite(`enemy:${ai.typeId}`)
         : getMechaSprite(ai.typeId, ai.evoStage || 0, ai.form || null);
       if (sprite) {
-        ctx.drawImage(sprite, sx - drawSize / 2, sy - drawSize + drawSize * 0.06, drawSize, drawSize);
+        ctx.drawImage(sprite, sx - drawSize / 2, sy + offsetY, drawSize, drawSize);
+      } else {
+        ctx.fillStyle = ai.color || '#67e8f9';
+        roundRect(ctx, sx - drawSize * 0.25, sy + offsetY + drawSize * 0.2, drawSize * 0.5, drawSize * 0.6, 8);
+        ctx.fill();
       }
       ctx.strokeStyle = ai.color || '#67e8f9';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(sx - 26, sy - drawSize * 0.55);
-      ctx.lineTo(sx + 18, sy - drawSize * 0.55);
+      ctx.moveTo(sx - 26, sy + offsetY + drawSize * 0.45);
+      ctx.lineTo(sx + 18, sy + offsetY + drawSize * 0.45);
       ctx.stroke();
     }
     ctx.restore();
@@ -1896,10 +1990,11 @@ export class BattleRenderer {
       const ringR = (72 - p * 20) + Math.sin(time * 26) * 4;
       const primary = anim.def?.color || '#1d4ed8';
       const accent = anim.def?.accent || '#38e8ff';
+      const badge = COMBINER_CLASS_BADGES[anim.def?.fusionClass] || COMBINER_CLASS_BADGES.human_human;
 
-      // Heroic geometric gold-cyan fusion circle
+      // Class-themed geometric fusion circle (zero shadowBlur)
       ctx.globalAlpha = 0.84;
-      ctx.strokeStyle = '#facc15';
+      ctx.strokeStyle = badge.ring;
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.ellipse(cx, anim.def?.flying ? cy + 36 : this.groundY + 2, ringR * 1.25, ringR * 0.3, 0, 0, Math.PI * 2);
@@ -1916,7 +2011,7 @@ export class BattleRenderer {
         const ang = -time * 5.2 + (i * Math.PI) / 3;
         const rx = cx + Math.cos(ang) * ringR * 0.96;
         const ry = cy + Math.sin(ang) * ringR * 0.54;
-        ctx.fillStyle = i % 2 === 0 ? '#facc15' : accent;
+        ctx.fillStyle = i % 2 === 0 ? badge.ring : accent;
         ctx.beginPath();
         ctx.arc(rx, ry, 5.5 - p * 1.6, 0, Math.PI * 2);
         ctx.fill();
@@ -1969,6 +2064,7 @@ export class BattleRenderer {
     const bandY = Math.round(H * 0.12);
     const offsetX = (1 - ease) * -W * 0.35;
     const def = banner.def;
+    const badge = COMBINER_CLASS_BADGES[def?.fusionClass] || COMBINER_CLASS_BADGES.human_human;
 
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -1976,7 +2072,7 @@ export class BattleRenderer {
 
     // Angled heroic banner bar (keeps lower battlefield & word prompts 100% clear)
     ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-    ctx.strokeStyle = '#facc15';
+    ctx.strokeStyle = badge.ring;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(16, bandY);
@@ -1997,17 +2093,32 @@ export class BattleRenderer {
     ctx.closePath();
     ctx.fill();
 
-    // Combiner sprite portrait preview inside banner
-    const sprite = getMechaSprite(def.id, 2, null);
+    // Combiner sprite portrait preview inside banner (with graceful fallback emblem)
+    const sprite = getMechaSprite(def.id, 2, def.resultForm || null);
     if (sprite) {
       const spSz = bandH + 14;
       ctx.drawImage(sprite, 28, bandY - 8, spSz, spSz);
+    } else {
+      ctx.fillStyle = def.accent || '#38e8ff';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.4;
+      const ex = 72;
+      const ey = bandY + bandH * 0.5;
+      const er = bandH * 0.34;
+      ctx.beginPath();
+      ctx.moveTo(ex, ey - er);
+      ctx.lineTo(ex + er, ey);
+      ctx.lineTo(ex, ey + er);
+      ctx.lineTo(ex - er, ey);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
     }
 
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#fde047';
+    ctx.fillStyle = badge.ring;
     ctx.font = '900 13px "Noto Sans TC", sans-serif';
-    ctx.fillText('✨ 機甲合體降臨！', 142, bandY + 21);
+    ctx.fillText(badge.text, 142, bandY + 21);
 
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 24px "Noto Sans TC", sans-serif';
@@ -2102,26 +2213,30 @@ export class BattleRenderer {
     const drawSize = 94 * s;
 
     const isLowHover = !u.flying && u.typeId === 'ace';
-    const hoverLift = isLowHover && kbZ <= 0 ? ACE_HOVER_LIFT_PX : 0;
+    const isWyvernSkim = !u.flying && u.typeId === 'combine_jadewyvern';
+    const hasLowLift = isLowHover || isWyvernSkim;
+    const hoverLift = kbZ <= 0 ? (isLowHover ? ACE_HOVER_LIFT_PX : isWyvernSkim ? WYVERN_SKIM_LIFT_PX : 0) : 0;
     const bob = kbZ > 0
       ? 0
       : u.flying
         ? Math.sin(time * 5.5 + u.uid) * 6.5
-        : isLowHover
-          ? Math.sin(time * 4.2 + u.uid) * 5.2
-          : Math.sin(time * 9 + u.uid) * 2.5;
-    const hoverHeight = isLowHover ? Math.max(0, hoverLift - bob + kbZ) : kbZ;
+        : isWyvernSkim
+          ? Math.sin(time * 6.8 + u.uid) * 4.6
+          : isLowHover
+            ? Math.sin(time * 4.2 + u.uid) * 5.2
+            : Math.sin(time * 9 + u.uid) * 2.5;
+    const hoverHeight = hasLowLift ? Math.max(0, hoverLift - bob + kbZ) : kbZ;
 
-    // Ground contact shadow (flying & low-hover mechas cast a softer, smaller shadow on groundY!)
+    // Ground contact shadow (flying & low-hover/skimming mechas cast a softer, smaller shadow on groundY!)
     const shadowScale = u.flying
       ? 0.58
-      : isLowHover
+      : hasLowLift
         ? Math.max(0.42, 0.82 - hoverHeight / 96)
         : Math.max(0.35, 1 - kbZ / 72);
     const shadowY = u.flying ? this.groundY + 2 : y + 2;
     ctx.fillStyle = u.flying
       ? 'rgba(15, 23, 42, 0.18)'
-      : isLowHover
+      : hasLowLift
         ? 'rgba(15, 23, 42, 0.2)'
         : 'rgba(15, 23, 42, 0.28)';
     ctx.beginPath();
@@ -2129,7 +2244,7 @@ export class BattleRenderer {
     ctx.fill();
 
     // Ace Golden Command Aura & low-altitude levitation field on ground
-    if (u.typeId === 'ace' && kbZ <= 0) {
+    if (isLowHover && kbZ <= 0) {
       const auraPulse = 0.94 + Math.sin(time * 4.2 + u.uid) * 0.06;
       ctx.fillStyle = 'rgba(254, 240, 138, 0.14)';
       ctx.beginPath();
@@ -2168,7 +2283,11 @@ export class BattleRenderer {
     const atkP = kbZ <= 0 && u.attackAnim > 0 ? Math.sin(Math.min(1, u.attackAnim) * Math.PI) : 0;
     let offsetX = 0;
     let offsetY = 0;
-    let tilt = isLowHover && kbZ <= 0 ? 0.045 + Math.sin(time * 4.2 + u.uid) * 0.018 : 0;
+    let tilt = isWyvernSkim && kbZ <= 0
+      ? 0.065 + Math.sin(time * 6.8 + u.uid) * 0.02
+      : isLowHover && kbZ <= 0
+        ? 0.045 + Math.sin(time * 4.2 + u.uid) * 0.018
+        : 0;
     let sx = 1;
     let sy = 1;
     const id = u.typeId;
@@ -2179,26 +2298,26 @@ export class BattleRenderer {
         tilt = atkP * 0.1;
         sx = 1 + atkP * 0.1;
         sy = 1 - atkP * 0.06;
-      } else if (id === 'saber') {
-        offsetX = atkP * 24;
-        tilt = atkP * 0.2;
-        sx = 1 + atkP * 0.14;
-      } else if (id === 'beam') {
-        offsetX = -atkP * 10;
-        tilt = -atkP * 0.11;
-        sx = 1 - atkP * 0.06;
-        sy = 1 + atkP * 0.07;
-      } else if (id === 'falcon') {
-        offsetX = atkP * 14 + diveP * 22;
-        offsetY = diveP * 18 - atkP * 5;
-        tilt = atkP * 0.16 + diveP * 0.22;
-        sx = 1 + atkP * 0.09;
-      } else if (id === 'missile') {
-        offsetX = -atkP * 11;
+      } else if (id === 'saber' || id === 'combine_aegisblade' || id === 'combine_dragoon') {
+        offsetX = atkP * (id === 'saber' ? 24 : 20);
+        tilt = atkP * (id === 'saber' ? 0.2 : 0.15);
+        sx = 1 + atkP * 0.12;
+      } else if (id === 'beam' || id === 'combine_railcannon' || id === 'combine_rexarmor' || id === 'combine_jadewyvern') {
+        offsetX = -atkP * 9;
+        tilt = -atkP * 0.09;
+        sx = 1 - atkP * 0.05;
+        sy = 1 + atkP * 0.06;
+      } else if (id === 'falcon' || id === 'combine_skywing' || id === 'combine_skyphoenix' || id === 'combine_hawkpaladin') {
+        offsetX = atkP * 13 + diveP * 22;
+        offsetY = diveP * 18 - atkP * 4;
+        tilt = atkP * 0.14 + diveP * 0.2;
+        sx = 1 + atkP * 0.08;
+      } else if (id === 'missile' || id === 'combine_magmasaur') {
+        offsetX = id === 'combine_magmasaur' ? atkP * 14 : -atkP * 11;
         offsetY = atkP * 4;
-        tilt = -atkP * 0.13;
-        sx = 1 + atkP * 0.13;
-        sy = 1 - atkP * 0.11;
+        tilt = id === 'combine_magmasaur' ? atkP * 0.08 : -atkP * 0.13;
+        sx = 1 + atkP * 0.11;
+        sy = 1 - atkP * 0.09;
       } else if (id === 'funnel' || id === 'ace') {
         offsetY = -atkP * 11;
         if (id === 'ace') tilt = -atkP * 0.04;
@@ -2207,10 +2326,10 @@ export class BattleRenderer {
       } else {
         offsetX = atkP * 11;
       }
-    } else if (diveP > 0 && id === 'falcon') {
+    } else if (diveP > 0 && (id === 'falcon' || id === 'combine_skywing' || id === 'combine_skyphoenix' || id === 'combine_hawkpaladin')) {
       offsetX = diveP * 22;
       offsetY = diveP * 18;
-      tilt = diveP * 0.22;
+      tilt = diveP * 0.2;
     }
 
     ctx.translate(x + offsetX + hitJitter, y + bob - hoverLift - kbZ);
@@ -2261,12 +2380,45 @@ export class BattleRenderer {
       }
     }
 
-    // Cel-shaded jet thruster flames & speed trails for flying mechas (falcon, funnel & skywing combiner)
+    // Low-altitude skimming slipstream streaks for Jadewyvern (翠翼狙擊龍)
+    if (isWyvernSkim && kbZ <= 0) {
+      ctx.strokeStyle = 'rgba(163, 230, 53, 0.72)';
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < 3; i++) {
+        const ly = centerY + offsetY - 12 + i * 13;
+        const len = 22 + (i % 2) * 10;
+        ctx.beginPath();
+        ctx.moveTo(-drawSize * 0.32, ly);
+        ctx.lineTo(-drawSize * 0.32 - len, ly);
+        ctx.stroke();
+      }
+    }
+
+    // Cel-shaded jet thruster flames & speed trails for flying mechas & aerial combiners
     if (u.flying && kbZ <= 0) {
       const flicker = 0.78 + Math.sin(time * 28 + u.uid * 3) * 0.22;
-      const flameLen = (id === 'falcon' || id === 'combine_skywing' ? 24 + diveP * 16 : 16) * flicker;
-      const outerCol = id === 'falcon' ? '#6366f1' : id === 'combine_skywing' ? '#f042c8' : '#d946ef';
-      const innerCol = id === 'falcon' ? '#c7d2fe' : id === 'combine_skywing' ? '#fef08a' : '#fbcfe8';
+      const isFastFlyer =
+        id === 'falcon' ||
+        id === 'combine_skywing' ||
+        id === 'combine_skyphoenix' ||
+        id === 'combine_hawkpaladin';
+      const flameLen = (isFastFlyer ? 24 + diveP * 16 : 16) * flicker;
+      const outerCol =
+        id === 'falcon'
+          ? '#6366f1'
+          : id === 'combine_skywing'
+            ? '#f042c8'
+            : id === 'combine_skyphoenix'
+              ? '#e11d8a'
+              : id === 'combine_hawkpaladin'
+                ? '#7c3aed'
+                : '#d946ef';
+      const innerCol =
+        id === 'falcon' || id === 'combine_hawkpaladin'
+          ? '#c7d2fe'
+          : id === 'combine_skywing' || id === 'combine_skyphoenix'
+            ? '#fef08a'
+            : '#fbcfe8';
       const jetX = -drawSize * 0.26;
       const jetY = centerY + offsetY + drawSize * 0.08;
 
@@ -2289,9 +2441,13 @@ export class BattleRenderer {
       ctx.closePath();
       ctx.fill();
 
-      if (id === 'falcon') {
-        // Crisp aerial wind streaks behind Sonic Falcon (aurora-indigo + lavender-white)
-        ctx.strokeStyle = diveP > 0 ? 'rgba(99, 102, 241, 0.88)' : 'rgba(199, 210, 254, 0.72)';
+      if (id === 'falcon' || id === 'combine_skyphoenix' || id === 'combine_hawkpaladin') {
+        ctx.strokeStyle =
+          id === 'combine_skyphoenix'
+            ? (diveP > 0 ? 'rgba(242, 183, 5, 0.9)' : 'rgba(225, 29, 138, 0.68)')
+            : id === 'combine_hawkpaladin'
+              ? (diveP > 0 ? 'rgba(124, 58, 237, 0.9)' : 'rgba(196, 181, 253, 0.72)')
+              : (diveP > 0 ? 'rgba(99, 102, 241, 0.88)' : 'rgba(199, 210, 254, 0.72)');
         ctx.lineWidth = diveP > 0 ? 2.5 : 1.8;
         for (let i = 0; i < 3; i++) {
           const ly = centerY + offsetY - 18 + i * 14;
@@ -2304,21 +2460,32 @@ export class BattleRenderer {
       }
     }
 
-    // Special back aura during Ace / Funnel / Falcon / Combiner attack or constant heroic ring for Combiners
+    // Constant class-themed aura ring for Combiners (+ Beast Soul charge arc for beast_beast!)
     if (u.isCombiner) {
       const pulse = 0.75 + Math.sin(time * 8 + u.uid) * 0.25;
+      const badge = COMBINER_CLASS_BADGES[u.fusionClass] || COMBINER_CLASS_BADGES.human_human;
+      const ringY = u.flying ? centerY + drawSize * 0.38 : 2;
       ctx.save();
-      ctx.globalAlpha = 0.55 * pulse;
-      ctx.strokeStyle = '#facc15';
+      ctx.globalAlpha = 0.58 * pulse;
+      ctx.strokeStyle = badge.ring;
       ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.ellipse(0, u.flying ? centerY + drawSize * 0.38 : 2, drawSize * 0.44, drawSize * 0.13, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, ringY, drawSize * 0.44, drawSize * 0.13, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.strokeStyle = u.accent || '#38e8ff';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(0, u.flying ? centerY + drawSize * 0.38 : 2, drawSize * 0.31, drawSize * 0.09, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, ringY, drawSize * 0.31, drawSize * 0.09, 0, 0, Math.PI * 2);
       ctx.stroke();
+      if (u.fusionClass === 'beast_beast' && (u.beastSoul || 0) > 0 && !(u.beastFrenzyTimer > 0)) {
+        const soulFrac = Math.min(1, (u.beastSoul || 0) / 100);
+        ctx.globalAlpha = 0.88;
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 3.6;
+        ctx.beginPath();
+        ctx.ellipse(0, ringY, drawSize * 0.48, drawSize * 0.15, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * soulFrac);
+        ctx.stroke();
+      }
       ctx.restore();
     }
     if ((atkP > 0 || diveP > 0) && (id === 'ace' || id === 'funnel' || id === 'falcon' || u.isCombiner)) {
@@ -2327,6 +2494,66 @@ export class BattleRenderer {
       ctx.beginPath();
       ctx.arc(0, centerY + offsetY, drawSize * (0.4 + Math.max(atkP, diveP) * 0.15), 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    // Beast Soul Frenzy (獸魂狂化) cel-shaded outer frame pulse + 6 radiating spikes (ZERO shadowBlur!)
+    if (u.beastFrenzyTimer > 0) {
+      const fPulse = 0.5 + 0.5 * Math.sin(time * 18 + u.uid);
+      const outerR = drawSize * (0.45 + fPulse * 0.07);
+      const fy = centerY + offsetY;
+      ctx.save();
+      ctx.strokeStyle = u.isCombiner ? (u.accent || '#fb923c') : '#fb923c';
+      ctx.lineWidth = 3.4 + fPulse * 1.4;
+      ctx.globalAlpha = 0.72 + fPulse * 0.24;
+      ctx.beginPath();
+      ctx.arc(0, fy, outerR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, fy, outerR - 5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#fb923c';
+      for (let i = 0; i < 6; i++) {
+        const ang = time * 2.6 + (i * Math.PI) / 3;
+        const rIn = outerR - 2;
+        const rOut = outerR + 7 + fPulse * 5;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang - 0.12) * rIn, fy + Math.sin(ang - 0.12) * rIn);
+        ctx.lineTo(Math.cos(ang) * rOut, fy + Math.sin(ang) * rOut);
+        ctx.lineTo(Math.cos(ang + 0.12) * rIn, fy + Math.sin(ang + 0.12) * rIn);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Beast-Human Link Haste (連攜加速) halo & forward speed chevrons (ZERO shadowBlur!)
+    if (u.linkHasteTimer > 0) {
+      const hPulse = 0.5 + 0.5 * Math.sin(time * 16 + u.uid);
+      const hy = centerY + offsetY;
+      const haloCol = u.fusionClass === 'beast_human' ? (u.accent || '#38f6ff') : '#38bdf8';
+      ctx.save();
+      ctx.globalAlpha = 0.48 + hPulse * 0.28;
+      ctx.strokeStyle = haloCol;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(-6, hy, drawSize * 0.46, drawSize * 0.26, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Forward speed chevrons
+      ctx.lineWidth = 2.4;
+      for (let i = 0; i < 2; i++) {
+        const cx = -drawSize * (0.44 + i * 0.12) + ((time * 48) % 10);
+        ctx.beginPath();
+        ctx.moveTo(cx - 6, hy - 12);
+        ctx.lineTo(cx + 3, hy);
+        ctx.lineTo(cx - 6, hy + 12);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // Overdrive / Red Awakening Aura
@@ -2343,10 +2570,10 @@ export class BattleRenderer {
     else if (tilt !== 0) ctx.rotate(tilt);
     if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
 
-    // Saber fast motion lines behind sprite
-    if (u.typeId === 'saber') {
-      ctx.strokeStyle = 'rgba(103, 232, 249, 0.62)';
-      ctx.lineWidth = 2;
+    // Saber & Dragoon fast motion lines behind sprite
+    if (u.typeId === 'saber' || u.typeId === 'combine_dragoon') {
+      ctx.strokeStyle = u.typeId === 'combine_dragoon' ? 'rgba(56, 246, 255, 0.72)' : 'rgba(103, 232, 249, 0.62)';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(-drawSize * 0.52, centerY - 10);
       ctx.lineTo(-drawSize * 0.24, centerY - 10);
@@ -2363,8 +2590,25 @@ export class BattleRenderer {
     drawTalentArmamentBack(ctx, dominantBranch, armamentOpts);
 
     const sprite = (u.spriteKey && getSprite(u.spriteKey)) || getMechaSprite(u.typeId, evo, u.form || null);
+
+    // Beast-Human Link Haste ghost afterimage silhouette right behind sprite
+    if (u.linkHasteTimer > 0 && u.fusionClass === 'beast_human') {
+      const echoShift = -14 - Math.sin(time * 20) * 3;
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      if (sprite) {
+        ctx.drawImage(sprite, -drawSize / 2 + echoShift, spriteOffsetY, drawSize, drawSize);
+      } else {
+        ctx.translate(echoShift, 0);
+        drawCombinerFallbackSilhouette(ctx, u, drawSize, spriteOffsetY, centerY);
+      }
+      ctx.restore();
+    }
+
     if (sprite) {
       ctx.drawImage(sprite, -drawSize / 2, spriteOffsetY, drawSize, drawSize);
+    } else if (u.isCombiner) {
+      drawCombinerFallbackSilhouette(ctx, u, drawSize, spriteOffsetY, centerY);
     } else {
       ctx.fillStyle = u.color;
       this.roundRect(ctx, -20 * s, -48 * s, 40 * s, 48 * s, 10);
@@ -2373,37 +2617,39 @@ export class BattleRenderer {
 
     drawTalentArmamentFront(ctx, dominantBranch, armamentOpts);
 
-    // Shield Mecha Form: Front Energy Barrier Arc (humanoid form only — beast form drops shield for offense)
-    if (u.typeId === 'shield' && u.form !== 'beast') {
-      const shieldRadius = drawSize * 0.44;
-      ctx.strokeStyle = '#ff9f1c';
-      ctx.lineWidth = evo >= 2 ? 4.5 : 3;
+    // Shield Mecha & Hawk-Paladin Front Energy Barrier Arc
+    if ((u.typeId === 'shield' && u.form !== 'beast') || u.typeId === 'combine_hawkpaladin') {
+      const isHawk = u.typeId === 'combine_hawkpaladin';
+      const shieldRadius = drawSize * (isHawk ? 0.46 : 0.44);
+      ctx.strokeStyle = isHawk ? '#7c3aed' : '#ff9f1c';
+      ctx.lineWidth = isHawk || evo >= 2 ? 4 : 3;
       ctx.beginPath();
       ctx.arc(8, centerY + 2, shieldRadius, -0.82, 0.82);
       ctx.stroke();
-      if (evo >= 2) {
-        ctx.strokeStyle = '#0284c7';
-        ctx.lineWidth = 2.5;
+      if (isHawk || evo >= 2) {
+        ctx.strokeStyle = isHawk ? '#f2b705' : '#0284c7';
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.arc(12, centerY + 2, shieldRadius + 5, -0.7, 0.7);
         ctx.stroke();
       }
     }
 
-    // Funnel Mecha Form: Orbiting Sub-Drones (2 drones; 3 at Lv.10!)
-    if (u.typeId === 'funnel') {
-      const droneCount = evo >= 2 ? 3 : 2;
+    // Funnel & Skyphoenix Orbiting Sub-Drones / Feather-Bits
+    if (u.typeId === 'funnel' || u.typeId === 'combine_skyphoenix') {
+      const isPhoenix = u.typeId === 'combine_skyphoenix';
+      const droneCount = isPhoenix ? 4 : evo >= 2 ? 3 : 2;
       for (let i = 0; i < droneCount; i++) {
-        const ang = time * 3.4 + (i * Math.PI * 2) / droneCount + u.uid;
+        const ang = time * (isPhoenix ? 4.2 : 3.4) + (i * Math.PI * 2) / droneCount + u.uid;
         const dx = Math.cos(ang) * (drawSize * 0.5);
         const dy = centerY + Math.sin(ang) * (drawSize * 0.26);
-        ctx.fillStyle = '#c026d3';
+        ctx.fillStyle = isPhoenix ? '#e11d8a' : '#c026d3';
         ctx.beginPath();
-        ctx.arc(dx, dy, 5.2, 0, Math.PI * 2);
+        ctx.arc(dx, dy, isPhoenix ? 5.6 : 5.2, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#f472b6';
+        ctx.fillStyle = isPhoenix ? '#fef08a' : '#f472b6';
         ctx.beginPath();
-        ctx.arc(dx, dy, 2.4, 0, Math.PI * 2);
+        ctx.arc(dx, dy, 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
     }

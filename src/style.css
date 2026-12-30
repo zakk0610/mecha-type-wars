@@ -3943,11 +3943,47 @@ body:not(.in-battle) .mode-switch-link,
 body:not(.in-battle) .ach-card,
 body:not(.in-battle) .hangar-bay[data-unit-preview],
 body:not(.in-battle) .hangar-bay[data-combiner-preview],
+body:not(.in-battle) .combine-filter-btn,
+body:not(.in-battle) .combine-switch-btn,
 body:not(.in-battle) [data-star-help] {
   cursor: var(--cursor-mecha-pointer);
 }
 
 /* ==================== Mecha Combiner Showcase Grid ==================== */
+.combine-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.combine-filter-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1.5px solid #475569;
+  background: rgba(15, 23, 42, 0.82);
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 800;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.combine-filter-btn.active {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.18);
+  color: #fef08a;
+}
+
+.combine-filter-count {
+  font-size: 12px;
+  opacity: 0.88;
+  font-variant-numeric: tabular-nums;
+}
+
 .combine-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
@@ -3966,6 +4002,11 @@ body:not(.in-battle) [data-star-help] {
 .combine-card.is-ready {
   border-color: #facc15;
   box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.35), 0 8px 20px rgba(15, 23, 42, 0.45);
+}
+
+.combine-card.is-switch {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.28), 0 8px 18px rgba(15, 23, 42, 0.4);
 }
 
 .combine-card.is-bench {
@@ -4033,10 +4074,21 @@ body:not(.in-battle) [data-star-help] {
   background: rgba(20, 83, 45, 0.48);
 }
 
+.combine-partner-pill.is-form-mismatch {
+  border-color: #38bdf8;
+  color: #bae6fd;
+  background: rgba(12, 74, 110, 0.52);
+}
+
 .combine-partner-thumb {
   width: 22px;
   height: 22px;
   object-fit: contain;
+}
+
+.combine-partner-form {
+  font-size: 11px;
+  line-height: 1;
 }
 
 .combine-status-pill {
@@ -4060,6 +4112,26 @@ body:not(.in-battle) [data-star-help] {
   border-color: #fb923c;
   background: rgba(124, 45, 18, 0.52);
   color: #fed7aa;
+}
+
+.combine-switch-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1.5px solid #38bdf8;
+  background: rgba(14, 116, 144, 0.55);
+  color: #e0f2fe;
+  font-size: 12px;
+  font-weight: 800;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.combine-switch-btn:hover {
+  background: rgba(2, 132, 199, 0.75);
+  border-color: #7dd3fc;
 }
 
 body:not(.in-battle) button:disabled,

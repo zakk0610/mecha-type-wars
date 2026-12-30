@@ -76,7 +76,8 @@ import {
   isUnitUnlocked,
   isTurretUnlocked,
   getCombinerReadiness,
-  getUnitCombiner,
+  getUnitCombiners,
+  applyCombinerForms,
   syncStageUnlocks,
   getUnitUnlockCost,
   unlockUnitWithGold,
@@ -133,6 +134,7 @@ if (evaluateAchievements(save).length > 0) {
 let activeTab = 'stages'; // 'stages' | 'pilot' | 'hangar' | 'achievements' | 'save'
 let stageMode = 'normal'; // 'normal' | 'demon' | 'training'
 let achFilter = 'all'; // 'all' | 'ready' | category name
+let combineFilter = 'human_human'; // 'human_human' | 'beast_beast' | 'beast_human'
 let activeBattle = null;
 let activeBattleHud = null;
 let activeRenderer = null;
@@ -1616,11 +1618,44 @@ function renderHangarTab(container) {
         </span>
         <span style="font-size:14px;color:#fde047;font-weight:800;">${MECHA_COMBINERS.filter((c) => getCombinerReadiness(save, c).unlocked).length}/${MECHA_COMBINERS.length}</span>
       </div>
+      ${(() => {
+        const tabs = [
+          { id: 'human_human', label: '人型', icon: '🤖' },
+          { id: 'beast_beast', label: '雙獸', icon: '🐾' },
+          { id: 'beast_human', label: '人獸', icon: '⚡' },
+        ];
+        return `
+          <div class="combine-filter-row" role="tablist" aria-label="機甲合體流派">
+            ${tabs.map((tab) => {
+              const items = MECHA_COMBINERS.filter((c) => (c.fusionClass || 'human_human') === tab.id);
+              const hasActive = items.some((c) => {
+                const st = getCombinerReadiness(save, c);
+                return st.ready || st.needsFormSwitch;
+              });
+              const isSelected = combineFilter === tab.id;
+              return `
+                <button type="button" role="tab" class="combine-filter-btn ${isSelected ? 'active' : ''}" data-combine-filter="${tab.id}" aria-selected="${isSelected ? 'true' : 'false'}">
+                  <span aria-hidden="true">${tab.icon}</span>
+                  <span>${tab.label}</span>
+                  <span class="combine-filter-count">(${items.length})</span>
+                  ${hasActive ? '<span class="ach-filter-dot" aria-hidden="true"></span>' : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      })()}
       <div class="combine-grid">
-        ${MECHA_COMBINERS.map((c) => {
+        ${MECHA_COMBINERS.filter((c) => (c.fusionClass || 'human_human') === combineFilter).map((c) => {
           const info = getCombinerReadiness(save, c);
           const spriteUrl = getMechaSpriteUrl(c.id, 2, null);
-          const statusCls = info.ready ? 'is-ready' : info.unlocked ? 'is-bench' : 'is-locked';
+          const statusCls = info.ready
+            ? 'is-ready'
+            : info.needsFormSwitch
+              ? 'is-switch'
+              : info.unlocked
+                ? 'is-bench'
+                : 'is-locked';
           const statusText = info.ready
             ? '戰場打字召喚'
             : info.unlocked
@@ -1644,21 +1679,28 @@ function renderHangarTab(container) {
                   <div class="combine-partners-row">
                     ${info.members.map((m, idx) => {
                       const mEvo = getEvolutionStage(Math.max(1, m.lv));
-                      const mForm = getActiveMechaForm(m.id, save.unitForms, Math.max(1, m.lv));
-                      const mUrl = getMechaSpriteUrl(m.id, mEvo, mForm);
+                      const reqForm = m.requiredForm || 'humanoid';
+                      const reqFormLabel = reqForm === 'beast' ? '獸型' : '人型';
+                      const reqFormIcon = reqForm === 'beast' ? '🐾' : '🤖';
+                      const mUrl = getMechaSpriteUrl(m.id, mEvo, reqForm);
+                      const pillCls = m.metLevel ? (m.formMatched ? 'is-met' : 'is-form-mismatch') : '';
                       return `
                         ${idx > 0 ? '<span class="combine-plus">+</span>' : ''}
-                        <span class="combine-partner-pill ${m.metLevel ? 'is-met' : ''}" title="${m.name}">
-                          <img class="combine-partner-thumb" src="${mUrl}" alt="${m.name}" />
+                        <span class="combine-partner-pill ${pillCls}" title="${m.name}（${reqFormLabel}）">
+                          <img class="combine-partner-thumb" src="${mUrl}" alt="${m.name}（${reqFormLabel}）" />
+                          <span class="combine-partner-form" aria-hidden="true">${reqFormIcon}</span>
                           <span>${m.owned ? `${m.lv}/${info.reqLevel}` : '未購'}</span>
                         </span>
                       `;
                     }).join('')}
                   </div>
-                  <div class="combine-status-pill ${statusCls} ui-inline">
-                    ${info.ready ? uiIcon('sparkle', { size: 13 }) : info.unlocked ? uiIcon('warn', { size: 13 }) : uiIcon('lock', { size: 13 })}
-                    <span>${statusText}</span>
-                  </div>
+                  ${info.needsFormSwitch
+                    ? `<button type="button" class="combine-switch-btn ui-inline" data-apply-combine-forms="${c.id}"><span>🔄 切換形態</span></button>`
+                    : `<div class="combine-status-pill ${statusCls} ui-inline">
+                        ${info.ready ? uiIcon('sparkle', { size: 13 }) : info.unlocked ? uiIcon('warn', { size: 13 }) : uiIcon('lock', { size: 13 })}
+                        <span>${statusText}</span>
+                      </div>`
+                  }
                 </div>
               </div>
             </div>
@@ -1667,6 +1709,26 @@ function renderHangarTab(container) {
       </div>
     </div>
   `;
+
+  container.querySelectorAll('[data-combine-filter]').forEach((b) => {
+    b.onclick = () => {
+      const next = b.dataset.combineFilter;
+      if (!next || next === combineFilter) return;
+      combineFilter = next;
+      sound.keyHit(3);
+      renderHangarTab(container);
+    };
+  });
+
+  container.querySelectorAll('[data-apply-combine-forms]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      if (applyCombinerForms(save, b.dataset.applyCombineForms)) {
+        sound.keyHit(5);
+        saveAndRender();
+      }
+    };
+  });
 
   container.querySelectorAll('[data-turret-preview]').forEach((el) => {
     el.onclick = (e) => {
@@ -1701,11 +1763,12 @@ function renderHangarTab(container) {
       showInfoModal({
         title: '✨ 機甲合體',
         accent: '#facc15',
-        summary: `把兩台合體搭檔都升到 ${COMBINE_UNLOCK_LEVEL} 級並編進同一個出戰陣容，就能在戰場上合體！`,
+        summary: `把兩台合體搭檔升到 ${COMBINE_UNLOCK_LEVEL} 級、切好對應形態並編進同一個陣容，就能在戰場合體！`,
         items: [
+          { label: '🤖 人型合體', text: '兩台人型機甲合體成超強人型戰神，攻守兼備、格擋穩固。', state: 'active' },
+          { label: '🐾 雙獸合體', text: '兩台獸型機甲合體成巨大神獸，血厚攻猛、重擊破甲。', state: 'active' },
+          { label: '⚡ 人獸合體', text: '獸型搭檔與人型機甲合體成騎乘或野獸武裝，機動靈活、連攜出招。', state: 'active' },
           { label: '⌨️ 打字召喚', text: '兩台搭檔同時出現在戰場上時，上方會浮出金色合體字牌，打完立刻合體降臨。', state: 'accent' },
-          { label: '🤖 人型獸型不限', text: '不管搭檔切成人型或獸型，都能直接觸發合體。', state: 'active' },
-          { label: '⚡ 持續作戰', text: '合體巨神會一路壓制敵軍直到退場，原來的兩台搭檔也能馬上繼續補兵！', state: 'active' },
         ],
       });
     };
@@ -1717,20 +1780,36 @@ function renderHangarTab(container) {
       const c = MECHA_COMBINERS.find((x) => x.id === b.dataset.combinerInfo);
       if (!c) return;
       const info = getCombinerReadiness(save, c);
-      const partnerNames = info.members.map((m) => m.name).join(' ＋ ');
+      const partnerNames = info.members
+        .map((m) => `${m.name}（${m.requiredForm === 'beast' ? '獸型' : '人型'}）`)
+        .join(' ＋ ');
+      const modalBadge = info.ready
+        ? '✨ 已就緒'
+        : info.needsFormSwitch
+          ? '🔄 需切換形態'
+          : info.unlocked
+            ? '⚠️ 需同隊上場'
+            : `🔒 需 ${info.reqLevel} 級`;
       showInfoModal({
         title: c.name,
-        badge: info.ready ? '✨ 已就緒' : info.unlocked ? '⚠️ 需同隊上場' : `🔒 需 ${info.reqLevel} 級`,
+        badge: modalBadge,
         accent: c.color,
         summary: c.desc,
         items: [
           { label: '🤝 合體搭檔', text: `${partnerNames}（兩台皆達 ${info.reqLevel} 級）`, state: info.unlocked ? 'active' : 'locked' },
           { label: `⚡ 合體特技・${c.signatureName}`, text: c.signatureDesc, state: 'accent' },
-          ...info.members.map((m) => ({
-            label: `${m.metLevel ? '✅' : '🔒'} ${m.name}`,
-            text: m.owned ? `目前 ${m.lv} 級${m.inDeck ? '・已上場' : '・未上場'}` : '尚未購買解鎖',
-            state: m.metLevel ? 'active' : 'locked',
-          })),
+          ...info.members.map((m) => {
+            const curLabel = m.currentForm === 'beast' ? '獸型' : '人型';
+            const reqLabel = m.requiredForm === 'beast' ? '獸型' : '人型';
+            const formHint = !m.formMatched ? `・需切${reqLabel}` : '';
+            return {
+              label: `${m.metLevel && m.formMatched ? '✅' : m.metLevel ? '🔄' : '🔒'} ${m.name}`,
+              text: m.owned
+                ? `目前 ${m.lv} 級・${curLabel}${m.inDeck ? '・已上場' : '・未上場'}${formHint}`
+                : '尚未購買解鎖',
+              state: m.metLevel && m.formMatched ? 'active' : 'locked',
+            };
+          }),
         ],
       });
     };
@@ -1824,14 +1903,14 @@ function renderHangarTab(container) {
           };
         }),
       );
-      const combiner = getUnitCombiner(u.id);
-      if (combiner) {
-        const partnerId = combiner.members.find((id) => id !== u.id);
-        const partnerDef = MECHA_UNITS.find((x) => x.id === partnerId);
+      const formCombiners = getUnitCombiners(u.id, form);
+      for (const combiner of formCombiners) {
         const cInfo = getCombinerReadiness(save, combiner);
+        const partner = cInfo.members.find((m) => m.id !== u.id);
+        const partnerFormLabel = partner?.requiredForm === 'beast' ? '獸型' : '人型';
         modalItems.push({
           label: `${cInfo.unlocked ? '✨' : '🔒'} 機甲合體・${combiner.name}`,
-          text: `與${partnerDef?.name || partnerId}都達 ${combiner.unlockLevel} 級可於戰場合體`,
+          text: `與${partner?.name || ''}（${partnerFormLabel}）都達 ${combiner.unlockLevel} 級可於戰場合體`,
           state: cInfo.unlocked ? 'active' : 'locked',
         });
       }

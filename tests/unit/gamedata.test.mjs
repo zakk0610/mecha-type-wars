@@ -87,23 +87,49 @@ test('all mecha units have 3 evolution tiers with perks, signature skills, posit
     52,
     'All 52 color + accent hex codes across classic MECHA_UNITS (7x2) and ENEMY_TYPES (19x2) must be 100% unique'
   );
-  assert.equal(MECHA_COMBINERS.length, 3, 'Classic roster must define 3 pure-blood dual-mecha combiners');
-  const all58RosterHexes = new Set([
+  assert.equal(MECHA_COMBINERS.length, 9, 'Classic roster must define 9 form-locked tri-class dual-mecha combiners (3+3+3)');
+  const all70RosterHexes = new Set([
     ...all52RosterHexes,
     ...MECHA_COMBINERS.flatMap((c) => [c.color.toLowerCase(), c.accent.toLowerCase()]),
   ]);
   assert.equal(
-    all58RosterHexes.size,
-    58,
-    'All 58 color + accent hex codes across MECHA_UNITS (7x2), ENEMY_TYPES (19x2), and MECHA_COMBINERS (3x2) must be 100% unique'
+    all70RosterHexes.size,
+    70,
+    'All 70 color + accent hex codes across MECHA_UNITS (7x2), ENEMY_TYPES (19x2), and MECHA_COMBINERS (9x2) must be 100% unique'
   );
+  const classCounts = { human_human: 0, beast_beast: 0, beast_human: 0 };
+  const beastRosterCovered = new Set();
   const maxSingleUnitScale = Math.max(...MECHA_UNITS.map((u) => u.scale));
   for (const c of MECHA_COMBINERS) {
     assert.ok(
       c.scale > maxSingleUnitScale,
       `Combiner ${c.id} (scale ${c.scale}) must be visually larger than every single mecha unit (max ${maxSingleUnitScale})`
     );
+    assert.ok(classCounts[c.fusionClass] !== undefined, `Unknown fusionClass ${c.fusionClass} on ${c.id}`);
+    classCounts[c.fusionClass] += 1;
+    assert.equal(c.members.length, 2, `${c.id} must have 2 members`);
+    const forms = c.members.map((m) => m.form);
+    if (c.resultForm === 'humanoid') {
+      assert.equal(c.fusionClass, 'human_human', `Humanoid combiner ${c.id} must belong to human_human`);
+      assert.ok(
+        forms.every((f) => f === 'humanoid'),
+        `Humanoid combiner ${c.id} MUST strictly require humanoid + humanoid parents`
+      );
+    } else if (c.fusionClass === 'beast_beast') {
+      assert.equal(c.resultForm, 'beast');
+      assert.ok(forms.every((f) => f === 'beast'), `${c.id} must require beast + beast parents`);
+      c.members.forEach((m) => beastRosterCovered.add(m.id));
+    } else if (c.fusionClass === 'beast_human') {
+      assert.equal(c.resultForm, 'hybrid');
+      assert.deepEqual([...forms].sort(), ['beast', 'humanoid'], `${c.id} must combine 1 beast + 1 humanoid`);
+    }
   }
+  assert.deepEqual(classCounts, { human_human: 3, beast_beast: 3, beast_human: 3 });
+  assert.deepEqual(
+    [...beastRosterCovered].sort(),
+    ['beam', 'falcon', 'funnel', 'missile', 'shield'],
+    'Beast+Beast combiners must cover all 5 beast-capable mechas'
+  );
 
   const sharedEnemyIds = [
     'cube', 'runner', 'tank', 'ufo', 'artillery', 'boss',

@@ -8,7 +8,13 @@
 // - Structural Anti-AFK (Zero punitive power outage!) + Per-lane Orbital Sweepers + Shootable/Clickable Airdrops.
 
 import { MECHA_UNITS, BASE_TURRETS, ENEMY_TYPES, YOKAI_GATTAI_RECIPE, AIRDROP_CHIPS, GRID_COLS, TALENT_TREES } from './gameDataPvz.js';
-import { AIR_CANNON_DODGE_RATES, DIFFICULTY_REWARD_MULT, getAccuracyRewardMult, getCannonCutinConfig } from '../data/gameData.js';
+import {
+  AIR_CANNON_DODGE_RATES,
+  DIFFICULTY_REWARD_MULT,
+  ENEMY_BURN_TRUE_SCALE,
+  getAccuracyRewardMult,
+  getCannonCutinConfig,
+} from '../data/gameData.js';
 import { generateUniquePrompt, CODE_TO_KEY, recordRecentPromptKey } from '../data/keyboardMap.js';
 import { getEvolutionStage, getBaseEvolutionStage } from './storagePvz.js';
 import { getDominantTalentBranch } from '../engine/storage.js';
@@ -1091,7 +1097,8 @@ export class BattleEngine {
           m.burnTick = (m.burnTick || 0.5) - dt;
           if (m.burnTick <= 0) {
             m.burnTick += 0.5;
-            this.damageMecha(m, Math.max(4, Math.round((m.burnDps || 12) * 0.5)));
+            const burnTickDmg = Math.max(2, Math.round((m.burnDps || 12) * 0.5 * ENEMY_BURN_TRUE_SCALE));
+            this.damageMecha(m, burnTickDmg, null, 0.5, { ignoreDefense: true });
             this.spawnParticles(m.x, m.lane, '#f25c19', 3);
             if (!this.grid[l][c]) continue;
           }
@@ -1740,8 +1747,9 @@ export class BattleEngine {
     return null;
   }
 
-  damageMecha(mecha, dmg, attacker = null, guardRoll = Math.random()) {
+  damageMecha(mecha, dmg, attacker = null, guardRoll = Math.random(), opts = {}) {
     if (!mecha) return null;
+    const ignoreDefense = Boolean(opts?.ignoreDefense);
     const res = resolveMechaDefenseDamage({
       rawDmg: dmg,
       defense: mecha.defense || 0,
@@ -1750,13 +1758,16 @@ export class BattleEngine {
       shieldHp: 0,
       armorPierce: attacker?.def?.armorPierce || 0,
       defDisabled: (mecha.defBreakTimer || 0) > 0,
+      ignoreDefense,
       roll: guardRoll,
     });
     mecha.hp -= res.hpDmg;
-    mecha.lastGuardSuccess = res.guardSuccess;
+    if (!ignoreDefense) {
+      mecha.lastGuardSuccess = res.guardSuccess;
+    }
     mecha.hitFlash = 0.16;
 
-    if (mecha.hp > 0 && this.hits > 0) {
+    if (!ignoreDefense && mecha.hp > 0 && this.hits > 0) {
       if (res.guardSuccess) {
         if (mecha.passiveId === 'tactical_cover' || mecha.passiveId === 'armor_regroup') {
           mecha.attackTimer = Math.max(0, (mecha.attackTimer || 0) * 0.65);
@@ -1781,22 +1792,25 @@ export class BattleEngine {
         }
       }
     }
-    sound.shieldHit();
-    this.spawnParticles(mecha.x, mecha.lane, res.guardSuccess ? '#38bdf8' : '#f87171', 5);
 
-    if ((mecha.guardTextCd || 0) <= 0) {
-      if (!res.guardSuccess && (mecha.defense || 0) > 0) {
-        mecha.guardTextCd = 0.75;
-        this.addFloatingText(mecha.x, mecha.lane - 0.28, '💢 破防', '#fb923c', 13);
-      } else if (res.guardSuccess && dmg - res.hpDmg >= 4) {
-        mecha.guardTextCd = 0.95;
-        this.addFloatingText(mecha.x, mecha.lane - 0.28, '🛡️ 格擋', '#38bdf8', 13);
+    if (!ignoreDefense) {
+      sound.shieldHit();
+      this.spawnParticles(mecha.x, mecha.lane, res.guardSuccess ? '#38bdf8' : '#f87171', 5);
+
+      if ((mecha.guardTextCd || 0) <= 0) {
+        if (!res.guardSuccess && (mecha.defense || 0) > 0) {
+          mecha.guardTextCd = 0.75;
+          this.addFloatingText(mecha.x, mecha.lane - 0.28, '💢 破防', '#fb923c', 13);
+        } else if (res.guardSuccess && dmg - res.hpDmg >= 4) {
+          mecha.guardTextCd = 0.95;
+          this.addFloatingText(mecha.x, mecha.lane - 0.28, '🛡️ 格擋', '#38bdf8', 13);
+        }
       }
-    }
 
-    // Lv.10 Iron Shield melee reflect
-    if (mecha.def.id === 'shield' && mecha.lv >= 10 && attacker && attacker.hp > 0) {
-      this.applyPassiveChip(attacker, Math.round(dmg * 0.25));
+      // Lv.10 Iron Shield melee reflect
+      if (mecha.def.id === 'shield' && mecha.lv >= 10 && attacker && attacker.hp > 0) {
+        this.applyPassiveChip(attacker, Math.round(dmg * 0.25));
+      }
     }
 
     if (mecha.hp <= 0) {

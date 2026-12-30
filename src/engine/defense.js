@@ -16,7 +16,8 @@ export const DEFENSE_RULES = {
 
 /**
  * Resolve incoming damage to a mecha with defense value, guard roll, discount on failure,
- * temporary defense disable (防禦失效), minimum damage floor, and partial shield bleed-through.
+ * temporary defense disable (防禦失效), true-damage bypass (ignoreDefense for burn/fire DoT),
+ * minimum damage floor, and partial shield bleed-through.
  *
  * @param {object} params
  * @param {number} params.rawDmg - Raw monster attack damage before defense.
@@ -26,10 +27,12 @@ export const DEFENSE_RULES = {
  * @param {number} [params.shieldHp=0] - Current energy shield HP on the mecha.
  * @param {number} [params.armorPierce=0] - Attacker armor penetration ratio [0, 0.85].
  * @param {boolean} [params.defDisabled=false] - Temporary defense disable debuff (防禦失效): zeroes defense, guard & pctReduce.
+ * @param {boolean} [params.ignoreDefense=false] - True DoT mode (burn/fire zones): bypasses defense, guard, pctReduce & shield absorption.
  * @param {number} [params.roll=Math.random()] - Deterministic roll in [0, 1) for testing.
  * @returns {{
  *   guardSuccess: boolean,
  *   defDisabled: boolean,
+ *   ignoredDefense: boolean,
  *   effectiveDef: number,
  *   effectivePctReduce: number,
  *   mitigatedDmg: number,
@@ -46,19 +49,37 @@ export function resolveMechaDefenseDamage({
   shieldHp = 0,
   armorPierce = 0,
   defDisabled = false,
+  ignoreDefense = false,
   roll = Math.random(),
 }) {
   const incoming = Math.max(0, Number(rawDmg) || 0);
   const isDisabled = Boolean(defDisabled);
+  const isIgnored = Boolean(ignoreDefense);
   if (incoming <= 0) {
     return {
-      guardSuccess: !isDisabled,
+      guardSuccess: !isDisabled && !isIgnored,
       defDisabled: isDisabled,
-      effectiveDef: isDisabled ? 0 : Math.max(0, Math.round(defense)),
+      ignoredDefense: isIgnored,
+      effectiveDef: isDisabled || isIgnored ? 0 : Math.max(0, Math.round(defense)),
       effectivePctReduce: 0,
       mitigatedDmg: 0,
       shieldAbsorbed: 0,
       hpDmg: 0,
+      remainingShieldHp: Math.max(0, shieldHp || 0),
+    };
+  }
+
+  if (isIgnored) {
+    const trueDmg = Math.max(1, Math.round(incoming));
+    return {
+      guardSuccess: false,
+      defDisabled: isDisabled,
+      ignoredDefense: true,
+      effectiveDef: 0,
+      effectivePctReduce: 0,
+      mitigatedDmg: trueDmg,
+      shieldAbsorbed: 0,
+      hpDmg: trueDmg,
       remainingShieldHp: Math.max(0, shieldHp || 0),
     };
   }
@@ -97,6 +118,7 @@ export function resolveMechaDefenseDamage({
   return {
     guardSuccess,
     defDisabled: isDisabled,
+    ignoredDefense: false,
     effectiveDef,
     effectivePctReduce,
     mitigatedDmg,

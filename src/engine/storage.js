@@ -31,6 +31,7 @@ import {
   isSwitchableMecha,
   canSwitchMechaForm,
   getMechaFormSpec,
+  getActiveMechaForm,
 } from './mechaForms.js';
 import {
   MECHA_PRICE_STEP_RATE,
@@ -978,21 +979,46 @@ export function getTotalKeyHits(keyStats) {
   return sum;
 }
 
+function normalizeCombinerMember(entry) {
+  if (entry && typeof entry === 'object') {
+    return { id: entry.id, form: entry.form || null };
+  }
+  return { id: String(entry || ''), form: null };
+}
+
 export function getCombinerReadiness(save, combinerOrId) {
   const def = typeof combinerOrId === 'string'
     ? MECHA_COMBINERS.find((c) => c.id === combinerOrId)
     : combinerOrId;
   if (!def || !save) {
-    return { unlocked: false, allInDeck: false, ready: false, level: 1, reqLevel: COMBINE_UNLOCK_LEVEL, members: [] };
+    return {
+      unlocked: false,
+      allInDeck: false,
+      formMatched: false,
+      needsFormSwitch: false,
+      ready: false,
+      level: 1,
+      reqLevel: COMBINE_UNLOCK_LEVEL,
+      fusionClass: def?.fusionClass || 'human_human',
+      resultForm: def?.resultForm || 'humanoid',
+      members: [],
+      memberDetails: [],
+    };
   }
   const reqLevel = def.unlockLevel || COMBINE_UNLOCK_LEVEL;
   const unlockedSet = new Set(save.unlockedUnits || []);
   const deckSet = new Set(save.deck || []);
-  const members = def.members.map((unitId) => {
+  const members = (def.members || []).map((entry) => {
+    const { id: unitId, form: requiredForm } = normalizeCombinerMember(entry);
     const unitDef = MECHA_UNITS.find((u) => u.id === unitId);
+    const spec = getMechaFormSpec(unitId);
     const owned = unlockedSet.has(unitId);
     const lv = owned ? (save.unitLevels?.[unitId] || 1) : 0;
     const inDeck = owned && deckSet.has(unitId);
+    const currentForm = owned
+      ? getActiveMechaForm(unitId, save.unitForms, lv)
+      : (spec?.defaultForm || 'humanoid');
+    const formMatched = !requiredForm || currentForm === requiredForm;
     return {
       id: unitId,
       name: unitDef?.name || unitId,
@@ -1000,20 +1026,31 @@ export function getCombinerReadiness(save, combinerOrId) {
       lv,
       inDeck,
       metLevel: owned && lv >= reqLevel,
+      requiredForm: requiredForm || spec?.defaultForm || 'humanoid',
+      currentForm,
+      formMatched,
+      canSwitchForm: owned && canSwitchMechaForm(unitId, lv),
     };
   });
   const unlocked = members.length > 0 && members.every((m) => m.metLevel);
   const allInDeck = unlocked && members.every((m) => m.inDeck);
+  const formMatched = members.length > 0 && members.every((m) => m.formMatched);
+  const needsFormSwitch = allInDeck && !formMatched;
   const avgLevel = members.length > 0
     ? Math.max(1, Math.ceil(members.reduce((sum, m) => sum + Math.max(1, m.lv), 0) / members.length))
     : 1;
   return {
     unlocked,
     allInDeck,
-    ready: allInDeck,
+    formMatched,
+    needsFormSwitch,
+    ready: allInDeck && formMatched,
     level: avgLevel,
     reqLevel,
+    fusionClass: def.fusionClass || 'human_human',
+    resultForm: def.resultForm || 'humanoid',
     members,
+    memberDetails: members,
   };
 }
 
@@ -1021,8 +1058,45 @@ export function isCombinerUnlocked(save, combinerOrId) {
   return getCombinerReadiness(save, combinerOrId).unlocked;
 }
 
-export function getUnitCombiner(unitId) {
-  return MECHA_COMBINERS.find((c) => c.members.includes(unitId)) || null;
+export function applyCombinerForms(save, combinerOrId) {
+  const def = typeof combinerOrId === 'string'
+    ? MECHA_COMBINERS.find((c) => c.id === combinerOrId)
+    : combinerOrId;
+  if (!def || !save) return false;
+  if (!save.unitForms || typeof save.unitForms !== 'object') {
+    save.unitForms = {};
+  }
+  const unlockedSet = new Set(save.unlockedUnits || []);
+  let changed = false;
+  for (const entry of def.members || []) {
+    const { id: unitId, form: requiredForm } = normalizeCombinerMember(entry);
+    if (!requiredForm || !unlockedSet.has(unitId) || !isSwitchableMecha(unitId)) continue;
+    const lv = save.unitLevels?.[unitId] || 1;
+    if (!canSwitchMechaForm(unitId, lv)) continue;
+    const currentForm = getActiveMechaForm(unitId, save.unitForms, lv);
+    if (currentForm !== requiredForm) {
+      save.unitForms[unitId] = requiredForm;
+      changed = true;
+    }
+  }
+  if (changed) persistSave(save);
+  return changed;
+}
+
+export function getUnitCombiners(unitId, activeForm = null) {
+  if (!unitId) return [];
+  return MECHA_COMBINERS.filter((c) =>
+    (c.members || []).some((entry) => {
+      const m = normalizeCombinerMember(entry);
+      if (m.id !== unitId) return false;
+      if (activeForm && m.form && m.form !== activeForm) return false;
+      return true;
+    })
+  );
+}
+
+export function getUnitCombiner(unitId, activeForm = null) {
+  return getUnitCombiners(unitId, activeForm)[0] || null;
 }
 
 export function getUnclaimedAchievementCount(save) {

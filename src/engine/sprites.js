@@ -33,6 +33,12 @@ import mechaAceEvoUrl from '../assets/sprites/mecha_ace_evo.webp';
 import mechaCombineAegisbladeUrl from '../assets/sprites/mecha_combine_aegisblade.webp';
 import mechaCombineRailcannonUrl from '../assets/sprites/mecha_combine_railcannon.webp';
 import mechaCombineSkywingUrl from '../assets/sprites/mecha_combine_skywing.webp';
+import mechaCombineMagmasaurUrl from '../assets/sprites/mecha_combine_magmasaur.webp';
+import mechaCombineSkyphoenixUrl from '../assets/sprites/mecha_combine_skyphoenix.webp';
+import mechaCombineJadewyvernUrl from '../assets/sprites/mecha_combine_jadewyvern.webp';
+import mechaCombineDragoonUrl from '../assets/sprites/mecha_combine_dragoon.webp';
+import mechaCombineRexarmorUrl from '../assets/sprites/mecha_combine_rexarmor.webp';
+import mechaCombineHawkpaladinUrl from '../assets/sprites/mecha_combine_hawkpaladin.webp';
 
 import enemyCubeUrl from '../assets/sprites/enemy_cube.webp';
 import enemyRunnerUrl from '../assets/sprites/enemy_runner.webp';
@@ -125,6 +131,12 @@ export const MECHA_COMBINER_SPRITE_URLS = {
   combine_aegisblade: mechaCombineAegisbladeUrl,
   combine_railcannon: mechaCombineRailcannonUrl,
   combine_skywing: mechaCombineSkywingUrl,
+  combine_magmasaur: mechaCombineMagmasaurUrl,
+  combine_skyphoenix: mechaCombineSkyphoenixUrl,
+  combine_jadewyvern: mechaCombineJadewyvernUrl,
+  combine_dragoon: mechaCombineDragoonUrl,
+  combine_rexarmor: mechaCombineRexarmorUrl,
+  combine_hawkpaladin: mechaCombineHawkpaladinUrl,
 };
 
 export function getCombinerSpriteUrl(combinerId) {

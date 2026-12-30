@@ -165,3 +165,95 @@ test('defDisabled zeroes flat defense, guard roll, and percentage reduction whil
   assert.equal(res.shieldAbsorbed, 20);
   assert.equal(res.hpDmg, 80);
 });
+
+test('ignoreDefense (True DoT) bypasses defense, guard, pctReduce, and energy shield completely', () => {
+  const res = resolveMechaDefenseDamage({
+    rawDmg: 24,
+    defense: 60,
+    guardChance: 0.95,
+    pctReduce: 0.5,
+    shieldHp: 300,
+    ignoreDefense: true,
+    roll: 0.01,
+  });
+  assert.equal(res.ignoredDefense, true);
+  assert.equal(res.guardSuccess, false);
+  assert.equal(res.effectiveDef, 0);
+  assert.equal(res.effectivePctReduce, 0);
+  assert.equal(res.mitigatedDmg, 24);
+  assert.equal(res.shieldAbsorbed, 0);
+  assert.equal(res.hpDmg, 24);
+  assert.equal(res.remainingShieldHp, 300);
+});
+
+test('Classic BattleEngine burn/fire DoT ignores defense & guard on both sides while preserving immuneBurn', () => {
+  const save = createDefaultSave();
+  save.statPointsSpent = { atk: 0, def: 15, spd: 0, eco: 0 };
+  save.talentRanks = { b1b: 3, b2: 3, b4: 1 };
+  save.unitLevels.shield = 10;
+
+  const eng = new BattleEngine(STAGES[0], save, createStubRenderer(), {
+    onHudUpdate() {},
+    onBattleEnd() {},
+  });
+  eng.running = true;
+  eng.reactorTimer = 6.0;
+
+  // 1. Ally burn tick bypasses high DEF, 72% guard, pctReduce, shield, and does NOT trigger tactical_cover shield gain
+  const shieldCard = eng.cards.find((c) => c.def.id === 'shield');
+  const ally = eng.spawnAlly(shieldCard);
+  const hpBefore = ally.hp;
+  const shieldBefore = ally.shieldHp;
+  assert.ok(shieldBefore > 0);
+  const burnRes = eng.damageAlly(ally, 20, null, 0.01, { ignoreDefense: true });
+  assert.equal(burnRes.ignoredDefense, true);
+  assert.equal(burnRes.hpDmg, 20);
+  assert.equal(ally.hp, hpBefore - 20, 'True DoT burn must deal full unmitigated HP damage');
+  assert.equal(ally.shieldHp, shieldBefore, 'True DoT burn must pierce energy shield without triggering shield regen');
+
+  // 2. Beast ally hit by True DoT burn does NOT charge scarStacks or beastSoul
+  save.unitForms.shield = 'beast';
+  const beastCard = { ...shieldCard, form: 'beast' };
+  const beast = eng.spawnAlly(beastCard);
+  eng.damageAlly(beast, 18, null, 0.99, { ignoreDefense: true });
+  assert.equal(beast.scarStacks, 0, 'True DoT burn must not trigger scar_retaliation');
+  assert.equal(beast.beastSoul, 0, 'True DoT burn must not charge beastSoul');
+
+  // 3. Enemy burn DoT & player fireZones ignore armored (0.68x) mitigation on armored enemies
+  const tank = eng.spawnEnemy('tank');
+  assert.equal(tank.armored, true);
+  const tankHp0 = tank.hp;
+  eng.damageEnemy(tank, 50, '#fb923c', false, false, false, false, false, false, true);
+  assert.equal(tankHp0 - tank.hp, 50, 'True DoT burn must bypass armored 0.68x mitigation');
+
+  // Fire zone tick also ignores armor on tank, while immuneBurn enemy (yokai_gattai) stays immune
+  const tankHp1 = tank.hp;
+  tank.x = 500;
+  const gattai = eng.spawnEnemy('yokai_gattai');
+  gattai.x = 500;
+  const gattaiHp0 = gattai.hp;
+  eng.spawnFireZone(500, 30, 80, false, 3.0, false);
+  eng.fireZones[0].tickTimer = 0.01;
+  eng.update(0.05);
+  assert.equal(tankHp1 - tank.hp, 30, 'Player fireZone tick must deal full true damage to armored enemy');
+  assert.equal(gattai.hp, gattaiHp0, 'immuneBurn enemy (yokai_gattai) must remain immune to fireZone');
+});
+
+test('PvZ BattleEngine mecha burn DoT ignores defense & guard and skips guard/break passives', () => {
+  const save = createDefaultPvzSave();
+  save.unitLevels.shield = 10;
+  const eng = new PvzBattleEngine(PVZ_STAGES[0], save, createStubRenderer(), {
+    onHudUpdate() {},
+    onBattleEnd() {},
+  });
+  eng.hits = 10;
+  eng.energy = 500;
+  assert.equal(eng.placeMechaAt(1, 1, 0), true);
+  const mecha = eng.grid[1][1];
+  mecha.attackTimer = 1.0;
+  const hp0 = mecha.hp;
+  const res = eng.damageMecha(mecha, 15, null, 0.01, { ignoreDefense: true });
+  assert.equal(res.ignoredDefense, true);
+  assert.equal(hp0 - mecha.hp, 15, 'PvZ True DoT burn must bypass defense and guard');
+  assert.equal(mecha.attackTimer, 1.0, 'PvZ True DoT burn must not trigger tactical_cover attackTimer reduction');
+});

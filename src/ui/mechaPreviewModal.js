@@ -38,8 +38,13 @@ export function buildMechaPreviewVariants(unit, { level = 1, form = null, getSpr
   if (unit.isCombiner) {
     const url = getSpriteUrl(unit.id, 2, null);
     if (!url) return [];
+    const classMeta = {
+      human_human: { label: '人型合體', icon: 'mecha' },
+      beast_beast: { label: '雙獸合體', icon: 'paw' },
+      beast_human: { label: '人獸合體', icon: 'sparkle' },
+    }[unit.fusionClass] || { label: '合體巨神', icon: 'sparkle' };
     return [
-      { id: 'combiner', label: '合體巨神', icon: 'sparkle', title: unit.name, spriteUrl: url, isEvo: true, isCurrent: true },
+      { id: 'combiner', label: classMeta.label, icon: classMeta.icon, title: unit.name, spriteUrl: url, isEvo: true, isCurrent: true },
     ];
   }
 
@@ -124,7 +129,8 @@ export function showMechaPreviewModal({ unit, level = 1, form = null, unlocked =
 
   let activeIdx = Math.max(0, variants.findIndex((v) => v.isCurrent));
   const accent = unit.color || '#38bdf8';
-  const statusText = unlocked ? `${level} 級` : '未解鎖';
+  const baseStatus = unlocked ? `${level} 級` : '未解鎖';
+  const statusText = unit.isCombiner ? `${variants[activeIdx].label}・${baseStatus}` : baseStatus;
 
   const modal = document.createElement('div');
   modal.id = 'mecha-preview-modal';
