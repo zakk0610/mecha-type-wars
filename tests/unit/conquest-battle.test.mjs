@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { STAGES } from '../../src/data/gameData.js';
+import { CONQUEST_STRONGHOLDS, CONQUEST_DEFENSE_REWARD_MULT } from '../../src/data/conquestData.js';
+import { createDefaultSave } from '../../src/engine/storage.js';
+import { buildConquestStageConfig } from '../../src/engine/conquest.js';
+import { BattleEngine } from '../../src/engine/battle.js';
+
+function createMaxedConquestSave() {
+  const save = createDefaultSave();
+  save.level = 25;
+  save.stageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 3, 8: 3 };
+  save.unlockedUnits = ['shield', 'beam', 'falcon', 'missile', 'saber', 'funnel', 'ace'];
+  save.deck = ['shield', 'beam', 'missile', 'saber', 'ace'];
+  for (const id of save.unlockedUnits) {
+    save.unitLevels[id] = 10;
+  }
+  save.statPointsSpent = { atk: 12, def: 12, spd: 12, eco: 12 };
+  save.talentRanks = { a1: 3, a2: 3, a3: 2, b1: 3, b2: 3, c1b: 3, c3: 2 };
+  save.talents = Object.keys(save.talentRanks);
+  for (const n of CONQUEST_STRONGHOLDS) {
+    save.conquest.captured[n.id] = { stars: 3, leader: 'shield' };
+  }
+  save.conquest.activeAlerts = [];
+  return save;
+}
+
+test('BattleEngine preserves conquest typingBonus across setKbMode switches and uses conquestTier safely', () => {
+  const save = createMaxedConquestSave();
+  const stage = buildConquestStageConfig(save, 'c1_outpost');
+  const engine = new BattleEngine(stage, save, null, {
+    onHudUpdate: () => {},
+    onBattleEnd: () => {},
+    onKeyFeedback: () => {},
+    onExpGain: () => {},
+  });
+
+  assert.equal(engine.isConquest, true);
+  assert.equal(engine.isDemon, false);
+  assert.equal(engine.stageTier, 2, 'stageTier must use conquestTier (2), never numId (301)');
+  assert.equal(engine.typingDmgBonus, 1.07);
+
+  engine.setKbMode('fade');
+  assert.equal(Number(engine.typingDmgBonus.toFixed(4)), 1.17, 'fade +10% + conquest +7%');
+  engine.setKbMode('blind');
+  assert.equal(Number(engine.typingDmgBonus.toFixed(4)), 1.27, 'blind +20% + conquest +7%');
+  engine.setKbMode('guide');
+  assert.equal(Number(engine.typingDmgBonus.toFixed(4)), 1.07, 'returning to guide must keep conquest +7%');
+});
+
+test('all 4 conquest affixes run cleanly in headless BattleEngine and heavy_phalanx grants shields', () => {
+  const save = createDefaultSave();
+  save.stageStars[1] = 3;
+  const affixNodes = ['c1_bridge', 'c1_valley', 'c1_citadel', 'c2_admiral'];
+
+  for (const nodeId of affixNodes) {
+    const stage = buildConquestStageConfig(save, nodeId);
+    let ended = null;
+    const engine = new BattleEngine(stage, save, null, {
+      onHudUpdate: () => {},
+      onBattleEnd: (res) => { ended = res; },
+      onKeyFeedback: () => {},
+      onExpGain: () => {},
+    });
+    engine.running = true;
+    assert.ok(engine.conquestBanner, `${nodeId} should show an opening affix banner`);
+
+    // Step 15 seconds to trigger waves & affix timers cleanly
+    for (let i = 0; i < 300 && engine.running; i++) {
+      engine.update(0.05);
+    }
+
+    if (stage.conquestAffix === 'heavy_phalanx') {
+      const tank = engine.spawnEnemy('tank');
+      assert.ok(tank.demonShieldHp > 0, 'heavy_phalanx should grant shield to heavy enemies');
+    }
+    if (stage.conquestAffix === 'swift_ambush') {
+      const runner = engine.spawnEnemy('runner');
+      assert.ok(runner.speed > 112, 'swift_ambush should speed up enemies');
+    }
+    if (stage.conquestAffix === 'twin_boss') {
+      assert.equal(stage.doubleBoss, true);
+    }
+    assert.equal(ended === null || typeof ended.goldReward === 'number', true);
+  }
+});
+
+test('conquest finishBattle applies defense multiplier cleanly without polluting stageStars or demonStageStars', () => {
+  const save = createDefaultSave();
+  save.stageStars[1] = 3;
+  save.conquest.captured.c1_outpost = { stars: 2, leader: 'shield' };
+  save.conquest.activeAlerts = [{ id: 'c1_outpost', affix: 'air_raid', cleared: false }];
+
+  const defStage = buildConquestStageConfig(save, 'c1_outpost');
+  let result = null;
+  const engine = new BattleEngine(defStage, save, null, {
+    onHudUpdate: () => {},
+    onBattleEnd: (res) => { result = res; },
+    onKeyFeedback: () => {},
+    onExpGain: () => {},
+  });
+  engine.running = true;
+  engine.hits = 30;
+  engine.misses = 0;
+  engine.finishBattle(true);
+
+  assert.ok(result);
+  assert.equal(result.isConquest, true);
+  assert.equal(result.conquestRunType, 'defense');
+  assert.equal(result.repeatMult, CONQUEST_DEFENSE_REWARD_MULT);
+  assert.equal(result.extraStarGold, 0, 'Defense clear must not double-stack extraStarGold');
+  assert.equal(save.stageStars[defStage.id], undefined, 'Conquest battle must never write to stageStars');
+  assert.deepEqual(save.demonStageStars, {}, 'Conquest battle must never write to demonStageStars');
+});
+
+test('Anti-AFK redline: 18/18 maxed conquest bonuses + Lv.10 roster still loses with 0 typing', () => {
+  const save = createMaxedConquestSave();
+  const targets = [
+    STAGES[0],
+    buildConquestStageConfig(save, 'c1_outpost'),
+  ];
+
+  for (const stage of targets) {
+    let result = null;
+    const engine = new BattleEngine(stage, save, null, {
+      onHudUpdate: () => {},
+      onBattleEnd: (res) => { result = res; },
+      onKeyFeedback: () => {},
+      onExpGain: () => {},
+    });
+    engine.running = true;
+    for (let i = 0; i < 2400 && engine.running; i++) {
+      engine.update(0.05);
+    }
+    assert.ok(result, `0-typing battle on ${stage.name} must terminate`);
+    assert.equal(result.victory, false, `0-typing AFK on ${stage.name} must always lose even with 18/18 bonuses`);
+    assert.equal(result.goldReward, 0, `0-typing AFK on ${stage.name} must award 0 gold`);
+  }
+});

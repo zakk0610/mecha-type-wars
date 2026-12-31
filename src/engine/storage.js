@@ -69,6 +69,13 @@ import {
   toggleUnitForm,
   getDominantTalentBranch as getDominantTalentBranchForTrees,
 } from './saveCodec.js';
+import {
+  createDefaultConquestSave,
+  normalizeConquestSave,
+  getCapturedCount,
+  getClearedRegions,
+} from './conquest.js';
+import { CONQUEST_STRONGHOLDS } from '../data/conquestData.js';
 
 export {
   MECHA_PRICE_STEP_RATE,
@@ -231,6 +238,7 @@ export function createDefaultSave() {
       missions: [],
       bonusClaimed: false,
     },
+    conquest: createDefaultConquestSave(),
     settings: {
       lang: 'zh', // 'zh' | 'en'
       difficulty: 'starter', // 'starter' | 'combo' | 'word'
@@ -527,6 +535,7 @@ function normalizeSave(parsed) {
     clearedKeystones,
     equippedBadge,
     daily: normalizeDaily(safeParsed.daily),
+    conquest: normalizeConquestSave(safeParsed.conquest),
     keyStats: normalizeKeyStats(safeParsed.keyStats),
     unlockedUnits,
     unlockedTurrets,
@@ -1616,6 +1625,13 @@ export function evaluateAchievements(save, ctx = null) {
   if (DEMON_STAGES.every((st) => (save.demonStageStars?.[st.demonStageNum] || 0) >= 3)) {
     grant('demon_all_stars');
   }
+
+  // Mecha Continent Conquest achievements
+  const capturedCount = getCapturedCount(save);
+  if (capturedCount >= 1) grant('conquest_first');
+  if (getClearedRegions(save).length >= 1) grant('conquest_region');
+  if ((save.conquest?.totalDefenses || 0) >= 5) grant('conquest_defense_5');
+  if (capturedCount >= CONQUEST_STRONGHOLDS.length) grant('conquest_all');
 
   return newlyUnlocked;
 }

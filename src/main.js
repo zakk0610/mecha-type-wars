@@ -43,6 +43,7 @@ import {
   getWeakestKeyCodes,
 } from './data/keyboardMap.js';
 import {
+  getLocalDateString,
   loadSave,
   persistSave,
   resetSave,
@@ -147,11 +148,24 @@ import { openStarHelpModal, closeStarHelpModal } from './ui/starHelpModal.js';
 import { renderSaveTab as renderSharedSaveTab, bindFirstGestureAudioUnlock } from './ui/sharedSaveTab.js';
 import { createClassicBattleHud, createIconSwitcher } from './ui/battleHud.js';
 import { uiIcon, uiStars, splitLeadingIcon } from './ui/icons.js';
+import { CONQUEST_STRONGHOLDS } from './data/conquestData.js';
+import {
+  isConquestUnlocked,
+  ensureConquestState,
+  getConquestNoticeSummary,
+  getCapturedCount,
+  getClearedRegions,
+  applyConquestVictory,
+  recordConquestBattleActivity,
+  buildConquestStageConfig,
+} from './engine/conquest.js';
+import { renderConquestView } from './ui/conquestMap.js';
 
 const appEl = document.getElementById('app');
 
 let save = loadSave();
 ensureDailyState(save);
+ensureConquestState(save, getLocalDateString());
 sound.setMuted(save.settings.muted);
 sound.setBgmEnabled(save.settings.bgm);
 sound.ttsEnabled = save.settings.tts;
@@ -162,7 +176,10 @@ if (evaluateAchievements(save).length > 0) {
 }
 
 let activeTab = 'stages'; // 'stages' | 'pilot' | 'hangar' | 'achievements' | 'save'
-let stageMode = 'normal'; // 'normal' | 'demon' | 'training'
+let stageMode = 'normal'; // 'normal' | 'conquest' | 'training' | 'demon'
+let conquestRegionId = 'r1';
+let conquestSelectedNodeId = null;
+let conquestFogHint = '';
 let achFilter = 'all'; // 'all' | 'ready' | category name
 let combineFilter = 'human_human'; // 'human_human' | 'beast_beast' | 'beast_human'
 let activeBattle = null;
@@ -376,10 +393,15 @@ function renderStagesTab(container) {
   const multLabel = multInfo.totalMult.toFixed(2).replace(/\.00$/, '');
   const rewardMultTip = '目前金幣獎勵倍率：提高打字難度，或開啟半盲／盲打可賺更多金幣（點擊查看說明）';
   const demonUnlocked = isDemonModeUnlocked(save);
+  const todayStr = getLocalDateString();
+  ensureConquestState(save, todayStr);
+  const conquestUnlocked = isConquestUnlocked(save);
+  const conquestNotice = getConquestNoticeSummary(save, todayStr);
+  const isConquestTab = stageMode === 'conquest';
   const isDemonTab = stageMode === 'demon';
   const isTrainingTab = stageMode === 'training';
   const stageList = isDemonTab ? DEMON_STAGES : isTrainingTab ? TRAINING_MODES : STAGES;
-  const daily = ensureDailyState(save);
+  const daily = ensureDailyState(save, todayStr);
   const allDailyDone = daily.missions.every((m) => m.progress >= m.target);
   const mastery = getKeyboardMasterySummary(save.keyStats, lang);
 
@@ -404,7 +426,11 @@ function renderStagesTab(container) {
         <button type="button" class="help-btn help-btn-sm" id="btn-blind-help" title="盲打獎勵說明" aria-label="盲打獎勵說明">?</button>
       </div>
       <div class="seg-group">
-        <button class="seg-btn ui-inline ${!isDemonTab && !isTrainingTab ? 'active' : ''}" data-stage-mode="normal">${uiIcon('swords', { size: 15 })}<span>普通</span></button>
+        <button class="seg-btn ui-inline ${!isDemonTab && !isTrainingTab && !isConquestTab ? 'active' : ''}" data-stage-mode="normal">${uiIcon('swords', { size: 15 })}<span>普通</span></button>
+        <button class="seg-btn seg-conquest ui-inline ${isConquestTab ? 'active' : ''}" data-stage-mode="conquest">
+          ${uiIcon(conquestUnlocked ? 'flag' : 'lock', { size: 15 })}<span>據點</span>
+          ${conquestNotice.hasNotice ? '<span class="conquest-tab-dot" aria-hidden="true"></span>' : ''}
+        </button>
         <button class="seg-btn ui-inline ${isTrainingTab ? 'active' : ''}" data-stage-mode="training">${uiIcon('flame', { size: 15 })}<span>特訓</span></button>
         <button class="seg-btn seg-demon ui-inline ${isDemonTab ? 'active' : ''}" data-stage-mode="demon">
           ${uiIcon(demonUnlocked ? 'crown' : 'lock', { size: 15 })}<span>魔王級</span>
@@ -425,94 +451,152 @@ function renderStagesTab(container) {
       </div>
     </div>
 
-    <div class="daily-strip">
-      <span class="daily-streak-pill ui-inline" title="連續出擊天數（每週贈 1 張請假盾）">${uiIcon('flame', { size: 14 })}<span>${daily.streak} 天</span></span>
-      <div class="daily-missions-row">
-        ${daily.missions.map((m) => {
-          const done = m.progress >= m.target;
+    ${isConquestTab ? '' : `
+      <div class="daily-strip">
+        <span class="daily-streak-pill ui-inline" title="連續出擊天數（每週贈 1 張請假盾）">${uiIcon('flame', { size: 14 })}<span>${daily.streak} 天</span></span>
+        <div class="daily-missions-row">
+          ${daily.missions.map((m) => {
+            const done = m.progress >= m.target;
+            return `
+              <div class="daily-chip ${done ? (m.claimed ? 'is-claimed' : 'is-ready') : ''}">
+                <span class="ui-inline">${uiIcon(m.icon, { size: 14 })}<span>${m.title}</span></span>
+                ${done && !m.claimed
+                  ? `<button type="button" class="btn-gold btn-xs ui-inline" data-claim-daily="${m.id}">${uiIcon('gold', { size: 12 })}<span>+${m.rewardGold}</span></button>`
+                  : `<span class="daily-prog ui-inline">${m.claimed ? uiIcon('check', { size: 13 }) : `${m.progress}/${m.target}`}</span>`
+                }
+              </div>
+            `;
+          }).join('')}
+          ${allDailyDone && !daily.bonusClaimed
+            ? `<button type="button" class="btn-gold btn-xs daily-chest-btn ui-inline" id="btn-claim-daily-chest">${uiIcon('gift', { size: 13 })}<span>開每日寶箱</span></button>`
+            : ''
+          }
+        </div>
+      </div>
+    `}
+
+    ${isConquestTab ? (conquestUnlocked
+      ? `<div id="conquest-root"></div>`
+      : `
+        <div class="conquest-lock-panel">
+          <div class="conquest-lock-title ui-inline ui-inline-center">${uiIcon('lock', { size: 20 })}<span>過普通第 1 關「綠野前線」就能開啟機甲大陸！</span></div>
+          <button type="button" class="btn-primary ui-inline" id="btn-conquest-go-s1">${uiIcon('rocket', { size: 16 })}<span>前往第 1 關</span></button>
+        </div>
+      `
+    ) : `
+      ${isDemonTab && !demonUnlocked ? `
+        <div class="demon-lock-banner ui-inline ui-inline-center">
+          ${uiIcon('lock', { size: 16 })}<span>過普通第 8 關「炎獄火山」就能解鎖魔王級！</span>
+        </div>
+      ` : ''}
+
+      <div class="stage-grid">
+        ${stageList.map((st) => {
+          const stars = isDemonTab
+            ? (save.demonStageStars?.[st.demonStageNum] || 0)
+            : (save.stageStars[st.id] || 0);
+          const pendingRewards = isDemonTab || isTrainingTab ? [] : getStageUnlocks(st.id).filter((r) => !r.unlocked);
+          const locked = isDemonTab && !demonUnlocked;
+          const blindCleared = Boolean(save.blindClearedStages?.[st.id]);
+          const bgUrl = getStageBgUrl(st.theme);
+          const gimmickDef = !isTrainingTab ? getStageGimmickDef(st) : null;
+
+          let trainingBadgeHtml = '';
+          if (isTrainingTab && st.trainingKind === 'sprint') {
+            const best = save.bestSprintHits?.[lang] || 0;
+            const rank = getSprintRank(best);
+            trainingBadgeHtml = best > 0
+              ? `${uiIcon(rank.icon, { size: 14 })}<span>最高 ${best} 鍵</span>`
+              : `${uiIcon('new_badge', { size: 14 })}<span>挑戰首個紀錄</span>`;
+          } else if (isTrainingTab && st.trainingKind === 'endless') {
+            const bestW = save.bestEndlessWave || 0;
+            trainingBadgeHtml = bestW > 0
+              ? `${uiIcon('wave', { size: 14 })}<span>最高第 ${bestW} 波</span>`
+              : `${uiIcon('new_badge', { size: 14 })}<span>看能守幾波</span>`;
+          }
+
           return `
-            <div class="daily-chip ${done ? (m.claimed ? 'is-claimed' : 'is-ready') : ''}">
-              <span class="ui-inline">${uiIcon(m.icon, { size: 14 })}<span>${m.title}</span></span>
-              ${done && !m.claimed
-                ? `<button type="button" class="btn-gold btn-xs ui-inline" data-claim-daily="${m.id}">${uiIcon('gold', { size: 12 })}<span>+${m.rewardGold}</span></button>`
-                : `<span class="daily-prog ui-inline">${m.claimed ? uiIcon('check', { size: 13 }) : `${m.progress}/${m.target}`}</span>`
-              }
+            <div class="stage-card stage-card-has-bg ${isDemonTab ? 'stage-card-demon' : ''} ${locked ? 'locked-card' : ''}">
+              <div class="stage-card-bg" style="background-image:url('${bgUrl}')"></div>
+              <div class="stage-card-body">
+                <div>
+                  <div class="stage-head">
+                    <span class="stage-title ui-inline"><span>${st.name}</span>${blindCleared ? uiIcon('blind', { size: 16 }) : ''}</span>
+                    <span class="talent-node-actions">
+                      ${isTrainingTab
+                        ? `<span class="stage-gift-pill ui-inline" style="margin:0;">${trainingBadgeHtml}</span>`
+                        : `<button class="stage-stars ui-inline" type="button" data-star-help title="關卡星數說明" aria-label="關卡星數說明">${uiStars(stars, 3, 15)}</button>`
+                      }
+                      <button type="button" class="help-btn help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
+                    </span>
+                  </div>
+                  ${gimmickDef ? `
+                    <div class="stage-tag-row">
+                      <span class="stage-gimmick-pill" style="--gimmick-color:${gimmickDef.color};">${gimmickDef.icon} ${gimmickDef.badge}</span>
+                    </div>
+                  ` : ''}
+                  ${pendingRewards.length > 0 ? `<div class="stage-gift-pill ui-inline">${uiIcon('gift', { size: 14 })}<span>解鎖：${pendingRewards.map((r) => r.name).join('・')}</span></div>` : ''}
+                </div>
+                <div class="stage-card-foot">
+                  <span class="stage-reward-gold ui-inline">${uiIcon('gold', { size: 15 })}<span>${Math.round(st.rewardGold * multInfo.totalMult)}${multInfo.totalMult > 1 ? '+' : ''}</span></span>
+                  ${locked
+                    ? `<button class="btn-ghost ui-inline" disabled style="opacity:0.55;cursor:not-allowed;">${uiIcon('lock', { size: 15 })}<span>未解鎖</span></button>`
+                    : `<button class="${isDemonTab ? 'btn-demon' : 'btn-primary'} ui-inline" data-start-stage="${st.id}">${uiIcon(isDemonTab ? 'flame' : isTrainingTab ? 'bolt' : 'rocket', { size: 16 })}<span>${isDemonTab ? '挑戰' : isTrainingTab ? '開打' : '出擊'}</span></button>`
+                  }
+                </div>
+              </div>
             </div>
           `;
         }).join('')}
-        ${allDailyDone && !daily.bonusClaimed
-          ? `<button type="button" class="btn-gold btn-xs daily-chest-btn ui-inline" id="btn-claim-daily-chest">${uiIcon('gift', { size: 13 })}<span>開每日寶箱</span></button>`
-          : ''
-        }
       </div>
-    </div>
-
-    ${isDemonTab && !demonUnlocked ? `
-      <div class="demon-lock-banner ui-inline ui-inline-center">
-        ${uiIcon('lock', { size: 16 })}<span>過普通第 8 關「炎獄火山」就能解鎖魔王級！</span>
-      </div>
-    ` : ''}
-
-    <div class="stage-grid">
-      ${stageList.map((st) => {
-        const stars = isDemonTab
-          ? (save.demonStageStars?.[st.demonStageNum] || 0)
-          : (save.stageStars[st.id] || 0);
-        const pendingRewards = isDemonTab || isTrainingTab ? [] : getStageUnlocks(st.id).filter((r) => !r.unlocked);
-        const locked = isDemonTab && !demonUnlocked;
-        const blindCleared = Boolean(save.blindClearedStages?.[st.id]);
-        const bgUrl = getStageBgUrl(st.theme);
-        const gimmickDef = !isTrainingTab ? getStageGimmickDef(st) : null;
-
-        let trainingBadgeHtml = '';
-        if (isTrainingTab && st.trainingKind === 'sprint') {
-          const best = save.bestSprintHits?.[lang] || 0;
-          const rank = getSprintRank(best);
-          trainingBadgeHtml = best > 0
-            ? `${uiIcon(rank.icon, { size: 14 })}<span>最高 ${best} 鍵</span>`
-            : `${uiIcon('new_badge', { size: 14 })}<span>挑戰首個紀錄</span>`;
-        } else if (isTrainingTab && st.trainingKind === 'endless') {
-          const bestW = save.bestEndlessWave || 0;
-          trainingBadgeHtml = bestW > 0
-            ? `${uiIcon('wave', { size: 14 })}<span>最高第 ${bestW} 波</span>`
-            : `${uiIcon('new_badge', { size: 14 })}<span>看能守幾波</span>`;
-        }
-
-        return `
-          <div class="stage-card stage-card-has-bg ${isDemonTab ? 'stage-card-demon' : ''} ${locked ? 'locked-card' : ''}">
-            <div class="stage-card-bg" style="background-image:url('${bgUrl}')"></div>
-            <div class="stage-card-body">
-              <div>
-                <div class="stage-head">
-                  <span class="stage-title ui-inline"><span>${st.name}</span>${blindCleared ? uiIcon('blind', { size: 16 }) : ''}</span>
-                  <span class="talent-node-actions">
-                    ${isTrainingTab
-                      ? `<span class="stage-gift-pill ui-inline" style="margin:0;">${trainingBadgeHtml}</span>`
-                      : `<button class="stage-stars ui-inline" type="button" data-star-help title="關卡星數說明" aria-label="關卡星數說明">${uiStars(stars, 3, 15)}</button>`
-                    }
-                    <button type="button" class="help-btn help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
-                  </span>
-                </div>
-                ${gimmickDef ? `
-                  <div class="stage-tag-row">
-                    <span class="stage-gimmick-pill" style="--gimmick-color:${gimmickDef.color};">${gimmickDef.icon} ${gimmickDef.badge}</span>
-                  </div>
-                ` : ''}
-                ${pendingRewards.length > 0 ? `<div class="stage-gift-pill ui-inline">${uiIcon('gift', { size: 14 })}<span>解鎖：${pendingRewards.map((r) => r.name).join('・')}</span></div>` : ''}
-              </div>
-              <div class="stage-card-foot">
-                <span class="stage-reward-gold ui-inline">${uiIcon('gold', { size: 15 })}<span>${Math.round(st.rewardGold * multInfo.totalMult)}${multInfo.totalMult > 1 ? '+' : ''}</span></span>
-                ${locked
-                  ? `<button class="btn-ghost ui-inline" disabled style="opacity:0.55;cursor:not-allowed;">${uiIcon('lock', { size: 15 })}<span>未解鎖</span></button>`
-                  : `<button class="${isDemonTab ? 'btn-demon' : 'btn-primary'} ui-inline" data-start-stage="${st.id}">${uiIcon(isDemonTab ? 'flame' : isTrainingTab ? 'bolt' : 'rocket', { size: 16 })}<span>${isDemonTab ? '挑戰' : isTrainingTab ? '開打' : '出擊'}</span></button>`
-                }
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('')}
-    </div>
+    `}
   `;
+
+  if (isConquestTab && conquestUnlocked) {
+    const cqRoot = document.getElementById('conquest-root');
+    if (cqRoot) {
+      renderConquestView(cqRoot, {
+        save,
+        todayStr,
+        activeRegionId: conquestRegionId,
+        selectedNodeId: conquestSelectedNodeId,
+        fogHintMsg: conquestFogHint,
+        sound,
+        onSelectRegion: (nextRegionId, nextNodeId) => {
+          conquestRegionId = nextRegionId;
+          conquestSelectedNodeId = nextNodeId;
+          conquestFogHint = '';
+          renderHome();
+        },
+        onSelectNode: (nodeId) => {
+          conquestSelectedNodeId = nodeId;
+          conquestFogHint = '';
+          renderHome();
+        },
+        onFogHint: (msg) => {
+          conquestFogHint = msg;
+          renderHome();
+        },
+        onLaunchBattle: (stage) => {
+          conquestFogHint = '';
+          startBattle(stage);
+        },
+        onSaveChanged: () => {
+          conquestFogHint = '';
+          checkAndNotifyAchievements();
+          saveAndRender();
+        },
+      });
+    }
+  } else if (isConquestTab && !conquestUnlocked) {
+    const goS1 = document.getElementById('btn-conquest-go-s1');
+    if (goS1) {
+      goS1.onclick = () => {
+        stageMode = 'normal';
+        startBattle(STAGES[0]);
+      };
+    }
+  }
 
   document.getElementById('btn-typing-help').onclick = () => {
     openStarHelpModal({ mode: 'classic', focus: 'difficulty' });
@@ -826,6 +910,18 @@ function getAchievementProgressHint(ach) {
     const target = ach.id === 'streak_3' ? 3 : 7;
     return `${uiIcon(ach.icon, { size: 14 })}<span>${save.daily?.streak || 0}/${target} 天</span>`;
   }
+  if (ach.id === 'conquest_first') {
+    return `${uiIcon('flag', { size: 14 })}<span>${Math.min(1, getCapturedCount(save))}/1 座</span>`;
+  }
+  if (ach.id === 'conquest_region') {
+    return `${uiIcon('flag', { size: 14 })}<span>${getClearedRegions(save).length}/1 區</span>`;
+  }
+  if (ach.id === 'conquest_defense_5') {
+    return `${uiIcon('shield', { size: 14 })}<span>${save.conquest?.totalDefenses || 0}/5 次</span>`;
+  }
+  if (ach.id === 'conquest_all') {
+    return `${uiIcon('map', { size: 14 })}<span>${getCapturedCount(save)}/${CONQUEST_STRONGHOLDS.length} 座</span>`;
+  }
   const lang = save.settings?.lang || 'zh';
   const mastery = getKeyboardMasterySummary(save.keyStats, lang);
   if (ach.id === 'home_row_gold') return `${uiIcon('manual', { size: 14 })}<span>${mastery.homeGold}/${mastery.homeTotal}</span>`;
@@ -837,12 +933,13 @@ function getAchievementProgressHint(ach) {
 function renderAchievementsTab(container) {
   const unlockedSet = new Set(save.achievements || []);
   const claimedSet = new Set(save.claimedAchievements || []);
-  const categories = ['盲打', '特訓', '技巧', '成長', '天賦', '習慣', '魔王'];
+  const categories = ['盲打', '特訓', '技巧', '成長', '大陸', '天賦', '習慣', '魔王'];
   const catIconMap = {
     盲打: 'blind',
     特訓: 'timer',
     技巧: 'target',
     成長: 'star_burst',
+    大陸: 'map',
     天賦: 'bolt',
     習慣: 'celebrate',
     魔王: 'crown',
@@ -2600,14 +2697,25 @@ function startBattle(stage) {
     },
     onBattleEnd: (res) => {
       teardownBattle();
+      const todayStr = getLocalDateString();
       const wasDemonUnlocked = isDemonModeUnlocked(save);
+      const wasConquestUnlocked = isConquestUnlocked(save);
       const leveledUp = addPilotExp(save, res.bonusExp);
       save.gold += res.goldReward;
       let unlocks = { newUnits: [], newTurrets: [] };
       let isNewRecord = false;
+      let conquestOutcome = null;
       const curLang = save.settings?.lang || 'zh';
 
-      if (stage.isTraining) {
+      if (stage.isConquest) {
+        if (res.victory) {
+          conquestOutcome = applyConquestVictory(save, stage, res, todayStr);
+          if (stage.conquestRegionId) conquestRegionId = stage.conquestRegionId;
+          if (conquestOutcome.newlyRevealedIds?.length > 0) {
+            conquestSelectedNodeId = conquestOutcome.newlyRevealedIds[0];
+          }
+        }
+      } else if (stage.isTraining) {
         if (stage.trainingKind === 'sprint') {
           if (!save.bestSprintHits) save.bestSprintHits = { zh: 0, en: 0 };
           if (res.hits > (save.bestSprintHits[curLang] || 0)) {
@@ -2635,11 +2743,17 @@ function startBattle(stage) {
         }
       }
 
-      recordBattleDailyProgress(save, res);
+      const { spawnedChest } = recordConquestBattleActivity(save, res, todayStr);
+      recordBattleDailyProgress(save, res, todayStr);
       const demonJustUnlocked = !wasDemonUnlocked && isDemonModeUnlocked(save);
+      const conquestJustUnlocked = !wasConquestUnlocked && isConquestUnlocked(save);
       const newAchievements = checkAndNotifyAchievements(res);
       persistSave(save);
-      showResultModal(stage, res, leveledUp, unlocks, newAchievements, demonJustUnlocked, isNewRecord);
+      showResultModal(stage, res, leveledUp, unlocks, newAchievements, demonJustUnlocked, isNewRecord, {
+        conquestOutcome,
+        conquestJustUnlocked,
+        spawnedChest,
+      });
     },
   });
 
@@ -2719,7 +2833,17 @@ function cleanupBattleListeners() {
   }
 }
 
-function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], demonJustUnlocked = false, isNewRecord = false) {
+function showResultModal(
+  stage,
+  res,
+  leveledUp,
+  unlocks,
+  newAchievements = [],
+  demonJustUnlocked = false,
+  isNewRecord = false,
+  extra = {}
+) {
+  const { conquestOutcome = null, conquestJustUnlocked = false, spawnedChest = null } = extra;
   const modal = document.createElement('div');
   modal.className = 'modal-backdrop';
   const isSprint = stage.trainingKind === 'sprint';
@@ -2738,11 +2862,11 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
   ];
 
   // Variable Reward (RPE): 1-click mystery crate only on stage clear or qualified training run (1/3 chance of 0!)
-  // Uses unmultiplied rawBaseGold * repeatMult * accMult to avoid double-multiplying difficulty/blind bonuses.
+  // Uses unmultiplied rawBaseGold * repeatMult * accMult to avoid double-multiplying difficulty/blind/conquest bonuses.
   const showChest = canClaimMysteryChest(res);
   const rawBase = res.rawBaseGold ?? stage.rewardGold ?? 120;
   const crateBaseGold = Math.round(rawBase * (res.repeatMult ?? 1) * (res.accMult ?? 1));
-  const chestPool = showChest ? buildMysteryChestPool(crateBaseGold, res.earnedExp) : [];
+  const chestPool = showChest ? buildMysteryChestPool(crateBaseGold, res.crateBaseExp ?? res.earnedExp) : [];
 
   const sprintQualified = isSprint && showChest;
   const endlessQualified = isEndless && showChest;
@@ -2751,14 +2875,16 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
     : isEndless
       ? 'infinity'
       : res.victory
-        ? (stage.isDemon ? 'crown' : 'celebrate')
+        ? (stage.isConquest ? 'flag' : stage.isDemon ? 'crown' : 'celebrate')
         : 'shield';
   const titleLabel = isSprint
     ? (sprintQualified ? '極速挑戰完成！' : '再試一次！')
     : isEndless
       ? '防線結算！'
       : res.victory
-        ? (stage.isDemon ? '魔王討伐！' : '任務勝利！')
+        ? (stage.isConquest
+          ? (conquestOutcome?.defenseCleared ? '反攻擊退！' : conquestOutcome?.firstCapture ? '據點佔領！' : '據點勝利！')
+          : stage.isDemon ? '魔王討伐！' : '任務勝利！')
         : '再試一次！';
   const titleColor = (isSprint ? sprintQualified : isEndless ? endlessQualified : res.victory)
     ? '#fde047'
@@ -2786,6 +2912,9 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
   const bonusMultHtml = multParts.length > 0
     ? `<div class="bonus-mult-line ui-inline ui-inline-center">${multParts.join('<span>｜</span>')}</div>`
     : '';
+  const hideRetry = Boolean(
+    stage.isConquest && res.victory && (stage.conquestRunType === 'capture' || stage.conquestRunType === 'defense')
+  );
 
   modal.innerHTML = `
     <div class="modal-card ${stage.isDemon ? 'modal-demon' : ''}">
@@ -2795,6 +2924,11 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
       <div class="result-stars-row">${starHtml}</div>
       ${isNewRecord ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('celebrate', { size: 16 })}<span>打破個人最高紀錄！</span></div>` : ''}
       ${bonusMultHtml}
+      ${conquestJustUnlocked ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('flag', { size: 16 })}<span>解鎖「機甲大陸」據點地圖！</span></div>` : ''}
+      ${conquestOutcome?.firstCapture ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('flag', { size: 16 })}<span>${conquestOutcome.newlyRevealedIds?.length > 0 ? '插上我方旗幟！前方迷霧已揭開！' : '插上我方旗幟！領地強化已啟動！'}</span></div>` : ''}
+      ${conquestOutcome?.defenseCleared ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('shield', { size: 16 })}<span>成功守住據點，強化已恢復！</span></div>` : ''}
+      ${conquestOutcome?.regionJustCleared ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('trophy', { size: 16 })}<span>制霸「${conquestOutcome.regionJustCleared.name}」！</span></div>` : ''}
+      ${spawnedChest ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('gift', { size: 16 })}<span>機甲大陸發現一顆漂流寶箱！</span></div>` : ''}
       ${demonJustUnlocked ? `<div class="unlock-banner demon-unlock-banner ui-inline ui-inline-center">${uiIcon('crown', { size: 16 })}<span>解鎖「魔王級」挑戰！</span></div>` : ''}
       ${unlockedNames.length > 0 ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('unlock', { size: 16 })}<span>解鎖：${unlockedNames.join('、')}</span></div>` : ''}
       ${newAchievements.length > 0 ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('trophy', { size: 16 })}<span>成就：${newAchievements.map((a) => a.name).join('、')}</span></div>` : ''}
@@ -2815,12 +2949,12 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
         </div>
       ` : ''}
       <div class="modal-actions">
-        <button class="btn-primary ui-inline" id="btn-retry">${uiIcon('retry', { size: 16 })}<span>再玩</span></button>
+        ${hideRetry ? '' : `<button class="btn-primary ui-inline" id="btn-retry">${uiIcon('retry', { size: 16 })}<span>再玩</span></button>`}
         ${newAchievements.length > 0
           ? `<button class="btn-gold ui-inline" id="btn-to-ach">${uiIcon('trophy', { size: 16 })}<span>領獎</span></button>`
           : `<button class="btn-gold ui-inline" id="btn-to-pilot">${uiIcon('bolt', { size: 16 })}<span>強化</span></button>`
         }
-        <button class="btn-ghost ui-inline" id="btn-to-home">${uiIcon('map', { size: 16 })}<span>出擊</span></button>
+        <button class="${hideRetry ? 'btn-primary' : 'btn-ghost'} ui-inline" id="btn-to-home">${uiIcon(stage.isConquest ? 'flag' : 'map', { size: 16 })}<span>${stage.isConquest ? '回大陸' : '出擊'}</span></button>
       </div>
     </div>
   `;
@@ -2872,10 +3006,20 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
     });
   }
 
-  modal.querySelector('#btn-retry').onclick = () => {
-    modal.remove();
-    startBattle(stage);
-  };
+  const retryBtn = modal.querySelector('#btn-retry');
+  if (retryBtn) {
+    retryBtn.onclick = () => {
+      modal.remove();
+      if (stage.isConquest) {
+        const fresh = buildConquestStageConfig(save, stage.conquestNodeId, {
+          forceReplay: stage.conquestRunType === 'replay',
+        });
+        if (fresh) startBattle(fresh);
+      } else {
+        startBattle(stage);
+      }
+    };
+  }
   const pilotBtn = modal.querySelector('#btn-to-pilot');
   if (pilotBtn) {
     pilotBtn.onclick = () => {
@@ -2893,7 +3037,7 @@ function showResultModal(stage, res, leveledUp, unlocks, newAchievements = [], d
   modal.querySelector('#btn-to-home').onclick = () => {
     modal.remove();
     goLobby('stages', {
-      nextStageMode: stage.isDemon ? 'demon' : stage.isTraining ? 'training' : 'normal',
+      nextStageMode: stage.isConquest ? 'conquest' : stage.isDemon ? 'demon' : stage.isTraining ? 'training' : 'normal',
     });
   };
 }

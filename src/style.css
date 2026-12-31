@@ -4382,4 +4382,345 @@ body:not(.in-battle) textarea {
   cursor: text;
 }
 
+/* ============================================================
+   Mecha Continent Stronghold Conquest Mode (Zero backdrop-filter)
+   ============================================================ */
+.seg-conquest {
+  position: relative;
+}
+
+.conquest-tab-dot {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #f97316;
+  border: 1.5px solid #0f172a;
+}
+
+.conquest-lock-panel {
+  background: linear-gradient(180deg, #101d38 0%, #0b1428 100%);
+  border: 2px solid #2e4a79;
+  border-radius: 18px;
+  padding: 28px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  box-shadow: 0 5px 0 #050a14;
+}
+
+.conquest-lock-title {
+  font-size: 17px;
+  font-weight: 900;
+  color: #e2e8f0;
+}
+
+.conquest-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.conquest-route-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.conquest-route-link {
+  width: 18px;
+  height: 4px;
+  border-radius: 4px;
+  background: #334155;
+  flex-shrink: 0;
+}
+
+.conquest-route-link.is-lit {
+  background: #facc15;
+}
+
+.conquest-region-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 2px solid #334155;
+  background: #0f1c36;
+  color: #e2e8f0;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: var(--cursor-mecha-pointer);
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.conquest-region-pill:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--region-color, #38bdf8);
+}
+
+.conquest-region-pill.active {
+  background: #172b52;
+  border-color: var(--region-color, #38bdf8);
+  color: #ffffff;
+  box-shadow: 0 3px 0 #050a14;
+}
+
+.conquest-region-pill.is-cleared {
+  border-color: #facc15;
+}
+
+.conquest-region-pill.is-locked {
+  opacity: 0.62;
+  color: #94a3b8;
+}
+
+.conquest-region-prog {
+  font-size: 12px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #091326;
+  color: #fde047;
+}
+
+.conquest-ping-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  border: 2px solid #0f172a;
+}
+
+.conquest-ping-dot.is-alert {
+  background: #f97316;
+}
+
+.conquest-ping-dot.is-chest {
+  background: #facc15;
+}
+
+.conquest-status-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.conquest-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #0f1c36;
+  border: 1.5px solid #2e4a79;
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.conquest-chip.is-flag {
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
+.conquest-chip.is-done {
+  border-color: #22c55e;
+  color: #bbf7d0;
+}
+
+.conquest-chip.is-cleared {
+  border-color: #facc15;
+  color: #fef08a;
+}
+
+.conquest-supply-ready {
+  box-shadow: 0 3px 0 #78350f;
+}
+
+.conquest-alert-jump {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 2px solid #f97316;
+  background: #431407;
+  color: #fed7aa;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: var(--cursor-mecha-pointer);
+}
+
+.conquest-alert-jump:hover {
+  background: #7c2d12;
+}
+
+.conquest-fog-hint {
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #172554;
+  border: 1.5px solid #38bdf8;
+  color: #bae6fd;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.conquest-map-wrap {
+  width: 100%;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 2.5px solid color-mix(in srgb, var(--map-accent, #38bdf8) 55%, #1e3a5f);
+  background: var(--map-water, #0c2738);
+  box-shadow: 0 5px 0 #050a14;
+}
+
+.conquest-map-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 360px;
+  user-select: none;
+}
+
+.cq-node:not(.cq-node-fog),
+.cq-chest,
+.cq-portal.is-open {
+  cursor: var(--cursor-mecha-pointer);
+}
+
+.cq-node-fog,
+.cq-portal.is-locked {
+  cursor: var(--cursor-mecha-disabled);
+}
+
+.cq-node:focus-visible,
+.cq-chest:focus-visible,
+.cq-portal:focus-visible {
+  outline: none;
+}
+
+.cq-node:hover:not(.cq-node-fog) circle:nth-of-type(2) {
+  stroke: #ffffff;
+}
+
+.conquest-detail-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 2.5px solid #335080;
+  background: #0d1830;
+  box-shadow: 0 4px 0 #050a14;
+}
+
+.conquest-detail-card.is-captured {
+  border-color: #facc15;
+}
+
+.conquest-detail-card.is-alert {
+  border-color: #f97316;
+}
+
+.conquest-detail-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.24;
+  pointer-events: none;
+}
+
+.conquest-detail-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  flex-wrap: wrap;
+}
+
+.conquest-detail-main {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.conquest-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.conquest-detail-title {
+  font-size: 18px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.conquest-state-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #1e293b;
+  border: 1.5px solid #38bdf8;
+  color: #bae6fd;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.conquest-alert-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #7c2d12;
+  border: 1.5px solid #f97316;
+  color: #ffedd5;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.conquest-detail-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.conquest-perk-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #0f172a;
+  border: 1.5px solid #475569;
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.conquest-detail-cta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .conquest-route-link {
+    width: 10px;
+  }
+  .conquest-region-pill {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .conquest-detail-body {
+    padding: 10px 12px;
+  }
+}
+
+
 

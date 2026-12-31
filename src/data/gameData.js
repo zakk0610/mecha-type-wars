@@ -3345,6 +3345,42 @@ export const ACHIEVEMENTS = [
     rewardGold: 1000,
     titleBadge: '👑',
   },
+
+  // 大陸
+  {
+    id: 'conquest_first',
+    category: '大陸',
+    icon: '🚩',
+    name: '開疆先鋒',
+    desc: '在機甲大陸佔領第 1 座據點',
+    rewardGold: 120,
+  },
+  {
+    id: 'conquest_region',
+    category: '大陸',
+    icon: '🚩',
+    name: '區域制霸',
+    desc: '完全佔領機甲大陸任 1 個區域',
+    rewardGold: 260,
+    titleBadge: '🚩',
+  },
+  {
+    id: 'conquest_defense_5',
+    category: '大陸',
+    icon: '🛡️',
+    name: '守土菁英',
+    desc: '累計擊退 5 次敵軍反攻警報',
+    rewardGold: 320,
+  },
+  {
+    id: 'conquest_all',
+    category: '大陸',
+    icon: '🗺️',
+    name: '大陸統帥',
+    desc: '佔領機甲大陸全部 18 座據點',
+    rewardGold: 680,
+    titleBadge: '🗺️',
+  },
 ];
 
 

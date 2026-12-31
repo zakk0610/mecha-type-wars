@@ -1495,9 +1495,11 @@ export class BattleRenderer {
 
     ctx.restore();
 
-    // 11.5 Non-blocking Allied Combiner Heroic Arrival Banner
+    // 11.5 Non-blocking Allied Combiner Heroic Arrival Banner & Conquest Affix Opening Banner
     if (state.combineBanner && state.combineBanner.timer > 0) {
       this.drawCombineBanner(ctx, W, H, state.combineBanner);
+    } else if (state.conquestBanner && state.conquestBanner.timer > 0) {
+      this.drawConquestBanner(ctx, W, H, state.conquestBanner);
     }
 
     // 12. Base Cannon Cut-Ins (drawn outside shake transform)
@@ -2686,6 +2688,40 @@ export class BattleRenderer {
       ctx.arc(cx, cy, coreR * 0.42, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+  }
+
+  drawConquestBanner(ctx, W, H, banner) {
+    const dur = Math.max(0.1, banner.duration || 2.6);
+    const p = 1 - Math.max(0, banner.timer / dur);
+    const fadeIn = Math.min(1, p / 0.14);
+    const fadeOut = p > 0.8 ? Math.max(0, (1 - p) / 0.2) : 1;
+    const alpha = Math.min(1, fadeIn, fadeOut);
+    const def = banner.def;
+    if (!def) return;
+
+    const pillW = Math.min(W - 40, 320);
+    const pillH = 44;
+    const px = Math.round((W - pillW) * 0.5);
+    const py = Math.round(Math.max(40, H * 0.11));
+    const accent = banner.isDefense ? '#f97316' : (def.color || '#38bdf8');
+    const title = banner.isDefense
+      ? `🚨 反攻戰況・${def.icon} ${def.name}`
+      : `🚩 據點戰況・${def.icon} ${def.name}`;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.5;
+    this.roundRect(ctx, px, py, pillW, pillH, 22);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '900 16px "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(title, W * 0.5, py + 28);
     ctx.restore();
   }
 

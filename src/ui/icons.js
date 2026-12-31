@@ -477,6 +477,14 @@ const ICON_BODY = {
     <path d="M15.4 15.4l4.8 4.8" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>
     <path d="M15.4 15.4l4.8 4.8" stroke="#facc15" stroke-width="1.3" stroke-linecap="round"/>
   `,
+
+  flag: `
+    <path d="M6 3.4v17.4" stroke="${INK}" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M6 3.4v17.4" stroke="#e2e8f0" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M7.2 4.2l12.2 3.1-3.2 3.7 3.2 3.7-12.2-1.1V4.2z" fill="#38bdf8" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M7.8 5.2l8.2 2.1-1.9 2.3-6.3-.7V5.2z" fill="#bae6fd"/>
+    <circle cx="6" cy="3.2" r="1.6" fill="#facc15" stroke="${INK}" stroke-width="1.2"/>
+  `,
 };
 
 export const EMOJI_TO_ICON_NAME = {
@@ -549,6 +557,13 @@ export const EMOJI_TO_ICON_NAME = {
   '🆕': 'new_badge',
   '⏩': 'fast_forward',
   '☄️': 'meteor',
+  '🚩': 'flag',
+  '🚨': 'warn',
+  '📦': 'gift',
+  '🌿': 'sparkle',
+  '⚓': 'shield',
+  '🏮': 'flame',
+  '🌋': 'meteor',
 };
 
 export const ICON_NAMES = Object.freeze(Object.keys(ICON_BODY));

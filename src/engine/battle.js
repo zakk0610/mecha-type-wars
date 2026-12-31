@@ -55,6 +55,12 @@ import {
   getActiveMechaForm,
   resolveEffectiveMechaStats,
 } from './mechaForms.js';
+import {
+  CONQUEST_AFFIXES,
+  CONQUEST_DEFENSE_REWARD_MULT,
+  CONQUEST_EXP_MULT,
+} from '../data/conquestData.js';
+import { getConquestBonuses } from './conquest.js';
 
 const MAX_TAGGED_ENEMIES = 4;
 const MAX_PARTICLES = 160;
@@ -187,10 +193,13 @@ export class BattleEngine {
     const bastionPts = pg.bastion || 0;
     const tempoPts = pg.tempo || 0;
     const fortunePts = pg.fortune || 0;
+    this.conquestBonuses = getConquestBonuses(save);
     this.paragonAtkMult = 1 + mightPts * 0.03;
     this.paragonHpMult = 1 + bastionPts * 0.035;
     this.paragonTempoMult = 1 + tempoPts * 0.02;
-    this.paragonFortuneMult = 1 + Math.min(0.5, fortunePts * 0.02);
+    this.paragonFortuneMult = 1 + Math.min(0.5, fortunePts * 0.02) + (this.conquestBonuses.fortuneBonus || 0);
+    this.conquestExpBonus = this.conquestBonuses.expBonus || 0;
+    this.conquestKeyEnergyBonus = this.conquestBonuses.keyEnergyBonus || 0;
 
     this._talentRanks = Object.create(null);
     if (save.talentRanks && typeof save.talentRanks === 'object') {
@@ -223,9 +232,9 @@ export class BattleEngine {
     this.worstKbModeUsed = this.kbMode;
     this.feverHits = 0;
     const kbDef = KB_MODES[this.kbMode] || KB_MODES.guide;
-    this.typingDmgBonus = 1 + (kbDef.dmgBonus || 0);
+    this.typingDmgBonus = 1 + (kbDef.dmgBonus || 0) + (this.conquestBonuses.typingBonus || 0);
 
-    this.atkMult = (1 + effAtk * 0.06) * this.paragonAtkMult;
+    this.atkMult = (1 + effAtk * 0.06) * this.paragonAtkMult * (1 + (this.conquestBonuses.atkBonus || 0));
     this.armorPen = Math.min(0.6, effAtk * 0.03);
     this.atkM5 = atkPts >= 5;
     this.atkM10 = atkPts >= 10;
@@ -240,7 +249,7 @@ export class BattleEngine {
     this.spdM20 = spdPts >= 20;
 
     this.defMult = 1 + effDef * 0.05;
-    this.allyHpMult = (1 + effDef * 0.05) * this.paragonHpMult;
+    this.allyHpMult = (1 + effDef * 0.05) * this.paragonHpMult * (1 + (this.conquestBonuses.hpBonus || 0));
     this.ultDmgReduce = Math.min(0.4, effDef * 0.02);
     this.defM5 = defPts >= 5;
     this.defM10 = defPts >= 10;
@@ -256,7 +265,11 @@ export class BattleEngine {
     this.turretEvo = getTurretEvolutionStage(this.turretLv);
 
     this.ecoMult = 1 + effEco * 0.08;
-    this.cannonDmgMult = (1 + effEco * 0.06) * (1 + (this.turretLv - 1) * 0.12) * this.paragonAtkMult;
+    this.cannonDmgMult =
+      (1 + effEco * 0.06) *
+      (1 + (this.turretLv - 1) * 0.12) *
+      this.paragonAtkMult *
+      (1 + (this.conquestBonuses.cannonDmgBonus || 0));
     const rawCannonChargeMult =
       (1 + effEco * 0.025) *
       (1 + (this.turretLv - 1) * 0.03) *
@@ -366,13 +379,30 @@ export class BattleEngine {
     this.playerBaseHitFlash = 0;
     this.emergencyWaveUsed = false;
 
-    // Demon-King & Training mode metadata
+    // Demon-King, Conquest & Training mode metadata
+    this.isConquest = Boolean(stage.isConquest);
+    this.conquestAffix = stage.conquestAffix || null;
+    this.conquestAffixDef = stage.conquestAffixDef || (this.conquestAffix ? CONQUEST_AFFIXES[this.conquestAffix] || null : null);
+    this.conquestBanner = this.conquestAffixDef
+      ? {
+          def: this.conquestAffixDef,
+          isDefense: stage.conquestRunType === 'defense',
+          timer: 2.6,
+          duration: 2.6,
+        }
+      : null;
+    this.conquestAffixTimer =
+      this.conquestAffix === 'air_raid'
+        ? (CONQUEST_AFFIXES.air_raid.airReinforceInterval || 11.5)
+        : this.conquestAffix === 'swift_ambush'
+          ? (CONQUEST_AFFIXES.swift_ambush.ambushInterval || 12.5)
+          : 0;
     this.isDemon = Boolean(stage.isDemon);
     this.isTraining = Boolean(stage.isTraining);
     this.trainingKind = stage.trainingKind || null; // 'sprint' | 'endless' | null
     this.sprintRemaining = stage.durationSec || 60;
     this.endlessWave = 1;
-    this.stageTier = stage.demonStageNum || stage.id || 1;
+    this.stageTier = stage.conquestTier || stage.demonStageNum || stage.id || 1;
     this.recentPromptKeys = [];
     this.enemySpawnSeq = 0;
     this.bossBreaks = 0;
@@ -1627,7 +1657,7 @@ export class BattleEngine {
       }
     }
 
-    const energyBonus = 14 + this.talentRank('c1b') * 4;
+    const energyBonus = 14 + this.talentRank('c1b') * 4 + (this.conquestKeyEnergyBonus || 0);
     this.addEnergy(energyBonus);
 
     if (this.turretDef && this.combo >= 3) {
@@ -3220,7 +3250,11 @@ export class BattleEngine {
         demonShieldHp = Math.round(maxHp * 0.32);
       }
     }
+    if (this.conquestAffix === 'heavy_phalanx' && demonShieldHp <= 0 && (isStageBoss || (def.weight || 1) >= 2 || def.armored)) {
+      demonShieldHp = Math.round(maxHp * (CONQUEST_AFFIXES.heavy_phalanx.shieldRatio || 0.24));
+    }
     const isFlame = demonAffix === 'flame';
+    const conquestSpeedMult = this.conquestAffix === 'swift_ambush' ? (CONQUEST_AFFIXES.swift_ambush.speedMult || 1.16) : 1;
     const endlessSpeedMult = isEndless && w > 10 ? 1 + Math.min(0.45, (w - 10) * 0.018) : 1;
     const endlessAtkIntMult = isEndless && w > 10 ? Math.max(0.65, 1 - (w - 10) * 0.014) : 1;
 
@@ -3239,7 +3273,7 @@ export class BattleEngine {
       enraged: false,
       atk: Math.round(def.atk * atkScale),
       range: def.range,
-      speed: Math.round(def.speed * (frenzyBoost > 1.1 ? 1.16 : 1) * (isFlame ? 1.22 : 1) * endlessSpeedMult),
+      speed: Math.round(def.speed * (frenzyBoost > 1.1 ? 1.16 : 1) * (isFlame ? 1.22 : 1) * conquestSpeedMult * endlessSpeedMult),
       attackInterval: Number((def.attackInterval * (isFlame ? 0.82 : 1) * endlessAtkIntMult).toFixed(2)),
       attackCd: 0.4,
       attackAnim: 0,
@@ -4600,6 +4634,34 @@ export class BattleEngine {
 
     // Stage-Specific Environmental Gimmicks (Stages 2–6 + Demon Escalations)
     this.updateStageGimmick(dt);
+
+    // Conquest Opening Banner & Periodic Affix Reinforcements (air_raid / swift_ambush)
+    if (this.conquestBanner && this.conquestBanner.timer > 0) {
+      this.conquestBanner.timer = Math.max(0, this.conquestBanner.timer - dt);
+      if (this.conquestBanner.timer <= 0) this.conquestBanner = null;
+    }
+    if (this.isConquest && (this.conquestAffix === 'air_raid' || this.conquestAffix === 'swift_ambush')) {
+      this.conquestAffixTimer -= dt;
+      if (this.conquestAffixTimer <= 0) {
+        const cfg = CONQUEST_AFFIXES[this.conquestAffix];
+        this.conquestAffixTimer = this.conquestAffix === 'air_raid'
+          ? (cfg.airReinforceInterval || 11.5)
+          : (cfg.ambushInterval || 12.5);
+        if (this.enemies.length < 14) {
+          if (this.conquestAffix === 'air_raid') {
+            const airPool = this.stageTier >= 6 ? ['imp_lancer', 'chochin'] : this.stageTier >= 4 ? ['bat', 'ufo'] : ['ufo'];
+            const pick = airPool[this.enemySpawnSeq % airPool.length];
+            this.spawnEnemy(pick);
+            this.spawnText(760, 86, '✈️ 空中增援！', '#38bdf8', 16);
+          } else {
+            const fastPool = this.stageTier >= 6 ? ['kamaitachi', 'goblin_rogue'] : ['runner', 'karakasa'];
+            const pick = fastPool[this.enemySpawnSeq % fastPool.length];
+            this.spawnEnemy(pick);
+            this.spawnText(760, 128, '💨 高速突襲！', '#f43f5e', 16);
+          }
+        }
+      }
+    }
 
     // Wave spawner
     this.waveStates.forEach((w) => {
@@ -8318,7 +8380,7 @@ export class BattleEngine {
     if (!KB_MODES[nextMode]) return;
     this.kbMode = nextMode;
     const nextDef = KB_MODES[nextMode] || KB_MODES.guide;
-    this.typingDmgBonus = 1 + (nextDef.dmgBonus || 0);
+    this.typingDmgBonus = 1 + (nextDef.dmgBonus || 0) + (this.conquestBonuses?.typingBonus || 0);
     const spdPts = this.save?.statPointsSpent?.spd || 0;
     const effSpd = spdPts <= 15 ? spdPts : 15 + (spdPts - 15) * 0.5;
     this.critChance = Math.min(0.75, 0.05 + effSpd * 0.03 + (nextDef.critBonus || 0));
@@ -8353,11 +8415,17 @@ export class BattleEngine {
     }
 
     const multInfo = getRewardMultiplier(this.save, this.worstKbModeUsed);
-    const prevStars = this.isDemon
-      ? (this.save.demonStageStars?.[this.stage.demonStageNum] || 0)
-      : (this.save.stageStars?.[this.stage.id] || 0);
-    const isRepeat = !this.isTraining && prevStars > 0;
-    const repeatMult = isRepeat ? 0.55 : 1.0;
+    const prevStars = this.isConquest
+      ? (this.save.conquest?.captured?.[this.stage.conquestNodeId]?.stars || 0)
+      : this.isDemon
+        ? (this.save.demonStageStars?.[this.stage.demonStageNum] || 0)
+        : (this.save.stageStars?.[this.stage.id] || 0);
+    const isConquestDefense =
+      this.isConquest &&
+      this.stage.conquestRunType === 'defense' &&
+      Boolean(this.stage.conquestDefenseRewardEligible);
+    const isRepeat = !this.isTraining && prevStars > 0 && !isConquestDefense;
+    const repeatMult = isConquestDefense ? CONQUEST_DEFENSE_REWARD_MULT : isRepeat ? 0.55 : 1.0;
     const fortuneMult = this.paragonFortuneMult || 1.0;
 
     let rawBaseGold;
@@ -8398,6 +8466,23 @@ export class BattleEngine {
         feverGold = Math.round(Math.min(60, this.feverHits) * accMult);
         goldReward = Math.round(rawBaseGold * multInfo.totalMult * accMult * fortuneMult) + feverGold;
       }
+    } else if (this.isConquest) {
+      rawBaseGold = this.stage.rewardGold;
+      baseBonusExp = victory ? Math.round((20 + this.stageTier * 8) * CONQUEST_EXP_MULT) : 5;
+      if (victory) {
+        const starMult = stars === 3 ? 1.05 : 1.0;
+        feverGold = Math.round(Math.min(60, this.feverHits) * accMult);
+        if (isRepeat && !isConquestDefense && stars > prevStars) {
+          extraStarGold = Math.round(rawBaseGold * 0.25 * (stars - prevStars));
+        }
+        goldReward =
+          Math.round(rawBaseGold * repeatMult * multInfo.totalMult * accMult * starMult * fortuneMult) +
+          feverGold +
+          extraStarGold;
+      } else {
+        const participation = Math.min(1, this.hits / 25);
+        goldReward = Math.round(rawBaseGold * 0.2 * participation * accMult * (prevStars > 0 ? 0.55 : 1.0));
+      }
     } else {
       rawBaseGold = this.stage.rewardGold;
       const maxNormalBaseBonusExp = 20 + STAGES.length * 8;
@@ -8420,7 +8505,10 @@ export class BattleEngine {
       }
     }
 
-    const bonusExp = Math.round(baseBonusExp * multInfo.expTotalMult);
+    const baseBonusExpScaled = Math.round(baseBonusExp * multInfo.expTotalMult);
+    const bonusExp = victory
+      ? Math.round(baseBonusExpScaled * (1 + (this.conquestExpBonus || 0)))
+      : baseBonusExpScaled;
 
     this.callbacks.onBattleEnd({
       victory: resultVictory,
@@ -8439,6 +8527,7 @@ export class BattleEngine {
       isRepeat,
       kbMode: this.worstKbModeUsed,
       earnedExp: this.earnedExp + bonusExp,
+      crateBaseExp: this.earnedExp + baseBonusExpScaled,
       bonusExp,
       hits: this.hits,
       misses: this.misses,
@@ -8454,6 +8543,11 @@ export class BattleEngine {
       difficulty: this.save?.settings?.difficulty || 'starter',
       lang: this.save?.settings?.lang || 'zh',
       fullBaseHp: this.playerBaseHp >= this.playerBaseMaxHp,
+      isConquest: this.isConquest,
+      conquestNodeId: this.stage.conquestNodeId || null,
+      conquestRegionId: this.stage.conquestRegionId || null,
+      conquestRunType: this.stage.conquestRunType || null,
+      conquestFirstCapture: Boolean(this.isConquest && victory && prevStars === 0),
       isDemon: this.isDemon,
       isTraining: this.isTraining,
       trainingKind: this.trainingKind,
