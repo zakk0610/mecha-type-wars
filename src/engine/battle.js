@@ -15,6 +15,7 @@ import {
   COMBINE_FIELD_CAP,
   COMBINE_STD_INTERVAL,
   ENEMY_BURN_TRUE_SCALE,
+  BASE_PASSIVE_SKILLS,
   BASE_TURRETS,
   AIR_CANNON_DODGE_RATES,
   ENEMY_TYPES,
@@ -32,6 +33,8 @@ import {
   getEvolutionStage,
   getTurretEvolutionStage,
   getBaseEvolutionStage,
+  getBaseStats,
+  getBaseSkillStats,
   getTalentRank,
   getKeystoneRune,
   getDominantTalentBranch,
@@ -83,6 +86,8 @@ const GLOBAL_TIMER_KEYS = [
   'cappedBarrageCd',
   'enemyBaseHitFlash',
   'playerBaseHitFlash',
+  'playerBaseBlockFlash',
+  'playerBasePassiveFlash',
   'reactorTimer',
   'combineCooldown',
 ];
@@ -258,7 +263,9 @@ export class BattleEngine {
     this.ecoM20 = ecoPts >= 20;
 
     this.unitCapPerType = this.talentRank('b3') >= 1 ? 4 : 3;
-    this.baseEvoStage = getBaseEvolutionStage(save.level || 1);
+    this.baseLevel = Math.max(1, Number(save.baseLevel) || 1);
+    this.baseStats = getBaseStats(this.baseLevel);
+    this.baseEvoStage = getBaseEvolutionStage(this.baseLevel);
 
     // Auto-deploy, player-selected priority mecha & mid-battle airdrop modifiers
     this.autoDeploy = save.settings?.autoDeploy !== false;
@@ -310,10 +317,24 @@ export class BattleEngine {
     this.endlessNextWaveKills = 10;
     this.endlessSpawnCount = 0;
     this.cannonDodgeRng = Math.random;
+    this.baseDefenseRng = Math.random;
 
-    // Bases
-    this.playerBaseMaxHp = Math.round((900 + defPts * 80) * this.paragonHpMult);
+    // Bases (independent gold-upgraded fortress HP, defense, guard chance & passive defense skills)
+    this.playerBaseMaxHp = this.baseStats.maxHp;
     this.playerBaseHp = this.playerBaseMaxHp;
+    this.playerBaseDef = this.baseStats.defense;
+    this.playerBaseGuardChance = this.baseStats.guardChance;
+    this.playerBaseShieldHp = 0;
+    this.playerBaseMaxShieldHp = Math.round(this.playerBaseMaxHp * 0.35);
+    this.playerBaseBlockFlash = 0;
+    this.playerBasePassiveFlash = 0;
+    const unlockedBaseSkillSet = new Set(Array.isArray(save.unlockedBaseSkills) ? save.unlockedBaseSkills : []);
+    this.baseSkillConfigs = BASE_PASSIVE_SKILLS
+      .filter((s) => unlockedBaseSkillSet.has(s.id))
+      .map((s) => getBaseSkillStats(s, save.baseSkillLevels?.[s.id] || 1))
+      .filter(Boolean);
+    this.baseSkillCds = { pulse: 0, barrier: 0, thunder: 0 };
+    this.basePassiveTriggers = 0;
     this.enemyBaseMaxHp = stage.enemyBaseHp;
     this.enemyBaseHp = stage.enemyBaseHp;
     this.enemyBaseHitFlash = 0;
@@ -4469,11 +4490,18 @@ export class BattleEngine {
     const reactorActive = this.reactorTimer > 0;
     this.syncBgmMode();
 
-    // Passive energy & Vitality 10/20-pt self-repair only run while typing keeps reactor online!
+    // Passive energy & Vitality 10/20-pt mecha support only run while typing keeps reactor online!
     if (reactorActive) {
       this.addEnergy(this.getEnergyRate() * dt);
-      if (this.defM10 && this.playerBaseHp > 0 && this.playerBaseHp < this.playerBaseMaxHp) {
-        this.playerBaseHp = Math.min(this.playerBaseMaxHp, this.playerBaseHp + 12 * dt);
+      if (this.defM10) {
+        for (const a of this.allies) {
+          if (a.hp > 0) {
+            const shieldCap = Math.max(a.maxShieldHp || 0, Math.round(a.maxHp * 0.35));
+            if ((a.shieldHp || 0) < shieldCap) {
+              a.shieldHp = Math.min(shieldCap, (a.shieldHp || 0) + a.maxHp * 0.022 * dt);
+            }
+          }
+        }
       }
       if (this.defM20) {
         for (const a of this.allies) {
@@ -4485,6 +4513,13 @@ export class BattleEngine {
     }
     if (this.baseHealCd > 0) this.baseHealCd = Math.max(0, this.baseHealCd - dt);
     if (this.wordHealCd > 0) this.wordHealCd = Math.max(0, this.wordHealCd - dt);
+    if (this.baseSkillCds) {
+      for (const skillId of Object.keys(this.baseSkillCds)) {
+        if (this.baseSkillCds[skillId] > 0) {
+          this.baseSkillCds[skillId] = Math.max(0, this.baseSkillCds[skillId] - dt);
+        }
+      }
+    }
 
     // Card cooldowns
     for (const c of this.cards) {
@@ -7956,7 +7991,85 @@ export class BattleEngine {
     }
   }
 
-  damagePlayerBase(dmg) {
+  triggerBasePassiveDefense() {
+    if (!this.baseSkillConfigs || this.baseSkillConfigs.length === 0) return null;
+    if (this.playerBaseHp <= 0 || this.reactorTimer <= 0) return null;
+    const gy = this.renderer?.groundY || 320;
+
+    for (let i = 0; i < this.baseSkillConfigs.length; i++) {
+      const cfg = this.baseSkillConfigs[i];
+      if ((this.baseSkillCds?.[cfg.id] || 0) > 0) continue;
+      if (this.baseDefenseRng() >= cfg.procChance) continue;
+
+      this.baseSkillCds[cfg.id] = cfg.cooldown;
+      this.playerBasePassiveFlash = 0.32;
+      this.basePassiveTriggers += 1;
+
+      if (cfg.id === 'pulse') {
+        const rangeX = cfg.rangeX || 400;
+        for (const e of this.enemies) {
+          if (e.hp > 0 && e.x <= rangeX) {
+            this.applyKnockback(e, 'enemy', cfg.pushPower || 1.0);
+          }
+        }
+        this.spawnShockwave(112, gy - 54, '#38bdf8', 135);
+        this.spawnText(155, gy - 128, '🌊 護城脈衝！', '#38bdf8', 18);
+        sound.knockback();
+        return 'pulse';
+      }
+
+      if (cfg.id === 'barrier') {
+        const shieldCap = Math.round(this.playerBaseMaxHp * (cfg.maxShieldRatio || 0.35));
+        const shieldGain = Math.round(this.playerBaseMaxHp * (cfg.shieldRatio || 0.12));
+        this.playerBaseMaxShieldHp = Math.max(this.playerBaseMaxShieldHp || 0, shieldCap);
+        this.playerBaseShieldHp = Math.min(shieldCap, (this.playerBaseShieldHp || 0) + shieldGain);
+        this.spawnShockwave(92, gy - 60, '#22d3ee', 105);
+        this.spawnText(155, gy - 128, '🛡️ 光盾結界！', '#22d3ee', 18);
+        sound.summon(true);
+        return 'barrier';
+      }
+
+      if (cfg.id === 'thunder') {
+        const rangeX = cfg.rangeX || 440;
+        const maxTargets = cfg.maxTargets || 4;
+        let targets = this.enemies
+          .filter((e) => e.hp > 0 && e.x <= rangeX)
+          .sort((a, b) => a.x - b.x)
+          .slice(0, maxTargets);
+        if (targets.length === 0) {
+          targets = this.enemies
+            .filter((e) => e.hp > 0)
+            .sort((a, b) => a.x - b.x)
+            .slice(0, 1);
+        }
+        const originX = 104;
+        const originY = gy - 72;
+        for (const e of targets) {
+          const ty = e.flying ? gy - (e.flyHeight || 115) : gy - 34;
+          if (this.chainArcs.length < MAX_CHAIN_ARCS) {
+            this.chainArcs.push({
+              x1: originX,
+              y1: originY,
+              x2: e.x,
+              y2: ty,
+              color: '#facc15',
+              life: 0.26,
+              maxLife: 0.26,
+            });
+          }
+          e.slowTimer = Math.max(e.slowTimer || 0, cfg.slowSec || 2.2);
+          this.damageEnemy(e, cfg.dmg || 45, '#facc15', true, false, false);
+        }
+        this.spawnShockwave(110, gy - 64, '#facc15', 110);
+        this.spawnText(155, gy - 128, '⚡ 雷網反擊！', '#facc15', 18);
+        sound.overdrive();
+        return 'thunder';
+      }
+    }
+    return null;
+  }
+
+  damagePlayerBase(dmg, opts = {}) {
     if (this.playerBaseHp <= 0) return;
     // 60s Sprint is pure speed practice — base never collapses so kids finish the full 60s!
     if (this.trainingKind === 'sprint') {
@@ -7965,9 +8078,27 @@ export class BattleEngine {
       return;
     }
 
-    this.playerBaseHp = Math.max(0, this.playerBaseHp - dmg);
+    const defRes = resolveMechaDefenseDamage({
+      rawDmg: dmg,
+      defense: this.playerBaseDef || 0,
+      guardChance: this.playerBaseGuardChance ?? 0.22,
+      pctReduce: 0,
+      shieldHp: this.playerBaseShieldHp || 0,
+      armorPierce: opts?.armorPierce || 0,
+      roll: this.baseDefenseRng(),
+    });
+    this.playerBaseShieldHp = defRes.remainingShieldHp;
+    this.playerBaseHp = Math.max(0, this.playerBaseHp - defRes.hpDmg);
     this.playerBaseHitFlash = 0.11;
-    this.triggerShake(6, 0.16);
+    if (defRes.guardSuccess) {
+      this.playerBaseBlockFlash = 0.22;
+    }
+    this.triggerShake(defRes.guardSuccess ? 4 : 6, 0.16);
+
+    // Gold-purchased base passive defense skills (probabilistic, reactor-powered, zero active input)
+    if (this.playerBaseHp > 0 && this.reactorTimer > 0) {
+      this.triggerBasePassiveDefense();
+    }
 
     // Titan Fortress Keystone (b4): Emergency knockback wave + Rune choice (2 shields OR base/squad heal)
     if (!this.emergencyWaveUsed && this.hasTalent('b4') && this.reactorTimer > 0 && this.playerBaseHp / this.playerBaseMaxHp <= 0.45) {
@@ -8281,6 +8412,7 @@ export class BattleEngine {
       turretDef: this.turretDef,
       playerBaseHp: Math.ceil(this.playerBaseHp),
       playerBaseMaxHp: this.playerBaseMaxHp,
+      playerBaseShieldHp: Math.ceil(this.playerBaseShieldHp || 0),
       enemyBaseHp: Math.ceil(this.enemyBaseHp),
       enemyBaseMaxHp: this.enemyBaseMaxHp,
       combo: this.combo,

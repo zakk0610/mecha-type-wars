@@ -303,3 +303,25 @@ export function showTurretPreviewModal({ turret, level = 1, unlocked = true, spr
   document.body.appendChild(modal);
   window.addEventListener('keydown', onKeyDown);
 }
+
+export function buildBasePreviewData({ title = '星鋼指揮堡', level = 1, accent = '#38bdf8', spriteUrl = '' } = {}) {
+  if (!spriteUrl) return null;
+  return {
+    id: 'player_fortress',
+    title,
+    accent,
+    statusText: `${level} 級`,
+    spriteUrl,
+  };
+}
+
+export function showBasePreviewModal({ title = '星鋼指揮堡', level = 1, accent = '#38bdf8', spriteUrl = '' } = {}) {
+  const data = buildBasePreviewData({ title, level, accent, spriteUrl });
+  if (!data) return;
+  showTurretPreviewModal({
+    turret: { id: data.id, name: data.title, color: data.accent },
+    level,
+    unlocked: true,
+    spriteUrl: data.spriteUrl,
+  });
+}

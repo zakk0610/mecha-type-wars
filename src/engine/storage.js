@@ -6,6 +6,12 @@ import {
   COMBINER_CLASS_MODS,
   COMBINE_UNLOCK_LEVEL,
   COMBINE_STD_INTERVAL,
+  BASE_MAX_LEVEL,
+  BASE_UPGRADE_COSTS,
+  BASE_FORT_DEF,
+  BASE_PASSIVE_MAX_LEVEL,
+  BASE_PASSIVE_UPGRADE_COSTS,
+  BASE_PASSIVE_SKILLS,
   BASE_TURRETS,
   TURRET_UPGRADE_COSTS,
   STAGES,
@@ -183,6 +189,13 @@ export function createDefaultSave() {
       freeze: 1,
       burn: 1,
       pierce: 1,
+    },
+    baseLevel: 1,
+    unlockedBaseSkills: [],
+    baseSkillLevels: {
+      pulse: 1,
+      barrier: 1,
+      thunder: 1,
     },
     unlockedUnits: [...INITIAL_UNITS],
     unlockedTurrets: [...INITIAL_TURRETS],
@@ -397,6 +410,19 @@ function normalizeSave(parsed) {
     turretLevels[t.id] = clampInt(rawTurretLvs[t.id], 1, 10, 1);
   });
 
+  const baseLevel = clampInt(safeParsed.baseLevel, 1, BASE_MAX_LEVEL, 1);
+  const validBaseSkillIds = new Set(BASE_PASSIVE_SKILLS.map((s) => s.id));
+  const unlockedBaseSkills = Array.isArray(safeParsed.unlockedBaseSkills)
+    ? [...new Set(safeParsed.unlockedBaseSkills)].filter((id) => validBaseSkillIds.has(id))
+    : [];
+  const rawBaseSkillLvs = safeParsed.baseSkillLevels && typeof safeParsed.baseSkillLevels === 'object'
+    ? safeParsed.baseSkillLevels
+    : {};
+  const baseSkillLevels = {};
+  BASE_PASSIVE_SKILLS.forEach((s) => {
+    baseSkillLevels[s.id] = clampInt(rawBaseSkillLvs[s.id], 1, BASE_PASSIVE_MAX_LEVEL, 1);
+  });
+
   const rawSettings = safeParsed.settings && typeof safeParsed.settings === 'object' ? safeParsed.settings : {};
   const kbMode = VALID_KB_MODES.has(rawSettings.kbMode)
     ? rawSettings.kbMode
@@ -457,6 +483,9 @@ function normalizeSave(parsed) {
     unitLevels,
     unitForms,
     turretLevels,
+    baseLevel,
+    unlockedBaseSkills,
+    baseSkillLevels,
     settings,
     stageStars,
     demonStageStars,
@@ -969,6 +998,118 @@ export function upgradeTurretLevel(save, turretId) {
   if (save.gold < cost) return false;
   save.gold -= cost;
   save.turretLevels[turretId] = lv + 1;
+  return true;
+}
+
+export function getBaseStats(baseLevel = 1) {
+  const level = clampInt(baseLevel, 1, BASE_MAX_LEVEL, 1);
+  const evoStage = getEvolutionStage(level);
+  const title = BASE_FORT_DEF.evolutions?.[evoStage]?.title || BASE_FORT_DEF.name;
+  const maxHp = BASE_FORT_DEF.baseHp + (level - 1) * BASE_FORT_DEF.hpStep;
+  const defense = BASE_FORT_DEF.baseDef + (level - 1) * BASE_FORT_DEF.defStep;
+  const guardChance = Math.min(
+    0.65,
+    Number((BASE_FORT_DEF.baseGuardChance + (level - 1) * BASE_FORT_DEF.guardChanceStep).toFixed(4))
+  );
+  return {
+    level,
+    evoStage,
+    title,
+    maxHp,
+    defense,
+    guardChance,
+  };
+}
+
+export function getBaseUpgradeCost(currentLevel) {
+  const idx = clampInt(currentLevel, 1, BASE_UPGRADE_COSTS.length, 1) - 1;
+  return BASE_UPGRADE_COSTS[idx] ?? (90 + (currentLevel - 1) * 90);
+}
+
+export function upgradeBaseLevel(save) {
+  if (!save) return false;
+  const lv = clampInt(save.baseLevel, 1, BASE_MAX_LEVEL, 1);
+  if (lv >= BASE_MAX_LEVEL) return false;
+  const cost = getBaseUpgradeCost(lv);
+  if (save.gold < cost) return false;
+  save.gold -= cost;
+  save.baseLevel = lv + 1;
+  return true;
+}
+
+function resolveBaseSkillDef(skillDefOrId) {
+  return typeof skillDefOrId === 'string'
+    ? BASE_PASSIVE_SKILLS.find((s) => s.id === skillDefOrId) || null
+    : skillDefOrId || null;
+}
+
+export function isBaseSkillUnlocked(save, skillId) {
+  return Array.isArray(save?.unlockedBaseSkills) && save.unlockedBaseSkills.includes(skillId);
+}
+
+export function getBaseSkillStats(skillDefOrId, level = 1) {
+  const def = resolveBaseSkillDef(skillDefOrId);
+  if (!def) return null;
+  const lv = clampInt(level, 1, BASE_PASSIVE_MAX_LEVEL, 1);
+  const procChance = Math.min(
+    0.65,
+    Number((def.baseProcChance + (lv - 1) * def.procChanceStep).toFixed(4))
+  );
+  return {
+    id: def.id,
+    name: def.name,
+    level: lv,
+    procChance,
+    cooldown: def.cooldown,
+    pushPower: def.basePushPower !== undefined
+      ? Number((def.basePushPower + (lv - 1) * (def.pushPowerStep || 0)).toFixed(3))
+      : 0,
+    rangeX: def.rangeX || 0,
+    shieldRatio: def.baseShieldRatio !== undefined
+      ? Number((def.baseShieldRatio + (lv - 1) * (def.shieldRatioStep || 0)).toFixed(4))
+      : 0,
+    maxShieldRatio: def.maxShieldRatio || 0,
+    dmg: def.baseDmg !== undefined
+      ? Math.round(def.baseDmg + (lv - 1) * (def.dmgStep || 0))
+      : 0,
+    slowSec: def.baseSlowSec !== undefined
+      ? Number((def.baseSlowSec + (lv - 1) * (def.slowSecStep || 0)).toFixed(2))
+      : 0,
+    maxTargets: def.maxTargets || 0,
+  };
+}
+
+export function getBaseSkillUpgradeCost(currentLevel) {
+  const idx = clampInt(currentLevel, 1, BASE_PASSIVE_UPGRADE_COSTS.length, 1) - 1;
+  return BASE_PASSIVE_UPGRADE_COSTS[idx] ?? (110 + (currentLevel - 1) * 100);
+}
+
+export function unlockBaseSkillWithGold(save, skillId) {
+  const def = resolveBaseSkillDef(skillId);
+  if (!save || !def || isBaseSkillUnlocked(save, def.id)) return false;
+  if (save.gold < def.unlockGold) return false;
+  save.gold -= def.unlockGold;
+  if (!Array.isArray(save.unlockedBaseSkills)) save.unlockedBaseSkills = [];
+  save.unlockedBaseSkills.push(def.id);
+  if (!save.baseSkillLevels || typeof save.baseSkillLevels !== 'object') {
+    save.baseSkillLevels = { pulse: 1, barrier: 1, thunder: 1 };
+  }
+  save.baseSkillLevels[def.id] = clampInt(save.baseSkillLevels[def.id], 1, BASE_PASSIVE_MAX_LEVEL, 1);
+  return true;
+}
+
+export function upgradeBaseSkillLevel(save, skillId) {
+  const def = resolveBaseSkillDef(skillId);
+  if (!save || !def || !isBaseSkillUnlocked(save, def.id)) return false;
+  if (!save.baseSkillLevels || typeof save.baseSkillLevels !== 'object') {
+    save.baseSkillLevels = { pulse: 1, barrier: 1, thunder: 1 };
+  }
+  const lv = clampInt(save.baseSkillLevels[def.id], 1, BASE_PASSIVE_MAX_LEVEL, 1);
+  if (lv >= BASE_PASSIVE_MAX_LEVEL) return false;
+  const cost = getBaseSkillUpgradeCost(lv);
+  if (save.gold < cost) return false;
+  save.gold -= cost;
+  save.baseSkillLevels[def.id] = lv + 1;
   return true;
 }
 

@@ -4163,6 +4163,195 @@ body:not(.in-battle) [data-star-help] {
   font-variant-numeric: tabular-nums;
 }
 
+/* Independent Player Base Fortress & Passive Defense Skills (整備頁) */
+.base-fort-card {
+  background: linear-gradient(180deg, #162849 0%, #0d182f 100%);
+  border: 2px solid #355992;
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow: 0 3px 0 #050a14;
+}
+
+.base-fort-card.evo-mid {
+  border-color: #38bdf8;
+}
+
+.base-fort-card.evo-max {
+  border-color: #facc15;
+}
+
+.base-fort-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.base-fort-bay {
+  position: relative;
+  width: 86px;
+  height: 86px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 50% 82%, rgba(56, 189, 248, 0.36), transparent 68%),
+    linear-gradient(180deg, #091326 0%, #152546 68%, #0a1224 100%);
+  border: 2px solid #38bdf8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: inset 0 -8px 14px rgba(2, 6, 23, 0.65);
+}
+
+.base-fort-img {
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  display: block;
+  transition: transform 0.16s ease;
+}
+
+.base-fort-bay:hover .base-fort-img {
+  transform: scale(1.06);
+}
+
+.base-fort-main {
+  flex: 1;
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.base-fort-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.base-fort-title {
+  font-size: 18px;
+  font-weight: 900;
+  color: #e0f2fe;
+}
+
+.base-fort-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.base-stat-pill {
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid #335080;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+.base-fort-action {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+}
+
+.base-passive-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  margin-bottom: 8px;
+}
+
+.base-passive-label {
+  font-size: 14px;
+  font-weight: 900;
+  color: #bae6fd;
+}
+
+.base-passive-hint {
+  font-size: 12px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.base-passive-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 780px) {
+  .base-passive-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.base-passive-card {
+  background: linear-gradient(180deg, #162442 0%, #0e182e 100%);
+  border: 2px solid #2e4a79;
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: 0 3px 0 #050a14;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.base-passive-card.unlocked {
+  border-color: color-mix(in srgb, var(--skill-accent, #38bdf8) 65%, #2e4a79);
+}
+
+.base-passive-card.unlocked:hover {
+  transform: translateY(-2px);
+  border-color: var(--skill-accent, #38bdf8);
+}
+
+.base-passive-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.base-passive-icon {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #0b162c 0%, #152546 100%);
+  border: 2px solid color-mix(in srgb, var(--skill-accent, #38bdf8) 55%, #335080);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.base-passive-title-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.base-passive-name {
+  font-size: 15.5px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.base-proc-pill {
+  font-size: 12px;
+  font-weight: 800;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+
 body:not(.in-battle) button:disabled,
 body:not(.in-battle) [aria-disabled='true'],
 body:not(.in-battle) .talent-node.locked:not(.unlocked) {

@@ -7,6 +7,10 @@ import {
   MECHA_UNITS,
   MECHA_COMBINERS,
   COMBINE_UNLOCK_LEVEL,
+  BASE_MAX_LEVEL,
+  BASE_FORT_DEF,
+  BASE_PASSIVE_MAX_LEVEL,
+  BASE_PASSIVE_SKILLS,
   BASE_TURRETS,
   ENEMY_TYPES,
   STAGES,
@@ -74,6 +78,14 @@ import {
   getTurretUpgradeCost,
   getTurretEvolutionStage,
   upgradeTurretLevel,
+  getBaseStats,
+  getBaseUpgradeCost,
+  upgradeBaseLevel,
+  isBaseSkillUnlocked,
+  getBaseSkillStats,
+  getBaseSkillUpgradeCost,
+  unlockBaseSkillWithGold,
+  upgradeBaseSkillLevel,
   getEvolutionStage,
   isUnitUnlocked,
   isTurretUnlocked,
@@ -111,12 +123,24 @@ import {
   resolveEffectiveMechaStats,
 } from './engine/mechaForms.js';
 import { sound } from './engine/audio.js';
-import { getMechaSpriteUrl, getStageBgUrl, getTalentBgUrl, getTurretSpriteUrl, preloadAllSprites } from './engine/sprites.js';
+import {
+  getMechaSpriteUrl,
+  getPlayerBaseSpriteUrl,
+  getStageBgUrl,
+  getTalentBgUrl,
+  getTurretSpriteUrl,
+  preloadAllSprites,
+} from './engine/sprites.js';
 import { BattleRenderer } from './engine/renderer.js';
 import { BattleEngine } from './engine/battle.js';
 import { VirtualKeyboardUI } from './ui/keyboard.js';
 import { showInfoModal, closeInfoModal } from './ui/infoModal.js';
-import { showMechaPreviewModal, showTurretPreviewModal, closeMechaPreviewModal } from './ui/mechaPreviewModal.js';
+import {
+  showMechaPreviewModal,
+  showTurretPreviewModal,
+  showBasePreviewModal,
+  closeMechaPreviewModal,
+} from './ui/mechaPreviewModal.js';
 import { openStarHelpModal, closeStarHelpModal } from './ui/starHelpModal.js';
 import { renderSaveTab as renderSharedSaveTab, bindFirstGestureAudioUnlock } from './ui/sharedSaveTab.js';
 import { createClassicBattleHud, createIconSwitcher } from './ui/battleHud.js';
@@ -1485,7 +1509,98 @@ function renderPilotTab(container) {
 }
 
 function renderHangarTab(container) {
+  const baseLv = save.baseLevel || 1;
+  const baseStats = getBaseStats(baseLv);
+  const baseCost = getBaseUpgradeCost(baseLv);
+  const baseMaxed = baseLv >= BASE_MAX_LEVEL;
+  const baseSpriteUrl = getPlayerBaseSpriteUrl(baseStats.evoStage);
+  const baseGuardPct = Math.round(baseStats.guardChance * 100);
+
   container.innerHTML = `
+    <div class="panel">
+      <div class="panel-header">
+        <h3 class="panel-title ui-inline">${uiIcon('fortress', { size: 20 })}<span>主堡要塞</span></h3>
+      </div>
+
+      <div class="base-fort-card ${baseStats.evoStage >= 2 ? 'evo-max' : baseStats.evoStage >= 1 ? 'evo-mid' : ''}" style="--base-accent:${BASE_FORT_DEF.color};">
+        <div class="base-fort-head">
+          <div class="base-fort-bay" data-base-preview="player_fortress">
+            ${baseSpriteUrl
+              ? `<img class="base-fort-img" src="${baseSpriteUrl}" alt="${baseStats.title}" />`
+              : uiIcon('fortress', { size: 42 })
+            }
+            <button type="button" class="hangar-zoom-btn turret-zoom-btn" data-base-preview="player_fortress" aria-label="放大欣賞${baseStats.title}" title="放大欣賞">
+              ${uiIcon('zoom', { size: 12 })}
+            </button>
+          </div>
+          <div class="base-fort-main">
+            <div class="base-fort-title-row">
+              <span class="base-fort-title">${baseStats.title}</span>
+              <span class="hangar-lv-pill" style="background:${BASE_FORT_DEF.color};">${baseLv} 級</span>
+              <button type="button" class="help-btn help-btn-sm" data-base-info="player_fortress" aria-label="${baseStats.title}說明">?</button>
+            </div>
+            <div class="base-fort-stats">
+              <span class="base-stat-pill ui-inline">${uiIcon('heart', { size: 13 })}<span>血量 ${baseStats.maxHp}</span></span>
+              <span class="base-stat-pill ui-inline">${uiIcon('shield', { size: 13 })}<span>防禦 ${baseStats.defense}</span></span>
+              <span class="base-stat-pill ui-inline">${uiIcon('sparkle', { size: 13 })}<span>格擋 ${baseGuardPct}%</span></span>
+            </div>
+          </div>
+          <div class="base-fort-action">
+            ${baseMaxed
+              ? `<span class="ach-status-done ui-inline">${uiIcon('crown', { size: 14 })}<span>滿級</span></span>`
+              : `<button class="btn-gold btn-sm ui-inline" data-upgrade-base="player_fortress" ${save.gold < baseCost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>${uiIcon('upgrade', { size: 13 })}${uiIcon('gold', { size: 13 })}<span>${baseCost}</span></button>`
+            }
+          </div>
+        </div>
+      </div>
+
+      <div class="base-passive-subhead">
+        <span class="base-passive-label ui-inline">${uiIcon('shield', { size: 15 })}<span>主堡被動防禦</span></span>
+        <span class="base-passive-hint">被攻擊時自動觸發</span>
+      </div>
+      <div class="base-passive-grid">
+        ${BASE_PASSIVE_SKILLS.map((s) => {
+          const unlocked = isBaseSkillUnlocked(save, s.id);
+          const sLv = save.baseSkillLevels?.[s.id] || 1;
+          const sStats = getBaseSkillStats(s, sLv);
+          const procPct = Math.round((sStats?.procChance || 0) * 100);
+          const sCost = getBaseSkillUpgradeCost(sLv);
+          const sMaxed = sLv >= BASE_PASSIVE_MAX_LEVEL;
+          return `
+            <div class="base-passive-card ${unlocked ? 'unlocked' : 'locked-card'}" style="--skill-accent:${s.color};">
+              <div class="base-passive-head">
+                <span class="base-passive-icon">${uiIcon(s.icon, { size: 22 })}</span>
+                <div class="base-passive-title-wrap">
+                  <div class="turret-card-title-row">
+                    <span class="base-passive-name" style="color:${s.color};">${s.name}</span>
+                    <button type="button" class="help-btn help-btn-sm" data-base-skill-info="${s.id}" aria-label="${s.name}說明">?</button>
+                  </div>
+                  <div class="turret-card-badges">
+                    ${unlocked
+                      ? `<span class="hangar-lv-pill" style="background:${s.color};">${sLv} 級</span><span class="base-proc-pill">機率 ${procPct}%</span>`
+                      : `<span class="ui-inline" aria-label="未解鎖">${uiIcon('lock', { size: 14 })}</span>`
+                    }
+                  </div>
+                </div>
+              </div>
+              <div class="unlock-row" style="margin-top:8px;justify-content:flex-end;">
+                ${unlocked ? `
+                  ${sMaxed
+                    ? `<span class="ach-status-done ui-inline">${uiIcon('crown', { size: 14 })}<span>滿級</span></span>`
+                    : `<button class="btn-gold btn-sm ui-inline" style="width:100%;justify-content:center;" data-upgrade-base-skill="${s.id}" ${save.gold < sCost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>${uiIcon('upgrade', { size: 13 })}${uiIcon('gold', { size: 13 })}<span>${sCost}</span></button>`
+                  }
+                ` : `
+                  <button class="btn-gold btn-sm ui-inline" style="width:100%;justify-content:center;" data-unlock-base-skill="${s.id}" ${save.gold < s.unlockGold ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>
+                    ${uiIcon('gold', { size: 14 })}<span>${s.unlockGold} 購買</span>
+                  </button>
+                `}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
     <div class="panel">
       <div class="panel-header">
         <h3 class="panel-title ui-inline">${uiIcon('fortress', { size: 20 })}<span>基地大砲</span></h3>
@@ -1914,6 +2029,118 @@ function renderHangarTab(container) {
       const lv = save.unitLevels[u.id] || 1;
       const form = getActiveMechaForm(u.id, save.unitForms, lv);
       showMechaPreviewModal({ unit: u, level: lv, form, unlocked, getSpriteUrl: getMechaSpriteUrl });
+    };
+  });
+
+  container.querySelectorAll('[data-base-preview]').forEach((el) => {
+    el.onclick = (e) => {
+      e.stopPropagation();
+      const lv = save.baseLevel || 1;
+      const stats = getBaseStats(lv);
+      showBasePreviewModal({
+        title: stats.title,
+        level: lv,
+        accent: BASE_FORT_DEF.color,
+        spriteUrl: getPlayerBaseSpriteUrl(stats.evoStage),
+      });
+    };
+  });
+
+  container.querySelectorAll('[data-base-info]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const lv = save.baseLevel || 1;
+      const stats = getBaseStats(lv);
+      const guardPct = Math.round(stats.guardChance * 100);
+      const evoItems = (BASE_FORT_DEF.evolutions || []).slice(1).map((ev, i) => {
+        const idx = i + 1;
+        return {
+          label: `${stats.evoStage >= idx ? '✅' : '🔒'} ${ev.lv} 級・${ev.title}`,
+          text: ev.perk,
+          state: stats.evoStage >= idx ? 'active' : 'locked',
+        };
+      });
+      showInfoModal({
+        title: `${BASE_FORT_DEF.icon} ${stats.title}`,
+        badge: `${lv} 級`,
+        accent: BASE_FORT_DEF.color,
+        summary: '強化主堡血量與裝甲，幫全軍守住最後防線！',
+        items: [
+          { label: '❤️ 主堡血量', text: `${stats.maxHp}`, state: 'accent' },
+          { label: '🛡️ 裝甲防護', text: `防禦 ${stats.defense}｜格擋 ${guardPct}%`, state: 'accent' },
+          ...evoItems,
+        ],
+        note: lv < BASE_MAX_LEVEL ? '每次升級都會提高血量、防禦與格擋機率！' : '已達滿級！',
+      });
+    };
+  });
+
+  container.querySelectorAll('[data-upgrade-base]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      if (upgradeBaseLevel(save)) {
+        sound.summon(true);
+        checkAndNotifyAchievements();
+        saveAndRender();
+      }
+    };
+  });
+
+  container.querySelectorAll('[data-base-skill-info]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const s = BASE_PASSIVE_SKILLS.find((x) => x.id === b.dataset.baseSkillInfo);
+      if (!s) return;
+      const unlocked = isBaseSkillUnlocked(save, s.id);
+      const sLv = save.baseSkillLevels?.[s.id] || 1;
+      const sStats = getBaseSkillStats(s, sLv);
+      const procPct = Math.round((sStats?.procChance || 0) * 100);
+      const curBaseStats = getBaseStats(save.baseLevel || 1);
+      let effectItem;
+      if (s.id === 'pulse') {
+        effectItem = { label: '🌊 震退效果', text: '把逼近主堡的敵人整排震開', state: 'active' };
+      } else if (s.id === 'barrier') {
+        const shieldPts = Math.round(curBaseStats.maxHp * (sStats?.shieldRatio || 0.12));
+        effectItem = { label: '🛡️ 護盾厚度', text: `替主堡加上 ${shieldPts} 點護盾，擋下敵人攻擊`, state: 'active' };
+      } else {
+        effectItem = { label: '⚡ 雷網威力', text: `電擊前排敵人，造成 ${sStats?.dmg || 45} 點傷害並減速`, state: 'active' };
+      }
+      showInfoModal({
+        title: `${s.icon} ${s.name}`,
+        badge: unlocked ? `✅ 已啟用・${sLv} 級` : '🔒 未解鎖',
+        accent: s.color,
+        summary: s.desc,
+        items: [
+          { label: '⚡ 觸發機率', text: `${procPct}%`, state: 'accent' },
+          effectItem,
+          { label: '🔋 啟動條件', text: '持續打字就會自動生效，已買技能可同時裝備', state: 'active' },
+        ],
+        note: unlocked
+          ? (sLv < BASE_PASSIVE_MAX_LEVEL ? '升級可提高觸發機率與技能威力！' : '已達滿級！')
+          : `${s.unlockGold} 金幣購買解鎖`,
+      });
+    };
+  });
+
+  container.querySelectorAll('[data-unlock-base-skill]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      if (unlockBaseSkillWithGold(save, b.dataset.unlockBaseSkill)) {
+        sound.summon(true);
+        checkAndNotifyAchievements();
+        saveAndRender();
+      }
+    };
+  });
+
+  container.querySelectorAll('[data-upgrade-base-skill]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      if (upgradeBaseSkillLevel(save, b.dataset.upgradeBaseSkill)) {
+        sound.summon(true);
+        checkAndNotifyAchievements();
+        saveAndRender();
+      }
     };
   });
 

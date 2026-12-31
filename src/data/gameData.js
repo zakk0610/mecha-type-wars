@@ -678,6 +678,78 @@ export const MECHA_COMBINERS = [
   },
 ];
 
+export const BASE_MAX_LEVEL = 10;
+export const BASE_UPGRADE_COSTS = [90, 160, 250, 380, 560, 800, 1100, 1480, 1950];
+
+export const BASE_FORT_DEF = {
+  id: 'player_fortress',
+  name: '星鋼指揮堡',
+  icon: '🏰',
+  color: '#38bdf8',
+  baseHp: 900,
+  hpStep: 160,
+  baseDef: 6,
+  defStep: 3,
+  baseGuardChance: 0.22,
+  guardChanceStep: 0.03,
+  evolutions: [
+    { lv: 1, title: '星鋼指揮堡', perk: '擁有裝甲防禦與格擋能力' },
+    { lv: 5, title: '神盾機甲城', perk: '裝甲加厚，主堡更耐打、更常格擋' },
+    { lv: 10, title: '天穹要塞王', perk: '終極重裝主堡，血量與防禦達到頂尖' },
+  ],
+};
+
+export const BASE_PASSIVE_MAX_LEVEL = 5;
+export const BASE_PASSIVE_UPGRADE_COSTS = [110, 210, 350, 540];
+
+export const BASE_PASSIVE_SKILLS = [
+  {
+    id: 'pulse',
+    name: '護城脈衝',
+    icon: '🌊',
+    color: '#38bdf8',
+    unlockGold: 120,
+    desc: '主堡被攻擊時，有機率放出脈衝波',
+    baseProcChance: 0.2,
+    procChanceStep: 0.05,
+    cooldown: 5.5,
+    basePushPower: 0.9,
+    pushPowerStep: 0.15,
+    rangeX: 400,
+  },
+  {
+    id: 'barrier',
+    name: '光盾結界',
+    icon: '🛡️',
+    color: '#22d3ee',
+    unlockGold: 200,
+    desc: '主堡被攻擊時，有機率展開能量護盾',
+    baseProcChance: 0.2,
+    procChanceStep: 0.05,
+    cooldown: 6.5,
+    baseShieldRatio: 0.12,
+    shieldRatioStep: 0.03,
+    maxShieldRatio: 0.35,
+  },
+  {
+    id: 'thunder',
+    name: '雷網反擊',
+    icon: '⚡',
+    color: '#facc15',
+    unlockGold: 280,
+    desc: '主堡被攻擊時，有機率降下雷網反擊',
+    baseProcChance: 0.18,
+    procChanceStep: 0.05,
+    cooldown: 6.0,
+    baseDmg: 45,
+    dmgStep: 20,
+    baseSlowSec: 2.2,
+    slowSecStep: 0.45,
+    maxTargets: 4,
+    rangeX: 440,
+  },
+];
+
 export const TURRET_UPGRADE_COSTS = [100, 180, 280, 420, 620, 880, 1200, 1600, 2100];
 
 // Air-unit cannon evasion probabilities (Super-Ultimate is strictly 0% undodgeable)
@@ -2090,10 +2162,10 @@ export const PILOT_STATS = [
     name: '體力',
     icon: '🛡️',
     color: '#38bdf8',
-    desc: '增加基地和所有機甲的血量',
+    desc: '增加所有機甲的血量，減少受到的大砲傷害',
     milestones: [
       { pts: 5, label: '機甲登場帶護盾' },
-      { pts: 10, label: '打字時基地緩慢回血' },
+      { pts: 10, label: '打字時替機甲補充護盾' },
       { pts: 20, label: '積極打字時全軍緩慢修復' },
     ],
   },
@@ -2129,7 +2201,7 @@ export const PARAGON_TRACKS = [
     name: '堡壘巔峰',
     icon: '🛡️',
     color: '#38bdf8',
-    desc: '持續增加基地與全軍機甲的生命值',
+    desc: '持續增加全軍機甲的血量',
   },
   {
     id: 'tempo',

@@ -327,6 +327,13 @@ export const CUTIN_SPRITE_URLS = {
   enemy_omega: cutinEnemyOmegaUrl,
 };
 
+export function getPlayerBaseSpriteUrl(evoStage = 0) {
+  const evo = Number(evoStage) || 0;
+  if (evo >= 2) return BASE_SPRITE_URLS.player_evo2 || BASE_SPRITE_URLS.player;
+  if (evo === 1) return BASE_SPRITE_URLS.player_evo1 || BASE_SPRITE_URLS.player;
+  return BASE_SPRITE_URLS.player || '';
+}
+
 export function getStageBgUrl(theme) {
   if (!theme) return STAGE_BG_URLS.meadow;
   const baseKey = theme.startsWith('demon_') ? theme.slice(6) : theme;

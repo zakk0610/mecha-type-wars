@@ -2054,6 +2054,41 @@ export class BattleRenderer {
       ctx.fill();
     }
 
+    // Active energy barrier shield dome from base passive skill (zero shadowBlur)
+    if ((state.playerBaseShieldHp || 0) > 0) {
+      const shieldPulse = 0.72 + Math.sin((state.time || 0) * 6) * 0.14;
+      ctx.strokeStyle = `rgba(34, 211, 238, ${shieldPulse.toFixed(2)})`;
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.13)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, -size * 0.42, size * 0.48, -Math.PI * 0.65, Math.PI * 0.45);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-4, -size * 0.42, size * 0.46, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Guard block flash arc on base defense block success
+    if ((state.playerBaseBlockFlash || 0) > 0) {
+      const alpha = Math.min(1, state.playerBaseBlockFlash / 0.22);
+      ctx.strokeStyle = `rgba(125, 211, 252, ${(alpha * 0.92).toFixed(2)})`;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(10, -size * 0.44, size * 0.46, -Math.PI * 0.42, Math.PI * 0.42);
+      ctx.stroke();
+    }
+
+    // Passive skill activation pulse ring
+    if ((state.playerBasePassiveFlash || 0) > 0) {
+      const pAlpha = Math.min(1, state.playerBasePassiveFlash / 0.32);
+      const expand = (1 - pAlpha) * 24;
+      ctx.strokeStyle = `rgba(250, 204, 21, ${(pAlpha * 0.85).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, -size * 0.44, size * 0.44 + expand, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Wallet-level energy ring around tower
     if (state.walletLevel >= 2) {
       ctx.strokeStyle = state.walletLevel >= 5 ? '#facc15' : '#38bdf8';
@@ -2109,6 +2144,18 @@ export class BattleRenderer {
     }
 
     this.drawHpBar(ctx, -6, -size * 0.92, 86, 11, state.playerBaseHp, state.playerBaseMaxHp, '#22c55e');
+    if ((state.playerBaseShieldHp || 0) > 0) {
+      const shieldMax = Math.max(1, state.playerBaseMaxShieldHp || Math.round((state.playerBaseMaxHp || 900) * 0.35));
+      const sRatio = Math.max(0, Math.min(1, state.playerBaseShieldHp / shieldMax));
+      const sx = -49;
+      const sy = -size * 0.92 - 6;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      this.roundRect(ctx, sx, sy, 86, 4.5, 2);
+      ctx.fill();
+      ctx.fillStyle = '#22d3ee';
+      this.roundRect(ctx, sx + 1, sy + 0.75, Math.max(3, 84 * sRatio), 3, 1.5);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
