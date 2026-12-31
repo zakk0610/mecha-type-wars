@@ -3526,7 +3526,7 @@ export class BattleEngine {
 
     for (const a of this.allies) {
       if (a.merging) continue;
-      if (a.attackAnim > 0) a.attackAnim = Math.max(0, a.attackAnim - dt * 3.4);
+      if (a.attackAnim > 0) a.attackAnim = Math.max(0, a.attackAnim - dt * 2.85);
       decTimers(a, ALLY_TIMER_KEYS, dt);
       if (a.dashCd > 0) a.dashCd = Math.max(0, a.dashCd - dt * allyPowerMult);
       if (a.clawCounterCd > 0) a.clawCounterCd = Math.max(0, a.clawCounterCd - dt * allyPowerMult);

@@ -1,6 +1,10 @@
 // Preloaded 2D Cel-Shaded WebP Sprite Registry (Vite-bundled for both Pages & Single-File builds)
 
 import { resolveMechaVisualVariant } from './mechaForms.js';
+import {
+  parseMechaAttackSpritePath,
+  getMechaAttackFallbackKeys,
+} from './mechaAnimRenderer.js';
 
 import mechaShieldUrl from '../assets/sprites/mecha_shield.webp';
 import mechaBeamUrl from '../assets/sprites/mecha_beam.webp';
@@ -151,6 +155,42 @@ export const MECHA_COMBINER_SPRITE_URLS = {
   combine_hawkpaladin: mechaCombineHawkpaladinUrl,
 };
 
+// Optional Frame-2 Attack-Pose Auto-Discovery Registry (Vite-bundled for Pages & Single-File).
+// Drop any `mecha_<id>[_humanoid][_evo]_atk.webp` or `mecha_combine_<name>_atk.webp`
+// into src/assets/sprites/ and both renderers will automatically switch to it during strike frames.
+const _discoveredAttackSprites =
+  typeof import.meta.glob === 'function'
+    ? import.meta.glob('../assets/sprites/mecha_*_atk.webp', { eager: true, import: 'default' })
+    : {};
+
+export const MECHA_ATTACK_SPRITE_URLS = {};
+for (const [filePath, url] of Object.entries(_discoveredAttackSprites)) {
+  const key = parseMechaAttackSpritePath(filePath);
+  if (key && url) {
+    MECHA_ATTACK_SPRITE_URLS[key] = url;
+  }
+}
+
+export function getMechaAttackSpriteKey(unitId, evoStage = 0, form = null, baseKey = null) {
+  return `${baseKey || getMechaSpriteKey(unitId, evoStage, form)}:atk`;
+}
+
+export function getMechaAttackSpriteUrl(unitId, evoStage = 0, form = null, baseKey = null) {
+  const resolvedBase = baseKey || getMechaSpriteKey(unitId, evoStage, form);
+  const candidates = getMechaAttackFallbackKeys(unitId, resolvedBase);
+  for (let i = 0; i < candidates.length; i++) {
+    const url = MECHA_ATTACK_SPRITE_URLS[candidates[i]];
+    if (url) return url;
+  }
+  return '';
+}
+
+export function registerMechaAttackSprite(key, url) {
+  if (!key || !url) return null;
+  MECHA_ATTACK_SPRITE_URLS[key] = url;
+  return loadImg(key, url);
+}
+
 export function getCombinerSpriteUrl(combinerId) {
   return MECHA_COMBINER_SPRITE_URLS[combinerId] || '';
 }
@@ -294,6 +334,7 @@ export function preloadAllSprites() {
   Object.entries(MECHA_HUMANOID_SPRITE_URLS).forEach(([k, url]) => loadImg(`ally:${k}:humanoid`, url));
   Object.entries(MECHA_HUMANOID_EVO_SPRITE_URLS).forEach(([k, url]) => loadImg(`ally:${k}:humanoid_evo`, url));
   Object.entries(MECHA_COMBINER_SPRITE_URLS).forEach(([k, url]) => loadImg(`ally:${k}`, url));
+  Object.entries(MECHA_ATTACK_SPRITE_URLS).forEach(([key, url]) => loadImg(key, url));
   Object.entries(ENEMY_SPRITE_URLS).forEach(([k, url]) => loadImg(`enemy:${k}`, url));
   Object.entries(BASE_SPRITE_URLS).forEach(([k, url]) => loadImg(`base:${k}`, url));
   Object.entries(TURRET_SPRITE_URLS).forEach(([k, url]) => loadImg(`turret:${k}`, url));
@@ -319,4 +360,25 @@ export function getMechaSprite(unitId, evoStage = 0, form = null, cachedKey = nu
     (key.endsWith(':humanoid_evo') ? getSprite(`ally:${unitId}:humanoid`) : null) ||
     getSprite(`ally:${unitId}`)
   );
+}
+
+export function getMechaAttackSprite(unitId, evoStage = 0, form = null, cachedKey = null) {
+  const baseKey = cachedKey || getMechaSpriteKey(unitId, evoStage, form);
+  const exact = getSprite(`${baseKey}:atk`);
+  if (exact) return exact;
+  if (baseKey.endsWith(':humanoid_evo')) {
+    return getSprite(`ally:${unitId}:humanoid:atk`);
+  }
+  if (baseKey.endsWith(':evo')) {
+    return getSprite(`ally:${unitId}:atk`);
+  }
+  return null;
+}
+
+export function getMechaPoseSprite(unitId, evoStage = 0, form = null, cachedKey = null, useAttackPose = false) {
+  if (useAttackPose) {
+    const atkImg = getMechaAttackSprite(unitId, evoStage, form, cachedKey);
+    if (atkImg) return atkImg;
+  }
+  return getMechaSprite(unitId, evoStage, form, cachedKey);
 }

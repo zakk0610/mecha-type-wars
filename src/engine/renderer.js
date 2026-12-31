@@ -4,11 +4,21 @@
 // - Single-focus Battlefield Target Prompts (Enemies, Parachute Airdrop, Boss Shield, Enemy Base)
 // - Combat Juice: sniper lock reticle, parabolic missiles, slash arcs, shockwaves, hit flash
 
-import { preloadAllSprites, getSprite, getMechaSprite, getTurretSprite } from './sprites.js';
+import { preloadAllSprites, getSprite, getMechaSprite, getMechaAttackSprite, getTurretSprite } from './sprites.js';
 import { drawCannonCutin, drawEnemyCannonCutin } from './cannonCutinRenderer.js';
 import { isMegaCannonBeam, drawMegaCannonBeam } from './megaBeamRenderer.js';
 import { drawPlayerBaseTurret, drawEnemyFortressTurret } from './turretRenderer.js';
 import { drawTalentArmamentBack, drawTalentArmamentFront } from './talentArmamentRenderer.js';
+import {
+  createMechaAttackAnimState,
+  evaluateMechaAttackAnim,
+  drawMechaAttackFxBack,
+  drawMechaAttackFxFront,
+  drawBurnOverlay,
+  drawFreezeOverlay,
+  drawShockOverlay,
+  drawArmorBreakOverlay,
+} from './mechaAnimRenderer.js';
 import {
   roundRect,
   drawMuzzleFlash,
@@ -1036,116 +1046,6 @@ const PROJECTILE_DRAWERS = {
   },
 };
 
-function drawFreezeOverlay(ctx, drawSize, spriteOffsetY, isEnemy) {
-  const ix = -drawSize * (isEnemy ? 0.42 : 0.4);
-  const iy = spriteOffsetY + drawSize * (isEnemy ? 0.06 : 0.08);
-  const iw = drawSize * (isEnemy ? 0.84 : 0.8);
-  const ih = drawSize * (isEnemy ? 0.88 : 0.84);
-  ctx.fillStyle = isEnemy ? 'rgba(34, 211, 238, 0.44)' : 'rgba(56, 189, 248, 0.42)';
-  ctx.strokeStyle = '#67e8f9';
-  ctx.lineWidth = isEnemy ? 2.6 : 2.4;
-  ctx.beginPath();
-  ctx.moveTo(ix + iw * 0.14, iy);
-  ctx.lineTo(ix + iw * 0.86, iy);
-  ctx.lineTo(ix + iw, iy + ih * 0.22);
-  ctx.lineTo(ix + iw * 0.94, iy + ih);
-  ctx.lineTo(ix + iw * 0.06, iy + ih);
-  ctx.lineTo(ix, iy + ih * 0.24);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = isEnemy ? 'rgba(224, 242, 254, 0.58)' : 'rgba(224, 242, 254, 0.52)';
-  ctx.beginPath();
-  ctx.moveTo(ix + iw * 0.2, iy + ih * 0.12);
-  ctx.lineTo(ix + iw * 0.42, iy + ih * 0.12);
-  ctx.lineTo(ix + iw * 0.18, iy + ih * 0.68);
-  ctx.lineTo(ix + iw * 0.08, iy + ih * 0.54);
-  ctx.closePath();
-  ctx.fill();
-
-  if (isEnemy) {
-    ctx.fillStyle = '#a5f3fc';
-    ctx.strokeStyle = '#0891b2';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(ix + iw * 0.22, iy + 2);
-    ctx.lineTo(ix + iw * 0.34, iy - 11);
-    ctx.lineTo(ix + iw * 0.46, iy + 2);
-    ctx.moveTo(ix + iw * 0.62, iy + 2);
-    ctx.lineTo(ix + iw * 0.74, iy - 9);
-    ctx.lineTo(ix + iw * 0.84, iy + 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-}
-
-function drawBurnOverlay(ctx, drawSize, spriteOffsetY, centerY, time, uid, isAlly) {
-  const flBaseY = spriteOffsetY + drawSize * 0.88;
-  if (isAlly) {
-    ctx.fillStyle = 'rgba(234, 88, 12, 0.24)';
-    ctx.beginPath();
-    ctx.ellipse(0, centerY + drawSize * 0.08, drawSize * 0.42, drawSize * 0.34, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    for (let i = -2; i <= 2; i++) {
-      const fx = i * drawSize * 0.14;
-      const sway = Math.sin(time * 20 + i * 1.7 + uid) * 3.5;
-      const fh = drawSize * (0.28 + (i === 0 ? 0.12 : 0) + Math.sin(time * 24 + i * 2.1 + uid) * 0.07);
-      ctx.fillStyle = '#dc2626';
-      ctx.beginPath();
-      ctx.moveTo(fx - 7, flBaseY);
-      ctx.quadraticCurveTo(fx - 4 + sway * 0.5, flBaseY - fh * 0.65, fx + sway, flBaseY - fh);
-      ctx.quadraticCurveTo(fx + 4 + sway * 0.5, flBaseY - fh * 0.65, fx + 7, flBaseY);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = '#fb923c';
-      ctx.beginPath();
-      ctx.moveTo(fx - 4.5, flBaseY);
-      ctx.quadraticCurveTo(fx + sway * 0.5, flBaseY - fh * 0.72, fx + 4.5, flBaseY);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.moveTo(fx - 2.2, flBaseY);
-      ctx.quadraticCurveTo(fx + sway * 0.3, flBaseY - fh * 0.42, fx + 2.2, flBaseY);
-      ctx.closePath();
-      ctx.fill();
-    }
-    for (let k = 0; k < 3; k++) {
-      const phase = ((time * 1.9 + k * 0.33 + uid * 0.17) % 1);
-      const ex = Math.sin(time * 9 + k * 2.4 + uid) * drawSize * 0.26;
-      const ey = flBaseY - phase * drawSize * 0.85;
-      ctx.fillStyle = k % 2 === 0 ? '#fef08a' : '#f25c19';
-      ctx.beginPath();
-      ctx.arc(ex, ey, 2.8 * (1 - phase * 0.5), 0, Math.PI * 2);
-      ctx.fill();
-    }
-    return;
-  }
-
-  for (let i = -1; i <= 1; i++) {
-    const fx = i * drawSize * 0.22;
-    const fh = drawSize * (0.28 + Math.sin(time * 22 + i * 2.1 + uid) * 0.07);
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.moveTo(fx - 7, flBaseY);
-    ctx.quadraticCurveTo(fx - 4, flBaseY - fh * 0.6, fx, flBaseY - fh);
-    ctx.quadraticCurveTo(fx + 4, flBaseY - fh * 0.6, fx + 7, flBaseY);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#fde047';
-    ctx.beginPath();
-    ctx.moveTo(fx - 3.5, flBaseY);
-    ctx.quadraticCurveTo(fx, flBaseY - fh * 0.58, fx + 3.5, flBaseY);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
 const STAGE_THEMES = {
   meadow: { skyTop: '#38bdf8', skyBot: '#e0f2fe', hill: '#86efac', ground: '#4ade80', lane: '#dcfce7', border: '#22c55e' },
   canyon: { skyTop: '#fb923c', skyBot: '#fef3c7', hill: '#fdba74', ground: '#f59e0b', lane: '#ffedd5', border: '#ea580c' },
@@ -1226,6 +1126,8 @@ export class BattleRenderer {
     this._bgCacheKey = '';
     this._promptDraws = [];
     this._armamentOpts = { centerY: 0, drawSize: 0, time: 0, uid: 0 };
+    this._mechaAnimState = createMechaAttackAnimState();
+    this._atkFxOpts = { sprite: null, drawSize: 0, spriteOffsetY: 0, centerY: 0, time: 0, uid: 0 };
     this._baseAuraEvo1 = null;
     this._baseAuraEvo2 = null;
     preloadAllSprites();
@@ -2849,140 +2751,28 @@ export class BattleRenderer {
     }
 
     const hitJitter = u.hitFlash > 0 ? (Math.random() - 0.5) * 4 : 0;
-    const atkP = kbZ <= 0 && u.attackAnim > 0 ? Math.sin(Math.min(1, u.attackAnim) * Math.PI) : 0;
-    let offsetX = 0;
-    let offsetY = 0;
-    let tilt = isWyvernSkim && kbZ <= 0
+    const id = u.typeId;
+    const atkState = evaluateMechaAttackAnim(
+      id,
+      u.form || null,
+      kbZ <= 0 ? u.attackAnim || 0 : 0,
+      1,
+      kbZ <= 0 ? u.diveAnim || 0 : 0,
+      drawSize / 96,
+      this._mechaAnimState
+    );
+    const atkP = atkState.strike;
+    const diveP = atkState.diveP;
+    const offsetX = atkState.offsetX;
+    const offsetY = atkState.offsetY;
+    const baseTilt = isWyvernSkim && kbZ <= 0
       ? 0.065 + Math.sin(time * 6.8 + u.uid) * 0.02
       : isLowHover && kbZ <= 0
         ? 0.045 + Math.sin(time * 4.2 + u.uid) * 0.018
         : 0;
-    let sx = 1;
-    let sy = 1;
-    const id = u.typeId;
-    const diveP = kbZ <= 0 && u.diveAnim > 0 ? Math.sin(Math.min(1, u.diveAnim) * Math.PI) : 0;
-    if (atkP > 0) {
-      if (id === 'shield') {
-        if (u.form === 'beast') {
-          // Triceratops head-down horn charge ram!
-          offsetX = atkP * 20;
-          offsetY = atkP * 3;
-          tilt = atkP * 0.16;
-          sx = 1 + atkP * 0.13;
-          sy = 1 - atkP * 0.08;
-        } else {
-          // Heavy knight shield-brace thrust
-          offsetX = atkP * 16;
-          tilt = atkP * 0.09;
-          sx = 1 + atkP * 0.1;
-          sy = 1 - atkP * 0.06;
-        }
-      } else if (id === 'saber') {
-        // Deep forward samurai Iaido lunge
-        offsetX = atkP * 26;
-        tilt = atkP * 0.22;
-        sx = 1 + atkP * 0.13;
-      } else if (id === 'combine_aegisblade') {
-        // Heavy knight greatsword cleave (slight lift + bold forward swing)
-        offsetX = atkP * 21;
-        offsetY = -atkP * 7;
-        tilt = atkP * 0.16;
-        sx = 1 + atkP * 0.11;
-      } else if (id === 'combine_dragoon') {
-        // High-speed cavalry charge stomp + blade slash!
-        offsetX = atkP * 27;
-        offsetY = -Math.abs(Math.sin(atkP * Math.PI * 2)) * 5;
-        tilt = atkP * 0.19;
-        sx = 1 + atkP * 0.14;
-        sy = 1 - atkP * 0.06;
-      } else if (id === 'beam') {
-        if (u.form === 'beast') {
-          // Agile Velociraptor leap-snap!
-          offsetX = atkP * 10;
-          offsetY = -atkP * 7;
-          tilt = atkP * 0.11;
-          sx = 1 + atkP * 0.08;
-        } else {
-          // Braced sniper recoil
-          offsetX = -atkP * 9;
-          tilt = -atkP * 0.09;
-          sx = 1 - atkP * 0.05;
-          sy = 1 + atkP * 0.06;
-        }
-      } else if (id === 'combine_railcannon') {
-        // Heavy braced dual-cannon artillery recoil + squat
-        offsetX = -atkP * 14;
-        offsetY = atkP * 5;
-        tilt = -atkP * 0.12;
-        sx = 1 + atkP * 0.09;
-        sy = 1 - atkP * 0.09;
-      } else if (id === 'combine_rexarmor') {
-        // Forearm T-Rex jaw cannon thrust punch!
-        offsetX = atkP * 15;
-        tilt = atkP * 0.08;
-        sx = 1 + atkP * 0.12;
-        sy = 1 - atkP * 0.06;
-      } else if (id === 'combine_jadewyvern') {
-        // Skimming EM sniper snap-recoil + lean
-        offsetX = -atkP * 11;
-        offsetY = -atkP * 5;
-        tilt = -atkP * 0.11;
-        sx = 1 + atkP * 0.08;
-      } else if (id === 'falcon') {
-        offsetX = atkP * 14 + diveP * 22;
-        offsetY = diveP * 18 - atkP * 5;
-        tilt = atkP * 0.15 + diveP * 0.2;
-        sx = 1 + atkP * 0.09;
-      } else if (id === 'combine_skywing') {
-        // Agile banking prism-wing sweep
-        offsetX = atkP * 12 + diveP * 18;
-        offsetY = -atkP * 9 + diveP * 14;
-        tilt = -atkP * 0.1 + diveP * 0.18;
-        sx = 1 + atkP * 0.1;
-      } else if (id === 'combine_skyphoenix') {
-        // Majestic wing-flap up-lift then swoop
-        offsetX = atkP * 16 + diveP * 24;
-        offsetY = -atkP * 13 + diveP * 20;
-        tilt = atkP * 0.14 + diveP * 0.22;
-        sx = 1 + atkP * 0.11;
-        sy = 1 + atkP * 0.06;
-      } else if (id === 'combine_hawkpaladin') {
-        // Aerial javelin lunge + deep dive thrust
-        offsetX = atkP * 18 + diveP * 26;
-        offsetY = atkP * 5 + diveP * 20;
-        tilt = atkP * 0.18 + diveP * 0.24;
-        sx = 1 + atkP * 0.11;
-      } else if (id === 'missile') {
-        offsetX = -atkP * 11;
-        offsetY = atkP * 4;
-        tilt = -atkP * 0.13;
-        sx = 1 + atkP * 0.11;
-        sy = 1 - atkP * 0.09;
-      } else if (id === 'combine_magmasaur') {
-        // Heavy dino roar-arch & horn lunge
-        offsetX = atkP * 16;
-        offsetY = atkP * 4;
-        tilt = atkP * 0.12;
-        sx = 1 + atkP * 0.13;
-        sy = 1 - atkP * 0.08;
-      } else if (id === 'funnel') {
-        offsetY = -atkP * 11;
-        tilt = u.form === 'beast' ? atkP * 0.1 : -atkP * 0.05;
-        sx = 1 + atkP * 0.09;
-        sy = 1 + atkP * 0.07;
-      } else if (id === 'ace') {
-        offsetY = -atkP * 13;
-        tilt = -atkP * 0.06;
-        sx = 1 + atkP * 0.1;
-        sy = 1 + atkP * 0.09;
-      } else {
-        offsetX = atkP * 11;
-      }
-    } else if (diveP > 0 && (id === 'falcon' || id === 'combine_skywing' || id === 'combine_skyphoenix' || id === 'combine_hawkpaladin')) {
-      offsetX = diveP * 22;
-      offsetY = diveP * 18;
-      tilt = diveP * 0.2;
-    }
+    const tilt = baseTilt + atkState.tilt;
+    const sx = atkState.sx;
+    const sy = atkState.sy;
 
     ctx.translate(x + offsetX + hitJitter, y + bob - hoverLift - kbZ);
 
@@ -3241,7 +3031,19 @@ export class BattleRenderer {
     armamentOpts.uid = u.uid;
     drawTalentArmamentBack(ctx, dominantBranch, armamentOpts);
 
-    const sprite = (u.spriteKey && getSprite(u.spriteKey)) || getMechaSprite(u.typeId, evo, u.form || null);
+    const baseSprite = (u.spriteKey && getSprite(u.spriteKey)) || getMechaSprite(u.typeId, evo, u.form || null);
+    const sprite =
+      (atkState.useAttackPose && getMechaAttackSprite(u.typeId, evo, u.form || null, u.spriteKey || null)) ||
+      baseSprite;
+
+    const atkFxOpts = this._atkFxOpts;
+    atkFxOpts.sprite = sprite;
+    atkFxOpts.drawSize = drawSize;
+    atkFxOpts.spriteOffsetY = spriteOffsetY;
+    atkFxOpts.centerY = centerY;
+    atkFxOpts.time = time;
+    atkFxOpts.uid = u.uid;
+    drawMechaAttackFxBack(ctx, atkState, atkFxOpts);
 
     // Beast-Human Link Haste ghost afterimage silhouette right behind sprite
     if (u.linkHasteTimer > 0 && u.fusionClass === 'beast_human') {
@@ -3268,6 +3070,7 @@ export class BattleRenderer {
     }
 
     drawTalentArmamentFront(ctx, dominantBranch, armamentOpts);
+    drawMechaAttackFxFront(ctx, atkState, atkFxOpts);
 
     // Shield Mecha & Hawk-Paladin Front Energy Barrier Arc
     if ((u.typeId === 'shield' && u.form !== 'beast') || u.typeId === 'combine_hawkpaladin') {
@@ -3324,7 +3127,7 @@ export class BattleRenderer {
 
     // Enemy Frost Cannon Freeze Ice Block overlay on ally mecha
     if (u.freezeTimer > 0) {
-      drawFreezeOverlay(ctx, drawSize, spriteOffsetY, false);
+      drawFreezeOverlay(ctx, drawSize, spriteOffsetY, false, time);
     }
 
     // Enhanced Burning Flame overlay on ally mecha (Yokai fire & Enemy Lava Cannon)
@@ -3332,56 +3135,14 @@ export class BattleRenderer {
       drawBurnOverlay(ctx, drawSize, spriteOffsetY, centerY, time, u.uid, true);
     }
 
-    // Temporary Defense Disabled (防禦失效) Shattered Hex-Curse overlay on ally mecha
+    // Temporary Defense Disabled (防禦失效) Shattered Shield overlay on ally mecha
     if (u.defBreakTimer > 0) {
-      const dr = drawSize * 0.38;
-      ctx.strokeStyle = '#ff5ca8';
-      ctx.lineWidth = 2.6;
-      ctx.setLineDash([7, 5]);
-      ctx.beginPath();
-      ctx.arc(0, centerY, dr, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      // Cracked shield symbol above mecha shoulder
-      const sy = spriteOffsetY + 6;
-      ctx.fillStyle = 'rgba(107, 45, 92, 0.88)';
-      ctx.strokeStyle = '#f472b6';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, sy - 11);
-      ctx.lineTo(10, sy - 7);
-      ctx.lineTo(8, sy + 5);
-      ctx.lineTo(0, sy + 11);
-      ctx.lineTo(-8, sy + 5);
-      ctx.lineTo(-10, sy - 7);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-3, sy - 7);
-      ctx.lineTo(2, sy - 1);
-      ctx.lineTo(-2, sy + 2);
-      ctx.lineTo(3, sy + 8);
-      ctx.stroke();
+      drawArmorBreakOverlay(ctx, drawSize, spriteOffsetY, centerY, time, u.uid, true);
     }
 
-    // Row Lightning Shock (感電麻痺) crackling golden arcs on ally mecha
+    // Row Lightning Shock (感電麻痺) high-contrast electric arcs on ally mecha
     if (u.shockTimer > 0) {
-      const sr = drawSize * 0.34;
-      const jitter = Math.sin(time * 48 + u.uid) * 4;
-      ctx.strokeStyle = '#f5d936';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(-sr, centerY - 6 + jitter);
-      ctx.lineTo(-sr * 0.3, centerY - 14 - jitter);
-      ctx.lineTo(sr * 0.25, centerY + 6 + jitter);
-      ctx.lineTo(sr, centerY - 4 - jitter);
-      ctx.stroke();
-      ctx.strokeStyle = '#fefce8';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
+      drawShockOverlay(ctx, drawSize, spriteOffsetY, centerY, time, u.uid);
     }
     ctx.restore();
 
@@ -3752,18 +3513,14 @@ export class BattleRenderer {
       ctx.stroke();
     }
 
-    // Armor Break tint from Lv.10 Missile Fire Zone
+    // Armor Break shattered shield overlay (Missile Fire Zone / Beast Passives / Burn Turret)
     if (e.armorBreakTimer > 0) {
-      ctx.strokeStyle = '#fb923c';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(0, centerY, drawSize * 0.34, 0, Math.PI * 2);
-      ctx.stroke();
+      drawArmorBreakOverlay(ctx, drawSize, spriteOffsetY, centerY, time, e.uid, false);
     }
 
     // Freeze Ice Crystal Block or Slow Ring overlay
     if (e.freezeTimer > 0) {
-      drawFreezeOverlay(ctx, drawSize, spriteOffsetY, true);
+      drawFreezeOverlay(ctx, drawSize, spriteOffsetY, true, time);
     } else if (e.slowTimer > 0) {
       ctx.strokeStyle = '#a855f7';
       ctx.lineWidth = 2.5;
@@ -3772,7 +3529,7 @@ export class BattleRenderer {
       ctx.stroke();
     }
 
-    // Burning DoT Flame Tongues overlay
+    // Burning DoT Flame Tongues + Rising Black Smoke + Scorch Flicker overlay
     if (e.burnTimer > 0) {
       drawBurnOverlay(ctx, drawSize, spriteOffsetY, centerY, time, e.uid, false);
     }

@@ -387,6 +387,7 @@ export class BattleEngine {
       costPaid: card.cost,
       attackTimer: 0.25,
       attackAnim: 0,
+      attackAnimMax: 0.34,
       hitFlash: 0,
       guardTextCd: 0,
       chargeGlow: 0.45,
@@ -999,6 +1000,7 @@ export class BattleEngine {
       scaleBoost: isBoss ? this.stage.bossScaleBoost || 1.25 : 1.0,
       attackTimer: 0.4,
       attackAnim: 0,
+      attackAnimMax: 0.34,
       hitFlash: 0,
       slowTimer: 0,
       stunTimer: 0,
@@ -1125,7 +1127,8 @@ export class BattleEngine {
         if (!target) continue;
 
         m.attackTimer = m.def.attackInterval;
-        m.attackAnim = 0.24;
+        m.attackAnim = 0.34;
+        m.attackAnimMax = 0.34;
         this.performMechaPassiveAction(m, target);
       }
     }
@@ -1191,6 +1194,7 @@ export class BattleEngine {
     // Passive attacks ALWAYS block/slow/mark & fire big visible projectiles while respecting anti-AFK floor!
     const id = m.def.id;
     m.attackAnim = 0.34;
+    m.attackAnimMax = 0.34;
     if (id === 'shield') {
       this.playCombatSfx('shield');
       const isBeast = m.form === 'beast';
@@ -2431,7 +2435,8 @@ export class BattleEngine {
     for (const m of allies) {
       resonanceCount++;
       m.chargeGlow = 0.65;
-      m.attackAnim = 0.35;
+      m.attackAnim = 0.38;
+      m.attackAnimMax = 0.38;
       const pwr = Math.round(m.resonancePower * mult * rt);
       const id = m.def.id;
 
