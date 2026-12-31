@@ -4,7 +4,8 @@
 // - Single-focus Battlefield Target Prompts (Enemies, Parachute Airdrop, Boss Shield, Enemy Base)
 // - Combat Juice: sniper lock reticle, parabolic missiles, slash arcs, shockwaves, hit flash
 
-import { preloadAllSprites, getSprite, getMechaSprite, getMechaAttackSprite, getTurretSprite } from './sprites.js';
+import { preloadAllSprites, getSprite, getMechaSprite, getMechaAttackSprite, getTurretSprite, getEnemyBaseSprite } from './sprites.js';
+import { getEnemyBaseSize, getEnemyBaseSpriteKey } from '../data/gameData.js';
 import { drawCannonCutin, drawEnemyCannonCutin } from './cannonCutinRenderer.js';
 import { isMegaCannonBeam, drawMegaCannonBeam } from './megaBeamRenderer.js';
 import { drawPlayerBaseTurret, drawEnemyFortressTurret } from './turretRenderer.js';
@@ -1355,9 +1356,10 @@ export class BattleRenderer {
     // Enemy Base Fallback Siege Prompt (when battlefield has no active enemy)
     if (state.enemyBasePrompt) {
       const isLocked = state.lockedTarget?.kind === 'base';
+      const baseSize = getEnemyBaseSize(state.stage, this.groundY - 26);
       promptDraws.push({
         x: toX(970),
-        y: this.groundY - 178,
+        y: Math.max(46, this.groundY - baseSize - 18),
         prompt: state.enemyBasePrompt,
         isLocked,
         isBaseTarget: true,
@@ -2106,30 +2108,33 @@ export class BattleRenderer {
     ctx.save();
     ctx.translate(x, gy);
 
-    const sprite = state.isDemon
-      ? (getSprite('base:enemy_demon') || getSprite('base:enemy'))
-      : getSprite('base:enemy');
-    const size = state.isDemon ? 182 : 172;
+    const spriteKey = getEnemyBaseSpriteKey(state.stage?.theme, Boolean(state.isDemon));
+    const sprite = getEnemyBaseSprite(state.stage?.theme, Boolean(state.isDemon));
+    const size = getEnemyBaseSize(state.stage, this.groundY - 26);
 
     // Demon Fortress rotating dark-purple & gold crystal ring behind fortress
     if (state.isDemon) {
       const cy = -size * 0.5;
+      const rxOuter = size * 0.42;
+      const ryOuter = size * 0.12;
+      const rxInner = size * 0.34;
+      const ryInner = size * 0.09;
       ctx.strokeStyle = 'rgba(192, 38, 211, 0.55)';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.ellipse(6, cy, 76, 22, -0.18, 0, Math.PI * 2);
+      ctx.ellipse(6, cy, rxOuter, ryOuter, -0.18, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(6, cy, 62, 16, 0.22, 0, Math.PI * 2);
+      ctx.ellipse(6, cy, rxInner, ryInner, 0.22, 0, Math.PI * 2);
       ctx.stroke();
 
       for (let i = 0; i < 4; i++) {
         const ang = state.time * 1.9 + (i * Math.PI) / 2;
-        const ox = 6 + Math.cos(ang) * 74;
-        const oy = cy + Math.sin(ang) * 20;
+        const ox = 6 + Math.cos(ang) * (rxOuter - 2);
+        const oy = cy + Math.sin(ang) * (ryOuter - 2);
         ctx.fillStyle = i % 2 === 0 ? '#e879f9' : '#facc15';
         ctx.strokeStyle = '#090514';
         ctx.lineWidth = 1.6;
@@ -2152,6 +2157,30 @@ export class BattleRenderer {
       ctx.fill();
     }
 
+    // Demon stages using non-crystal themed towers get a floating amethyst-gold demon crest above the peak
+    if (state.isDemon && spriteKey !== 'base:enemy_demon') {
+      const crownY = -size + 10 + Math.sin(state.time * 4.5) * 4;
+      ctx.fillStyle = '#a855f7';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(8, crownY - 14);
+      ctx.lineTo(17, crownY);
+      ctx.lineTo(8, crownY + 11);
+      ctx.lineTo(-1, crownY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(8, crownY - 7);
+      ctx.lineTo(12, crownY);
+      ctx.lineTo(8, crownY + 5);
+      ctx.lineTo(4, crownY);
+      ctx.closePath();
+      ctx.fill();
+    }
+
     if (state.enemyBaseHitFlash > 0) {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
       ctx.beginPath();
@@ -2166,7 +2195,7 @@ export class BattleRenderer {
       accentColor: '#fb7185',
     };
     const isSuper = state.enemyUltKind === 'super';
-    const etx = -20;
+    const etx = -Math.round(size * 0.12);
     const ety = -size * 0.34;
     const chargeRatio = state.enemyUltWindup > 0
       ? 1
@@ -2197,7 +2226,8 @@ export class BattleRenderer {
       ctx.globalAlpha = 1;
     }
 
-    this.drawHpBar(ctx, 8, -size - 6, 86, 11, state.enemyBaseHp, state.enemyBaseMaxHp, state.isDemon ? '#c026d3' : '#ef4444');
+    const barW = Math.max(76, Math.min(104, Math.round(78 + (size - 150) * 0.28)));
+    this.drawHpBar(ctx, 8, -size - 6, barW, 11, state.enemyBaseHp, state.enemyBaseMaxHp, state.isDemon ? '#c026d3' : '#ef4444');
     if (state.enemyUltWindup > 0 || (state.enemyUltCharge > 0 && state.enemyUltCooldown > 0)) {
       const ratio = state.enemyUltWindup > 0
         ? 1
@@ -2206,7 +2236,7 @@ export class BattleRenderer {
         (state.superUltThreshold != null && state.allies.length >= state.superUltThreshold)
         ? '#e879f9'
         : '#fb923c';
-      this.drawHpBar(ctx, 8, -size + 8, 86, 5, ratio, 1, barColor);
+      this.drawHpBar(ctx, 8, -size + 8, barW, 5, ratio, 1, barColor);
     }
     ctx.restore();
   }
@@ -3532,6 +3562,18 @@ export class BattleRenderer {
     // Burning DoT Flame Tongues + Rising Black Smoke + Scorch Flicker overlay
     if (e.burnTimer > 0) {
       drawBurnOverlay(ctx, drawSize, spriteOffsetY, centerY, time, e.uid, false);
+    }
+
+    // Iron Charge Boss temporary golden armor shell
+    if (e.bossArmorTimer > 0) {
+      const pulse = 0.72 + Math.sin(time * 12) * 0.2;
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 4;
+      ctx.globalAlpha = pulse;
+      ctx.beginPath();
+      ctx.arc(0, centerY, drawSize * 0.48, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
     }
 
     // Aligned HP Bar + Demon Shield Bar + Affix Badge

@@ -228,3 +228,84 @@ test('Stage 4 naval core, Stage 5 shadow crystal & void cannon, and Stage 6 yoka
   assert.ok(eng6.beams.some((b) => b.kind === 'enemy_yokai_cannon'), 'Stage 6 must fire enemy_yokai_cannon beam');
   assert.equal(isMegaCannonBeam({ kind: 'enemy_yokai_cannon' }), true, 'Stage 6 Yokai Cannon must use mega-beam renderer');
 });
+
+test('all 8 stage bosses execute distinct signature ultimates on shield-break failure', () => {
+  // Stage 1: Runner -> Phantom Dash
+  const e1 = new BattleEngine(STAGES[0], createDefaultSave(), createStubRenderer(), createCallbacks());
+  e1.running = true;
+  const b1 = e1.spawnEnemy('runner', 1.5, true);
+  b1.x = 700;
+  e1.executeBossUltimate(b1, 320, 145);
+  assert.ok(b1.x < 600, 'Runner boss ultimate must dash forward');
+  assert.ok(e1.floatingTexts.some((ft) => ft.text.includes('幻影突襲')));
+
+  // Stage 2: Tank -> Iron Charge + temporary armor shell
+  const e2 = new BattleEngine(STAGES[1], createDefaultSave(), createStubRenderer(), createCallbacks());
+  e2.running = true;
+  const b2 = e2.spawnEnemy('tank', 1.2, true);
+  b2.x = 650;
+  e2.executeBossUltimate(b2, 320, 145);
+  assert.ok(b2.bossArmorTimer >= 3.9, 'Tank boss ultimate must activate temporary hard armor barrier');
+
+  // Stage 3: Bat -> Crimson Airstrike 3 fire-bombs + 2 wingmen
+  const e3 = new BattleEngine(STAGES[2], createDefaultSave(), createStubRenderer(), createCallbacks());
+  e3.running = true;
+  const b3 = e3.spawnEnemy('bat', 1.4, true);
+  b3.x = 660;
+  const n3 = e3.enemies.length;
+  e3.executeBossUltimate(b3, 320, 145);
+  assert.equal(e3.projectiles.filter((p) => p.kind === 'bat_fire').length, 3);
+  assert.equal(e3.enemies.length, n3 + 2);
+
+  // Stage 4: Artillery -> Doom Barrage 3 heavy mortars including player base target
+  const e4 = new BattleEngine(STAGES[3], createDefaultSave(), createStubRenderer(), createCallbacks());
+  e4.running = true;
+  const b4 = e4.spawnEnemy('artillery', 1.5, true);
+  b4.x = 760;
+  e4.executeBossUltimate(b4, 320, 145);
+  assert.equal(e4.projectiles.length, 3);
+  assert.ok(e4.projectiles.some((p) => p.hitBase));
+
+  // Stage 5: Obsidian Dragon -> Shadow Breath beam + 2 lava puddles
+  const e5 = new BattleEngine(STAGES[4], createDefaultSave(), createStubRenderer(), createCallbacks());
+  e5.running = true;
+  const b5 = e5.spawnEnemy('boss', 1.2, true);
+  b5.x = 740;
+  e5.executeBossUltimate(b5, 320, 145);
+  assert.ok(e5.beams.some((bm) => bm.kind === 'demon_breath'));
+  assert.equal(e5.enemyFireZones.length, 2);
+
+  // Stage 6: Gashadokuro -> Crimson Blade Wave (slash + defBreakTimer)
+  const e6 = new BattleEngine(STAGES[5], createDefaultSave(), createStubRenderer(), createCallbacks());
+  e6.running = true;
+  const a6 = e6.spawnAlly(e6.cards[0]);
+  a6.x = 520;
+  a6.maxHp = 2000;
+  a6.hp = 2000;
+  const b6 = e6.spawnEnemy('gashadokuro', 2.0, true);
+  b6.x = 660;
+  e6.executeBossUltimate(b6, 320, 145);
+  assert.ok(a6.defBreakTimer >= 3.0, 'Gashadokuro boss ultimate must apply defBreakTimer');
+
+  // Stage 7: Shura Oni -> Shura Inferno (burn + fire zone)
+  const e7 = new BattleEngine(STAGES[6], createDefaultSave(), createStubRenderer(), createCallbacks());
+  e7.running = true;
+  const a7 = e7.spawnAlly(e7.cards[0]);
+  a7.x = 520;
+  a7.maxHp = 2000;
+  a7.hp = 2000;
+  const b7 = e7.spawnEnemy('shura_oni', 1.15, true);
+  b7.x = 660;
+  e7.executeBossUltimate(b7, 320, 145);
+  assert.ok(a7.burnTimer >= 3.9 && e7.enemyFireZones.length >= 1);
+
+  // Stage 8: Omega Mecha -> Omega Overdrive piercing beam + wingman
+  const e8 = new BattleEngine(STAGES[7], createDefaultSave(), createStubRenderer(), createCallbacks());
+  e8.running = true;
+  const b8 = e8.spawnEnemy('omega_mecha', 1.14, true);
+  b8.x = 740;
+  const n8 = e8.enemies.length;
+  e8.executeBossUltimate(b8, 320, 145);
+  assert.ok(e8.beams.some((bm) => bm.kind === 'enemy_pierce_cannon'));
+  assert.equal(e8.enemies.length, n8 + 1);
+});

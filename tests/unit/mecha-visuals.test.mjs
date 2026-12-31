@@ -381,3 +381,49 @@ describe('Lobby Talent Branch Backgrounds, Stat Watermarks & Base Turret Preview
     }
   });
 });
+
+describe('Stage-Exclusive Enemy Fortress Sprites & Progressive Sizing', () => {
+  it('all 6 enemy fortress WebP sprites exist, stay under 100KB, map distinctly across themes, and scale monotonically', async () => {
+    const { getEnemyBaseSpriteKey, getEnemyBaseSize, STAGES, DEMON_STAGES } = await import('../../src/data/gameData.js');
+    const files = [
+      'base_enemy.webp',
+      'base_enemy_canyon.webp',
+      'base_enemy_skybridge.webp',
+      'base_enemy_port.webp',
+      'base_enemy_fortress.webp',
+      'base_enemy_demon.webp',
+    ];
+    const spritesSrc = fs.readFileSync(path.join(ROOT, 'src/engine/sprites.js'), 'utf8');
+    const renClassic = fs.readFileSync(path.join(ROOT, 'src/engine/renderer.js'), 'utf8');
+
+    for (const name of files) {
+      const fp = path.join(ROOT, 'src/assets/sprites', name);
+      assert.ok(fs.existsSync(fp), `Missing enemy fortress sprite: ${fp}`);
+      const buf = fs.readFileSync(fp);
+      assert.ok(buf.length > 2048 && buf.length < 100_000, `Unexpected sprite size for ${fp}: ${buf.length}B`);
+      assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF');
+      assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP');
+      assert.ok(spritesSrc.includes(name), `sprites.js must import ${name}`);
+    }
+
+    const themeKeys = new Set(['meadow', 'canyon', 'skybridge', 'port', 'fortress', 'shrine'].map((t) => getEnemyBaseSpriteKey(t, false)));
+    assert.equal(themeKeys.size, 6, 'Stages 1..6 must each map to a distinct enemy fortress sprite');
+    assert.equal(getEnemyBaseSpriteKey('fortress', false), 'base:enemy_demon', 'Stage 5 Fortress must use Dragon Crystal Spire');
+    assert.equal(getEnemyBaseSpriteKey('shrine', false), 'base:enemy_fortress', 'Stage 6 Shrine must use Yokai Pagoda Keep');
+    assert.ok(renClassic.includes('getEnemyBaseSprite('), 'Classic BattleRenderer must use getEnemyBaseSprite()');
+    assert.ok(renClassic.includes('getEnemyBaseSize('), 'Classic BattleRenderer must scale enemy fortress via getEnemyBaseSize()');
+
+    for (let i = 1; i < STAGES.length; i++) {
+      assert.ok(
+        getEnemyBaseSize(STAGES[i]) > getEnemyBaseSize(STAGES[i - 1]),
+        `Normal stage ${i + 1} fortress must be larger than stage ${i}`
+      );
+    }
+    for (let i = 1; i < DEMON_STAGES.length; i++) {
+      assert.ok(
+        getEnemyBaseSize(DEMON_STAGES[i]) > getEnemyBaseSize(DEMON_STAGES[i - 1]),
+        `Demon stage ${i + 1} fortress must be larger than demon stage ${i}`
+      );
+    }
+  });
+});

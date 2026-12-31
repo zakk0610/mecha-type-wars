@@ -24,6 +24,7 @@ import {
   KEYSTONE_RUNES,
   BUILD_PRESETS,
   ACHIEVEMENTS,
+  BOSS_SKILLS,
   getStageGimmickDef,
 } from './data/gameData.js';
 import {
@@ -621,12 +622,20 @@ function renderStagesTab(container) {
         .map((id) => ENEMY_TYPES[id])
         .filter((e) => e && (e.isYokai || e.isWordArena) && e.skillName && e.skillDesc);
       const gimmickDef = !isTrainingTab ? getStageGimmickDef(st) : null;
+      const bossSkill = !isTrainingTab && st.bossType ? BOSS_SKILLS[st.bossType] : null;
       const items = [
         ...(gimmickDef
           ? [{
             label: `${gimmickDef.icon} 場地特色・${gimmickDef.badge}`,
             text: isDemonTab && gimmickDef.demonDesc ? gimmickDef.demonDesc : gimmickDef.desc,
             state: 'accent',
+          }]
+          : []),
+        ...(bossSkill
+          ? [{
+            label: `${bossSkill.icon} 首領大招・${bossSkill.name}`,
+            text: bossSkill.desc,
+            state: 'active',
           }]
           : []),
         { label: '💰 基礎獎勵', text: `${st.rewardGold} 金幣起（難度越高、開盲打獎越多）`, state: 'accent' },

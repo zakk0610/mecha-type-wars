@@ -990,9 +990,79 @@ export const STAGE_GIMMICKS = {
   },
 };
 
+export const BOSS_SKILLS = {
+  runner: {
+    id: 'phantom_dash',
+    icon: '💨',
+    name: '幻影突襲',
+    desc: '蓄力沒打斷會高速衝過前排，直切後排機甲並召喚機豹',
+  },
+  tank: {
+    id: 'iron_charge',
+    icon: '🦏',
+    name: '鐵甲衝撞',
+    desc: '蓄力沒打斷會頂飛前排機甲，並開啟超硬裝甲盾',
+  },
+  bat: {
+    id: 'crimson_airstrike',
+    icon: '🦇',
+    name: '血翼空襲',
+    desc: '蓄力沒打斷會投下三發高空火彈，並招來空中敵機群',
+  },
+  artillery: {
+    id: 'doom_barrage',
+    icon: '🦂',
+    name: '毀滅齊射',
+    desc: '蓄力沒打斷會從後排連射三發重砲，直接轟炸後排與基地',
+  },
+  boss: {
+    id: 'shadow_breath',
+    icon: '🐉',
+    name: '暗影龍息',
+    desc: '蓄力沒打斷會噴出貫穿全場的黑曜龍息，燒出整片熔岩火海',
+  },
+  gashadokuro: {
+    id: 'crimson_blade_wave',
+    icon: '⚔️',
+    name: '斷血妖刀波',
+    desc: '蓄力沒打斷會斬出巨型翡翠刀波，震飛前排並讓機甲防禦失效',
+  },
+  shura_oni: {
+    id: 'shura_inferno',
+    icon: '🔥',
+    name: '修羅烈焰斬',
+    desc: '蓄力沒打斷會砸出獄炎重斬，點燃前排機甲並留下熔岩火海',
+  },
+  omega_mecha: {
+    id: 'omega_overdrive',
+    icon: '⚡',
+    name: '蒼穹超載砲',
+    desc: '蓄力沒打斷會發射貫穿全線的蒼穹主砲，並召喚空中僚機增援',
+  },
+};
+
 export function getStageGimmickDef(stage) {
   if (!stage?.gimmick) return null;
   return STAGE_GIMMICKS[stage.gimmick] || null;
+}
+
+export function getEnemyBaseSize(stage, maxHeight = Infinity) {
+  const basePx = 172;
+  const scale = stage?.enemyBaseScale ?? (stage?.isDemon ? 1.12 : 1.0);
+  const raw = Math.round(basePx * scale);
+  return Number.isFinite(maxHeight) ? Math.max(124, Math.min(raw, Math.round(maxHeight))) : raw;
+}
+
+export function getEnemyBaseSpriteKey(theme = 'meadow', isDemon = false) {
+  const raw = String(theme || 'meadow');
+  const baseTheme = raw.startsWith('demon_') ? raw.slice(6) : raw;
+  if (baseTheme === 'fortress' || baseTheme === 'sanctuary') return 'base:enemy_demon';
+  if (baseTheme === 'shrine') return 'base:enemy_fortress';
+  if (baseTheme === 'canyon' || baseTheme === 'volcano') return 'base:enemy_canyon';
+  if (baseTheme === 'skybridge') return 'base:enemy_skybridge';
+  if (baseTheme === 'port') return 'base:enemy_port';
+  if (isDemon && baseTheme === 'fortress') return 'base:enemy_demon';
+  return 'base:enemy';
 }
 
 export function getEnemyCannonDef(stageOrTheme, isSuper = false, isDemon = false) {
@@ -1713,6 +1783,7 @@ export const STAGES = [
     name: '第 1 關：綠野前線',
     subtitle: '暴走鐵犬來襲',
     theme: 'meadow',
+    enemyBaseScale: 0.86,
     gimmick: 'supply_boost',
     enemyBaseHp: 1350,
     enemyStatScale: 1.0,
@@ -1739,6 +1810,7 @@ export const STAGES = [
     name: '第 2 關：赤岩峽谷',
     subtitle: '重甲鐵犀率軍壓境',
     theme: 'canyon',
+    enemyBaseScale: 0.94,
     gimmick: 'geothermal',
     enemyBaseHp: 2150,
     enemyStatScale: 1.18,
@@ -1767,6 +1839,7 @@ export const STAGES = [
     name: '第 3 關：雲端空橋',
     subtitle: '飛行大軍從天而降',
     theme: 'skybridge',
+    enemyBaseScale: 1.02,
     gimmick: 'sky_wind',
     enemyBaseHp: 3200,
     enemyStatScale: 1.35,
@@ -1798,6 +1871,7 @@ export const STAGES = [
     name: '第 4 關：鋼鐵軍港',
     subtitle: '巨砲機蠍遠距壓境',
     theme: 'port',
+    enemyBaseScale: 1.1,
     gimmick: 'naval_core',
     enemyBaseHp: 4400,
     enemyStatScale: 1.62,
@@ -1830,6 +1904,7 @@ export const STAGES = [
     name: '第 5 關：黑曜要塞',
     subtitle: '黑曜機龍王強襲防線！',
     theme: 'fortress',
+    enemyBaseScale: 1.18,
     gimmick: 'shadow_crystal',
     enemyBaseHp: 6200,
     enemyStatScale: 1.88,
@@ -1863,6 +1938,7 @@ export const STAGES = [
     name: '第 6 關：月夜鳥居',
     subtitle: '妖怪大軍全面來襲！',
     theme: 'shrine',
+    enemyBaseScale: 1.24,
     gimmick: 'yokai_lantern',
     yokaiOnly: true,
     enemyBaseHp: 7600,
@@ -1897,6 +1973,7 @@ export const STAGES = [
     name: '第 7 關：言靈聖殿',
     subtitle: '史萊姆騎士、發條砲手與獄炎修羅王聯手登場！',
     theme: 'sanctuary',
+    enemyBaseScale: 1.3,
     gimmick: 'supply_boost',
     enemyBaseHp: 8800,
     enemyStatScale: 2.24,
@@ -1927,6 +2004,7 @@ export const STAGES = [
     name: '第 8 關：炎獄火山',
     subtitle: '言靈全軍壓境＋蒼穹機神王降臨決戰！',
     theme: 'volcano',
+    enemyBaseScale: 1.36,
     gimmick: 'geothermal',
     enemyBaseHp: 10500,
     enemyStatScale: 2.45,
@@ -2329,6 +2407,7 @@ export const DEMON_STAGES = [
     name: '魔王 1：暗影綠野',
     subtitle: '雙狂風機豹首領高速突襲',
     theme: 'demon_meadow',
+    enemyBaseScale: 1.04,
     gimmick: 'supply_boost',
     enemyBaseHp: 16500,
     enemyStatScale: 2.8,
@@ -2361,6 +2440,7 @@ export const DEMON_STAGES = [
     name: '魔王 2：熔岩峽谷',
     subtitle: '黑鐵重甲鐵犀王正面壓境',
     theme: 'demon_canyon',
+    enemyBaseScale: 1.11,
     gimmick: 'geothermal',
     enemyBaseHp: 27000,
     enemyStatScale: 3.7,
@@ -2395,6 +2475,7 @@ export const DEMON_STAGES = [
     name: '魔王 3：雷暴空橋',
     subtitle: '雙赤翼機蝠王猛烈俯衝',
     theme: 'demon_skybridge',
+    enemyBaseScale: 1.18,
     gimmick: 'sky_wind',
     enemyBaseHp: 40000,
     enemyStatScale: 4.7,
@@ -2430,6 +2511,7 @@ export const DEMON_STAGES = [
     name: '魔王 4：煉獄軍港',
     subtitle: '雙巨砲機蠍王遠距猛轟',
     theme: 'demon_port',
+    enemyBaseScale: 1.25,
     gimmick: 'naval_core',
     enemyBaseHp: 58000,
     enemyStatScale: 5.9,
@@ -2465,6 +2547,7 @@ export const DEMON_STAGES = [
     name: '魔王 5：終焉黑曜城',
     subtitle: '覺醒黑曜機龍皇降臨！',
     theme: 'demon_fortress',
+    enemyBaseScale: 1.32,
     gimmick: 'shadow_crystal',
     enemyBaseHp: 85000,
     enemyStatScale: 7.4,
@@ -2502,6 +2585,7 @@ export const DEMON_STAGES = [
     name: '魔王 6：紅月妖城',
     subtitle: '雙骸骨機武將王率領妖怪大軍！',
     theme: 'demon_shrine',
+    enemyBaseScale: 1.38,
     gimmick: 'yokai_lantern',
     enemyBaseHp: 105000,
     enemyStatScale: 8.4,

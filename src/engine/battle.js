@@ -106,6 +106,7 @@ const ENEMY_TIMER_KEYS = [
   'hitFlash',
   'markedTimer',
   'armorBreakTimer',
+  'bossArmorTimer',
   'wildPressureTimer',
 ];
 
@@ -3756,30 +3757,242 @@ export class BattleEngine {
       if (e.chargeRemaining <= 0) {
         e.charging = false;
         e.chargeTimer = Math.max(5.5, 9.0 - (this.stageTier - 1) * 0.8);
-        sound.explosion();
-        this.triggerShake(14, 0.34);
-        this.spawnShockwave(e.x, gy - 50, this.isDemon ? '#c026d3' : '#ef4444', 175);
-        if (this.isDemon && e.enraged) {
-          for (let i = 0; i < DEMON_BOSS_BEAM_OFFSETS.length; i++) {
-            const lx = Math.max(80, Math.min(920, e.x + DEMON_BOSS_BEAM_OFFSETS[i]));
-            pushCapped(this.beams, { x1: lx, y1: 12, x2: lx, y2: gy - 12, color: '#e879f9', width: 12, life: 0.32, maxLife: 0.32 }, MAX_BEAMS);
-          }
-        }
-        this.allies.forEach((a) => {
-          if (Math.abs(a.x - e.x) < 280) {
-            this.applyKnockback(a, 'ally', 1.35);
-            this.damageAlly(a, Math.round(e.atk * 1.35), e);
-          }
-        });
-        if (this.stageTier >= 2) {
-          const summonType = this.stage.yokaiOnly
-            ? (this.isDemon ? 'kamaitachi' : 'chochin')
-            : (this.stageTier >= 3 ? 'ufo' : 'runner');
-          this.spawnEnemy(summonType);
-        }
-        this.spawnText(e.x, gy - 115, '💢 魔王震波！', '#f87171', 20);
+        this.executeBossUltimate(e, gy, this.renderer?.airY || 145);
       }
     }
+  }
+
+  executeBossUltimate(e, gy, ay) {
+    sound.explosion();
+    this.triggerShake(15, 0.36);
+
+    if (e.typeId === 'runner') {
+      const destX = Math.max(120, e.x - 190);
+      this.recordEnemyAfterimages(e, destX);
+      this.spawnShockwave(e.x, gy - 44, '#9f5bff', 120);
+      this.allies.forEach((a) => {
+        if (a.hp > 0 && a.x >= destX - 35 && a.x <= e.x + 35) {
+          this.damageAlly(a, Math.round(e.atk * 1.25), e);
+          if (a.hp > 0) this.applyKnockback(a, 'ally', 1.15);
+        }
+      });
+      e.x = destX;
+      const escort = this.spawnEnemy('runner');
+      if (escort) escort.x = Math.min(935, e.x + 60);
+      this.spawnShockwave(destX, gy - 44, '#f43f5e', 110);
+      this.spawnText(e.x, gy - 115, '💨 幻影突襲！', '#e879f9', 21);
+      return;
+    }
+
+    if (e.typeId === 'tank') {
+      const destX = Math.max(140, e.x - 105);
+      e.x = destX;
+      e.bossArmorTimer = 4.0;
+      this.spawnShockwave(e.x, gy - 46, '#fb923c', 180);
+      this.spawnShockwave(e.x, gy - 46, '#facc15', 120);
+      this.allies.forEach((a) => {
+        if (a.hp > 0 && Math.abs(a.x - e.x) < 260) {
+          this.applyKnockback(a, 'ally', 1.6);
+          this.damageAlly(a, Math.round(e.atk * 1.35), e);
+        }
+      });
+      this.spawnText(e.x, gy - 118, '🦏 鐵甲衝撞！', '#fb923c', 21);
+      return;
+    }
+
+    if (e.typeId === 'bat') {
+      const startY = ay - 8;
+      this.spawnShockwave(e.x, startY, '#ef4444', 125);
+      const dropXs = [Math.max(110, e.x - 110), Math.max(90, e.x - 210), Math.max(70, e.x - 310)];
+      dropXs.forEach((tx, idx) => {
+        this.projectiles.push({
+          side: 'enemy',
+          kind: 'bat_fire',
+          x0: e.x - 14,
+          y0: startY,
+          x1: tx,
+          y1: gy - 26,
+          x: e.x - 14,
+          y: startY,
+          angle: Math.PI * 0.72,
+          arcHeight: 28 + idx * 10,
+          elapsed: 0,
+          duration: 0.34 + idx * 0.08,
+          radius: 9,
+          color: '#dc2626',
+          accent: '#ffb300',
+          smoke: true,
+          dmg: Math.round(e.atk * 0.95),
+          aoe: true,
+          aoeRadius: 82,
+          targetUid: null,
+          hitBase: tx <= 105,
+        });
+      });
+      const w1 = this.spawnEnemy('ufo');
+      const w2 = this.spawnEnemy(this.isDemon ? 'bat' : 'ufo');
+      if (w1) w1.x = Math.min(930, e.x + 30);
+      if (w2) w2.x = Math.min(945, e.x + 70);
+      this.spawnText(e.x, startY - 56, '🦇 血翼空襲！', '#f87171', 21);
+      return;
+    }
+
+    if (e.typeId === 'artillery') {
+      this.spawnShockwave(e.x, gy - 54, '#f97316', 145);
+      const backAllies = [...this.allies]
+        .filter((a) => a.hp > 0 && !a.flying)
+        .sort((a, b) => a.x - b.x)
+        .slice(0, 2);
+      const targets = [
+        ...backAllies.map((a) => ({ x: a.x, y: gy - 32, uid: a.uid, hitBase: false })),
+        { x: 46, y: gy - 58, uid: null, hitBase: true },
+      ];
+      while (targets.length < 3) {
+        targets.push({ x: 240 + targets.length * 110, y: gy - 32, uid: null, hitBase: false });
+      }
+      targets.forEach((t, idx) => {
+        this.projectiles.push({
+          side: 'enemy',
+          kind: this.isDemon ? 'demon_mortar' : 'mortar_shell',
+          x0: e.x - 16,
+          y0: gy - 62,
+          x1: t.x,
+          y1: t.y,
+          x: e.x - 16,
+          y: gy - 62,
+          angle: -Math.PI * 0.72,
+          arcHeight: 115 + idx * 14,
+          elapsed: 0,
+          duration: 0.54 + idx * 0.1,
+          radius: 9.5,
+          color: '#ea580c',
+          accent: '#fde047',
+          smoke: true,
+          dmg: Math.round(e.atk * 1.05),
+          aoe: true,
+          aoeRadius: 88,
+          targetUid: t.uid,
+          hitBase: t.hitBase,
+        });
+      });
+      this.spawnText(e.x, gy - 118, '🦂 毀滅齊射！', '#fde047', 21);
+      return;
+    }
+
+    if (e.typeId === 'gashadokuro') {
+      pushCapped(this.slashes, {
+        x: e.x - 36,
+        y: gy - 44,
+        dir: -1,
+        radius: 95,
+        color: '#14c98e',
+        accent: '#e4e0d5',
+        life: 0.34,
+        maxLife: 0.34,
+      }, MAX_SLASHES);
+      this.spawnShockwave(e.x - 40, gy - 44, '#14c98e', 180);
+      this.allies.forEach((a) => {
+        if (a.hp > 0 && Math.abs(a.x - e.x) < 310) {
+          this.damageAlly(a, Math.round(e.atk * 1.3), e);
+          if (a.hp > 0) {
+            a.defBreakTimer = Math.max(a.defBreakTimer || 0, 3.2);
+            this.applyKnockback(a, 'ally', 1.25);
+          }
+        }
+      });
+      this.spawnEnemy(this.isDemon ? 'kamaitachi' : 'chochin');
+      this.spawnText(e.x, gy - 118, '⚔️ 斷血妖刀波！', '#14c98e', 21);
+      return;
+    }
+
+    if (e.typeId === 'shura_oni') {
+      this.spawnShockwave(e.x - 30, gy - 46, '#ef4444', 185);
+      this.spawnShockwave(e.x - 30, gy - 46, '#f97316', 130);
+      this.allies.forEach((a) => {
+        if (a.hp > 0 && Math.abs(a.x - e.x) < 300) {
+          this.damageAlly(a, Math.round(e.atk * 1.38), e);
+          if (a.hp > 0) {
+            a.burnTimer = Math.max(a.burnTimer || 0, 4.0);
+            a.burnDps = Math.max(a.burnDps || 0, Math.round(14 + this.stageTier * 3));
+            this.applyKnockback(a, 'ally', 1.3);
+          }
+        }
+      });
+      pushCapped(this.enemyFireZones, {
+        x: Math.max(130, e.x - 130),
+        radius: 100,
+        dps: Math.max(10, Math.round(12 + this.stageTier * 3)),
+        life: 4.5,
+        maxLife: 4.5,
+        tickTimer: 0.4,
+      }, 6);
+      this.spawnText(e.x, gy - 120, '🔥 修羅烈焰斬！', '#fb923c', 21);
+      return;
+    }
+
+    if (e.typeId === 'omega_mecha') {
+      const reachX = Math.max(46, e.x - 620);
+      pushCapped(this.beams, {
+        kind: 'enemy_pierce_cannon',
+        x1: e.x - 24,
+        y1: gy - 68,
+        x2: reachX,
+        y2: gy - 48,
+        color: '#38bdf8',
+        width: 26,
+        life: 0.46,
+        maxLife: 0.46,
+      }, MAX_BEAMS);
+      this.spawnShockwave(e.x, gy - 58, '#38bdf8', 175);
+      this.allies.forEach((a) => {
+        if (a.hp > 0 && a.x >= reachX - 20 && a.x <= e.x + 25) {
+          this.damageAlly(a, Math.round(e.atk * 1.35), e);
+          if (a.hp > 0) this.applyKnockback(a, 'ally', 1.25);
+        }
+      });
+      const wing = this.spawnEnemy('imp_lancer');
+      if (wing) wing.x = Math.min(935, e.x + 35);
+      this.spawnText(e.x, gy - 122, '⚡ 蒼穹超載砲！', '#38bdf8', 21);
+      return;
+    }
+
+    // Stage 5 / Demon 5 (Obsidian Dragon King) & fallback: Full-lane Shadow Dragon Breath + Molten Lava Zones!
+    const reachX = Math.max(48, e.x - 540);
+    pushCapped(this.beams, {
+      kind: 'demon_breath',
+      x1: e.x - 24,
+      y1: gy - 64,
+      x2: reachX,
+      y2: gy - 44,
+      color: this.isDemon ? '#c026d3' : '#dc2626',
+      width: this.isDemon ? 32 : 24,
+      life: 0.52,
+      maxLife: 0.52,
+    }, MAX_BEAMS);
+    this.spawnShockwave(e.x, gy - 54, this.isDemon ? '#c026d3' : '#ef4444', 185);
+    if (this.isDemon && e.enraged) {
+      for (let i = 0; i < DEMON_BOSS_BEAM_OFFSETS.length; i++) {
+        const lx = Math.max(80, Math.min(920, e.x + DEMON_BOSS_BEAM_OFFSETS[i]));
+        pushCapped(this.beams, { x1: lx, y1: 12, x2: lx, y2: gy - 12, color: '#e879f9', width: 12, life: 0.32, maxLife: 0.32 }, MAX_BEAMS);
+      }
+    }
+    this.allies.forEach((a) => {
+      if (a.hp > 0 && a.x >= reachX - 20 && a.x <= e.x + 25) {
+        this.applyKnockback(a, 'ally', 1.4);
+        this.damageAlly(a, Math.round(e.atk * 1.45), e);
+      }
+    });
+    for (const zx of [Math.max(150, e.x - 140), Math.max(120, e.x - 320)]) {
+      pushCapped(this.enemyFireZones, {
+        x: zx,
+        radius: 95,
+        dps: Math.max(8, Math.round((12 + this.stageTier * 4) * (this.isDemon ? 1.3 : 1))),
+        life: 4.5,
+        maxLife: 4.5,
+        tickTimer: 0.4,
+      }, 6);
+    }
+    this.spawnText(e.x, gy - 122, '🐉 暗影龍息！', '#f43f5e', 22);
   }
 
   stepEnemies(dt, gy, ay) {
@@ -7065,6 +7278,11 @@ export class BattleEngine {
     if (!trueDmg && e.armored && !(e.armorBreakTimer > 0)) {
       const armorMult = Math.min(1.0, 0.68 + 0.32 * this.armorPen);
       dmg = Math.max(4, Math.round(dmg * armorMult));
+    }
+
+    // Iron Charge Boss temporary hard armor barrier (Stage 2 Tank Boss ultimate)
+    if (!trueDmg && e.bossArmorTimer > 0 && !fromTyping && !(e.armorBreakTimer > 0)) {
+      dmg = Math.max(4, Math.round(dmg * 0.55));
     }
 
     // Strength 10-pt milestone & Shield Breaker (a3b) vs Armored / Boss

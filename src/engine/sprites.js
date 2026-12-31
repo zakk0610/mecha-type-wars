@@ -5,6 +5,8 @@ import {
   parseMechaAttackSpritePath,
   getMechaAttackFallbackKeys,
 } from './mechaAnimRenderer.js';
+import { getEnemyBaseSpriteKey } from '../data/gameData.js';
+export { getEnemyBaseSpriteKey };
 
 import mechaShieldUrl from '../assets/sprites/mecha_shield.webp';
 import mechaBeamUrl from '../assets/sprites/mecha_beam.webp';
@@ -77,6 +79,10 @@ import basePlayerUrl from '../assets/sprites/base_player.webp';
 import basePlayerEvo1Url from '../assets/sprites/base_player_evo1.webp';
 import basePlayerEvo2Url from '../assets/sprites/base_player_evo2.webp';
 import baseEnemyUrl from '../assets/sprites/base_enemy.webp';
+import baseEnemyCanyonUrl from '../assets/sprites/base_enemy_canyon.webp';
+import baseEnemySkybridgeUrl from '../assets/sprites/base_enemy_skybridge.webp';
+import baseEnemyPortUrl from '../assets/sprites/base_enemy_port.webp';
+import baseEnemyFortressUrl from '../assets/sprites/base_enemy_fortress.webp';
 import baseEnemyDemonUrl from '../assets/sprites/base_enemy_demon.webp';
 
 import turretKnockbackUrl from '../assets/sprites/turret_knockback.webp';
@@ -265,6 +271,10 @@ export const BASE_SPRITE_URLS = {
   player_evo1: basePlayerEvo1Url,
   player_evo2: basePlayerEvo2Url,
   enemy: baseEnemyUrl,
+  enemy_canyon: baseEnemyCanyonUrl,
+  enemy_skybridge: baseEnemySkybridgeUrl,
+  enemy_port: baseEnemyPortUrl,
+  enemy_fortress: baseEnemyFortressUrl,
   enemy_demon: baseEnemyDemonUrl,
 };
 
@@ -351,6 +361,11 @@ export function getSprite(key) {
 
 export function getTurretSprite(turretId) {
   return getSprite(`turret:${turretId}`);
+}
+
+export function getEnemyBaseSprite(theme = 'meadow', isDemon = false) {
+  const key = getEnemyBaseSpriteKey(theme, isDemon);
+  return getSprite(key) || (isDemon ? getSprite('base:enemy_demon') : null) || getSprite('base:enemy');
 }
 
 export function getMechaSprite(unitId, evoStage = 0, form = null, cachedKey = null) {
