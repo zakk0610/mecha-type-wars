@@ -8,7 +8,7 @@ import {
   getActiveMechaForm,
 } from './mechaForms.js';
 
-export const MECHA_PRICE_STEP_RATE = 0.4;
+export const MECHA_PRICE_STEP_RATE = 0.25;
 
 const BRANCH_STAT_TIEBREAK = {
   assault: 'atk',

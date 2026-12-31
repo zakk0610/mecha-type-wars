@@ -679,7 +679,7 @@ export const MECHA_COMBINERS = [
 ];
 
 export const BASE_MAX_LEVEL = 10;
-export const BASE_UPGRADE_COSTS = [90, 160, 250, 380, 560, 800, 1100, 1480, 1950];
+export const BASE_UPGRADE_COSTS = [90, 150, 230, 340, 480, 650, 860, 1100, 1400];
 
 export const BASE_FORT_DEF = {
   id: 'player_fortress',
@@ -845,7 +845,7 @@ export function getEnemyBasePassiveStats(skillDefOrId, level = 1, stage = null) 
   };
 }
 
-export const TURRET_UPGRADE_COSTS = [100, 180, 280, 420, 620, 880, 1200, 1600, 2100];
+export const TURRET_UPGRADE_COSTS = [100, 170, 260, 380, 520, 700, 920, 1180, 1500];
 
 // Air-unit cannon evasion probabilities (Super-Ultimate is strictly 0% undodgeable)
 export const AIR_CANNON_DODGE_RATES = {
@@ -2159,7 +2159,7 @@ export const STAGES = [
     enemyUltCooldown: 13.5,
     superUltThreshold: 7,
     endlessInterval: 1.95,
-    rewardGold: 620,
+    rewardGold: 660,
     bossTriggerRatio: 0.78,
     bossType: 'gashadokuro',
     bossScaleBoost: 2.65,
@@ -2196,7 +2196,7 @@ export const STAGES = [
     enemyUltCooldown: 13.5,
     superUltThreshold: 7,
     endlessInterval: 1.9,
-    rewardGold: 740,
+    rewardGold: 780,
     bossTriggerRatio: 0.76,
     bossType: 'shura_oni',
     bossScaleBoost: 1.16,

@@ -165,17 +165,17 @@ test('default save starts with virtual keyboard hidden, empty base turrets, and 
   assert.equal(save.gold, 0);
   assert.equal(getPurchasedMechaCount(save), 1);
 
-  // After 1st bought mecha, funnel rises from 240 -> 340 (240 * 1.4 = 336 -> 340)
-  assert.equal(getUnitUnlockCost(save, funnelDef), 340);
+  // After 1st bought mecha, funnel rises from 240 -> 300 (240 * 1.25 = 300)
+  assert.equal(getUnitUnlockCost(save, funnelDef), 300);
   save.gold = 240; // base price is no longer enough
   assert.equal(unlockUnitWithGold(save, funnelDef), false);
 
   save.gold = 500;
   assert.equal(unlockUnitWithGold(save, funnelDef), true);
-  assert.equal(save.gold, 160);
+  assert.equal(save.gold, 200);
   assert.ok(isUnitUnlocked(save, 'funnel'));
   assert.equal(getPurchasedMechaCount(save), 2);
-  assert.equal(getUnitUnlockCost(save, aceDef), 650);
+  assert.equal(getUnitUnlockCost(save, aceDef), 540);
 });
 
 test('two-phase prep rhythm supports grid placement, 60% recycle refund, and early-start energy bonus', () => {

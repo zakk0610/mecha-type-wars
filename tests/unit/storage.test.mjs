@@ -489,8 +489,8 @@ test('daily missions, streak grace shield, turret upgrades, and difficulty x bli
   assert.equal(s.turretLevels.knockback, 2);
   assert.equal(s.gold, 500 - kbDef.unlockGold - 100);
   assert.equal(getTurretUpgradeCost(1), 100);
-  assert.equal(getTurretUpgradeCost(2), 180);
-  assert.equal(getTurretUpgradeCost(9), 2100);
+  assert.equal(getTurretUpgradeCost(2), 170);
+  assert.equal(getTurretUpgradeCost(9), 1500);
   assert.equal(getTurretEvolutionStage(1), 0);
   assert.equal(getTurretEvolutionStage(5), 1);
   assert.equal(getTurretEvolutionStage(10), 2);

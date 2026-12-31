@@ -74,7 +74,7 @@ test('mechas start with 2 starters, base cannons start empty, and both are purch
   assert.equal(unlockTurretWithGold(save, freezeDef), true);
   assert.ok(save.unlockedTurrets.includes('freeze'));
 
-  // Buying mechas requires enough gold, and each purchase raises subsequent mecha prices (+40% per bought mecha)
+  // Buying mechas requires enough gold, and each purchase raises subsequent mecha prices (+25% per bought mecha)
   const falcon = MECHA_UNITS.find((u) => u.id === 'falcon');
   const saber = MECHA_UNITS.find((u) => u.id === 'saber');
   const ace = MECHA_UNITS.find((u) => u.id === 'ace');
@@ -94,23 +94,23 @@ test('mechas start with 2 starters, base cannons start empty, and both are purch
   assert.ok(save.unlockedUnits.includes('falcon'));
   assert.ok(save.deck.includes('falcon'));
 
-  // After 1st purchase, saber escalates from 180 -> 250 and ace from 360 -> 500
-  assert.equal(getUnitUnlockCost(save, saber), 250);
-  assert.equal(getUnitUnlockCost(save, ace), 500);
-  save.gold = 200; // above base 180, below escalated 250
+  // After 1st purchase, saber escalates from 180 -> 230 (225->230) and ace from 360 -> 450
+  assert.equal(getUnitUnlockCost(save, saber), 230);
+  assert.equal(getUnitUnlockCost(save, ace), 450);
+  save.gold = 200; // above base 180, below escalated 230
   assert.equal(unlockUnitWithGold(save, saber), false);
 
   save.gold = 1000;
   assert.equal(unlockUnitWithGold(save, saber), true);
-  assert.equal(save.gold, 750);
+  assert.equal(save.gold, 770);
   assert.equal(getPurchasedMechaCount(save), 2);
   assert.ok(save.unlockedUnits.includes('saber'));
   assert.ok(save.deck.includes('saber'));
 
-  // After 2nd purchase, ace escalates to 650 (360 * 1.8 = 648 -> 650)
-  assert.equal(getUnitUnlockCost(save, ace), 650);
+  // After 2nd purchase, ace escalates to 540 (360 * 1.5 = 540)
+  assert.equal(getUnitUnlockCost(save, ace), 540);
   assert.equal(unlockUnitWithGold(save, ace), true);
-  assert.equal(save.gold, 100);
+  assert.equal(save.gold, 230);
   assert.equal(getPurchasedMechaCount(save), 3);
 
   // Turrets start locked and are purchased with gold; buying the first auto-equips it
