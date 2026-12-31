@@ -12,7 +12,7 @@ export const TALENT_ARMAMENT_SPECS = {
   ironwall: {
     branch: 'ironwall',
     id: 'hex_shield',
-    label: '要塞六角盾甲',
+    label: '鐵壁六角盾甲',
     backLayer: false,
     frontLayer: true,
   },
@@ -155,7 +155,7 @@ export function drawTalentArmamentFront(ctx, branch, opts) {
   const { centerY, drawSize, time = 0, uid = 0 } = opts;
 
   if (branch === 'ironwall') {
-    // Fortress Hexagonal Shield Armor (要塞六角盾甲) hovering forward-right
+    // Ironwall Hexagonal Shield Armor (鐵壁六角盾甲) hovering forward-right
     const pulse = 0.78 + 0.22 * Math.sin(time * 4.2 + uid);
     const bx = drawSize * 0.34;
     const by = centerY + drawSize * 0.04;

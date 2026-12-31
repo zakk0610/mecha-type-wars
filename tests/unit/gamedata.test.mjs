@@ -218,6 +218,13 @@ test('base turrets, Diablo milestone stats, 3x4-tier talent trees, runes, parago
     assert.equal(KEYSTONE_RUNES[keystones[0].id]?.length, 2, `Keystone ${keystones[0].id} must define 2 selectable runes`);
   }
   assert.equal(BUILD_PRESETS.length, 3);
+  const ironwallTree = TALENT_TREES.find((t) => t.branch === 'ironwall');
+  const ironwallPreset = BUILD_PRESETS.find((p) => p.id === 'ironwall');
+  assert.equal(ironwallTree?.name, '🛡️ 鐵壁大軍');
+  assert.equal(ironwallTree?.name, ironwallPreset?.name, 'ironwall branch and preset names should stay aligned');
+  const ironwallKeystone = ironwallTree?.nodes.find((n) => n.id === 'b4');
+  assert.equal(ironwallKeystone?.name, '🛡️ 泰坦鐵壁');
+  assert.ok(ironwallKeystone?.desc.includes('所有機甲'), 'b4 keystone copy must state it boosts all mechas');
 });
 
 test('Demon-King endgame stages and 16 achievements are well-formed with monotonic scaling and valid affixes', () => {

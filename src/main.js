@@ -1309,7 +1309,7 @@ function renderPilotTab(container) {
       summary: '不知道怎麼配點時，點一個流派就能自動幫你配好能力與天賦！',
       items: [
         { label: '🔥 暴擊猛攻', text: '主點力量和敏捷，打字傷害更高，還能爆破清場。', state: 'accent' },
-        { label: '🛡️ 鐵壁大軍', text: '主點體力與護盾天賦，拉高前排防禦與格擋。', state: 'accent' },
+        { label: '🛡️ 鐵壁大軍', text: '主點體力與機甲護盾天賦，大幅強化所有機甲的血量、防禦與續戰力。', state: 'accent' },
         { label: '⚡ 控場大砲', text: '主點能量與大砲天賦，快速充能與狂放機甲特技。', state: 'accent' },
       ],
       note: '會自動重新分配目前全部點數，隨時都可以按「重配」自由調整。',

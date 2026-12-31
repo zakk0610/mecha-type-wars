@@ -73,6 +73,8 @@ const FORBIDDEN_PATTERNS = [
   /純妖怪/,
   /純百鬼/,
   /人型獸型不限/,
+  /鋼鐵要塞/,
+  /泰坦堡壘/,
 ];
 
 test('user-facing UI copy contains zero forbidden jargon or age-labeled difficulty strings', () => {

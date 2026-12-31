@@ -2281,7 +2281,7 @@ export const PILOT_STATS = [
     name: '體力',
     icon: '🛡️',
     color: '#38bdf8',
-    desc: '增加所有機甲的血量，減少受到的大砲傷害',
+    desc: '增加所有機甲的血量與防禦，減少受到的大砲傷害',
     milestones: [
       { pts: 5, label: '機甲登場帶護盾' },
       { pts: 10, label: '打字時替機甲補充護盾' },
@@ -2452,7 +2452,7 @@ export const TALENT_TREES = [
   },
   {
     branch: 'ironwall',
-    name: '🛡️ 鋼鐵要塞',
+    name: '🛡️ 鐵壁大軍',
     color: '#3b82f6',
     nodes: [
       {
@@ -2474,7 +2474,7 @@ export const TALENT_TREES = [
         tier: 2,
         maxRank: 3,
         name: '荊棘反震',
-        desc: '前排受擊時放出震波，反擊周圍敵人',
+        desc: '前排機甲受擊時放出震波，反擊周圍敵人',
       },
       {
         id: 'b2b',
@@ -2502,8 +2502,8 @@ export const TALENT_TREES = [
         tier: 4,
         maxRank: 1,
         isKeystone: true,
-        name: '🏰 泰坦堡壘',
-        desc: '全軍更耐打，基地危急時震飛敵人並空降鐵衛',
+        name: '🛡️ 泰坦鐵壁',
+        desc: '所有機甲更耐打；基地危急時震飛敵人並空降鐵衛',
       },
     ],
   },
