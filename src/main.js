@@ -11,6 +11,7 @@ import {
   BASE_FORT_DEF,
   BASE_PASSIVE_MAX_LEVEL,
   BASE_PASSIVE_SKILLS,
+  ENEMY_BASE_PASSIVE_SKILLS,
   BASE_TURRETS,
   ENEMY_TYPES,
   STAGES,
@@ -448,7 +449,7 @@ function renderStagesTab(container) {
 
     ${isDemonTab && !demonUnlocked ? `
       <div class="demon-lock-banner ui-inline ui-inline-center">
-        ${uiIcon('lock', { size: 16 })}<span>過普通第 5 關「黑曜要塞」就能解鎖魔王級！</span>
+        ${uiIcon('lock', { size: 16 })}<span>過普通第 8 關「炎獄火山」就能解鎖魔王級！</span>
       </div>
     ` : ''}
 
@@ -651,12 +652,37 @@ function renderStagesTab(container) {
       const enemyCannon = (!isTrainingTab || st.trainingKind === 'endless')
         ? getEnemyCannonDef(st, false, isDemonTab)
         : null;
+      const enemyBaseBriefMap = {
+        pulse: '震開前排',
+        barrier: '展開魔盾',
+        thunder: '魔雷電擊',
+      };
+      const enemyBasePassiveBriefs = !isTrainingTab && st.enemyBaseSkills
+        ? ENEMY_BASE_PASSIVE_SKILLS
+          .filter((s) => (Number(st.enemyBaseSkills[s.id]) || 0) > 0)
+          .map((s) => `${s.name}（${enemyBaseBriefMap[s.id] || ''}）`)
+        : [];
+      const hasEnemyBaseArmor = !isTrainingTab && Number(st.enemyBaseDef) > 0;
       const items = [
         ...(gimmickDef
           ? [{
             label: `${gimmickDef.icon} 場地特色・${gimmickDef.badge}`,
             text: isDemonTab && gimmickDef.demonDesc ? gimmickDef.demonDesc : gimmickDef.desc,
             state: 'accent',
+          }]
+          : []),
+        ...(hasEnemyBaseArmor
+          ? [{
+            label: '🛡️ 敵堡裝甲',
+            text: `防禦 ${st.enemyBaseDef}｜格擋 ${Math.round((st.enemyBaseGuardChance || 0.12) * 100)}%`,
+            state: 'active',
+          }]
+          : []),
+        ...(enemyBasePassiveBriefs.length > 0
+          ? [{
+            label: '🏰 敵堡反擊技',
+            text: `被攻擊時有機率發動：${enemyBasePassiveBriefs.join('、')}`,
+            state: 'active',
           }]
           : []),
         ...(enemyCannon

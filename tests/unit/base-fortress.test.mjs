@@ -5,12 +5,15 @@ import path from 'node:path';
 
 import {
   STAGES,
+  DEMON_STAGES,
   BASE_MAX_LEVEL,
   BASE_UPGRADE_COSTS,
   BASE_FORT_DEF,
   BASE_PASSIVE_MAX_LEVEL,
   BASE_PASSIVE_UPGRADE_COSTS,
   BASE_PASSIVE_SKILLS,
+  ENEMY_BASE_PASSIVE_SKILLS,
+  getEnemyBasePassiveStats,
   PILOT_STATS,
   PARAGON_TRACKS,
 } from '../../src/data/gameData.js';
@@ -26,6 +29,7 @@ import {
   getBaseSkillUpgradeCost,
   unlockBaseSkillWithGold,
   upgradeBaseSkillLevel,
+  isDemonModeUnlocked,
 } from '../../src/engine/storage.js';
 import { BattleEngine } from '../../src/engine/battle.js';
 import { buildBasePreviewData } from '../../src/ui/mechaPreviewModal.js';
@@ -313,4 +317,120 @@ test('hangar UI wires base fortress panel, info modals, upgrade controls, and pr
   assert.equal(preview.title, '天穹要塞王');
   assert.equal(preview.statusText, '10 級');
   assert.equal(buildBasePreviewData({ spriteUrl: '' }), null);
+});
+
+test('Demon Stage 1 strictly exceeds Normal Stage 8 in difficulty, enemy base defense/passives, and rewardGold, with monotonic Demon 1-6 scaling', () => {
+  const n8 = STAGES[STAGES.length - 1];
+  const d1 = DEMON_STAGES[0];
+  const skillSum = (st) => Object.values(st.enemyBaseSkills || {}).reduce((a, b) => a + b, 0);
+
+  assert.equal(ENEMY_BASE_PASSIVE_SKILLS.length, 3);
+  assert.ok(d1.enemyBaseHp > n8.enemyBaseHp, 'Demon 1 enemyBaseHp must strictly exceed Normal 8');
+  assert.ok(d1.enemyStatScale > n8.enemyStatScale, 'Demon 1 enemyStatScale must strictly exceed Normal 8');
+  assert.ok(d1.enemyBaseDef > n8.enemyBaseDef, 'Demon 1 enemyBaseDef must strictly exceed Normal 8');
+  assert.ok(d1.enemyBaseGuardChance > n8.enemyBaseGuardChance, 'Demon 1 enemyBaseGuardChance must strictly exceed Normal 8');
+  assert.ok(skillSum(d1) > skillSum(n8), 'Demon 1 enemy base passive skill total level must exceed Normal 8');
+  assert.ok(d1.rewardGold > n8.rewardGold, 'Demon 1 rewardGold must strictly exceed Normal 8');
+  assert.ok(d1.enemyUltCooldown < n8.enemyUltCooldown, 'Demon 1 cannon cooldown must be tighter than Normal 8');
+
+  // Strict monotonic scaling across Normal 1->8 and Demon 1->6
+  for (let i = 1; i < STAGES.length; i++) {
+    assert.ok(STAGES[i].enemyBaseDef > STAGES[i - 1].enemyBaseDef, `Stage ${STAGES[i].id} enemyBaseDef must increase`);
+    assert.ok(STAGES[i].enemyBaseGuardChance > STAGES[i - 1].enemyBaseGuardChance, `Stage ${STAGES[i].id} guardChance must increase`);
+    assert.ok(STAGES[i].rewardGold > STAGES[i - 1].rewardGold, `Stage ${STAGES[i].id} rewardGold must increase`);
+  }
+  for (let i = 1; i < DEMON_STAGES.length; i++) {
+    assert.ok(DEMON_STAGES[i].enemyBaseHp > DEMON_STAGES[i - 1].enemyBaseHp, `Demon ${i + 1} enemyBaseHp must strictly increase`);
+    assert.ok(DEMON_STAGES[i].enemyStatScale > DEMON_STAGES[i - 1].enemyStatScale, `Demon ${i + 1} enemyStatScale must strictly increase`);
+    assert.ok(DEMON_STAGES[i].enemyBaseDef > DEMON_STAGES[i - 1].enemyBaseDef, `Demon ${i + 1} enemyBaseDef must strictly increase`);
+    assert.ok(DEMON_STAGES[i].enemyBaseGuardChance > DEMON_STAGES[i - 1].enemyBaseGuardChance, `Demon ${i + 1} guardChance must strictly increase`);
+    assert.ok(DEMON_STAGES[i].rewardGold > DEMON_STAGES[i - 1].rewardGold, `Demon ${i + 1} rewardGold must strictly increase`);
+  }
+
+  // Demon unlock gate requires Normal Stage 8 clear (or existing legacy Demon stars)
+  const fresh = createDefaultSave();
+  fresh.stageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 3 };
+  assert.equal(isDemonModeUnlocked(fresh), false, 'Clearing only up to Stage 7 must not unlock Demon mode');
+  fresh.stageStars[8] = 1;
+  assert.equal(isDemonModeUnlocked(fresh), true, 'Clearing Stage 8 must unlock Demon mode');
+
+  const legacy = createDefaultSave();
+  legacy.demonStageStars = { 1: 1 };
+  assert.equal(isDemonModeUnlocked(legacy), true, 'Legacy save with existing Demon stars must stay unlocked');
+});
+
+test('enemy base applies independent defense/guard with 20% floor, armorPen, and fires probabilistic passive skills with anti-stall locks', () => {
+  // 1. Defense + guard roll + 20% minimum floor on Normal Stage 8 (def=24, guard=0.34)
+  const save = createDefaultSave();
+  const eng = new BattleEngine(STAGES[7], save, createStubRenderer(), createStubCallbacks().callbacks);
+  eng.running = true;
+  eng.enemyBaseSkillConfigs = []; // isolate defense first
+
+  eng.enemyBaseDefenseRng = () => 0.0; // guard success
+  const hpBeforeGuard = eng.enemyBaseHp;
+  eng.damageEnemyBase(100, false);
+  const dmgGuard = hpBeforeGuard - eng.enemyBaseHp;
+  assert.equal(dmgGuard, 76, 'Stage 8 enemy base guard success must subtract full defense (100 - 24 = 76)');
+  assert.ok(eng.enemyBaseBlockFlash > 0);
+
+  eng.enemyBaseDefenseRng = () => 0.99; // guard failure (40% defense -> 10)
+  const hpBeforeFail = eng.enemyBaseHp;
+  eng.damageEnemyBase(100, false);
+  const dmgFail = hpBeforeFail - eng.enemyBaseHp;
+  assert.ok(dmgFail > dmgGuard, 'Enemy base guard failure must take more damage than guard success');
+
+  // Minimum 20% damage floor check
+  eng.enemyBaseDefenseRng = () => 0.0;
+  const hpBeforeFloor = eng.enemyBaseHp;
+  eng.damageEnemyBase(20, false);
+  assert.equal(hpBeforeFloor - eng.enemyBaseHp, 4, 'Enemy base defense must keep 20% minimum damage floor');
+
+  // 2. Passive skills: pulse knocks back front allies, global 2.0s buffer blocks instant chain-procs
+  const pulseEng = new BattleEngine(STAGES[1], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
+  pulseEng.running = true;
+  pulseEng.enemyBaseDefenseRng = () => 0.01;
+  const frontAlly = pulseEng.spawnAlly(pulseEng.cards[0]);
+  frontAlly.x = 760;
+  pulseEng.damageEnemyBase(40, false);
+  assert.equal(pulseEng.enemyBasePassiveTriggers, 1);
+  assert.ok(frontAlly.kbTimer > 0, 'Enemy base pulse passive must knock back front ally');
+  assert.ok(pulseEng.enemyBasePassiveGlobalCd > 0, 'Enemy base passive must trigger 2s global buffer cooldown');
+
+  // Immediate follow-up hit during global buffer must not trigger another passive
+  pulseEng.damageEnemyBase(40, false);
+  assert.equal(pulseEng.enemyBasePassiveTriggers, 1);
+
+  // 3. Barrier passive + anti-stall locks (no re-stacking while shield > 0, and skipped while Demon Boss lives)
+  const d1Eng = new BattleEngine(DEMON_STAGES[0], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
+  d1Eng.running = true;
+  d1Eng.enemyBaseDefenseRng = () => 0.01;
+  d1Eng.enemyBaseSkillConfigs = [getEnemyBasePassiveStats('barrier', 3, DEMON_STAGES[0])];
+
+  // With Demon Boss alive -> barrier must NOT trigger
+  const boss = d1Eng.spawnEnemy('runner', DEMON_STAGES[0].bossScaleBoost, true);
+  assert.ok(boss && boss.isBoss);
+  d1Eng.damageEnemyBase(100, false);
+  assert.equal(d1Eng.enemyBaseShieldHp, 0, 'Enemy barrier passive must be paused while Demon Boss barrier is active');
+
+  // Clear Demon Boss -> barrier triggers and absorbs subsequent damage
+  boss.hp = 0;
+  d1Eng.enemies = [];
+  d1Eng.enemyBasePassiveGlobalCd = 0;
+  d1Eng.damageEnemyBase(100, false);
+  assert.ok(d1Eng.enemyBaseShieldHp > 0, 'Enemy barrier passive must create shield once Demon Boss is cleared');
+  const shieldBefore = d1Eng.enemyBaseShieldHp;
+  d1Eng.damageEnemyBase(300, false);
+  assert.ok(d1Eng.enemyBaseShieldHp < shieldBefore, 'Enemy barrier shield must absorb subsequent siege hit');
+
+  // 4. Thunder passive damages & shocks front allies
+  const thunderEng = new BattleEngine(STAGES[5], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
+  thunderEng.running = true;
+  thunderEng.enemyBaseDefenseRng = () => 0.01;
+  thunderEng.enemyBaseSkillConfigs = [getEnemyBasePassiveStats('thunder', 2, STAGES[5])];
+  const striker = thunderEng.spawnAlly(thunderEng.cards[0]);
+  striker.x = 720;
+  const allyHpBefore = striker.hp;
+  thunderEng.damageEnemyBase(40, false);
+  assert.ok(striker.hp < allyHpBefore, 'Enemy thunder passive must damage front attacking ally');
+  assert.ok(striker.shockTimer > 0, 'Enemy thunder passive must apply shockTimer to front ally');
 });

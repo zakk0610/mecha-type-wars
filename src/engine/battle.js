@@ -16,6 +16,8 @@ import {
   COMBINE_STD_INTERVAL,
   ENEMY_BURN_TRUE_SCALE,
   BASE_PASSIVE_SKILLS,
+  ENEMY_BASE_PASSIVE_SKILLS,
+  getEnemyBasePassiveStats,
   BASE_TURRETS,
   AIR_CANNON_DODGE_RATES,
   ENEMY_TYPES,
@@ -85,6 +87,9 @@ const GLOBAL_TIMER_KEYS = [
   'overflowTriggerCd',
   'cappedBarrageCd',
   'enemyBaseHitFlash',
+  'enemyBaseBlockFlash',
+  'enemyBasePassiveFlash',
+  'enemyBasePassiveGlobalCd',
   'playerBaseHitFlash',
   'playerBaseBlockFlash',
   'playerBasePassiveFlash',
@@ -337,6 +342,23 @@ export class BattleEngine {
     this.basePassiveTriggers = 0;
     this.enemyBaseMaxHp = stage.enemyBaseHp;
     this.enemyBaseHp = stage.enemyBaseHp;
+    this.enemyBaseDef = Math.max(0, Number(stage.enemyBaseDef) || 0);
+    this.enemyBaseGuardChance = Math.max(0.05, Math.min(0.65, Number(stage.enemyBaseGuardChance) || 0.12));
+    this.enemyBaseShieldHp = 0;
+    this.enemyBaseMaxShieldHp = Math.round(this.enemyBaseMaxHp * (stage.isDemon ? 0.08 : 0.12));
+    this.enemyBaseBlockFlash = 0;
+    this.enemyBasePassiveFlash = 0;
+    this.enemyBasePassiveGlobalCd = 0;
+    this.enemyBaseDefenseRng = Math.random;
+    const rawEnemySkills = stage.enemyBaseSkills && typeof stage.enemyBaseSkills === 'object'
+      ? stage.enemyBaseSkills
+      : {};
+    this.enemyBaseSkillConfigs = ENEMY_BASE_PASSIVE_SKILLS
+      .filter((s) => (Number(rawEnemySkills[s.id]) || 0) > 0)
+      .map((s) => getEnemyBasePassiveStats(s, rawEnemySkills[s.id], stage))
+      .filter(Boolean);
+    this.enemyBaseSkillCds = { pulse: 0, barrier: 0, thunder: 0 };
+    this.enemyBasePassiveTriggers = 0;
     this.enemyBaseHitFlash = 0;
     this.playerBaseHitFlash = 0;
     this.emergencyWaveUsed = false;
@@ -2684,7 +2706,9 @@ export class BattleEngine {
     sound.enemyCannon(normalDef.id, false);
     this.triggerShake(normalDef.id === 'gale' ? 12 : 16, 0.42);
 
-    const baseDmg = Math.round((65 + this.stageTier * 35) * (this.isDemon ? 1.75 : 1));
+    const baseDmg = this.isDemon
+      ? Math.round(370 + (this.stageTier - 1) * 42)
+      : Math.round(65 + this.stageTier * 35);
     if (normalDef.id === 'lava') {
       // Stage 2 Canyon: 4 high-arc volcanic meteors + 3 molten fire zones + burn
       const landingXs = [760, 580, 400, 220];
@@ -2706,8 +2730,14 @@ export class BattleEngine {
       });
       const burnSec = normalDef.burnDuration || 4.0;
       const zoneSec = normalDef.fireZoneDuration || 4.0;
-      const zoneDps = Math.max(6, Math.round((10 + this.stageTier * 5) * (this.isDemon ? 1.45 : 1) * (1 - this.ultDmgReduce)));
-      const burnDps = Math.max(6, Math.round((12 + this.stageTier * 5) * (this.isDemon ? 1.45 : 1) * (1 - this.ultDmgReduce)));
+      const zoneDps = Math.max(
+        6,
+        Math.round((this.isDemon ? 54 + (this.stageTier - 1) * 6 : 10 + this.stageTier * 5) * (1 - this.ultDmgReduce))
+      );
+      const burnDps = Math.max(
+        6,
+        Math.round((this.isDemon ? 54 + (this.stageTier - 1) * 6 : 12 + this.stageTier * 5) * (1 - this.ultDmgReduce))
+      );
       for (const zx of [740, 520, 300]) {
         pushCapped(this.enemyFireZones, {
           x: zx,
@@ -2871,7 +2901,10 @@ export class BattleEngine {
       });
       const burnSec = normalDef.burnDuration || 3.5;
       const shockSec = normalDef.shockDuration || 2.4;
-      const burnDps = Math.max(8, Math.round((12 + this.stageTier * 5) * (this.isDemon ? 1.25 : 1) * (1 - this.ultDmgReduce)));
+      const burnDps = Math.max(
+        8,
+        Math.round((this.isDemon ? 54 + (this.stageTier - 1) * 6 : 12 + this.stageTier * 5) * (1 - this.ultDmgReduce))
+      );
       for (const px of lanterns) {
         this.spawnExplosion(px, gy - 46, '#dc2626', 5);
         this.spawnExplosion(px, gy - 54, '#facc15', 4);
@@ -4517,6 +4550,13 @@ export class BattleEngine {
       for (const skillId of Object.keys(this.baseSkillCds)) {
         if (this.baseSkillCds[skillId] > 0) {
           this.baseSkillCds[skillId] = Math.max(0, this.baseSkillCds[skillId] - dt);
+        }
+      }
+    }
+    if (this.enemyBaseSkillCds) {
+      for (const skillId of Object.keys(this.enemyBaseSkillCds)) {
+        if (this.enemyBaseSkillCds[skillId] > 0) {
+          this.enemyBaseSkillCds[skillId] = Math.max(0, this.enemyBaseSkillCds[skillId] - dt);
         }
       }
     }
@@ -7942,6 +7982,82 @@ export class BattleEngine {
     return res;
   }
 
+  triggerEnemyBasePassive() {
+    if (!this.enemyBaseSkillConfigs || this.enemyBaseSkillConfigs.length === 0) return null;
+    if (this.enemyBaseHp <= 0 || (this.enemyBasePassiveGlobalCd || 0) > 0) return null;
+    const gy = this.renderer?.groundY || 320;
+    const bossBarrierActive = this.isDemon && this.enemies.some((e) => e.isBoss && e.hp > 0);
+
+    for (let i = 0; i < this.enemyBaseSkillConfigs.length; i++) {
+      const cfg = this.enemyBaseSkillConfigs[i];
+      if ((this.enemyBaseSkillCds?.[cfg.id] || 0) > 0) continue;
+      // Anti-stall lock: never re-stack enemy barrier while shield is up or while Demon Boss barrier is active
+      if (cfg.id === 'barrier' && ((this.enemyBaseShieldHp || 0) > 0 || bossBarrierActive)) continue;
+      if (this.enemyBaseDefenseRng() >= cfg.procChance) continue;
+
+      this.enemyBaseSkillCds[cfg.id] = cfg.cooldown;
+      this.enemyBasePassiveGlobalCd = 2.0;
+      this.enemyBasePassiveFlash = 0.32;
+      this.enemyBasePassiveTriggers += 1;
+
+      if (cfg.id === 'pulse') {
+        const minX = cfg.minAllyX || 680;
+        for (const a of this.allies) {
+          if (a.hp > 0 && a.x >= minX) {
+            this.applyKnockback(a, 'ally', cfg.pushPower || 0.75);
+          }
+        }
+        this.spawnShockwave(908, gy - 54, '#c084fc', 130);
+        this.spawnText(845, gy - 128, '🌊 魔震脈衝！', '#c084fc', 18);
+        sound.knockback();
+        return 'pulse';
+      }
+
+      if (cfg.id === 'barrier') {
+        const shieldCap = Math.round(this.enemyBaseMaxHp * (cfg.maxShieldRatio || (this.isDemon ? 0.08 : 0.12)));
+        const shieldGain = Math.round(this.enemyBaseMaxHp * (cfg.shieldRatio || 0.05));
+        this.enemyBaseMaxShieldHp = Math.max(this.enemyBaseMaxShieldHp || 0, shieldCap);
+        this.enemyBaseShieldHp = Math.min(shieldCap, (this.enemyBaseShieldHp || 0) + shieldGain);
+        this.spawnShockwave(924, gy - 60, '#e879f9', 108);
+        this.spawnText(845, gy - 128, '🛡️ 魔盾結界！', '#e879f9', 18);
+        sound.summon(true);
+        return 'barrier';
+      }
+
+      if (cfg.id === 'thunder') {
+        const minX = cfg.minAllyX || 600;
+        const maxTargets = cfg.maxTargets || 3;
+        const targets = this.allies
+          .filter((a) => a.hp > 0 && a.x >= minX)
+          .sort((a, b) => b.x - a.x)
+          .slice(0, maxTargets);
+        const originX = 918;
+        const originY = gy - 72;
+        for (const a of targets) {
+          const ty = a.flying ? gy - (a.flyHeight || 115) : gy - 34;
+          if (this.chainArcs.length < MAX_CHAIN_ARCS) {
+            this.chainArcs.push({
+              x1: originX,
+              y1: originY,
+              x2: a.x,
+              y2: ty,
+              color: '#f43f5e',
+              life: 0.26,
+              maxLife: 0.26,
+            });
+          }
+          a.shockTimer = Math.max(a.shockTimer || 0, cfg.shockSec || 1.4);
+          this.damageAlly(a, cfg.dmg || 26);
+        }
+        this.spawnShockwave(908, gy - 64, '#f43f5e', 110);
+        this.spawnText(845, gy - 128, '⚡ 魔雷反擊！', '#f43f5e', 18);
+        sound.overdrive();
+        return 'thunder';
+      }
+    }
+    return null;
+  }
+
   damageEnemyBase(dmg, showNumber = false) {
     if (this.enemyBaseHp <= 0) return;
     let effDmg = dmg;
@@ -7952,11 +8068,29 @@ export class BattleEngine {
       }
       effDmg = Math.min(effDmg, Math.max(80, Math.round(this.enemyBaseMaxHp * 0.03)));
     }
-    this.enemyBaseHp = Math.max(0, this.enemyBaseHp - effDmg);
+
+    const defRes = resolveMechaDefenseDamage({
+      rawDmg: effDmg,
+      defense: this.enemyBaseDef || 0,
+      guardChance: this.enemyBaseGuardChance ?? 0.12,
+      pctReduce: 0,
+      shieldHp: this.enemyBaseShieldHp || 0,
+      armorPierce: this.armorPen || 0,
+      roll: this.enemyBaseDefenseRng(),
+    });
+    this.enemyBaseShieldHp = defRes.remainingShieldHp;
+    this.enemyBaseHp = Math.max(0, this.enemyBaseHp - defRes.hpDmg);
     this.enemyBaseHitFlash = 0.11;
+    if (defRes.guardSuccess && (this.enemyBaseDef || 0) > 0) {
+      this.enemyBaseBlockFlash = 0.22;
+    }
 
     if (showNumber) {
-      this.spawnText(935, (this.renderer?.groundY || 320) - 96, `-${effDmg}`, '#38bdf8', 14);
+      this.spawnText(935, (this.renderer?.groundY || 320) - 96, `-${defRes.hpDmg}`, '#38bdf8', 14);
+    }
+
+    if (this.enemyBaseHp > 0) {
+      this.triggerEnemyBasePassive();
     }
 
     if (!this.bossSpawned && this.stage.bossTriggerRatio > 0 && this.enemyBaseHp / this.enemyBaseMaxHp <= this.stage.bossTriggerRatio) {
@@ -8415,6 +8549,7 @@ export class BattleEngine {
       playerBaseShieldHp: Math.ceil(this.playerBaseShieldHp || 0),
       enemyBaseHp: Math.ceil(this.enemyBaseHp),
       enemyBaseMaxHp: this.enemyBaseMaxHp,
+      enemyBaseShieldHp: Math.ceil(this.enemyBaseShieldHp || 0),
       combo: this.combo,
       kills: this.kills,
       hits: this.hits,

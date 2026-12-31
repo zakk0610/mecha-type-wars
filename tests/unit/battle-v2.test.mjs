@@ -859,9 +859,12 @@ test('Demon-King stages enforce hex shields, burst cap, shock/flame affixes, bos
   assert.ok(d5.enemies.length > enemiesBeforeEnrage, 'Phase 2 Enrage must summon rally escorts');
 
   // Demon Fortress Boss Barrier reduces direct siege damage by 70% while boss is alive
+  const savedEnemyDef = d5.enemyBaseDef;
+  d5.enemyBaseDef = 0;
   const baseBefore = d5.enemyBaseHp;
   d5.damageEnemyBase(1000, false);
   assert.equal(baseBefore - d5.enemyBaseHp, 300, 'Demon Fortress barrier must cut damage to 30% while Demon Boss lives');
+  d5.enemyBaseDef = savedEnemyDef;
 
   // Demon attack VFX: boss -> demon_breath, artillery -> demon_meteor -> enemyFireZones, ufo -> demon_plasma_ring, tank -> magma_fissure, runner -> demon_claw
   const shieldCard = d5.cards.find((c) => c.def.id === 'shield');

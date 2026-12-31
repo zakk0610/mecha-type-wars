@@ -2243,6 +2243,41 @@ export class BattleRenderer {
       ctx.fill();
     }
 
+    // Active dark-magic barrier dome from enemy base passive skill (zero shadowBlur)
+    if ((state.enemyBaseShieldHp || 0) > 0) {
+      const shieldPulse = 0.72 + Math.sin((state.time || 0) * 6) * 0.14;
+      ctx.strokeStyle = `rgba(232, 121, 249, ${shieldPulse.toFixed(2)})`;
+      ctx.fillStyle = 'rgba(192, 38, 211, 0.14)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(2, -size * 0.42, size * 0.48, Math.PI * 0.55, Math.PI * 1.65);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(6, -size * 0.42, size * 0.46, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Guard block flash arc on enemy base defense block success
+    if ((state.enemyBaseBlockFlash || 0) > 0) {
+      const alpha = Math.min(1, state.enemyBaseBlockFlash / 0.22);
+      ctx.strokeStyle = `rgba(240, 171, 252, ${(alpha * 0.92).toFixed(2)})`;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(-8, -size * 0.44, size * 0.46, Math.PI * 0.58, Math.PI * 1.42);
+      ctx.stroke();
+    }
+
+    // Passive skill activation pulse ring
+    if ((state.enemyBasePassiveFlash || 0) > 0) {
+      const pAlpha = Math.min(1, state.enemyBasePassiveFlash / 0.32);
+      const expand = (1 - pAlpha) * 24;
+      ctx.strokeStyle = `rgba(244, 63, 94, ${(pAlpha * 0.85).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(4, -size * 0.44, size * 0.44 + expand, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Left-mounted Enemy Fortress Cannon Turret (9 stage-themed silhouettes!)
     const enemyCannon = (state.enemyUltWindup > 0 ? state.enemyUltDef : state.enemyCannonDef) || {
       id: 'gale',
@@ -2283,6 +2318,18 @@ export class BattleRenderer {
 
     const barW = Math.max(76, Math.min(104, Math.round(78 + (size - 150) * 0.28)));
     this.drawHpBar(ctx, 8, -size - 6, barW, 11, state.enemyBaseHp, state.enemyBaseMaxHp, state.isDemon ? '#c026d3' : '#ef4444');
+    if ((state.enemyBaseShieldHp || 0) > 0) {
+      const shieldMax = Math.max(1, state.enemyBaseMaxShieldHp || Math.round((state.enemyBaseMaxHp || 1350) * (state.isDemon ? 0.08 : 0.12)));
+      const sRatio = Math.max(0, Math.min(1, state.enemyBaseShieldHp / shieldMax));
+      const sx = 8 - barW / 2;
+      const sy = -size - 12;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+      this.roundRect(ctx, sx, sy, barW, 4.5, 2);
+      ctx.fill();
+      ctx.fillStyle = '#e879f9';
+      this.roundRect(ctx, sx + 1, sy + 0.75, Math.max(3, (barW - 2) * sRatio), 3, 1.5);
+      ctx.fill();
+    }
     if (state.enemyUltWindup > 0 || (state.enemyUltCharge > 0 && state.enemyUltCooldown > 0)) {
       const ratio = state.enemyUltWindup > 0
         ? 1
