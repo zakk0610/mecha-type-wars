@@ -254,10 +254,12 @@ export function buildPrompt(display, rawKeys, mode, speakText, wordLabel = '') {
   };
 }
 
+export const DEFAULT_RECENT_PROMPT_HISTORY = 60;
+
 /**
  * Appends a prompt's unique key into a rolling recent-history array (oldest -> newest).
  */
-export function recordRecentPromptKey(recentList, prompt, maxLen = 12) {
+export function recordRecentPromptKey(recentList, prompt, maxLen = DEFAULT_RECENT_PROMPT_HISTORY) {
   if (!Array.isArray(recentList) || !prompt) return;
   const key = prompt.promptKey || prompt.display;
   if (!key) return;
@@ -269,6 +271,17 @@ export function recordRecentPromptKey(recentList, prompt, maxLen = 12) {
 
 function getCandidateKey(item) {
   return item.w ? `${item.w}:${item.k}` : String(item.k || item.d);
+}
+
+function extractRawKeysFromPromptKey(promptKey) {
+  const s = String(promptKey || '');
+  const idx = s.indexOf(':');
+  return idx >= 0 ? s.slice(idx + 1) : s;
+}
+
+export function normalizeStageTheme(stageTheme) {
+  if (!stageTheme) return '';
+  return String(stageTheme).replace(/^demon_/, '');
 }
 
 function toEnItem(w) {
@@ -395,7 +408,7 @@ function getTierPool(lang, tier, difficulty, weight, isBoss) {
   return EN_TIER_POOLS[5];
 }
 
-function scoreCandidateWeight(item, lang, keyStats, focusZoneCodes, stageTheme, hardCoolSet, softCoolSet) {
+function scoreCandidateWeight(item, lang, keyStats, focusZoneCodes, stageTheme, hardCoolSet, softCoolWeights) {
   let weight = 1;
 
   if (keyStats || focusZoneCodes) {
@@ -433,36 +446,36 @@ function scoreCandidateWeight(item, lang, keyStats, focusZoneCodes, stageTheme, 
     }
   }
 
-  // Stage-theme boost: softly favor words matching the battlefield biome
+  // Stage-theme boost: gently favor words matching the battlefield biome without causing loops
   if (stageTheme && Array.isArray(item.tags) && item.tags.includes(stageTheme)) {
-    weight *= 1.65;
+    weight *= 1.35;
   }
 
-  // Anti-repeat cooldown damping
+  // Anti-repeat cooldown damping (smooth shuffle-bag decay)
   const itemKey = getCandidateKey(item);
   if (hardCoolSet && hardCoolSet.has(itemKey)) {
-    weight *= 0.04;
-  } else if (softCoolSet && softCoolSet.has(itemKey)) {
-    weight *= 0.15;
+    weight *= 0.03;
+  } else if (softCoolWeights && softCoolWeights.has(itemKey)) {
+    weight *= softCoolWeights.get(itemKey);
   }
 
   return weight;
 }
 
-function pickWeightedItem(candidates, lang, keyStats, focusZoneCodes, stageTheme, hardCoolSet, softCoolSet) {
+function pickWeightedItem(candidates, lang, keyStats, focusZoneCodes, stageTheme, hardCoolSet, softCoolWeights) {
   if (candidates.length <= 1) return candidates[0];
   const needsWeighting = Boolean(
     keyStats ||
     focusZoneCodes ||
     stageTheme ||
     (hardCoolSet && hardCoolSet.size > 0) ||
-    (softCoolSet && softCoolSet.size > 0)
+    (softCoolWeights && softCoolWeights.size > 0)
   );
   if (!needsWeighting) {
     return candidates[Math.floor(Math.random() * candidates.length)];
   }
   const weights = candidates.map((it) =>
-    Math.max(0.02, scoreCandidateWeight(it, lang, keyStats, focusZoneCodes, stageTheme, hardCoolSet, softCoolSet))
+    Math.max(0.02, scoreCandidateWeight(it, lang, keyStats, focusZoneCodes, stageTheme, hardCoolSet, softCoolWeights))
   );
   const total = weights.reduce((a, b) => a + b, 0);
   let r = Math.random() * total;
@@ -570,7 +583,7 @@ export function generateUniquePrompt(lang, difficulty, weight, usedFirstCodes, i
   const keyStats = options?.keyStats || null;
   const zone = options?.zone || 'all';
   const stageTier = Math.max(1, Number(options?.stageTier) || 1);
-  const stageTheme = options?.stageTheme || '';
+  const stageTheme = normalizeStageTheme(options?.stageTheme || '');
   const recentKeys = Array.isArray(options?.recentKeys) ? options.recentKeys : [];
 
   let weakEntries = null;
@@ -598,18 +611,50 @@ export function generateUniquePrompt(lang, difficulty, weight, usedFirstCodes, i
 
   const nonColliding = valid.length > 0 ? valid : pool;
 
-  // 2. Apply hard cooldown on the most recent 4 prompts (graceful fallback if pool is tiny)
-  const hardCoolSet = recentKeys.length > 0 ? new Set(recentKeys.slice(-4)) : null;
-  const softCoolSet = recentKeys.length > 4 ? new Set(recentKeys.slice(-12, -4)) : null;
-  const freshCandidates = hardCoolSet
-    ? nonColliding.filter((item) => !hardCoolSet.has(getCandidateKey(item)))
-    : nonColliding;
+  // 2. Dynamic pool-proportional hard cooldown + smooth soft-cooldown decay (shuffle-bag feel)
+  let hardCoolSet = null;
+  let softCoolWeights = null;
+  let candidates = nonColliding;
 
-  const candidates = freshCandidates.length > 0 ? freshCandidates : nonColliding;
+  if (recentKeys.length > 0) {
+    const maxHard = nonColliding.length <= 40
+      ? Math.floor(nonColliding.length * 0.55)
+      : Math.min(36, Math.floor(nonColliding.length * 0.65));
+    const hardWindow = Math.min(recentKeys.length, Math.max(4, maxHard));
+    const hardSlice = recentKeys.slice(-hardWindow);
+    hardCoolSet = new Set(hardSlice);
+
+    // Build recency-decayed weights for older entries beyond hardWindow (up to 60 prompts ago)
+    const softEnd = recentKeys.length - hardWindow;
+    if (softEnd > 0) {
+      softCoolWeights = new Map();
+      for (let i = 0; i < softEnd; i++) {
+        // Older entries (i=0) recover toward 0.30; entries just outside hardWindow stay heavily damped (0.08)
+        const freshness = softEnd > 1 ? 1 - i / (softEnd - 1) : 0;
+        const mult = 0.08 + freshness * 0.22;
+        softCoolWeights.set(recentKeys[i], mult);
+      }
+    }
+
+    const freshCandidates = nonColliding.filter((item) => !hardCoolSet.has(getCandidateKey(item)));
+    if (freshCandidates.length > 0) {
+      // Secondary guard: also avoid repeating exact same keystroke sequence (homophones) within recent draws
+      const rawWindow = Math.min(12, hardSlice.length);
+      const recentRawKeys = new Set(hardSlice.slice(-rawWindow).map(extractRawKeysFromPromptKey));
+      const distinctKeyCandidates = freshCandidates.filter((item) => !recentRawKeys.has(item.k));
+      candidates = distinctKeyCandidates.length > 0 ? distinctKeyCandidates : freshCandidates;
+    } else {
+      // Tiny pool fallback: at least block the most recent 4 entries if possible
+      const fallbackHard = new Set(recentKeys.slice(-4));
+      const fallbackFresh = nonColliding.filter((item) => !fallbackHard.has(getCandidateKey(item)));
+      candidates = fallbackFresh.length > 0 ? fallbackFresh : nonColliding;
+    }
+  }
+
   const focusCodes = weakEntries
     ? new Set(weakEntries.slice(0, 8).map((x) => x.code))
     : null;
-  const chosen = pickWeightedItem(candidates, lang, keyStats, focusCodes, stageTheme, hardCoolSet, softCoolSet);
+  const chosen = pickWeightedItem(candidates, lang, keyStats, focusCodes, stageTheme, hardCoolSet, softCoolWeights);
   return buildPrompt(chosen.d, chosen.k, lang, chosen.s, chosen.w || '');
 }
 

@@ -75,6 +75,8 @@ import {
   ALL_ZH_CODES,
   ALL_EN_CODES,
   WORD_BANKS_FOR_TEST,
+  DEFAULT_RECENT_PROMPT_HISTORY,
+  normalizeStageTheme,
   getZoneCodes,
   getKeyMasteryTier,
   getKeyboardMasterySummary,
@@ -223,7 +225,10 @@ test('recentKeys cooldown prevents back-to-back repeats and stageTheme boosts ma
     assert.ok(recent.length <= 12);
   }
 
-  // Theme affinity check on 'port'
+  // Theme affinity check on 'port' (also verify demon_* normalization)
+  assert.equal(normalizeStageTheme('demon_port'), 'port');
+  assert.equal(normalizeStageTheme('shrine'), 'shrine');
+
   const portSet = new Set(
     WORD_BANKS_FOR_TEST.ZH_BOSS_WORDS
       .filter((x) => Array.isArray(x.tags) && x.tags.includes('port'))
@@ -231,11 +236,116 @@ test('recentKeys cooldown prevents back-to-back repeats and stageTheme boosts ma
   );
   let themedHits = 0;
   let plainHits = 0;
-  for (let i = 0; i < 400; i++) {
-    const pt = generateUniquePrompt('zh', 'word', 3, new Set(), false, { stageTier: 1, stageTheme: 'port' });
+  for (let i = 0; i < 600; i++) {
+    const pt = generateUniquePrompt('zh', 'word', 3, new Set(), false, { stageTier: 1, stageTheme: 'demon_port' });
     if (portSet.has(pt.promptKey)) themedHits += 1;
     const pp = generateUniquePrompt('zh', 'word', 3, new Set(), false, { stageTier: 1 });
     if (portSet.has(pp.promptKey)) plainHits += 1;
   }
   assert.ok(themedHits > plainHits, `Expected port theme affinity (${themedHits}) > plain (${plainHits})`);
+});
+
+test('expanded word banks reach 1,000+ ZH and 1,400+ EN unique words across all 8 stage themes with zero cross-tier duplicates', () => {
+  const { ZH_COMBO, ZH_WORDS_3, ZH_BOSS_WORDS, ZH_ELITE_WORDS, EN_SHORT, EN_MEDIUM, EN_BOSS, EN_ELITE, STAGE_THEMES, EN_WORD_TAGS } = WORD_BANKS_FOR_TEST;
+
+  assert.equal(STAGE_THEMES.length, 8);
+  const allZh = [...ZH_COMBO, ...ZH_WORDS_3, ...ZH_BOSS_WORDS, ...ZH_ELITE_WORDS];
+  const allEn = [...EN_SHORT, ...EN_MEDIUM, ...EN_BOSS, ...EN_ELITE];
+
+  assert.ok(allZh.length >= 1000, `Expected >= 1000 ZH multi-key prompts, got ${allZh.length}`);
+  assert.ok(allEn.length >= 1400, `Expected >= 1400 EN multi-key prompts, got ${allEn.length}`);
+  assert.ok(EN_SHORT.filter((w) => w.length === 2).length >= 28, 'Starter 2-letter English pool should have >= 28 words');
+
+  // Zero cross-tier duplicates
+  const zhWordsSeen = new Set();
+  for (const item of allZh) {
+    assert.equal(zhWordsSeen.has(item.w), false, `Duplicate ZH word "${item.w}" across tiers`);
+    zhWordsSeen.add(item.w);
+    for (const ch of item.k) {
+      assert.ok(ZH_TO_CODE[ch], `Invalid Bopomofo "${ch}" in "${item.d}"`);
+    }
+  }
+  const enWordsSeen = new Set();
+  for (const w of allEn) {
+    assert.equal(enWordsSeen.has(w), false, `Duplicate EN word "${w}" across tiers`);
+    enWordsSeen.add(w);
+    assert.equal(/^[A-Z]+$/.test(w), true, `Non-alpha EN word "${w}"`);
+    assert.equal(/^(BOSS|OVERDRIVE|EXP|HP|ATK|DEF)$/.test(w), false, `Forbidden jargon in EN bank: ${w}`);
+  }
+
+  // Every EN_WORD_TAGS key maps to a real word in EN banks
+  for (const taggedWord of Object.keys(EN_WORD_TAGS)) {
+    assert.ok(enWordsSeen.has(taggedWord), `Orphan EN_WORD_TAGS entry: ${taggedWord}`);
+  }
+
+  // Rich coverage for all 8 stage themes
+  for (const theme of STAGE_THEMES) {
+    const zhCount = allZh.filter((it) => Array.isArray(it.tags) && it.tags.includes(theme)).length;
+    const enCount = allEn.filter((w) => Array.isArray(EN_WORD_TAGS[w]) && EN_WORD_TAGS[w].includes(theme)).length;
+    assert.ok(zhCount >= 50, `Expected >= 50 ZH words for theme "${theme}", got ${zhCount}`);
+    assert.ok(enCount >= 50, `Expected >= 50 EN words for theme "${theme}", got ${enCount}`);
+  }
+});
+
+test('dynamic pool-proportional anti-repeat cooldown prevents short-window repeats across single-key and word tiers', () => {
+  assert.ok(DEFAULT_RECENT_PROMPT_HISTORY >= 50, 'Default recent prompt memory should retain at least 50 draws');
+
+  // 1. Multi-key ZH word bank: zero repeats across 36 consecutive draws
+  const zhRecent = [];
+  for (let i = 0; i < 36; i++) {
+    const p = generateUniquePrompt('zh', 'word', 2, new Set(), false, {
+      stageTier: 1,
+      stageTheme: 'meadow',
+      recentKeys: zhRecent,
+    });
+    assert.equal(zhRecent.includes(p.promptKey), false, `ZH word "${p.promptKey}" repeated within 36 draws (i=${i})`);
+    recordRecentPromptKey(zhRecent, p);
+  }
+
+  // 2. Multi-key EN word bank: zero repeats across 36 consecutive draws
+  const enRecent = [];
+  for (let i = 0; i < 36; i++) {
+    const p = generateUniquePrompt('en', 'word', 2, new Set(), false, {
+      stageTier: 1,
+      stageTheme: 'volcano',
+      recentKeys: enRecent,
+    });
+    assert.equal(enRecent.includes(p.promptKey), false, `EN word "${p.promptKey}" repeated within 36 draws (i=${i})`);
+    recordRecentPromptKey(enRecent, p);
+  }
+
+  // 3. Single-key Zhuyin (37 keys): zero repeats across 18 consecutive draws
+  const zhSingleRecent = [];
+  for (let i = 0; i < 18; i++) {
+    const p = generateUniquePrompt('zh', 'starter', 1, new Set(), false, {
+      stageTier: 1,
+      recentKeys: zhSingleRecent,
+    });
+    assert.equal(zhSingleRecent.includes(p.promptKey), false, `ZH single key "${p.promptKey}" repeated within 18 draws (i=${i})`);
+    recordRecentPromptKey(zhSingleRecent, p);
+  }
+
+  // 4. Single-key English (26 keys): zero repeats across 12 consecutive draws
+  const enSingleRecent = [];
+  for (let i = 0; i < 12; i++) {
+    const p = generateUniquePrompt('en', 'starter', 1, new Set(), false, {
+      stageTier: 1,
+      recentKeys: enSingleRecent,
+    });
+    assert.equal(enSingleRecent.includes(p.promptKey), false, `EN single key "${p.promptKey}" repeated within 12 draws (i=${i})`);
+    recordRecentPromptKey(enSingleRecent, p);
+  }
+
+  // 5. Small weak-zone pool gracefully falls back without throwing across 30 draws
+  const weakRecent = [];
+  const weakStats = { KeyF: { hits: 0, misses: 8, blindHits: 0, recent: [0, 0, 0] } };
+  for (let i = 0; i < 30; i++) {
+    const p = generateUniquePrompt('en', 'starter', 1, new Set(), false, {
+      zone: 'weak',
+      keyStats: weakStats,
+      recentKeys: weakRecent,
+    });
+    assert.ok(p && p.keys.length === 1);
+    recordRecentPromptKey(weakRecent, p);
+  }
 });

@@ -188,6 +188,7 @@ let activeRenderer = null;
 let virtualKb = null;
 let battleKeyListener = null;
 let saveNotice = '';
+const sessionRecentPromptKeys = [];
 const toastTimers = new Set();
 
 function ensureToastLayer() {
@@ -2675,6 +2676,7 @@ function startBattle(stage) {
   });
 
   activeBattle = new BattleEngine(stage, save, renderer, {
+    recentPromptKeys: sessionRecentPromptKeys,
     onExpGain: (amt) => {
       addPilotExp(save, amt);
     },

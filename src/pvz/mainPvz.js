@@ -69,6 +69,7 @@ let virtualKb = null;
 let battleKeyListener = null;
 let cleanupCanvasRect = null;
 let saveNotice = '';
+const sessionRecentPromptKeys = [];
 
 bindFirstGestureAudioUnlock({
   sound,
@@ -1009,6 +1010,7 @@ function startBattle(stage) {
   });
 
   activeBattle = new BattleEngine(stage, save, renderer, {
+    recentPromptKeys: sessionRecentPromptKeys,
     onExpGain: (amt) => {
       addPilotExp(save, amt);
     },

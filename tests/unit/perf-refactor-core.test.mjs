@@ -221,4 +221,26 @@ test('P2: shockwaves cap at 32 and keyboardMap memoizes static pools and handles
   });
   assert.ok(p1 && p1.keys.length > 0);
   assert.ok(p2 && p2.keys.length > 0);
+
+  // Session-level recentPromptKeys carries across BattleEngine instances and records gimmick prompts
+  const sharedRecent = [];
+  const engineA = new BattleEngine(STAGES[0], save, createStubRenderer(), {
+    recentPromptKeys: sharedRecent,
+    onHudUpdate() {},
+    onBattleEnd() {},
+    onKeyFeedback() {},
+    onExpGain() {},
+  });
+  const beforeCount = sharedRecent.length;
+  engineA.spawnStageGimmickTarget('naval_core', 500);
+  assert.equal(sharedRecent.length, beforeCount + 1, 'Gimmick prompt must record into shared recentPromptKeys');
+
+  const engineB = new BattleEngine(STAGES[0], save, createStubRenderer(), {
+    recentPromptKeys: sharedRecent,
+    onHudUpdate() {},
+    onBattleEnd() {},
+    onKeyFeedback() {},
+    onExpGain() {},
+  });
+  assert.equal(engineB.recentPromptKeys, sharedRecent, 'Next battle must reuse session recentPromptKeys');
 });

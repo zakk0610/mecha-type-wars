@@ -403,7 +403,9 @@ export class BattleEngine {
     this.sprintRemaining = stage.durationSec || 60;
     this.endlessWave = 1;
     this.stageTier = stage.conquestTier || stage.demonStageNum || stage.id || 1;
-    this.recentPromptKeys = [];
+    this.recentPromptKeys = Array.isArray(this.callbacks.recentPromptKeys)
+      ? this.callbacks.recentPromptKeys
+      : [];
     this.enemySpawnSeq = 0;
     this.bossBreaks = 0;
     this.airdropsCollected = 0;
@@ -600,15 +602,13 @@ export class BattleEngine {
     }
 
     // Keep shootable stage gimmick targets tagged with collision-free prompts
-    const gimmickPromptOpts = {
-      keyStats: this.save.keyStats,
-      zone: this.save.settings?.typingZone || 'all',
-    };
+    const promptOpts = this.getPromptOptions();
     for (const gt of this.gimmickTargets) {
       if (!gt.prompt) {
         const used = this.getUsedFirstCodes({ kind: 'gimmick', uid: gt.uid });
         const weight = gt.kind === 'shadow_crystal' ? 2 : 1;
-        gt.prompt = generateUniquePrompt(lang, difficulty, weight, used, false, gimmickPromptOpts);
+        gt.prompt = generateUniquePrompt(lang, difficulty, weight, used, false, promptOpts);
+        recordRecentPromptKey(this.recentPromptKeys, gt.prompt);
       }
     }
 
@@ -637,7 +637,6 @@ export class BattleEngine {
     }
 
     // Assign collision-free prompts to tagged enemies that don't have one yet
-    const promptOpts = this.getPromptOptions();
     for (const e of alive) {
       if (!taggedSet.has(e.uid)) continue;
       if (!e.prompt) {
@@ -887,10 +886,8 @@ export class BattleEngine {
     const { lang, difficulty } = this.save.settings;
     const used = this.getUsedFirstCodes();
     const weight = kind === 'shadow_crystal' ? 2 : 1;
-    const prompt = generateUniquePrompt(lang, difficulty, weight, used, false, {
-      keyStats: this.save.keyStats,
-      zone: this.save.settings?.typingZone || 'all',
-    });
+    const prompt = generateUniquePrompt(lang, difficulty, weight, used, false, this.getPromptOptions());
+    recordRecentPromptKey(this.recentPromptKeys, prompt);
 
     let x = xOverride;
     let y = gy - 44;
@@ -4978,10 +4975,8 @@ export class BattleEngine {
     const { def, picked } = chosen;
     const { lang, difficulty } = this.save.settings;
     const used = this.getUsedFirstCodes();
-    const prompt = generateUniquePrompt(lang, difficulty, 1, used, false, {
-      keyStats: this.save.keyStats,
-      zone: this.save.settings?.typingZone || 'all',
-    });
+    const prompt = generateUniquePrompt(lang, difficulty, 1, used, false, this.getPromptOptions());
+    recordRecentPromptKey(this.recentPromptKeys, prompt);
     const midX = Math.max(120, Math.min(840, Math.round((picked[0].x + picked[1].x) * 0.5)));
     const midY = Math.max(54, def.flying ? ay - 62 : gy - 118);
     this.combineOffer = {

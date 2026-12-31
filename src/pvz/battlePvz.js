@@ -107,7 +107,9 @@ export class BattleEngine {
     this.railLane = Math.floor(this.lanes / 2);
     this.railLaneTarget = this.railLane;
     this.railFireFlash = 0;
-    this.recentPromptKeys = [];
+    this.recentPromptKeys = Array.isArray(this.callbacks.recentPromptKeys)
+      ? this.callbacks.recentPromptKeys
+      : [];
 
     // Base Turret (3+ combo charging); null until player buys a base cannon
     this.turretDef = save.selectedTurret
