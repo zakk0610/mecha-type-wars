@@ -434,3 +434,45 @@ test('enemy base applies independent defense/guard with 20% floor, armorPen, and
   assert.ok(striker.hp < allyHpBefore, 'Enemy thunder passive must damage front attacking ally');
   assert.ok(striker.shockTimer > 0, 'Enemy thunder passive must apply shockTimer to front ally');
 });
+
+test('Demon Stage 1 clear bonus EXP and gold strictly exceed final Normal stage and scale monotonically through Demon 6', () => {
+  const finishFor = (stage, victory = true) => {
+    const save = createDefaultSave();
+    save.settings.difficulty = 'combo';
+    save.settings.kbMode = 'guide';
+    const res = createStubCallbacks();
+    const eng = new BattleEngine(stage, save, createStubRenderer(), res.callbacks);
+    eng.running = true;
+    eng.hits = 40;
+    eng.misses = 2;
+    eng.finishBattle(victory);
+    return res.getEnd();
+  };
+
+  const finalNormal = STAGES[STAGES.length - 1];
+  const nLastRes = finishFor(finalNormal, true);
+  const d1Res = finishFor(DEMON_STAGES[0], true);
+
+  assert.ok(
+    d1Res.bonusExp > nLastRes.bonusExp,
+    `Demon 1 bonusExp (${d1Res.bonusExp}) must strictly exceed final Normal stage (${nLastRes.bonusExp})`
+  );
+  assert.ok(
+    d1Res.goldReward > nLastRes.goldReward,
+    `Demon 1 goldReward (${d1Res.goldReward}) must strictly exceed final Normal stage (${nLastRes.goldReward})`
+  );
+
+  let prevExp = d1Res.bonusExp;
+  let prevGold = d1Res.goldReward;
+  for (let i = 1; i < DEMON_STAGES.length; i++) {
+    const cur = finishFor(DEMON_STAGES[i], true);
+    assert.ok(cur.bonusExp > prevExp, `Demon ${i + 1} bonusExp must strictly increase`);
+    assert.ok(cur.goldReward > prevGold, `Demon ${i + 1} goldReward must strictly increase`);
+    prevExp = cur.bonusExp;
+    prevGold = cur.goldReward;
+  }
+
+  // Defeat consolation bonus EXP stays low to prevent AFK defeat farming
+  const d1Loss = finishFor(DEMON_STAGES[0], false);
+  assert.ok(d1Loss.bonusExp <= 10, 'Demon defeat consolation bonusExp must stay low to prevent defeat farming');
+});

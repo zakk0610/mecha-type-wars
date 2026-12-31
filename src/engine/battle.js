@@ -21,6 +21,7 @@ import {
   BASE_TURRETS,
   AIR_CANNON_DODGE_RATES,
   ENEMY_TYPES,
+  STAGES,
   YOKAI_GATTAI_RECIPE,
   AIRDROP_CHIPS,
   KB_MODES,
@@ -8357,7 +8358,12 @@ export class BattleEngine {
       }
     } else {
       rawBaseGold = this.stage.rewardGold;
-      baseBonusExp = victory ? 20 + this.stageTier * 8 + (this.isDemon ? 45 : 0) : 5;
+      const maxNormalBaseBonusExp = 20 + STAGES.length * 8;
+      baseBonusExp = victory
+        ? (this.isDemon
+          ? maxNormalBaseBonusExp + 16 + (this.stageTier - 1) * 14
+          : 20 + this.stageTier * 8)
+        : 5;
       if (victory) {
         const starMult = stars === 3 ? 1.05 : 1.0;
         feverGold = Math.round(Math.min(60, this.feverHits) * accMult);
