@@ -847,7 +847,7 @@ export const CONQUEST_CACHES = [
     revealAfter: 'c1_valley',
     name: '赤岩礦脈箱',
     x: 615,
-    y: 342,
+    y: 330,
     gold: 60,
   },
   {
@@ -865,7 +865,7 @@ export const CONQUEST_CACHES = [
     revealAfter: 'c2_bastion',
     name: '海灣沉船箱',
     x: 685,
-    y: 340,
+    y: 330,
     gold: 85,
   },
   {
@@ -874,7 +874,7 @@ export const CONQUEST_CACHES = [
     revealAfter: 'c3_kitsune',
     name: '狐火古寶箱',
     x: 510,
-    y: 342,
+    y: 330,
     gold: 95,
   },
   {

@@ -88,6 +88,7 @@ export function createDefaultConquestSave() {
     randomChest: null, // { nodeId, regionId, gold } | null
     weeklyChestWeekKey: '',
     weeklyChestsFound: 0,
+    totalChestsOpened: 0,
   };
 }
 
@@ -171,6 +172,10 @@ export function normalizeConquestSave(raw) {
       ? raw.weeklyChestWeekKey
       : '';
   const weeklyChestsFound = clampInt(raw.weeklyChestsFound, 0, CONQUEST_WEEKLY_CHEST_CAP, 0);
+  const totalChestsOpened = Math.max(
+    openedCaches.length,
+    clampInt(raw.totalChestsOpened, 0, 99999, openedCaches.length)
+  );
 
   return {
     captured,
@@ -186,6 +191,7 @@ export function normalizeConquestSave(raw) {
     randomChest,
     weeklyChestWeekKey,
     weeklyChestsFound,
+    totalChestsOpened,
   };
 }
 
@@ -504,6 +510,10 @@ export function openConquestCache(save, cacheId) {
   if (!save.conquest) save.conquest = createDefaultConquestSave();
   if (!isCacheRevealed(save, cache) || isCacheOpened(save, cache.id)) return null;
   save.conquest.openedCaches.push(cache.id);
+  save.conquest.totalChestsOpened = Math.max(
+    save.conquest.openedCaches.length,
+    (save.conquest.totalChestsOpened || 0) + 1
+  );
   save.gold += cache.gold;
   return { id: cache.id, name: cache.name, gold: cache.gold };
 }
@@ -519,6 +529,7 @@ export function claimRandomChest(save, todayStr) {
   const reward = { ...cq.randomChest };
   cq.randomChest = null;
   cq.weeklyChestsFound = Math.min(CONQUEST_WEEKLY_CHEST_CAP, (cq.weeklyChestsFound || 0) + 1);
+  cq.totalChestsOpened = (cq.totalChestsOpened || 0) + 1;
   save.gold += reward.gold;
   return reward;
 }

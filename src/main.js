@@ -916,6 +916,10 @@ function getAchievementProgressHint(ach) {
   if (ach.id === 'conquest_region') {
     return `${uiIcon('flag', { size: 14 })}<span>${getClearedRegions(save).length}/1 區</span>`;
   }
+  if (ach.id === 'conquest_treasure_3') {
+    const cnt = Math.max(save.conquest?.openedCaches?.length || 0, save.conquest?.totalChestsOpened || 0);
+    return `${uiIcon('gift', { size: 14 })}<span>${Math.min(3, cnt)}/3 個</span>`;
+  }
   if (ach.id === 'conquest_defense_5') {
     return `${uiIcon('shield', { size: 14 })}<span>${save.conquest?.totalDefenses || 0}/5 次</span>`;
   }

@@ -2711,14 +2711,19 @@ export class BattleRenderer {
 
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2.5;
+    ctx.fillStyle = 'rgba(11, 20, 40, 0.96)';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 5.5;
     this.roundRect(ctx, px, py, pillW, pillH, 22);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.5;
+    this.roundRect(ctx, px, py, pillW, pillH, 22);
+    ctx.stroke();
+
+    ctx.fillStyle = banner.isDefense ? '#fed7aa' : '#fef08a';
     ctx.font = '900 16px "Noto Sans TC", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(title, W * 0.5, py + 28);

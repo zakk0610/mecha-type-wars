@@ -416,14 +416,16 @@ export function renderConquestView(container, opts) {
       </g>
     `).join('');
 
-  // Drifting random treasure chest on captured territory
+  // Drifting random treasure chest on captured territory (offset clear of node stars, flags & labels)
   let randomChestSvg = '';
   const rc = save?.conquest?.randomChest;
   if (rc && rc.regionId === region.id) {
     const anchor = getConquestNode(rc.nodeId);
     if (anchor) {
-      const rx = Math.min(868, Math.max(58, anchor.x + 58));
-      const ry = Math.max(48, anchor.y - 54);
+      const dx = anchor.x > 640 ? -96 : 92;
+      const dy = anchor.y > 220 ? -66 : 66;
+      const rx = Math.min(858, Math.max(62, anchor.x + dx));
+      const ry = Math.min(330, Math.max(54, anchor.y + dy));
       randomChestSvg = `
         <g class="cq-chest cq-chest-drift" data-cq-random-chest="1" tabindex="0" role="button" aria-label="漂流寶箱">
           <circle cx="${rx}" cy="${ry}" r="24" fill="#172554" stroke="#38bdf8" stroke-width="3"/>

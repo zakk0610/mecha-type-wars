@@ -3365,6 +3365,15 @@ export const ACHIEVEMENTS = [
     titleBadge: '🚩',
   },
   {
+    id: 'conquest_treasure_3',
+    category: '大陸',
+    icon: '🎁',
+    name: '大陸尋寶王',
+    desc: '在機甲大陸開啟 3 個隱藏或漂流寶箱',
+    rewardGold: 240,
+    titleBadge: '🎁',
+  },
+  {
     id: 'conquest_defense_5',
     category: '大陸',
     icon: '🛡️',

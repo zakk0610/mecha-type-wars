@@ -272,12 +272,15 @@ test('frontline supply and drifting chests enforce Anti-AFK accuracy/hits and mo
   recordConquestBattleActivity(save, { victory: true, hits: 50, accuracy: 95 }, '2027-01-09', () => 0.99);
   assert.equal(getConquestSupplyInfo(save, '2027-01-09').canClaim, false);
 
-  // Claiming drifting chest respects weekly cap of 3
+  // Claiming drifting chest respects weekly cap of 3 & unlocks conquest_treasure_3 achievement
   for (let i = 0; i < CONQUEST_WEEKLY_CHEST_CAP; i++) {
     save.conquest.randomChest = { nodeId: 'c1_outpost', regionId: 'r1', gold: 40 };
     assert.ok(claimRandomChest(save, today));
   }
   assert.equal(save.conquest.weeklyChestsFound, CONQUEST_WEEKLY_CHEST_CAP);
+  assert.equal(save.conquest.totalChestsOpened, 3);
+  evaluateAchievements(save);
+  assert.ok(save.achievements.includes('conquest_treasure_3'));
   const blocked = recordConquestBattleActivity(
     save,
     { victory: true, hits: 40, accuracy: 95 },

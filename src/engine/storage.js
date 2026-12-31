@@ -1628,8 +1628,13 @@ export function evaluateAchievements(save, ctx = null) {
 
   // Mecha Continent Conquest achievements
   const capturedCount = getCapturedCount(save);
+  const totalChests = Math.max(
+    save.conquest?.openedCaches?.length || 0,
+    save.conquest?.totalChestsOpened || 0
+  );
   if (capturedCount >= 1) grant('conquest_first');
   if (getClearedRegions(save).length >= 1) grant('conquest_region');
+  if (totalChests >= 3) grant('conquest_treasure_3');
   if ((save.conquest?.totalDefenses || 0) >= 5) grant('conquest_defense_5');
   if (capturedCount >= CONQUEST_STRONGHOLDS.length) grant('conquest_all');
 
