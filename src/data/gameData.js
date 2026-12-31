@@ -678,8 +678,44 @@ export const MECHA_COMBINERS = [
   },
 ];
 
-export const BASE_MAX_LEVEL = 10;
-export const BASE_UPGRADE_COSTS = [90, 150, 230, 340, 480, 650, 860, 1100, 1400];
+export const BASE_MAX_LEVEL = 45;
+
+// Classic Mode Fortress 3-Track Upgrades (HP / Armor Defense / Energy Block)
+// All tracks start at Lv.0 (zero default defense & zero default block),
+// use distinct piecewise gold cost curves, diminishing late-game gains, and individual caps (20/15/10).
+export const FORTRESS_UPGRADES = [
+  {
+    id: 'hp',
+    name: '城牆血量',
+    icon: '❤️',
+    color: '#22c55e',
+    maxLevel: 20,
+    getValue: (lv) => (lv <= 10 ? lv * 100 : 1000 + (lv - 10) * 60),
+    desc: '強化主堡城牆耐久，讓基地能承受更多敵軍攻勢',
+    getCost: (lv) => (lv < 10 ? 70 + lv * 65 : 720 + (lv - 10) * 120),
+  },
+  {
+    id: 'def',
+    name: '裝甲防禦',
+    icon: '🛡️',
+    color: '#38bdf8',
+    maxLevel: 15,
+    getValue: (lv) => Number((lv <= 10 ? lv * 0.02 : 0.2 + (lv - 10) * 0.01).toFixed(4)),
+    desc: '加厚主堡裝甲板，穩定減輕所有敵人的攻擊傷害',
+    getCost: (lv) => (lv < 10 ? 110 + lv * 95 : 1060 + (lv - 10) * 180),
+  },
+  {
+    id: 'block',
+    name: '能量格擋',
+    icon: '🔰',
+    color: '#facc15',
+    maxLevel: 10,
+    blockExtraReduce: 0.45,
+    getValue: (lv) => Number((lv <= 5 ? lv * 0.04 : 0.2 + (lv - 5) * 0.03).toFixed(4)),
+    desc: '展開主堡護盾陣，受擊時有機率大幅格擋重擊',
+    getCost: (lv) => (lv < 5 ? 160 + lv * 140 : 860 + (lv - 5) * 240),
+  },
+];
 
 export const BASE_FORT_DEF = {
   id: 'player_fortress',
@@ -687,15 +723,12 @@ export const BASE_FORT_DEF = {
   icon: '🏰',
   color: '#38bdf8',
   baseHp: 900,
-  hpStep: 160,
-  baseDef: 6,
-  defStep: 3,
-  baseGuardChance: 0.22,
-  guardChanceStep: 0.03,
+  baseDef: 0,
+  baseGuardChance: 0,
   evolutions: [
-    { lv: 1, title: '星鋼指揮堡', perk: '擁有裝甲防禦與格擋能力' },
-    { lv: 5, title: '神盾機甲城', perk: '裝甲加厚，主堡更耐打、更常格擋' },
-    { lv: 10, title: '天穹要塞王', perk: '終極重裝主堡，血量與防禦達到頂尖' },
+    { lv: 0, title: '星鋼指揮堡', perk: '初始主堡，可自由強化血量、裝甲防禦與能量格擋' },
+    { lv: 15, title: '神盾機甲城', perk: '總強化達 15 級進化，展開能量護盾弧光' },
+    { lv: 30, title: '天穹要塞王', perk: '總強化達 30 級進化，展開雙層與傳奇護盾' },
   ],
 };
 

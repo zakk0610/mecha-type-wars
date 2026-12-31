@@ -7,7 +7,7 @@ import {
   STAGES,
   DEMON_STAGES,
   BASE_MAX_LEVEL,
-  BASE_UPGRADE_COSTS,
+  FORTRESS_UPGRADES,
   BASE_FORT_DEF,
   BASE_PASSIVE_MAX_LEVEL,
   BASE_PASSIVE_UPGRADE_COSTS,
@@ -22,8 +22,8 @@ import {
   exportSaveCode,
   importSaveCode,
   getBaseStats,
-  getBaseUpgradeCost,
-  upgradeBaseLevel,
+  getFortressUpgradeCost,
+  upgradeFortressStat,
   isBaseSkillUnlocked,
   getBaseSkillStats,
   getBaseSkillUpgradeCost,
@@ -57,11 +57,19 @@ function createStubCallbacks() {
   };
 }
 
-test('base fortress & gold-purchased passive defense skill definitions are well-formed and Vitality is mecha-only', () => {
-  assert.equal(BASE_MAX_LEVEL, 10);
-  assert.equal(BASE_UPGRADE_COSTS.length, 9);
-  for (let i = 1; i < BASE_UPGRADE_COSTS.length; i++) {
-    assert.ok(BASE_UPGRADE_COSTS[i] > BASE_UPGRADE_COSTS[i - 1], 'Base upgrade cost must strictly increase');
+test('base fortress 3-track upgrades & gold-purchased passive defense skill definitions are well-formed and Vitality is mecha-only', () => {
+  assert.equal(BASE_MAX_LEVEL, 45);
+  assert.equal(BASE_FORT_DEF.baseDef, 0, 'Default fortress must have 0 defense');
+  assert.equal(BASE_FORT_DEF.baseGuardChance, 0, 'Default fortress must have 0 block chance');
+  assert.deepEqual(
+    FORTRESS_UPGRADES.map((f) => [f.id, f.maxLevel]),
+    [['hp', 20], ['def', 15], ['block', 10]]
+  );
+  for (const f of FORTRESS_UPGRADES) {
+    for (let lv = 1; lv < f.maxLevel; lv++) {
+      assert.ok(f.getCost(lv) > f.getCost(lv - 1), `Fortress ${f.id} cost must strictly increase`);
+      assert.ok(f.getValue(lv) > f.getValue(lv - 1), `Fortress ${f.id} value must strictly increase`);
+    }
   }
   assert.equal(BASE_FORT_DEF.evolutions.length, 3);
 
@@ -91,36 +99,47 @@ test('base fortress & gold-purchased passive defense skill definitions are well-
   assert.equal(bastion.desc.includes('基地'), false, 'Bastion Paragon desc must focus on mechas only');
 });
 
-test('storage supports base fortress upgrades, gold-only base passive skill purchase/upgrade, sanitization, and save-code roundtrip', () => {
+test('storage supports 3-track base fortress upgrades, gold-only base passive skill purchase/upgrade, sanitization, and save-code roundtrip', () => {
   const s = createDefaultSave();
-  assert.equal(s.baseLevel, 1);
+  assert.deepEqual(s.fortressLevels, { hp: 0, def: 0, block: 0 });
   assert.deepEqual(s.unlockedBaseSkills, []);
   assert.equal(isBaseSkillUnlocked(s, 'pulse'), false);
 
+  // Zero default defense & zero default block at Lv.0
+  const initStats = getBaseStats(s);
+  assert.equal(initStats.maxHp, 900);
+  assert.equal(initStats.armorPct, 0);
+  assert.equal(initStats.blockChance, 0);
+  assert.equal(initStats.evoStage, 0);
+
   // Cannot upgrade locked base passive skill
-  s.gold = 9999;
+  s.gold = 50000;
   assert.equal(upgradeBaseSkillLevel(s, 'pulse'), false);
 
-  // Upgrade base Lv.1 -> Lv.10 with gold, then reject past cap
+  // Upgrade all 3 independent tracks to their caps (20 / 15 / 10) with distinct gold costs
   let spent = 0;
-  for (let lv = 1; lv < BASE_MAX_LEVEL; lv++) {
-    const cost = getBaseUpgradeCost(lv);
-    spent += cost;
-    assert.equal(upgradeBaseLevel(s), true);
-    assert.equal(s.baseLevel, lv + 1);
+  for (const [id, cap, expectedCost] of [['hp', 20, 16225], ['def', 15, 12475], ['block', 10, 8900]]) {
+    let trackSpent = 0;
+    for (let lv = 0; lv < cap; lv++) {
+      trackSpent += getFortressUpgradeCost(id, lv);
+      assert.equal(upgradeFortressStat(s, id), true);
+      assert.equal(s.fortressLevels[id], lv + 1);
+    }
+    assert.equal(trackSpent, expectedCost, `Track ${id} total cost must match ${expectedCost}`);
+    assert.equal(upgradeFortressStat(s, id), false, `Cannot upgrade ${id} past Lv.${cap}`);
+    spent += trackSpent;
   }
-  assert.equal(s.gold, 9999 - spent);
-  assert.equal(upgradeBaseLevel(s), false, 'Cannot upgrade base past Lv.10');
+  assert.equal(spent, 37600);
+  assert.equal(s.gold, 50000 - spent);
 
-  const lv1 = getBaseStats(1);
-  const lv5 = getBaseStats(5);
-  const lv10 = getBaseStats(10);
-  assert.equal(lv1.evoStage, 0);
-  assert.equal(lv5.evoStage, 1);
-  assert.equal(lv10.evoStage, 2);
-  assert.ok(lv10.maxHp > lv5.maxHp && lv5.maxHp > lv1.maxHp);
-  assert.ok(lv10.defense > lv5.defense && lv5.defense > lv1.defense);
-  assert.ok(lv10.guardChance > lv5.guardChance && lv5.guardChance > lv1.guardChance);
+  const midStats = getBaseStats({ hp: 10, def: 5, block: 0 });
+  const maxStats = getBaseStats(s);
+  assert.equal(midStats.evoStage, 1);
+  assert.equal(maxStats.evoStage, 2);
+  assert.equal(maxStats.visualTier, 3);
+  assert.equal(maxStats.maxHp, 2500);
+  assert.equal(maxStats.armorPct, 0.25);
+  assert.equal(maxStats.blockChance, 0.35);
 
   // Buy & upgrade a passive defense skill to max Lv.5
   s.gold = 5000;
@@ -141,31 +160,34 @@ test('storage supports base fortress upgrades, gold-only base passive skill purc
   const p5 = getBaseSkillStats('pulse', 5);
   assert.ok(p5.procChance > p1.procChance && p5.pushPower > p1.pushPower);
 
-  // Save code roundtrip & dirty payload sanitization
+  // Save code roundtrip & dirty payload sanitization + legacy baseLevel migration
   const code = exportSaveCode(s);
   const imported = importSaveCode(code);
-  assert.equal(imported.baseLevel, BASE_MAX_LEVEL);
+  assert.deepEqual(imported.fortressLevels, { hp: 20, def: 15, block: 10 });
   assert.deepEqual(imported.unlockedBaseSkills, ['pulse']);
   assert.equal(imported.baseSkillLevels.pulse, BASE_PASSIVE_MAX_LEVEL);
 
   const sanitized = importSaveCode(exportSaveCode({
     level: 5,
-    baseLevel: 999,
+    fortressLevels: { hp: 999, def: -3, block: 42 },
     unlockedBaseSkills: ['pulse', 'pulse', 'hacked_skill'],
     baseSkillLevels: { pulse: -5, barrier: 99, thunder: 'NaN' },
   }));
-  assert.equal(sanitized.baseLevel, BASE_MAX_LEVEL);
+  assert.deepEqual(sanitized.fortressLevels, { hp: 20, def: 0, block: 10 });
   assert.deepEqual(sanitized.unlockedBaseSkills, ['pulse']);
   assert.equal(sanitized.baseSkillLevels.pulse, 1);
   assert.equal(sanitized.baseSkillLevels.barrier, BASE_PASSIVE_MAX_LEVEL);
   assert.equal(sanitized.baseSkillLevels.thunder, 1);
+
+  const legacyMigrated = importSaveCode(exportSaveCode({ level: 5, baseLevel: 7 }));
+  assert.deepEqual(legacyMigrated.fortressLevels, { hp: 6, def: 6, block: 3 });
 });
 
-test('player base HP is independent of Vitality/Paragon, scales with baseLevel, and Vitality 10-pt milestone regenerates mecha shields', () => {
-  const base1Save = createDefaultSave();
-  base1Save.statPointsSpent.def = 20;
-  base1Save.paragonPointsSpent.bastion = 20;
-  const engDefOnly = new BattleEngine(STAGES[0], base1Save, createStubRenderer(), createStubCallbacks().callbacks);
+test('player base HP is independent of Vitality/Paragon, scales with fortressLevels, and Vitality 10-pt milestone regenerates mecha shields', () => {
+  const base0Save = createDefaultSave();
+  base0Save.statPointsSpent.def = 20;
+  base0Save.paragonPointsSpent.bastion = 20;
+  const engDefOnly = new BattleEngine(STAGES[0], base0Save, createStubRenderer(), createStubCallbacks().callbacks);
 
   const plainSave = createDefaultSave();
   const engPlain = new BattleEngine(STAGES[0], plainSave, createStubRenderer(), createStubCallbacks().callbacks);
@@ -180,14 +202,17 @@ test('player base HP is independent of Vitality/Paragon, scales with baseLevel, 
     'Pilot Vitality & Bastion Paragon must still scale mecha HP'
   );
 
-  // Upgrading baseLevel increases playerBaseMaxHp, playerBaseDef, playerBaseGuardChance & baseEvoStage
-  const lv10Save = createDefaultSave();
-  lv10Save.baseLevel = 10;
-  const engLv10 = new BattleEngine(STAGES[0], lv10Save, createStubRenderer(), createStubCallbacks().callbacks);
-  assert.equal(engLv10.baseEvoStage, 2);
-  assert.ok(engLv10.playerBaseMaxHp > engPlain.playerBaseMaxHp);
-  assert.ok(engLv10.playerBaseDef > engPlain.playerBaseDef);
-  assert.ok(engLv10.playerBaseGuardChance > engPlain.playerBaseGuardChance);
+  // Upgrading fortressLevels increases playerBaseMaxHp, armorPct, blockChance & baseEvoStage
+  const maxSave = createDefaultSave();
+  maxSave.fortressLevels = { hp: 20, def: 15, block: 10 };
+  const engMax = new BattleEngine(STAGES[0], maxSave, createStubRenderer(), createStubCallbacks().callbacks);
+  assert.equal(engMax.baseEvoStage, 2);
+  assert.equal(engMax.fortressVisualTier, 3);
+  assert.ok(engMax.playerBaseMaxHp > engPlain.playerBaseMaxHp);
+  assert.equal(engPlain.playerBaseArmorPct, 0);
+  assert.equal(engPlain.playerBaseBlockChance, 0);
+  assert.equal(engMax.playerBaseArmorPct, 0.25);
+  assert.equal(engMax.playerBaseBlockChance, 0.35);
 
   // Vitality 10-pt milestone replenishes living ally shields while typing reactor is online (not playerBaseHp)
   engDefOnly.running = true;
@@ -200,33 +225,46 @@ test('player base HP is independent of Vitality/Paragon, scales with baseLevel, 
   assert.ok(ally.shieldHp > 0, 'Vitality 10-pt must regenerate ally shields while typing');
 });
 
-test('independent base defense mitigates incoming hits with guard roll and 20% minimum damage floor', () => {
+test('independent base defense starts at 0% with zero default block, mitigates when reactor active, and respects 25% damage floor', () => {
+  // Default Lv.0 takes full 100% damage with zero block even when roll = 0
+  const plain = new BattleEngine(STAGES[0], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
+  plain.running = true;
+  plain.reactorTimer = 5;
+  plain.baseDefenseRng = () => 0.0;
+  const plainHp0 = plain.playerBaseHp;
+  plain.damagePlayerBase(100);
+  assert.equal(plainHp0 - plain.playerBaseHp, 100, 'Lv.0 base must take full raw damage with zero default defense/block');
+  assert.equal(plain.playerBaseBlockFlash, 0, 'Lv.0 base must never trigger block flash');
+
+  // Max fortress (25% armor, 35% block with 45% extra DR) with active reactor
   const save = createDefaultSave();
-  save.baseLevel = 10; // def = 33, guardChance = 0.49
+  save.fortressLevels = { hp: 20, def: 15, block: 10 };
   const eng = new BattleEngine(STAGES[0], save, createStubRenderer(), createStubCallbacks().callbacks);
   eng.running = true;
+  eng.reactorTimer = 5;
 
-  // Deterministic guard success (roll = 0.0)
+  // Deterministic block success (roll = 0.0 -> 200 * 0.75 * 0.55 = 82.5 -> 83)
   eng.baseDefenseRng = () => 0.0;
-  const hpBeforeGuard = eng.playerBaseHp;
-  eng.damagePlayerBase(60);
-  const dmgOnGuard = hpBeforeGuard - eng.playerBaseHp;
-  assert.equal(dmgOnGuard, 27, 'Lv.10 base guard success must subtract full defense (60 - 33 = 27)');
-  assert.ok(eng.playerBaseBlockFlash > 0, 'Guard success must trigger block flash');
+  const hpBeforeBlock = eng.playerBaseHp;
+  eng.damagePlayerBase(200);
+  const dmgOnBlock = hpBeforeBlock - eng.playerBaseHp;
+  assert.equal(dmgOnBlock, 83);
+  assert.ok(eng.playerBaseBlockFlash > 0, 'Block success must trigger block flash');
 
-  // Deterministic guard failure (roll = 0.99 -> defense discounted to 40% = 13)
+  // Deterministic non-block (roll = 0.99 -> 200 * 0.75 = 150)
   eng.baseDefenseRng = () => 0.99;
-  const hpBeforeFail = eng.playerBaseHp;
-  eng.damagePlayerBase(60);
-  const dmgOnFail = hpBeforeFail - eng.playerBaseHp;
-  assert.ok(dmgOnFail > dmgOnGuard, 'Guard failure must take more damage than guard success');
-  assert.equal(dmgOnFail, 47, 'Lv.10 base guard failure must apply 40% defense (60 - 13 = 47)');
+  const hpBeforeNormal = eng.playerBaseHp;
+  eng.damagePlayerBase(200);
+  const dmgOnNormal = hpBeforeNormal - eng.playerBaseHp;
+  assert.equal(dmgOnNormal, 150);
+  assert.ok(dmgOnNormal > dmgOnBlock, 'Non-block must take more damage than block success');
 
-  // Floor check: even small hit (20) vs 33 defense deals at least 20% (4) damage
+  // AFK reactor sleep disables fortress armor & block completely
+  eng.reactorTimer = 0;
   eng.baseDefenseRng = () => 0.0;
-  const hpBeforeFloor = eng.playerBaseHp;
-  eng.damagePlayerBase(20);
-  assert.equal(hpBeforeFloor - eng.playerBaseHp, 4, 'Base defense must preserve 20% minimum damage floor');
+  const hpBeforeAfk = eng.playerBaseHp;
+  eng.damagePlayerBase(200);
+  assert.equal(hpBeforeAfk - eng.playerBaseHp, 200, 'Idle reactor must disable fortress defense and block');
 });
 
 test('gold-purchased base passive defense skills trigger probabilistically on hit, respect cooldowns & Anti-AFK', () => {
@@ -280,9 +318,9 @@ test('gold-purchased base passive defense skills trigger probabilistically on hi
   assert.ok(foe.hp < foeHpBefore, 'Thunder passive must deal counter damage to front enemy');
   assert.ok(foe.slowTimer > 0, 'Thunder passive must slow counter-hit enemy');
 
-  // 4. Anti-AFK invariant: reactorTimer <= 0 disables base passive skills AND 0-typing Lv.10 base still loses
+  // 4. Anti-AFK invariant: reactorTimer <= 0 disables base passive skills AND 0-typing maxed fortress still loses
   const afkSave = createDefaultSave();
-  afkSave.baseLevel = 10;
+  afkSave.fortressLevels = { hp: 20, def: 15, block: 10 };
   afkSave.unlockedBaseSkills = ['pulse', 'barrier', 'thunder'];
   afkSave.baseSkillLevels = { pulse: 5, barrier: 5, thunder: 5 };
   const afkCb = createStubCallbacks();
@@ -306,7 +344,8 @@ test('hangar UI wires base fortress panel, info modals, upgrade controls, and pr
   for (const attr of [
     'data-base-preview',
     'data-base-info',
-    'data-upgrade-base',
+    'data-fortress-info',
+    'data-upgrade-fortress',
     'data-base-skill-info',
     'data-unlock-base-skill',
     'data-upgrade-base-skill',

@@ -2100,6 +2100,40 @@ export class BattleRenderer {
       ctx.globalAlpha = 1;
     }
 
+    // Fortress Upgrade Milestone Shield Barrier (total Lv >= 15 / 30 / 45; zero shadowBlur)
+    const fTier = state.fortressVisualTier || 0;
+    if (fTier >= 1) {
+      const reactorOn = (state.reactorTimer || 0) > 0;
+      const pulse = 0.55 + Math.sin((state.time || 0) * 4.2) * 0.18;
+      const arcR = size * 0.46;
+      const arcCy = -size * 0.43;
+      const outerColor = fTier >= 3 ? '#facc15' : fTier >= 2 ? '#38bdf8' : '#22d3ee';
+      const innerColor = fTier >= 3 ? '#fef08a' : fTier >= 2 ? '#f59e0b' : '#bae6fd';
+      ctx.globalAlpha = reactorOn ? pulse : 0.22;
+      ctx.strokeStyle = outerColor;
+      ctx.lineWidth = fTier >= 3 ? 4 : 3;
+      ctx.beginPath();
+      ctx.arc(8, arcCy, arcR, -Math.PI * 0.38, Math.PI * 0.38);
+      ctx.stroke();
+      if (fTier >= 2) {
+        ctx.strokeStyle = innerColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(13, arcCy, arcR * 0.86, -Math.PI * 0.32, Math.PI * 0.32);
+        ctx.stroke();
+      }
+      if (fTier >= 3 && reactorOn) {
+        ctx.fillStyle = '#fef08a';
+        for (let i = 0; i < 3; i++) {
+          const ang = -0.58 + i * 0.58 + Math.sin((state.time || 0) * 3 + i) * 0.08;
+          ctx.beginPath();
+          ctx.arc(8 + Math.cos(ang) * (arcR + 4), arcCy + Math.sin(ang) * (arcR + 4), 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
     // Roof-mounted selectable Base Turret (only drawn once the player has purchased & equipped one)
     const turret = state.turretDef;
     const isOverheated = (state.overheatTimer || 0) > 0;

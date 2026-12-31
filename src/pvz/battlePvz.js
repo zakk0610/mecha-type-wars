@@ -375,6 +375,8 @@ export class BattleEngine {
       scarStacks: 0,
       beastSoul: 0,
       beastFrenzyTimer: 0,
+      linkHasteTimer: 0,
+      aceResonanceTick: 2.5,
       lane,
       col,
       x: col + 0.5,
@@ -439,6 +441,13 @@ export class BattleEngine {
         this.damageEnemyDirect(e, burstDmg, '#67e8f9', { breakArmor: true, kbCols: 0.55 });
         if (mecha.lv >= 10) {
           e.stunTimer = Math.max(e.stunTimer, 2.0);
+        }
+      }
+    }
+    if (mecha.passiveId === 'assault_link' && (mecha.lv || 1) >= FORM_UNLOCK_LEVEL) {
+      for (const mate of this.getPlacedMechas()) {
+        if (Math.abs(mate.lane - mecha.lane) <= 1 && Math.abs(mate.col - mecha.col) <= 2) {
+          mate.linkHasteTimer = Math.max(mate.linkHasteTimer || 0, 3.5);
         }
       }
     }
@@ -1094,6 +1103,26 @@ export class BattleEngine {
         if (m.dashAnim > 0) m.dashAnim = Math.max(0, m.dashAnim - dt);
         if (m.defBreakTimer > 0) m.defBreakTimer = Math.max(0, m.defBreakTimer - dt);
         if (m.shockTimer > 0) m.shockTimer = Math.max(0, m.shockTimer - dt);
+        if (m.beastFrenzyTimer > 0) m.beastFrenzyTimer = Math.max(0, m.beastFrenzyTimer - dt);
+        if (m.linkHasteTimer > 0) m.linkHasteTimer = Math.max(0, m.linkHasteTimer - dt);
+        if (this.hits > 0 && m.passiveId === 'sovereign_resonance' && (m.lv || 1) >= FORM_UNLOCK_LEVEL) {
+          m.aceResonanceTick = (m.aceResonanceTick || 3) - dt;
+          if (m.aceResonanceTick <= 0) {
+            m.aceResonanceTick = 3.0;
+            for (const mate of this.getPlacedMechas()) {
+              if (
+                mate.hp > 0 &&
+                mate.hp < mate.maxHp &&
+                mate.isBeast &&
+                Math.abs(mate.lane - m.lane) <= 1 &&
+                Math.abs(mate.col - m.col) <= 2
+              ) {
+                const heal = Math.max(3, Math.round(mate.maxHp * 0.03));
+                mate.hp = Math.min(mate.maxHp, mate.hp + heal);
+              }
+            }
+          }
+        }
         if (m.burnTimer > 0 && m.hp > 0) {
           m.burnTimer = Math.max(0, m.burnTimer - dt);
           m.burnTick = (m.burnTick || 0.5) - dt;
@@ -1117,10 +1146,11 @@ export class BattleEngine {
           continue;
         }
 
-        // Cross-adjacent Ace aura (+25% speed, +35% at Lv.5) & Raijin Shock slowdown (0.55x)
+        // Cross-adjacent Ace aura (+25% speed, +35% at Lv.5), form passives & Raijin Shock slowdown (0.55x)
         const auraMult = this.getAceAuraBonus(l, c);
         const shockMult = m.shockTimer > 0 ? 0.55 : 1.0;
-        m.attackTimer -= dt * overdriveAtkSpeed * auraMult * shockMult;
+        const formSpeedMult = (m.beastFrenzyTimer > 0 ? 1.25 : 1.0) * (m.linkHasteTimer > 0 ? 1.18 : 1.0);
+        m.attackTimer -= dt * overdriveAtkSpeed * auraMult * formSpeedMult * shockMult;
         if (m.attackTimer > 0) continue;
 
         const target = this.findMechaTarget(m);
@@ -1195,12 +1225,29 @@ export class BattleEngine {
     const id = m.def.id;
     m.attackAnim = 0.34;
     m.attackAnimMax = 0.34;
+    let formAtkMult = m.beastFrenzyTimer > 0 ? 1.3 : 1.0;
+    if (m.passiveId === 'scar_retaliation' && (m.scarStacks || 0) > 0) {
+      formAtkMult += m.scarStacks * 0.18;
+      m.scarStacks = 0;
+      this.addFloatingText(m.x, m.lane - 0.3, '🔥 反噬！', '#fb923c', 14);
+    }
+    if (m.passiveId === 'predator_instinct' && target.maxHp > 0 && target.hp / target.maxHp < 0.6) {
+      formAtkMult += 0.25;
+      if (this.hits > 0) {
+        const heal = Math.max(2, Math.round(m.maxHp * 0.04));
+        m.hp = Math.min(m.maxHp, m.hp + heal);
+      }
+    }
+    if (m.passiveId === 'wild_pressure') {
+      target.wildPressureTimer = Math.max(target.wildPressureTimer || 0, 3.0);
+    }
+    const effAtk = Math.max(1, Math.round(m.atk * formAtkMult));
     if (id === 'shield') {
       this.playCombatSfx('shield');
       const isBeast = m.form === 'beast';
       this.muzzleFlashes.push({ x: m.x + 0.42, lane: m.lane, color: isBeast ? '#ff9f1c' : '#0284c7', accent: '#ff9f1c', radius: 22, life: 0.2, maxLife: 0.2 });
       this.slashes.push({ kind: isBeast ? 'horn_gore' : 'shield_bash', x: m.x + 0.48, lane: m.lane, color: '#0284c7', accent: '#ff9f1c', life: 0.28, maxLife: 0.28, scale: isBeast ? 1.35 : 1.25 });
-      this.applyPassiveChip(target, m.atk);
+      this.applyPassiveChip(target, effAtk);
       if (m.lv >= 10) {
         target.slowTimer = Math.max(target.slowTimer, 1.0);
       }
@@ -1220,7 +1267,7 @@ export class BattleEngine {
         arc: isBeast ? 0.12 : 0,
         color: '#22c55e',
         accent: '#bef264',
-        dmg: m.lv >= 5 ? Math.round(m.atk * 1.5) : m.atk,
+        dmg: m.lv >= 5 ? Math.round(effAtk * 1.5) : effAtk,
         twin: m.lv >= 5,
         passive: true,
         targetUid: target.uid,
@@ -1240,7 +1287,7 @@ export class BattleEngine {
         arc: isHumanoid ? 0.56 : 0.72,
         color: '#f97316',
         accent: '#ff4d1a',
-        dmg: m.atk,
+        dmg: effAtk,
         passive: true,
         applyBurn: true,
       });
@@ -1250,7 +1297,7 @@ export class BattleEngine {
       this.slashes.push({ kind: 'cross_slash', x: m.x + 0.62, lane: m.lane, color: '#67e8f9', accent: '#ef4444', life: 0.28, maxLife: 0.28, scale: 1.55 });
       for (const e of this.enemies) {
         if (e.hp > 0 && !e.flying && this.enemyCoversLane(e, m.lane, 0) && e.x >= m.x - 0.3 && e.x <= m.x + m.def.rangeCols) {
-          this.applyPassiveChip(e, m.atk);
+          this.applyPassiveChip(e, effAtk);
           e.aimMark = Math.max(e.aimMark, 4.5);
         }
       }
@@ -1276,7 +1323,7 @@ export class BattleEngine {
           arc: isBeast ? 0.18 : 0.24,
           color: '#c026d3',
           accent: '#f472b6',
-          dmg: m.atk,
+          dmg: effAtk,
           slowEffect: m.def.slowEffect,
           passive: true,
           targetUid: t.uid,
@@ -1298,7 +1345,7 @@ export class BattleEngine {
         arc: 0.12,
         color: '#f59e0b',
         accent: '#fef08a',
-        dmg: m.atk,
+        dmg: effAtk,
         passive: true,
         targetUid: target.uid,
         applyBurn: true,
@@ -1354,6 +1401,7 @@ export class BattleEngine {
       if (e.aimMark > 0) e.aimMark = Math.max(0, e.aimMark - dt);
       if (e.burnMark > 0) e.burnMark = Math.max(0, e.burnMark - dt);
       if (e.chainMark > 0) e.chainMark = Math.max(0, e.chainMark - dt);
+      if (e.wildPressureTimer > 0) e.wildPressureTimer = Math.max(0, e.wildPressureTimer - dt);
       if (e.burnTimer > 0 && e.hp > 0) {
         e.burnTimer = Math.max(0, e.burnTimer - dt);
         e.burnTick = (e.burnTick || 0.5) - dt;
@@ -1443,6 +1491,8 @@ export class BattleEngine {
               color: '#556b43',
               accent: '#fde047',
               dmg: Math.round(e.atk * shellRamp),
+              armorPierce: e.def?.armorPierce || 0,
+              attacker: e,
               targetUid: backTarget.uid,
             });
           }
@@ -1600,7 +1650,7 @@ export class BattleEngine {
 
     if ((src.pctHpDmg || 0) > 0) {
       const pctRaw = Math.max(6, Math.round(mecha.maxHp * src.pctHpDmg));
-      const res = this.damageMecha(mecha, pctRaw, src.def ? src : null);
+      const res = this.damageMecha(mecha, pctRaw, null, 0.5, { ignoreDefense: true });
       if (res && res.hpDmg > 0) {
         this.addFloatingText(mecha.x, mecha.lane - 0.36, `💢 -${Math.round(src.pctHpDmg * 100)}%`, '#e879f9', 14);
       }
@@ -1758,13 +1808,20 @@ export class BattleEngine {
   damageMecha(mecha, dmg, attacker = null, guardRoll = Math.random(), opts = {}) {
     if (!mecha) return null;
     const ignoreDefense = Boolean(opts?.ignoreDefense);
+    let bonusGuard = 0;
+    if (!ignoreDefense && !mecha.isBeast && this.hits > 0) {
+      const hasAceResonance = this.getPlacedMechas().some(
+        (u) => u.hp > 0 && u.passiveId === 'sovereign_resonance' && (u.lv || 1) >= FORM_UNLOCK_LEVEL
+      );
+      if (hasAceResonance) bonusGuard = 0.08;
+    }
     const res = resolveMechaDefenseDamage({
       rawDmg: dmg,
       defense: mecha.defense || 0,
-      guardChance: mecha.guardChance ?? 0.5,
+      guardChance: Math.min(0.95, (mecha.guardChance ?? 0.5) + bonusGuard),
       pctReduce: 0,
       shieldHp: 0,
-      armorPierce: attacker?.def?.armorPierce || 0,
+      armorPierce: attacker?.def?.armorPierce ?? attacker?.armorPierce ?? 0,
       defDisabled: (mecha.defBreakTimer || 0) > 0,
       ignoreDefense,
       roll: guardRoll,
@@ -1994,7 +2051,8 @@ export class BattleEngine {
           this.playCombatSfx('explosion');
           const victim = this.getPlacedMechas().find((m) => m.uid === p.targetUid);
           if (victim) {
-            this.damageMecha(victim, p.dmg);
+            const attackerRef = p.attacker || (p.armorPierce ? { def: { armorPierce: p.armorPierce } } : null);
+            this.damageMecha(victim, p.dmg, attackerRef);
           }
           this.shockwaves.push({ x: p.toX, lane: p.toLane, radius: 8, maxRadius: 46, color: '#fde047', life: 0.24, maxLife: 0.24 });
           this.spawnParticles(p.toX, p.toLane, '#fde047', 12);
@@ -2437,7 +2495,18 @@ export class BattleEngine {
       m.chargeGlow = 0.65;
       m.attackAnim = 0.38;
       m.attackAnimMax = 0.38;
-      const pwr = Math.round(m.resonancePower * mult * rt);
+      let formResMult = m.beastFrenzyTimer > 0 ? 1.3 : 1.0;
+      if (m.passiveId === 'scar_retaliation' && (m.scarStacks || 0) > 0) {
+        formResMult += m.scarStacks * 0.18;
+        m.scarStacks = 0;
+        this.addFloatingText(m.x, m.lane - 0.3, '🔥 反噬！', '#fb923c', 14);
+      }
+      if (m.passiveId === 'predator_instinct' && primaryEnemy?.maxHp > 0 && primaryEnemy.hp / primaryEnemy.maxHp < 0.6) {
+        formResMult += 0.25;
+        const heal = Math.max(2, Math.round(m.maxHp * 0.04));
+        m.hp = Math.min(m.maxHp, m.hp + heal);
+      }
+      const pwr = Math.round(m.resonancePower * mult * rt * formResMult);
       const id = m.def.id;
 
       if (id === 'shield') {
@@ -2489,6 +2558,13 @@ export class BattleEngine {
             this.damageEnemyDirect(e, pwr, '#67e8f9', { breakArmor: true, kbCols: 0.3 });
           }
         }
+        if (m.passiveId === 'assault_link' && (m.lv || 1) >= FORM_UNLOCK_LEVEL) {
+          for (const mate of this.getPlacedMechas()) {
+            if (Math.abs(mate.lane - m.lane) <= 1 && Math.abs(mate.col - m.col) <= 2) {
+              mate.linkHasteTimer = Math.max(mate.linkHasteTimer || 0, 3.5);
+            }
+          }
+        }
       } else if (id === 'funnel') {
         // Cross-lane star net slow + bonus energy shower!
         const bonusE = Math.round((m.lv >= 10 ? 28 : 18) * this.ecoMult);
@@ -2499,6 +2575,9 @@ export class BattleEngine {
         for (const e of crossTargets) {
           this.beams.push({ x1: m.x, lane1: lane, x2: e.x, lane2: e.lane, color: '#d946ef', width: 4, life: 0.24, maxLife: 0.24 });
           this.applyEnemySlow(e, 3.0);
+          if (m.passiveId === 'wild_pressure') {
+            e.wildPressureTimer = Math.max(e.wildPressureTimer || 0, 3.0);
+          }
           this.damageEnemyDirect(e, pwr, '#c084fc', { breakArmor: true });
         }
       } else if (id === 'ace') {
@@ -2600,7 +2679,8 @@ export class BattleEngine {
     if (opts.breakArmor) {
       enemy.armorBrokenTimer = Math.max(enemy.armorBrokenTimer, 4.5);
     }
-    enemy.hp -= dmg;
+    const finalDmg = enemy.wildPressureTimer > 0 ? Math.round(dmg * 1.2) : dmg;
+    enemy.hp -= finalDmg;
     enemy.hitFlash = 0.18;
     if (opts.kbCols && enemy.immuneKnockback) {
       this.spawnEnemyImmuneText(enemy, '🗿 霸體', '#e2e8f0');
@@ -2611,7 +2691,7 @@ export class BattleEngine {
       enemy.x = Math.min(this.cols - 0.25, enemy.x + opts.kbCols * 0.35);
     }
     if (opts.showDmg) {
-      this.addFloatingText(enemy.x, enemy.lane - 0.18, `-${dmg}`, color, 16);
+      this.addFloatingText(enemy.x, enemy.lane - 0.18, `-${finalDmg}`, color, 16);
     }
     this.spawnParticles(enemy.x, enemy.lane, color, 8);
 
@@ -2647,6 +2727,25 @@ export class BattleEngine {
     if (enemy._bountyAwarded) return;
     enemy._bountyAwarded = true;
     this.kills++;
+    if (this.hits > 0) {
+      for (const m of this.getPlacedMechas()) {
+        if (
+          m.hp > 0 &&
+          m.isBeast &&
+          m.track === 'native_beast' &&
+          (m.lv || 1) >= FORM_UNLOCK_LEVEL &&
+          (m.beastFrenzyTimer || 0) <= 0
+        ) {
+          m.beastSoul = Math.min(100, (m.beastSoul || 0) + 20);
+          if (m.beastSoul >= 100) {
+            m.beastSoul = 0;
+            m.beastFrenzyTimer = 6.0;
+            m.hp = Math.min(m.maxHp, m.hp + Math.max(4, Math.round(m.maxHp * 0.12)));
+            this.addFloatingText(m.x, m.lane - 0.35, '🔥 獸魂狂化！', '#fb923c', 14);
+          }
+        }
+      }
+    }
     const reward = Math.round(enemy.def.reward * lenMult * this.ecoMult);
     this.energy = Math.min(this.maxEnergy, this.energy + reward);
     for (let i = 0; i < 3; i++) {

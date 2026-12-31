@@ -8,6 +8,7 @@ import {
   MECHA_COMBINERS,
   COMBINE_UNLOCK_LEVEL,
   BASE_MAX_LEVEL,
+  FORTRESS_UPGRADES,
   BASE_FORT_DEF,
   BASE_PASSIVE_MAX_LEVEL,
   BASE_PASSIVE_SKILLS,
@@ -80,8 +81,8 @@ import {
   getTurretEvolutionStage,
   upgradeTurretLevel,
   getBaseStats,
-  getBaseUpgradeCost,
-  upgradeBaseLevel,
+  getFortressUpgradeCost,
+  upgradeFortressStat,
   isBaseSkillUnlocked,
   getBaseSkillStats,
   getBaseSkillUpgradeCost,
@@ -1535,17 +1536,33 @@ function renderPilotTab(container) {
 }
 
 function renderHangarTab(container) {
-  const baseLv = save.baseLevel || 1;
-  const baseStats = getBaseStats(baseLv);
-  const baseCost = getBaseUpgradeCost(baseLv);
-  const baseMaxed = baseLv >= BASE_MAX_LEVEL;
+  const baseStats = getBaseStats(save);
   const baseSpriteUrl = getPlayerBaseSpriteUrl(baseStats.evoStage);
-  const baseGuardPct = Math.round(baseStats.guardChance * 100);
+  const baseArmorPct = Math.round(baseStats.armorPct * 100);
+  const baseGuardPct = Math.round(baseStats.blockChance * 100);
+  const fortressLvMap = {
+    hp: baseStats.hpLv,
+    def: baseStats.defLv,
+    block: baseStats.blockLv,
+  };
+  const fortressValText = {
+    hp: `血量 +${baseStats.bonusHp}`,
+    def: `減傷 ${baseArmorPct}%`,
+    block: `格擋 ${baseGuardPct}%`,
+  };
+  const tierLabel = baseStats.visualTier >= 3
+    ? '👑 傳奇護盾'
+    : baseStats.visualTier >= 2
+      ? '⚡ 雙層護盾'
+      : baseStats.visualTier >= 1
+        ? '🛡️ 能量護盾'
+        : '';
 
   container.innerHTML = `
     <div class="panel">
       <div class="panel-header">
         <h3 class="panel-title ui-inline">${uiIcon('fortress', { size: 20 })}<span>主堡要塞</span></h3>
+        <span style="font-size:13px;color:#bae6fd;font-weight:800;">強化 ${baseStats.totalLv}/${baseStats.maxTotalLv}${tierLabel ? `・${tierLabel}` : ''}</span>
       </div>
 
       <div class="base-fort-card ${baseStats.evoStage >= 2 ? 'evo-max' : baseStats.evoStage >= 1 ? 'evo-mid' : ''}" style="--base-accent:${BASE_FORT_DEF.color};">
@@ -1562,21 +1579,41 @@ function renderHangarTab(container) {
           <div class="base-fort-main">
             <div class="base-fort-title-row">
               <span class="base-fort-title">${baseStats.title}</span>
-              <span class="hangar-lv-pill" style="background:${BASE_FORT_DEF.color};">${baseLv} 級</span>
+              <span class="hangar-lv-pill" style="background:${BASE_FORT_DEF.color};">強化 ${baseStats.totalLv}</span>
               <button type="button" class="help-btn help-btn-sm" data-base-info="player_fortress" aria-label="${baseStats.title}說明">?</button>
             </div>
             <div class="base-fort-stats">
               <span class="base-stat-pill ui-inline">${uiIcon('heart', { size: 13 })}<span>血量 ${baseStats.maxHp}</span></span>
-              <span class="base-stat-pill ui-inline">${uiIcon('shield', { size: 13 })}<span>防禦 ${baseStats.defense}</span></span>
+              <span class="base-stat-pill ui-inline">${uiIcon('shield', { size: 13 })}<span>減傷 ${baseArmorPct}%</span></span>
               <span class="base-stat-pill ui-inline">${uiIcon('sparkle', { size: 13 })}<span>格擋 ${baseGuardPct}%</span></span>
             </div>
           </div>
-          <div class="base-fort-action">
-            ${baseMaxed
-              ? `<span class="ach-status-done ui-inline">${uiIcon('crown', { size: 14 })}<span>滿級</span></span>`
-              : `<button class="btn-gold btn-sm ui-inline" data-upgrade-base="player_fortress" ${save.gold < baseCost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>${uiIcon('upgrade', { size: 13 })}${uiIcon('gold', { size: 13 })}<span>${baseCost}</span></button>`
-            }
-          </div>
+        </div>
+
+        <div class="fortress-upgrade-grid">
+          ${FORTRESS_UPGRADES.map((f) => {
+            const lv = fortressLvMap[f.id] || 0;
+            const isMaxed = lv >= f.maxLevel;
+            const cost = getFortressUpgradeCost(f.id, lv);
+            return `
+              <div class="fortress-track-card ${lv > 0 ? 'upgraded' : ''}" style="--fortress-accent:${f.color};">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <span class="ui-inline" style="font-size:15px;font-weight:900;color:${f.color};">${uiIcon(f.icon, { size: 17 })}<span>${f.name}</span></span>
+                  <span class="talent-node-actions">
+                    <span class="hangar-lv-pill" style="background:${lv > 0 ? f.color : '#475569'};color:${lv > 0 && f.id === 'block' ? '#0f172a' : '#fff'};">${lv}/${f.maxLevel}</span>
+                    <button type="button" class="help-btn help-btn-sm" data-fortress-info="${f.id}" aria-label="${f.name}說明">?</button>
+                  </span>
+                </div>
+                <div class="unlock-row" style="margin-top:8px;">
+                  <span class="unlock-cond">${fortressValText[f.id]}</span>
+                  ${isMaxed
+                    ? `<span class="ach-status-done ui-inline">${uiIcon('crown', { size: 14 })}<span>滿級</span></span>`
+                    : `<button class="btn-gold btn-sm ui-inline" data-upgrade-fortress="${f.id}" ${save.gold < cost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''}>${uiIcon('upgrade', { size: 13 })}${uiIcon('gold', { size: 13 })}<span>${cost}</span></button>`
+                  }
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
       </div>
 
@@ -2061,11 +2098,10 @@ function renderHangarTab(container) {
   container.querySelectorAll('[data-base-preview]').forEach((el) => {
     el.onclick = (e) => {
       e.stopPropagation();
-      const lv = save.baseLevel || 1;
-      const stats = getBaseStats(lv);
+      const stats = getBaseStats(save);
       showBasePreviewModal({
         title: stats.title,
-        level: lv,
+        level: stats.totalLv,
         accent: BASE_FORT_DEF.color,
         spriteUrl: getPlayerBaseSpriteUrl(stats.evoStage),
       });
@@ -2075,36 +2111,76 @@ function renderHangarTab(container) {
   container.querySelectorAll('[data-base-info]').forEach((b) => {
     b.onclick = (e) => {
       e.stopPropagation();
-      const lv = save.baseLevel || 1;
-      const stats = getBaseStats(lv);
-      const guardPct = Math.round(stats.guardChance * 100);
+      const stats = getBaseStats(save);
+      const armorPct = Math.round(stats.armorPct * 100);
+      const guardPct = Math.round(stats.blockChance * 100);
       const evoItems = (BASE_FORT_DEF.evolutions || []).slice(1).map((ev, i) => {
         const idx = i + 1;
         return {
-          label: `${stats.evoStage >= idx ? '✅' : '🔒'} ${ev.lv} 級・${ev.title}`,
+          label: `${stats.evoStage >= idx ? '✅' : '🔒'} 總強化 ${ev.lv} 級・${ev.title}`,
           text: ev.perk,
           state: stats.evoStage >= idx ? 'active' : 'locked',
         };
       });
       showInfoModal({
         title: `${BASE_FORT_DEF.icon} ${stats.title}`,
-        badge: `${lv} 級`,
+        badge: `強化 ${stats.totalLv}/${stats.maxTotalLv}`,
         accent: BASE_FORT_DEF.color,
-        summary: '強化主堡血量與裝甲，幫全軍守住最後防線！',
+        summary: '城牆血量、裝甲防禦與能量格擋可各自用金幣強化，打造專屬主堡！',
         items: [
           { label: '❤️ 主堡血量', text: `${stats.maxHp}`, state: 'accent' },
-          { label: '🛡️ 裝甲防護', text: `防禦 ${stats.defense}｜格擋 ${guardPct}%`, state: 'accent' },
+          { label: '🛡️ 裝甲防護', text: `減傷 ${armorPct}%｜格擋 ${guardPct}%`, state: 'accent' },
           ...evoItems,
         ],
-        note: lv < BASE_MAX_LEVEL ? '每次升級都會提高血量、防禦與格擋機率！' : '已達滿級！',
+        note: stats.totalLv < BASE_MAX_LEVEL
+          ? '初始主堡沒有防禦與格擋，升級後持續打字就能啟動主堡護盾！'
+          : '全部主堡強化皆已滿級！',
       });
     };
   });
 
-  container.querySelectorAll('[data-upgrade-base]').forEach((b) => {
+  container.querySelectorAll('[data-fortress-info]').forEach((b) => {
     b.onclick = (e) => {
       e.stopPropagation();
-      if (upgradeBaseLevel(save)) {
+      const f = FORTRESS_UPGRADES.find((x) => x.id === b.dataset.fortressInfo);
+      if (!f) return;
+      const stats = getBaseStats(save);
+      const lv = f.id === 'hp' ? stats.hpLv : f.id === 'def' ? stats.defLv : stats.blockLv;
+      const isMaxed = lv >= f.maxLevel;
+      const curVal = f.getValue ? f.getValue(lv) : 0;
+      const nextVal = f.getValue ? f.getValue(Math.min(f.maxLevel, lv + 1)) : 0;
+      const curDesc = f.id === 'hp'
+        ? `基地額外血量 +${curVal}`
+        : f.id === 'def'
+          ? `主堡裝甲減傷 ${Math.round(curVal * 100)}%`
+          : `主堡格擋機率 ${Math.round(curVal * 100)}%`;
+      const nextDesc = f.id === 'hp'
+        ? `基地額外血量 +${nextVal}`
+        : f.id === 'def'
+          ? `主堡裝甲減傷 ${Math.round(nextVal * 100)}%`
+          : `主堡格擋機率 ${Math.round(nextVal * 100)}%`;
+      showInfoModal({
+        title: `${f.icon} ${f.name}`,
+        badge: isMaxed ? `👑 已滿級・${lv}/${f.maxLevel}` : `${lv}/${f.maxLevel} 級`,
+        accent: f.color,
+        summary: f.desc,
+        items: [
+          { label: '✨ 目前效果', text: curDesc, state: lv > 0 ? 'active' : 'neutral' },
+          isMaxed
+            ? { label: '👑 上限達成', text: '此項要塞強化已升到最高等級！', state: 'active' }
+            : { label: '⬆️ 下一級效果', text: nextDesc, state: 'accent' },
+        ],
+        note: f.id === 'hp'
+          ? '三項強化各自獨立升級並有不同上限。'
+          : '初始主堡沒有防禦與格擋；升級後持續打字就能啟動主堡護盾！',
+      });
+    };
+  });
+
+  container.querySelectorAll('[data-upgrade-fortress]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      if (upgradeFortressStat(save, b.dataset.upgradeFortress)) {
         sound.summon(true);
         checkAndNotifyAchievements();
         saveAndRender();
@@ -2121,7 +2197,7 @@ function renderHangarTab(container) {
       const sLv = save.baseSkillLevels?.[s.id] || 1;
       const sStats = getBaseSkillStats(s, sLv);
       const procPct = Math.round((sStats?.procChance || 0) * 100);
-      const curBaseStats = getBaseStats(save.baseLevel || 1);
+      const curBaseStats = getBaseStats(save);
       let effectItem;
       if (s.id === 'pulse') {
         effectItem = { label: '🌊 震退效果', text: '把逼近主堡的敵人整排震開', state: 'active' };

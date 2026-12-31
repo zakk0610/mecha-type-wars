@@ -7,7 +7,7 @@ import {
   COMBINE_UNLOCK_LEVEL,
   COMBINE_STD_INTERVAL,
   BASE_MAX_LEVEL,
-  BASE_UPGRADE_COSTS,
+  FORTRESS_UPGRADES,
   BASE_FORT_DEF,
   BASE_PASSIVE_MAX_LEVEL,
   BASE_PASSIVE_UPGRADE_COSTS,
@@ -190,7 +190,11 @@ export function createDefaultSave() {
       burn: 1,
       pierce: 1,
     },
-    baseLevel: 1,
+    fortressLevels: {
+      hp: 0,
+      def: 0,
+      block: 0,
+    },
     unlockedBaseSkills: [],
     baseSkillLevels: {
       pulse: 1,
@@ -410,7 +414,25 @@ function normalizeSave(parsed) {
     turretLevels[t.id] = clampInt(rawTurretLvs[t.id], 1, 10, 1);
   });
 
-  const baseLevel = clampInt(safeParsed.baseLevel, 1, BASE_MAX_LEVEL, 1);
+  const rawFortressLvs = safeParsed.fortressLevels && typeof safeParsed.fortressLevels === 'object'
+    ? safeParsed.fortressLevels
+    : null;
+  const fortressLevels = {};
+  if (rawFortressLvs) {
+    FORTRESS_UPGRADES.forEach((f) => {
+      fortressLevels[f.id] = clampInt(rawFortressLvs[f.id], 0, f.maxLevel, 0);
+    });
+  } else if (Number(safeParsed.baseLevel) > 1) {
+    // Seamless migration from legacy single baseLevel (1..10) into independent 3-track levels
+    const legacyDelta = clampInt(safeParsed.baseLevel, 1, 10, 1) - 1;
+    fortressLevels.hp = clampInt(legacyDelta, 0, 20, 0);
+    fortressLevels.def = clampInt(legacyDelta, 0, 15, 0);
+    fortressLevels.block = clampInt(Math.floor(legacyDelta / 2), 0, 10, 0);
+  } else {
+    FORTRESS_UPGRADES.forEach((f) => {
+      fortressLevels[f.id] = 0;
+    });
+  }
   const validBaseSkillIds = new Set(BASE_PASSIVE_SKILLS.map((s) => s.id));
   const unlockedBaseSkills = Array.isArray(safeParsed.unlockedBaseSkills)
     ? [...new Set(safeParsed.unlockedBaseSkills)].filter((id) => validBaseSkillIds.has(id))
@@ -483,7 +505,7 @@ function normalizeSave(parsed) {
     unitLevels,
     unitForms,
     turretLevels,
-    baseLevel,
+    fortressLevels,
     unlockedBaseSkills,
     baseSkillLevels,
     settings,
@@ -1001,40 +1023,67 @@ export function upgradeTurretLevel(save, turretId) {
   return true;
 }
 
-export function getBaseStats(baseLevel = 1) {
-  const level = clampInt(baseLevel, 1, BASE_MAX_LEVEL, 1);
-  const evoStage = getEvolutionStage(level);
-  const title = BASE_FORT_DEF.evolutions?.[evoStage]?.title || BASE_FORT_DEF.name;
-  const maxHp = BASE_FORT_DEF.baseHp + (level - 1) * BASE_FORT_DEF.hpStep;
-  const defense = BASE_FORT_DEF.baseDef + (level - 1) * BASE_FORT_DEF.defStep;
-  const guardChance = Math.min(
-    0.65,
-    Number((BASE_FORT_DEF.baseGuardChance + (level - 1) * BASE_FORT_DEF.guardChanceStep).toFixed(4))
-  );
-  return {
-    level,
-    evoStage,
-    title,
-    maxHp,
-    defense,
-    guardChance,
-  };
+export function getFortressUpgradeDef(upgradeId) {
+  return FORTRESS_UPGRADES.find((f) => f.id === upgradeId) || null;
 }
 
-export function getBaseUpgradeCost(currentLevel) {
-  const idx = clampInt(currentLevel, 1, BASE_UPGRADE_COSTS.length, 1) - 1;
-  return BASE_UPGRADE_COSTS[idx] ?? (90 + (currentLevel - 1) * 90);
+export function getFortressUpgradeCost(upgradeId, currentLevel = 0) {
+  const def = getFortressUpgradeDef(upgradeId);
+  if (!def) return 0;
+  const lv = Math.max(0, Math.floor(Number(currentLevel) || 0));
+  if (lv >= def.maxLevel) return 0;
+  return def.getCost(lv);
 }
 
-export function upgradeBaseLevel(save) {
-  if (!save) return false;
-  const lv = clampInt(save.baseLevel, 1, BASE_MAX_LEVEL, 1);
-  if (lv >= BASE_MAX_LEVEL) return false;
-  const cost = getBaseUpgradeCost(lv);
+export function upgradeFortressStat(save, upgradeId) {
+  const def = getFortressUpgradeDef(upgradeId);
+  if (!save || !def) return false;
+  if (!save.fortressLevels || typeof save.fortressLevels !== 'object') {
+    save.fortressLevels = { hp: 0, def: 0, block: 0 };
+  }
+  const lv = clampInt(save.fortressLevels[def.id], 0, def.maxLevel, 0);
+  if (lv >= def.maxLevel) return false;
+  const cost = def.getCost(lv);
   if (save.gold < cost) return false;
   save.gold -= cost;
-  save.baseLevel = lv + 1;
+  save.fortressLevels[def.id] = lv + 1;
   return true;
+}
+
+export function getBaseStats(saveOrLevels = null) {
+  const raw = saveOrLevels?.fortressLevels && typeof saveOrLevels.fortressLevels === 'object'
+    ? saveOrLevels.fortressLevels
+    : (saveOrLevels && typeof saveOrLevels === 'object' ? saveOrLevels : {});
+  const hpDef = getFortressUpgradeDef('hp');
+  const defDef = getFortressUpgradeDef('def');
+  const blkDef = getFortressUpgradeDef('block');
+  const hpLv = clampInt(raw.hp, 0, hpDef?.maxLevel ?? 20, 0);
+  const defLv = clampInt(raw.def, 0, defDef?.maxLevel ?? 15, 0);
+  const blockLv = clampInt(raw.block, 0, blkDef?.maxLevel ?? 10, 0);
+  const totalLv = hpLv + defLv + blockLv;
+  const evoStage = totalLv >= 30 ? 2 : totalLv >= 15 ? 1 : 0;
+  const visualTier = totalLv >= 45 ? 3 : totalLv >= 30 ? 2 : totalLv >= 15 ? 1 : 0;
+  const title = BASE_FORT_DEF.evolutions?.[evoStage]?.title || BASE_FORT_DEF.name;
+  const bonusHp = hpDef?.getValue ? hpDef.getValue(hpLv) : 0;
+  const maxHp = BASE_FORT_DEF.baseHp + bonusHp;
+  const armorPct = defDef?.getValue ? defDef.getValue(defLv) : 0;
+  const blockChance = blkDef?.getValue ? blkDef.getValue(blockLv) : 0;
+  const blockExtraReduce = blkDef?.blockExtraReduce ?? 0.45;
+  return {
+    hpLv,
+    defLv,
+    blockLv,
+    totalLv,
+    maxTotalLv: BASE_MAX_LEVEL,
+    evoStage,
+    visualTier,
+    title,
+    bonusHp,
+    maxHp,
+    armorPct,
+    blockChance,
+    blockExtraReduce,
+  };
 }
 
 function resolveBaseSkillDef(skillDefOrId) {

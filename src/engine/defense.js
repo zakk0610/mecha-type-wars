@@ -14,6 +14,15 @@ export const DEFENSE_RULES = {
   shieldAbsorbOnDisabled: 0.2,
 };
 
+export const FORTRESS_DEFENSE_RULES = {
+  maxArmorPct: 0.5,
+  maxBlockChance: 0.5,
+  defaultBlockExtraReduce: 0.45,
+  minDamageRatio: 0.25,
+  shieldAbsorbOnBlock: 0.75,
+  shieldAbsorbOnNormal: 0.45,
+};
+
 /**
  * Resolve incoming damage to a mecha with defense value, guard roll, discount on failure,
  * temporary defense disable (防禦失效), true-damage bypass (ignoreDefense for burn/fire DoT),
@@ -84,8 +93,9 @@ export function resolveMechaDefenseDamage({
     };
   }
 
-  const clampedChance = Math.max(0.05, Math.min(0.95, Number(guardChance) || 0.5));
-  const guardSuccess = isDisabled ? false : roll < clampedChance;
+  const parsedChance = guardChance === undefined || guardChance === null ? 0.5 : Number(guardChance);
+  const clampedChance = Number.isFinite(parsedChance) ? Math.max(0, Math.min(0.95, parsedChance)) : 0.5;
+  const guardSuccess = isDisabled || clampedChance <= 0 ? false : roll < clampedChance;
   const defFactor = isDisabled ? 0 : (guardSuccess ? 1 : DEFENSE_RULES.failDefenseMult);
   const pierceMult = isDisabled ? 0 : (1 - Math.max(0, Math.min(0.85, Number(armorPierce) || 0)));
 
@@ -121,6 +131,79 @@ export function resolveMechaDefenseDamage({
     ignoredDefense: false,
     effectiveDef,
     effectivePctReduce,
+    mitigatedDmg,
+    shieldAbsorbed,
+    hpDmg,
+    remainingShieldHp,
+  };
+}
+
+/**
+ * Resolve incoming damage to the player's fortress (castle) with 0-default armor & block:
+ * - Lv.0 fortress has 0% armor reduction and 0% block chance (zero default defense/block).
+ * - While the typing reactor is inactive (AFK standby), fortress armor & block deactivate.
+ * - Armor percentage reduction is weakened by enemy armorPierce.
+ * - Minimum damage floor (25% of rawDmg, at least 1) and shield bleed-through guarantee
+ *   every valid enemy hit deals at least 1 HP damage.
+ */
+export function resolveFortressDefenseDamage({
+  rawDmg,
+  armorPct = 0,
+  blockChance = 0,
+  blockExtraReduce = FORTRESS_DEFENSE_RULES.defaultBlockExtraReduce,
+  shieldHp = 0,
+  armorPierce = 0,
+  reactorActive = true,
+  roll = Math.random(),
+}) {
+  const incoming = Math.max(0, Number(rawDmg) || 0);
+  let remainingShieldHp = Math.max(0, Number(shieldHp) || 0);
+  if (incoming <= 0) {
+    return {
+      blocked: false,
+      guardSuccess: false,
+      effectiveArmorPct: 0,
+      mitigatedDmg: 0,
+      shieldAbsorbed: 0,
+      hpDmg: 0,
+      remainingShieldHp,
+    };
+  }
+
+  let effectiveArmorPct = 0;
+  let blocked = false;
+  let mitigatedDmg = Math.max(1, Math.round(incoming));
+
+  if (reactorActive) {
+    const pierceMult = 1 - Math.max(0, Math.min(0.85, Number(armorPierce) || 0));
+    const clampedArmor = Math.max(0, Math.min(FORTRESS_DEFENSE_RULES.maxArmorPct, Number(armorPct) || 0));
+    effectiveArmorPct = clampedArmor * pierceMult;
+    const clampedBlock = Math.max(0, Math.min(FORTRESS_DEFENSE_RULES.maxBlockChance, Number(blockChance) || 0));
+    blocked = clampedBlock > 0 && roll < clampedBlock;
+    const extraReduce = Math.max(0, Math.min(0.75, Number(blockExtraReduce) || 0));
+
+    const minDmg = Math.max(1, Math.round(incoming * FORTRESS_DEFENSE_RULES.minDamageRatio));
+    const afterArmor = incoming * (1 - effectiveArmorPct);
+    const afterBlock = blocked ? afterArmor * (1 - extraReduce) : afterArmor;
+    mitigatedDmg = Math.max(minDmg, Math.round(afterBlock));
+  }
+
+  let shieldAbsorbed = 0;
+  let hpDmg = mitigatedDmg;
+  if (remainingShieldHp > 0) {
+    const absorbRatio = blocked
+      ? FORTRESS_DEFENSE_RULES.shieldAbsorbOnBlock
+      : FORTRESS_DEFENSE_RULES.shieldAbsorbOnNormal;
+    const maxAbsorb = Math.min(Math.max(0, mitigatedDmg - 1), Math.floor(mitigatedDmg * absorbRatio));
+    shieldAbsorbed = Math.min(remainingShieldHp, maxAbsorb);
+    remainingShieldHp -= shieldAbsorbed;
+    hpDmg = Math.max(1, mitigatedDmg - shieldAbsorbed);
+  }
+
+  return {
+    blocked,
+    guardSuccess: blocked,
+    effectiveArmorPct,
     mitigatedDmg,
     shieldAbsorbed,
     hpDmg,

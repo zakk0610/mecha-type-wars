@@ -35,7 +35,6 @@ import { CODE_TO_KEY, FINGER_LABELS, generateUniquePrompt, recordRecentPromptKey
 import {
   getEvolutionStage,
   getTurretEvolutionStage,
-  getBaseEvolutionStage,
   getBaseStats,
   getBaseSkillStats,
   getTalentRank,
@@ -50,7 +49,7 @@ import {
   canClaimMysteryChest,
 } from './storage.js';
 import { sound } from './audio.js';
-import { resolveMechaDefenseDamage } from './defense.js';
+import { resolveMechaDefenseDamage, resolveFortressDefenseDamage } from './defense.js';
 import {
   FORM_UNLOCK_LEVEL,
   getActiveMechaForm,
@@ -94,6 +93,7 @@ const GLOBAL_TIMER_KEYS = [
   'playerBaseHitFlash',
   'playerBaseBlockFlash',
   'playerBasePassiveFlash',
+  'playerBaseGuardTextCd',
   'reactorTimer',
   'combineCooldown',
 ];
@@ -269,9 +269,9 @@ export class BattleEngine {
     this.ecoM20 = ecoPts >= 20;
 
     this.unitCapPerType = this.talentRank('b3') >= 1 ? 4 : 3;
-    this.baseLevel = Math.max(1, Number(save.baseLevel) || 1);
-    this.baseStats = getBaseStats(this.baseLevel);
-    this.baseEvoStage = getBaseEvolutionStage(this.baseLevel);
+    this.baseStats = getBaseStats(save);
+    this.baseEvoStage = this.baseStats.evoStage;
+    this.fortressVisualTier = this.baseStats.visualTier;
 
     // Auto-deploy, player-selected priority mecha & mid-battle airdrop modifiers
     this.autoDeploy = save.settings?.autoDeploy !== false;
@@ -325,15 +325,17 @@ export class BattleEngine {
     this.cannonDodgeRng = Math.random;
     this.baseDefenseRng = Math.random;
 
-    // Bases (independent gold-upgraded fortress HP, defense, guard chance & passive defense skills)
+    // Bases (0-default independent 3-track gold-upgraded fortress HP, armor %, block % & passive skills)
     this.playerBaseMaxHp = this.baseStats.maxHp;
     this.playerBaseHp = this.playerBaseMaxHp;
-    this.playerBaseDef = this.baseStats.defense;
-    this.playerBaseGuardChance = this.baseStats.guardChance;
+    this.playerBaseArmorPct = this.baseStats.armorPct;
+    this.playerBaseBlockChance = this.baseStats.blockChance;
+    this.playerBaseBlockExtraReduce = this.baseStats.blockExtraReduce;
     this.playerBaseShieldHp = 0;
     this.playerBaseMaxShieldHp = Math.round(this.playerBaseMaxHp * 0.35);
     this.playerBaseBlockFlash = 0;
     this.playerBasePassiveFlash = 0;
+    this.playerBaseGuardTextCd = 0;
     const unlockedBaseSkillSet = new Set(Array.isArray(save.unlockedBaseSkills) ? save.unlockedBaseSkills : []);
     this.baseSkillConfigs = BASE_PASSIVE_SKILLS
       .filter((s) => unlockedBaseSkillSet.has(s.id))
@@ -457,7 +459,7 @@ export class BattleEngine {
       spawned: 0,
       nextSpawnAt: w.delay,
     }));
-    this.endlessTimer = 34;
+    this.endlessTimer = stage.trainingKind === 'endless' ? 15.5 : 34;
     this.endlessTicks = 0;
 
     // Active Mecha Deck (deployed via auto-deploy or click — NO typing prompts on cards!)
@@ -3672,10 +3674,10 @@ export class BattleEngine {
     const uy = ally.flying ? ay - 12 : gy - 42;
     const stageScale = this.stage.enemyStatScale || 1.0;
 
-    // 1. Percentage Max-HP Damage (%數傷害)
+    // 1. Percentage Max-HP Damage (%數傷害): direct piercing HP loss (no double guard/reflect/passive trigger!)
     if ((source.pctHpDmg || 0) > 0 && ally.hp > 0) {
       const pctRaw = Math.max(6, Math.round(ally.maxHp * source.pctHpDmg));
-      const res = this.damageAlly(ally, pctRaw, source.isEnemyEntity ? source : null);
+      const res = this.damageAlly(ally, pctRaw, null, 0.5, { ignoreDefense: true });
       if (res && res.hpDmg > 0) {
         const pctLabel = Math.round(source.pctHpDmg * 100);
         this.spawnText(ally.x, uy - 24, `💢 -${pctLabel}%`, '#e879f9', 15);
@@ -3774,7 +3776,7 @@ export class BattleEngine {
 
   stepAllies(dt, reactorActive, gy, ay) {
     const a1Rank = this.talentRank('a1');
-    const redBonus = a1Rank === 1 ? 1.15 : a1Rank === 2 ? 1.25 : a1Rank >= 3 ? 1.35 : 1.3;
+    const redBonus = a1Rank === 0 ? 1.2 : a1Rank === 1 ? 1.25 : a1Rank === 2 ? 1.32 : 1.4;
     const aspdMult =
       this.spdAspdMult *
       (this.redOverdriveTimer > 0 ? redBonus : 1.0) *
@@ -4630,6 +4632,9 @@ export class BattleEngine {
         if (this.endlessWave % 3 === 0) {
           this.spawnEnemy(this.endlessWave >= 9 ? 'boss' : 'tank', 1.25, true);
         }
+      }
+      if (this.enemies.length === 0 && this.waveStates.every((w) => w.spawned >= w.count) && this.endlessTimer > this.time + 0.9) {
+        this.endlessTimer = this.time + 0.8;
       }
       if (this.time >= this.endlessTimer) {
         const w = this.endlessWave;
@@ -5764,20 +5769,22 @@ export class BattleEngine {
             : (p.accent || p.color);
         this.spawnShockwave(p.x1, p.y1, blastColor, p.aoeRadius * 0.8);
         this.spawnExplosion(p.x1, p.y1, sparkColor, 9);
+        const attackerRef = p.attacker || (p.armorPierce ? { armorPierce: p.armorPierce } : null);
         this.allies.forEach((a) => {
-          if (a.hp > 0 && Math.abs(a.x - p.x1) <= p.aoeRadius) {
-            this.damageAlly(a, p.dmg);
+          if (a.hp > 0 && Math.abs(a.x - p.x1) <= p.aoeRadius && (p.antiAir !== false || !a.flying)) {
+            this.damageAlly(a, p.dmg, attackerRef);
             this.applyYokaiDebuffs(a, p, gy, ay);
           }
         });
-        if (p.hitBase) this.damagePlayerBase(p.dmg);
+        if (p.hitBase) this.damagePlayerBase(p.dmg, { armorPierce: p.armorPierce || 0 });
       } else {
         const target = this.allies.find((a) => a.uid === p.targetUid && a.hp > 0);
+        const attackerRef = p.attacker || (p.armorPierce ? { armorPierce: p.armorPierce } : null);
         if (target) {
-          this.damageAlly(target, p.dmg);
+          this.damageAlly(target, p.dmg, attackerRef);
           this.applyYokaiDebuffs(target, p, gy, ay);
         } else if (p.hitBase) {
-          this.damagePlayerBase(p.dmg);
+          this.damagePlayerBase(p.dmg, { armorPierce: p.armorPierce || 0 });
         }
         this.spawnExplosion(p.x1, p.y1, p.accent || p.color, 6);
       }
@@ -7019,6 +7026,9 @@ export class BattleEngine {
         smoke: true,
         spawnEnemyFire: isDemonMob,
         dmg: e.atk,
+        armorPierce: e.armorPierce || 0,
+        attacker: e,
+        antiAir: false,
         aoe: true,
         aoeRadius: e.aoeRadius || 65,
         targetUid: target?.uid || null,
@@ -7048,6 +7058,9 @@ export class BattleEngine {
         accent: isDemonMob ? '#facc15' : '#ffb300',
         smoke: true,
         dmg: e.atk,
+        armorPierce: e.armorPierce || 0,
+        attacker: e,
+        antiAir: true,
         aoe: true,
         aoeRadius: e.aoeRadius || 64,
         targetUid: target?.uid || null,
@@ -7399,7 +7412,7 @@ export class BattleEngine {
         });
         this.spawnExplosion(target.x, gy - 36, '#00d9ff', 12);
       } else {
-        this.damagePlayerBase(e.atk);
+        this.damagePlayerBase(e.atk, { armorPierce: e.armorPierce || 0 });
       }
       return;
     }
@@ -7428,7 +7441,7 @@ export class BattleEngine {
         });
         this.spawnExplosion(target.x, gy - 36, '#ef4444', 12);
       } else {
-        this.damagePlayerBase(e.atk);
+        this.damagePlayerBase(e.atk, { armorPierce: e.armorPierce || 0 });
       }
       return;
     }
@@ -7496,7 +7509,7 @@ export class BattleEngine {
         if (specialEffectSrc) this.applyYokaiDebuffs(target, specialEffectSrc, gy, ay);
       }
     } else {
-      this.damagePlayerBase(e.atk);
+      this.damagePlayerBase(e.atk, { armorPierce: e.armorPierce || 0 });
     }
   }
 
@@ -7770,9 +7783,12 @@ export class BattleEngine {
           combineTitanKills: this.combineTitanKills,
         });
       }
-      if (fromCombiner && this.reactorTimer > 0) {
+      if (this.reactorTimer > 0) {
         for (const a of this.allies) {
-          if (a.hp > 0 && a.isCombiner && a.fusionClass === 'beast_beast') {
+          if (a.hp <= 0) continue;
+          if (fromCombiner && a.isCombiner && a.fusionClass === 'beast_beast') {
+            this.gainBeastSoul(a, 18);
+          } else if (a.isBeast && a.track === 'native_beast' && (a.lv || 1) >= FORM_UNLOCK_LEVEL) {
             this.gainBeastSoul(a, 18);
           }
         }
@@ -7860,9 +7876,9 @@ export class BattleEngine {
       }
     }
 
-    // Pure Humanoid Ace (Lv.2+): Sovereign Resonance grants +8% guard to humanoids, +4% to hybrid combiners
+    // Pure Humanoid Ace (Lv.2+): Sovereign Resonance grants +8% guard to humanoids, +4% to hybrid combiners (when reactor active)
     let bonusGuard = 0;
-    if (!ignoreDefense && !a.isBeast) {
+    if (!ignoreDefense && !a.isBeast && this.reactorTimer > 0) {
       const hasAceResonance = this._frameCacheValid
         ? this._hasAceResonance
         : this.allies.some(
@@ -8214,30 +8230,39 @@ export class BattleEngine {
   }
 
   damagePlayerBase(dmg, opts = {}) {
-    if (this.playerBaseHp <= 0) return;
+    if (this.playerBaseHp <= 0) return null;
     // 60s Sprint is pure speed practice — base never collapses so kids finish the full 60s!
     if (this.trainingKind === 'sprint') {
-      this.playerBaseHp = Math.max(Math.round(this.playerBaseMaxHp * 0.25), this.playerBaseHp - Math.round(dmg * 0.35));
+      const sprintDmg = Math.round(dmg * 0.35);
+      this.playerBaseHp = Math.max(Math.round(this.playerBaseMaxHp * 0.25), this.playerBaseHp - sprintDmg);
       this.playerBaseHitFlash = 0.11;
-      return;
+      return { blocked: false, guardSuccess: false, effectiveArmorPct: 0, hpDmg: sprintDmg, remainingShieldHp: this.playerBaseShieldHp };
     }
 
-    const defRes = resolveMechaDefenseDamage({
+    const defRes = resolveFortressDefenseDamage({
       rawDmg: dmg,
-      defense: this.playerBaseDef || 0,
-      guardChance: this.playerBaseGuardChance ?? 0.22,
-      pctReduce: 0,
+      armorPct: this.playerBaseArmorPct || 0,
+      blockChance: this.playerBaseBlockChance || 0,
+      blockExtraReduce: this.playerBaseBlockExtraReduce ?? 0.45,
       shieldHp: this.playerBaseShieldHp || 0,
       armorPierce: opts?.armorPierce || 0,
+      reactorActive: this.reactorTimer > 0,
       roll: this.baseDefenseRng(),
     });
     this.playerBaseShieldHp = defRes.remainingShieldHp;
     this.playerBaseHp = Math.max(0, this.playerBaseHp - defRes.hpDmg);
     this.playerBaseHitFlash = 0.11;
-    if (defRes.guardSuccess) {
+    if (defRes.blocked) {
       this.playerBaseBlockFlash = 0.22;
+      if ((this.playerBaseGuardTextCd || 0) <= 0) {
+        this.playerBaseGuardTextCd = 0.8;
+        sound.shieldHit();
+        const gy = this.renderer?.groundY || 320;
+        this.spawnShockwave(66, gy - 64, '#facc15', 56);
+        this.spawnText(95, gy - 122, '🛡️ 要塞格擋', '#fde047', 15);
+      }
     }
-    this.triggerShake(defRes.guardSuccess ? 4 : 6, 0.16);
+    this.triggerShake(defRes.blocked ? 4 : 6, 0.16);
 
     // Gold-purchased base passive defense skills (probabilistic, reactor-powered, zero active input)
     if (this.playerBaseHp > 0 && this.reactorTimer > 0) {
@@ -8267,7 +8292,8 @@ export class BattleEngine {
         const shieldDef = MECHA_UNITS.find((u) => u.id === 'shield');
         if (shieldDef) {
           const shieldLv = this.save.unitLevels?.shield || 1;
-          const dropCard = { def: shieldDef, lv: shieldLv, evoStage: getEvolutionStage(shieldLv) };
+          const shieldForm = getActiveMechaForm('shield', this.save.unitForms, shieldLv);
+          const dropCard = { def: shieldDef, lv: shieldLv, evoStage: getEvolutionStage(shieldLv), form: shieldForm };
           const s1 = this.spawnAlly(dropCard);
           const s2 = this.spawnAlly(dropCard);
           if (s1) s1.x = 120;
@@ -8282,6 +8308,7 @@ export class BattleEngine {
     } else {
       this.syncBgmMode();
     }
+    return defRes;
   }
 
   setKbMode(nextMode) {
@@ -8289,6 +8316,9 @@ export class BattleEngine {
     this.kbMode = nextMode;
     const nextDef = KB_MODES[nextMode] || KB_MODES.guide;
     this.typingDmgBonus = 1 + (nextDef.dmgBonus || 0);
+    const spdPts = this.save?.statPointsSpent?.spd || 0;
+    const effSpd = spdPts <= 15 ? spdPts : 15 + (spdPts - 15) * 0.5;
+    this.critChance = Math.min(0.75, 0.05 + effSpd * 0.03 + (nextDef.critBonus || 0));
     // Track the most lenient keyboard mode used during battle to prevent last-second blind toggling
     if ((KB_MODE_STRICTNESS[nextMode] ?? 0) < (KB_MODE_STRICTNESS[this.worstKbModeUsed] ?? 0)) {
       this.worstKbModeUsed = nextMode;

@@ -4262,6 +4262,24 @@ body:not(.in-battle) [data-star-help] {
   align-items: center;
 }
 
+.fortress-upgrade-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.fortress-track-card {
+  background: rgba(15, 23, 42, 0.88);
+  border: 2px solid #334155;
+  border-radius: 14px;
+  padding: 11px 12px;
+}
+
+.fortress-track-card.upgraded {
+  border-color: var(--fortress-accent, #38bdf8);
+}
+
 .base-passive-subhead {
   display: flex;
   align-items: center;
