@@ -257,3 +257,49 @@ test('Bug #7, #8, #9: endless has no 19s dead air, setKbMode updates critChance,
     'b4 emergency shield reinforcements must inherit saved beast form'
   );
 });
+
+test('Clockwork Gunner mortar shell preserves 40% armorPierce and does not hit flying allies', () => {
+  const save = createDefaultSave();
+  save.unlockedUnits.push('falcon');
+  save.deck = ['shield', 'falcon'];
+  save.fortressLevels = { hp: 0, def: 15, block: 0 };
+  const eng = new BattleEngine(STAGES[6], save, createStubRenderer(), createCallbacks());
+  eng.running = true;
+  eng.reactorTimer = 5;
+
+  const ground = eng.spawnAlly(eng.cards.find((c) => c.def.id === 'shield'));
+  const flyer = eng.spawnAlly(eng.cards.find((c) => c.def.id === 'falcon'));
+  ground.x = 400;
+  flyer.x = 400;
+  const flyerHp0 = flyer.hp;
+
+  const gunner = eng.spawnEnemy('clockwork_gunner');
+  gunner.x = 600;
+  eng.performEnemyAttack(gunner, ground, 320, 140);
+
+  const shell = eng.projectiles[eng.projectiles.length - 1];
+  assert.equal(shell.kind, 'mortar_shell');
+  assert.equal(shell.armorPierce, 0.4, 'Clockwork Gunner mortar must propagate 40% armorPierce');
+  assert.equal(shell.attacker, gunner, 'Clockwork Gunner mortar must attach attacker reference');
+  assert.equal(shell.antiAir, false, 'Clockwork Gunner ground mortar must not hit flying allies');
+
+  shell.elapsed = shell.duration;
+  eng.updateProjectiles(0.01);
+  assert.equal(flyer.hp, flyerHp0, 'Flying ally must not take splash damage from Clockwork Gunner ground mortar');
+
+  // Verify armorPierce against upgraded fortress armor (25% armor reduced to 15% by 40% pierce)
+  eng.allies = [];
+  eng.projectiles = [];
+  const baseHp0 = eng.playerBaseHp;
+  gunner.x = 200;
+  eng.performEnemyAttack(gunner, null, 320, 140);
+  const baseShell = eng.projectiles[eng.projectiles.length - 1];
+  baseShell.elapsed = baseShell.duration;
+  eng.updateProjectiles(0.01);
+  const expectedNoPierceDmg = Math.round(gunner.atk * 0.75);
+  const actualBaseDmg = baseHp0 - eng.playerBaseHp;
+  assert.ok(
+    actualBaseDmg > expectedNoPierceDmg,
+    `Clockwork Gunner must pierce fortress armor (actual ${actualBaseDmg} > no-pierce ${expectedNoPierceDmg})`
+  );
+});

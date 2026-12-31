@@ -707,7 +707,7 @@ export const FORTRESS_UPGRADES = [
   {
     id: 'block',
     name: '能量格擋',
-    icon: '🔰',
+    icon: '✨',
     color: '#facc15',
     maxLevel: 10,
     blockExtraReduce: 0.45,

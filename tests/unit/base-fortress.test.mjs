@@ -352,10 +352,15 @@ test('hangar UI wires base fortress panel, info modals, upgrade controls, and pr
   ]) {
     assert.ok(mainSrc.includes(attr), `src/main.js must wire ${attr}`);
   }
-  const preview = buildBasePreviewData({ title: '天穹要塞王', level: 10, spriteUrl: 'base.webp' });
+  const preview0 = buildBasePreviewData({ title: '星鋼指揮堡', level: 0, maxLevel: 45, spriteUrl: 'base.webp' });
+  assert.equal(preview0.title, '星鋼指揮堡');
+  assert.equal(preview0.statusText, '強化 0/45');
+  const preview = buildBasePreviewData({ title: '天穹要塞王', level: 30, maxLevel: 45, spriteUrl: 'base.webp' });
   assert.equal(preview.title, '天穹要塞王');
-  assert.equal(preview.statusText, '10 級');
+  assert.equal(preview.statusText, '強化 30/45');
   assert.equal(buildBasePreviewData({ spriteUrl: '' }), null);
+  const blockTrack = FORTRESS_UPGRADES.find((f) => f.id === 'block');
+  assert.notEqual(blockTrack?.icon, '🔰', 'Fortress block track must not reuse the rookie badge icon');
 });
 
 test('Demon Stage 1 strictly exceeds Normal Stage 8 in difficulty, enemy base defense/passives, and rewardGold, with monotonic Demon 1-6 scaling', () => {

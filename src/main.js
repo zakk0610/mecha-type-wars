@@ -2102,6 +2102,7 @@ function renderHangarTab(container) {
       showBasePreviewModal({
         title: stats.title,
         level: stats.totalLv,
+        maxLevel: stats.maxTotalLv,
         accent: BASE_FORT_DEF.color,
         spriteUrl: getPlayerBaseSpriteUrl(stats.evoStage),
       });
