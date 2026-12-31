@@ -2652,14 +2652,14 @@ export class BattleEngine {
         fullScreenBeam: true,
         centerY: beamCenterY,
         muzzleY: gy - 64,
-        life: 0.76,
-        maxLife: 0.76,
+        life: 0.96,
+        maxLife: 0.96,
         kind: cannonDef.beamKind,
       });
       this.enemyCannonEffects.push({
         kind: 'super_annihilation',
         elapsed: 0,
-        duration: 0.86,
+        duration: 1.05,
         color: cannonDef.color,
         accentColor: cannonDef.accentColor,
       });
@@ -2711,22 +2711,25 @@ export class BattleEngine {
       ? Math.round(370 + (this.stageTier - 1) * 42)
       : Math.round(65 + this.stageTier * 35);
     if (normalDef.id === 'lava') {
-      // Stage 2 Canyon: 4 high-arc volcanic meteors + 3 molten fire zones + burn
-      const landingXs = [760, 580, 400, 220];
+      // Stage 2 Canyon: Bull-jaw mouth fires massive molten fireball + top mortar lobs 3 volcanic meteors
+      const landingXs = [740, 560, 380, 200];
       this.enemyCannonEffects.push({
         kind: 'lava_meteor',
         elapsed: 0,
-        duration: 0.94,
+        duration: 1.08,
         color: normalDef.color,
         accentColor: normalDef.accentColor,
+        mouthY: gy - 58,
         meteors: landingXs.map((tx, idx) => ({
-          startX: 952,
-          startY: gy - 76,
+          fromMouth: idx === 0,
+          startX: idx === 0 ? 948 : 962,
+          startY: idx === 0 ? gy - 58 : gy - 124,
           targetX: tx,
-          targetY: gy - 8,
-          delay: idx * 0.08,
-          flight: 0.34,
-          size: idx % 2 === 0 ? 18 : 15,
+          targetY: gy - 10,
+          arcHeight: idx === 0 ? 32 : 175 + (idx % 2) * 30,
+          delay: idx === 0 ? 0 : 0.08 + (idx - 1) * 0.1,
+          flight: idx === 0 ? 0.42 : 0.38,
+          size: idx === 0 ? 25 : idx % 2 === 0 ? 18 : 16,
         })),
       });
       const burnSec = normalDef.burnDuration || 4.0;
@@ -2766,14 +2769,15 @@ export class BattleEngine {
         }
       }
     } else if (normalDef.id === 'storm') {
-      // Stage 3 Skybridge: Overhead blizzard-thundercloud dropping 5 vertical lightning bolts + hail
+      // Stage 3 Skybridge: Eagle beak fires horizontal frost torrent + 3 jagged golden thunderbolts + flying diamond ice shards
       const bolts = [830, 660, 490, 320, 150];
       this.enemyCannonEffects.push({
         kind: 'sky_storm',
         elapsed: 0,
-        duration: 0.9,
+        duration: 1.05,
         color: normalDef.color,
         accentColor: normalDef.accentColor,
+        mouthY: gy - 74,
         bolts,
       });
       const freezeSec = normalDef.freezeDuration || 2.0;
@@ -2806,7 +2810,7 @@ export class BattleEngine {
         }
       }
     } else if (normalDef.id === 'barrage') {
-      // Stage 4 Port: 6 curved tracking naval missiles locking frontline up to 4 targets + shield shred + def-break
+      // Stage 4 Port: Top triple battleship guns fire 3 fiery tracers + shark jaw launches 6 red-tip naval missiles
       const cap = normalDef.maxTargets || 4;
       const defBreakSec = normalDef.defBreakDuration || 3.2;
       const targets = [...aliveAllies].sort((a, b) => b.x - a.x).slice(0, cap);
@@ -2816,21 +2820,22 @@ export class BattleEngine {
         const tx = tgt ? tgt.x : 740 - i * 95;
         const ty = tgt ? (tgt.flying ? ay - 10 : gy - 32) : gy - 26;
         missiles.push({
-          startX: 954,
-          startY: gy - 82,
+          startX: 948,
+          startY: gy - 46 - (i % 3) * 11,
           targetX: tx + (i % 2 === 0 ? -12 : 12),
           targetY: ty,
-          peakY: Math.max(24, gy - 210 - (i % 3) * 26),
-          delay: i * 0.055,
-          flight: 0.36,
+          peakY: Math.max(40, gy - 115 - (i % 3) * 32),
+          delay: 0.04 + i * 0.075,
+          flight: 0.42,
         });
       }
       this.enemyCannonEffects.push({
         kind: 'naval_missile',
         elapsed: 0,
-        duration: 0.94,
+        duration: 1.08,
         color: normalDef.color,
         accentColor: normalDef.accentColor,
+        turretY: gy - 112,
         missiles,
       });
       for (const a of targets) {
@@ -2862,9 +2867,10 @@ export class BattleEngine {
       this.enemyCannonEffects.push({
         kind: 'obsidian_rift',
         elapsed: 0,
-        duration: 0.98,
+        duration: 1.08,
         centerX,
         centerY: gy - 78,
+        mouthY: gy - 68,
         color: normalDef.color,
         accentColor: normalDef.accentColor,
       });
@@ -2890,14 +2896,15 @@ export class BattleEngine {
         }
       }
     } else if (normalDef.id === 'yokai') {
-      // Stage 6 Hyakki Shrine: 4 floating spirit lanterns dropping crimson-gold thunder-drum strikes (burn + shock)
-      const lanterns = [800, 610, 420, 230];
+      // Stage 6 Hyakki Shrine: Oni-mask jaws breathe surging crimson yokai fire torrent + golden thunderbolts + 6 swirling spirit lanterns
+      const lanterns = [840, 700, 560, 420, 280, 140];
       this.enemyCannonEffects.push({
         kind: 'yokai_torii_storm',
         elapsed: 0,
-        duration: 0.94,
+        duration: 1.08,
         color: normalDef.color,
         accentColor: normalDef.accentColor,
+        mouthY: gy - 64,
         lanterns,
       });
       const burnSec = normalDef.burnDuration || 3.5;
@@ -2924,14 +2931,14 @@ export class BattleEngine {
         }
       }
     } else if (normalDef.id === 'shura') {
-      // Stage 7 Sanctuary: 3 giant crimson-gold Shura crescent inferno slashes + 2 molten fissure fire zones + pushback
+      // Stage 7 Sanctuary: 3 giant crimson-gold Shura thunder-inferno crescent waves + flying rock debris + 2 fire zones
       this.enemyCannonEffects.push({
         kind: 'shura_slash_wave',
         elapsed: 0,
-        duration: 0.9,
+        duration: 1.05,
         color: normalDef.color,
         accentColor: normalDef.accentColor,
-        waves: [0, 0.14, 0.28],
+        waves: [0, 0.16, 0.32],
       });
       const burnSec = normalDef.burnDuration || 4.0;
       const zoneSec = normalDef.fireZoneDuration || 3.6;
@@ -2962,7 +2969,7 @@ export class BattleEngine {
         }
       }
     } else if (normalDef.id === 'omega') {
-      // Stage 8 Volcano: Hybrid 4 sky-plasma missiles + full-screen golden-cyan Overdrive Mega-Beam + shield shred + defBreak + shock
+      // Stage 8 Volcano: Hybrid 6 red-tip shoulder missiles + mouth cyan plasma core + full-screen golden-cyan Overdrive Mega-Beam
       const enemyRatio = 0.82;
       this.beams.push({
         x1: 955,
@@ -2975,30 +2982,31 @@ export class BattleEngine {
         fullScreenBeam: true,
         centerY: beamCenterY,
         muzzleY: gy - 66,
-        life: 0.64,
-        maxLife: 0.64,
+        life: 0.88,
+        maxLife: 0.88,
         kind: normalDef.beamKind || 'enemy_omega_cannon',
       });
       const frontTargets = [...aliveAllies].sort((a, b) => b.x - a.x).slice(0, 4);
       const missiles = [];
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 6; i++) {
         const tgt = frontTargets[i % Math.max(1, frontTargets.length)] || null;
         missiles.push({
           startX: 954,
-          startY: gy - 88,
-          targetX: tgt ? tgt.x : 740 - i * 145,
+          startY: gy - 96 - (i % 2) * 14,
+          targetX: tgt ? tgt.x + (i % 2 === 0 ? -12 : 12) : 760 - i * 105,
           targetY: tgt ? (tgt.flying ? ay - 10 : gy - 32) : gy - 26,
-          peakY: Math.max(20, gy - 220 - (i % 2) * 28),
-          delay: i * 0.06,
-          flight: 0.34,
+          peakY: Math.max(20, gy - 210 - (i % 3) * 26),
+          delay: i * 0.065,
+          flight: 0.38,
         });
       }
       this.enemyCannonEffects.push({
         kind: 'omega_overload',
         elapsed: 0,
-        duration: 0.92,
+        duration: 1.06,
         color: normalDef.color,
         accentColor: normalDef.accentColor,
+        mouthY: gy - 66,
         missiles,
       });
       const defBreakSec = normalDef.defBreakDuration || 3.0;
@@ -3020,14 +3028,15 @@ export class BattleEngine {
         }
       }
     } else {
-      // Stage 1 Meadow (gale): 3 sweeping emerald crescent wind blades + gentle dmg + huge full-army pushback
+      // Stage 1 Meadow (gale): Wolf mouth turbine wind-stream + 4 expanding emerald hurricane rings + flying leaves
       this.enemyCannonEffects.push({
         kind: 'gale_wave',
         elapsed: 0,
-        duration: 0.86,
+        duration: 1.05,
         color: normalDef.color,
         accentColor: normalDef.accentColor,
-        waves: [0, 0.14, 0.28],
+        mouthY: gy - 62,
+        waves: [0, 0.14, 0.28, 0.42],
       });
       this.spawnShockwave(720, gy - 64, normalDef.color, 130);
       this.spawnShockwave(420, gy - 64, normalDef.accentColor, 130);

@@ -25,6 +25,7 @@ import {
   getMegaCannonGeometry,
   drawMegaCannonBeam,
 } from '../../src/engine/megaBeamRenderer.js';
+import { drawEnemyCannonEffects } from '../../src/engine/vfxRenderer.js';
 
 function createStubRenderer() {
   return { groundY: 320, airY: 145, render() {}, resize() {}, destroy() {} };
@@ -1438,13 +1439,16 @@ test('enemy fortress cannons fire 8 stage-themed attack shapes, distinct effects
   assert.ok(groundAlly.freezeTimer >= 1.9, 'Sky storm must freeze ally mecha');
   assert.ok(groundAlly.shockTimer >= 3.5, 'Sky storm must apply shock slow/haste debuff');
 
-  // Non-blocking invariant: battle time continues advancing during enemy banner cut-in, while frozen ally stays put
+  // Non-blocking invariant: battle time continues advancing during 1.0s enemy banner cut-in, while frozen ally stays put
+  assert.equal(stormEng.enemyCannonCutin.duration, 1.0, 'Enemy cannon cut-in duration must be 1.0s');
   const t0 = stormEng.time;
   stormEng.update(0.3);
   assert.ok(stormEng.time > t0, 'Enemy banner cut-in must NOT freeze battle simulation or player typing');
   assert.equal(groundAlly.x, xBeforeFreeze, 'Frozen ally must not advance while freezeTimer > 0');
   stormEng.update(0.5);
-  assert.equal(stormEng.enemyCannonCutin, null, 'Enemy banner cut-in must clear cleanly after 0.72s');
+  assert.ok(stormEng.enemyCannonCutin, 'Enemy banner cut-in must still be visible at 0.8s');
+  stormEng.update(0.25);
+  assert.equal(stormEng.enemyCannonCutin, null, 'Enemy banner cut-in must clear cleanly after 1.0s');
 
   // 4. Stage 4 (port) -> Naval Barrage: 6 curved tracking missiles + shield halving + defBreakTimer + enemy_port cut-in
   const portEng = new BattleEngine(STAGES[3], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
@@ -1512,6 +1516,41 @@ test('enemy fortress cannons fire 8 stage-themed attack shapes, distinct effects
   superEng.stop();
   assert.equal(superEng.enemyCannonCutin, null, 'stop() must clear active enemy banner cut-in');
   assert.equal(superEng.enemyCannonEffects.length, 0, 'stop() must clear active enemyCannonEffects');
+
+  // 9. Headless Canvas smoke test: render all 8 stage enemy cannon VFX + super across multiple timestamps with zero shadowBlur
+  let shadowBlurTouched = false;
+  const noop = () => {};
+  const mockCtx = {
+    save: noop,
+    restore: noop,
+    translate: noop,
+    rotate: noop,
+    beginPath: noop,
+    closePath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    arc: noop,
+    ellipse: noop,
+    fillRect: noop,
+    fill: noop,
+    stroke: noop,
+    set shadowBlur(v) {
+      if (v > 0) shadowBlurTouched = true;
+    },
+  };
+  const toX = (wx) => 98 + (wx / 1000) * (960 - 196);
+  for (let i = 0; i < STAGES.length; i++) {
+    const eng = new BattleEngine(STAGES[i], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
+    eng.running = true;
+    eng.spawnAlly(eng.cards[0]);
+    eng.executeEnemyFortressUltimate('normal');
+    assert.ok(eng.enemyCannonEffects.length > 0, `Stage ${i + 1} must spawn enemyCannonEffects`);
+    for (const dtStep of [0.12, 0.38, 0.32]) {
+      eng.update(dtStep);
+      drawEnemyCannonEffects(mockCtx, 960, 320, 145, toX, eng.enemyCannonEffects, eng.time);
+    }
+  }
+  assert.equal(shadowBlurTouched, false, 'drawEnemyCannonEffects must never touch ctx.shadowBlur');
 });
 
 test('ultimate base cannons emit >= 80% screen-height mega beams covering both sky and ground', () => {

@@ -993,7 +993,7 @@ export function getCannonCutinConfig(turretId, branch = 'default') {
   };
 }
 
-export const ENEMY_CANNON_CUTIN_DURATION = 0.72;
+export const ENEMY_CANNON_CUTIN_DURATION = 1.0;
 
 export const ENEMY_CANNONS = {
   gale: {
@@ -1002,7 +1002,7 @@ export const ENEMY_CANNONS = {
     icon: '🌪️',
     badge: '敵堡主砲',
     title: '颶風音爆砲！',
-    desc: '捲起三道巨型風刃，將全軍大幅吹退並打斷攻勢',
+    desc: '狼口渦輪捲起翠綠颶風氣流與螺旋風環，將全軍大幅吹退並打斷攻勢',
     color: '#10b981',
     accentColor: '#5eead4',
     bgTint: '#052e2b',
@@ -1030,7 +1030,7 @@ export const ENEMY_CANNONS = {
     icon: '⛈️',
     badge: '敵堡主砲',
     title: '暴雪雷雲砲！',
-    desc: '從高空直劈冰雹與落雷，冰凍全軍並附帶感電麻痺，特別威脅空中機甲',
+    desc: '蒼鷹口中噴射極冰寒流、金黃巨雷與冰晶刃，冰凍全軍並附帶感電麻痺，特別威脅空中機甲',
     color: '#0ea5e9',
     accentColor: '#fde047',
     bgTint: '#08263b',
@@ -1074,7 +1074,7 @@ export const ENEMY_CANNONS = {
     icon: '🏮',
     badge: '神社主砲',
     title: '妖焰鬼雷砲！',
-    desc: '展開四盞妖火燈籠劈出赤金百鬼天雷，點燃灼燒並附帶感電麻痺',
+    desc: '般若鬼口噴湧赤橘妖火、金黃鬼雷與紅燈籠，點燃灼燒並附帶感電麻痺',
     color: '#dc2626',
     accentColor: '#facc15',
     bgTint: '#360a14',

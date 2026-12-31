@@ -1186,49 +1186,111 @@ export function drawEnemyCannonEffects(ctx, W, groundY, airY, toX, effects, time
     ctx.lineJoin = 'round';
 
     if (fx.kind === 'gale_wave') {
-      // Stage 1 Meadow: 3 giant sweeping emerald-cyan crescent wind blades + slipstream ribbons
-      const waves = fx.waves || [0, 0.14, 0.28];
+      // Stage 1 Wolf Fortress: Emerald turbine core wind-stream + 4 expanding 3D hurricane rings + flying green leaves
+      const mouthX = toX(952);
+      const mouthY = fx.mouthY ?? (groundY - 62);
+      const streamAlpha = p < 0.14 ? p / 0.14 : p > 0.78 ? (1 - p) / 0.22 : 1;
+
+      // Central tapering emerald-mint wind-turbine blast cone from wolf mouth to left edge
+      ctx.globalAlpha = streamAlpha * 0.62;
+      ctx.fillStyle = '#059669';
+      ctx.beginPath();
+      ctx.moveTo(mouthX, mouthY - 16);
+      ctx.lineTo(-20, mouthY - 88);
+      ctx.lineTo(-20, mouthY + 62);
+      ctx.lineTo(mouthX, mouthY + 16);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.globalAlpha = streamAlpha * 0.74;
+      ctx.fillStyle = '#6ee7b7';
+      ctx.beginPath();
+      ctx.moveTo(mouthX, mouthY - 9);
+      ctx.lineTo(-20, mouthY - 46);
+      ctx.lineTo(-20, mouthY + 34);
+      ctx.lineTo(mouthX, mouthY + 9);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.globalAlpha = streamAlpha * 0.88;
+      ctx.fillStyle = '#ecfdf5';
+      ctx.beginPath();
+      ctx.moveTo(mouthX, mouthY - 4);
+      ctx.lineTo(-20, mouthY - 18);
+      ctx.lineTo(-20, mouthY + 14);
+      ctx.lineTo(mouthX, mouthY + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // 4 expanding 3D emerald turbine hurricane rings + leading crescent wind blades
+      const waves = fx.waves || [0, 0.14, 0.28, 0.42];
       for (let idx = 0; idx < waves.length; idx++) {
-        const localP = (fx.elapsed - waves[idx]) / 0.56;
+        const localP = (fx.elapsed - waves[idx]) / 0.64;
         if (localP <= 0 || localP >= 1) continue;
         const alpha = Math.sin(localP * Math.PI);
-        const wx = 960 - localP * 970;
-        const sx = toX(wx);
-        const cy = groundY - 74 + (idx - 1) * 14;
-        const radius = 92 + idx * 14;
+        const sx = toX(952 - localP * 970);
+        const ry = 36 + localP * 94;
+        const rx = 14 + localP * 26;
 
-        ctx.globalAlpha = alpha * 0.92;
+        ctx.globalAlpha = alpha * 0.94;
         ctx.strokeStyle = '#064e3b';
-        ctx.lineWidth = 18;
+        ctx.lineWidth = 11;
         ctx.beginPath();
-        ctx.arc(sx + 26, cy, radius, Math.PI * 0.62, Math.PI * 1.38);
+        ctx.ellipse(sx, mouthY, rx, ry, 0, 0, Math.PI * 2);
         ctx.stroke();
 
         ctx.strokeStyle = '#10b981';
-        ctx.lineWidth = 12;
-        ctx.beginPath();
-        ctx.arc(sx + 26, cy, radius, Math.PI * 0.64, Math.PI * 1.36);
+        ctx.lineWidth = 6.5;
         ctx.stroke();
 
-        ctx.strokeStyle = '#ccfbf1';
-        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = '#d1fae5';
+        ctx.lineWidth = 2.8;
         ctx.beginPath();
-        ctx.arc(sx + 21, cy, radius - 4, Math.PI * 0.68, Math.PI * 1.32);
-        ctx.stroke();
-
-        ctx.strokeStyle = '#5eead4';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        for (let s = -2; s <= 2; s++) {
-          const ly = cy + s * 30 + Math.sin(time * 24 + s + idx) * 6;
-          const len = 58 + (Math.abs(s) % 2) * 28;
-          ctx.moveTo(sx + 10, ly);
-          ctx.lineTo(sx + 10 + len, ly - s * 4);
-        }
+        ctx.ellipse(sx - 4, mouthY, rx * 0.92, ry * 0.94, 0, Math.PI * 0.55, Math.PI * 1.45);
         ctx.stroke();
       }
+
+      // Batched flying emerald leaf-sparks caught in the hurricane
+      ctx.globalAlpha = streamAlpha * 0.9;
+      ctx.fillStyle = '#a7f3d0';
+      ctx.strokeStyle = '#065f46';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const lp = (p * 1.7 + i * 0.11) % 1;
+        const lx = toX(940 - lp * 960);
+        const ly = mouthY + Math.sin(time * 18 + i * 2.1) * (24 + lp * 58) + ((i % 3) - 1) * 18;
+        ctx.moveTo(lx - 8, ly);
+        ctx.lineTo(lx, ly - 3.5);
+        ctx.lineTo(lx + 8, ly + 1);
+        ctx.lineTo(lx, ly + 3.5);
+        ctx.closePath();
+      }
+      ctx.fill();
+      ctx.stroke();
     } else if (fx.kind === 'lava_meteor') {
-      // Stage 2 Canyon: 4 high-arc volcanic meteors crashing down into molten geyser pillars
+      // Stage 2 Bull-Horned Furnace Fortress: Mouth molten shock-ring boulder + 3 top-mortar volcanic meteors
+      const mouthX = toX(948);
+      const mouthY = fx.mouthY ?? (groundY - 58);
+
+      // Twin golden-orange molten shock rings bursting from bull jaws
+      if (p < 0.52) {
+        const rp = p / 0.52;
+        const ra = Math.max(0, 1 - rp);
+        ctx.globalAlpha = ra * 0.92;
+        for (let rIdx = 0; rIdx < 2; rIdx++) {
+          const rx = mouthX - (24 + rp * 155 + rIdx * 34);
+          ctx.strokeStyle = '#f97316';
+          ctx.lineWidth = 8 * ra;
+          ctx.beginPath();
+          ctx.ellipse(rx, mouthY, 12 + rp * 14, 34 + rp * 42 + rIdx * 10, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 3 * ra;
+          ctx.stroke();
+        }
+      }
+
       const meteors = fx.meteors || [];
       for (let i = 0; i < meteors.length; i++) {
         const m = meteors[i];
@@ -1237,57 +1299,71 @@ export function drawEnemyCannonEffects(ctx, W, groundY, airY, toX, effects, time
         const sx0 = toX(m.startX);
         const tx = toX(m.targetX);
         const ty = m.targetY;
+        const liftH = m.arcHeight ?? 185;
         if (t <= 1) {
           const mx = sx0 + (tx - sx0) * t;
-          const arcLift = Math.sin(t * Math.PI) * 185;
-          const my = m.startY + (ty - m.startY) * t - arcLift;
-          const prevT = Math.max(0, t - 0.14);
+          const my = m.startY + (ty - m.startY) * t - Math.sin(t * Math.PI) * liftH;
+          const prevT = Math.max(0, t - 0.16);
           const px = sx0 + (tx - sx0) * prevT;
-          const py = m.startY + (ty - m.startY) * prevT - Math.sin(prevT * Math.PI) * 185;
+          const py = m.startY + (ty - m.startY) * prevT - Math.sin(prevT * Math.PI) * liftH;
 
+          // Ground target warning ring
           ctx.globalAlpha = 0.55;
           ctx.strokeStyle = '#f97316';
           ctx.lineWidth = 2.4;
           ctx.beginPath();
-          ctx.ellipse(tx, groundY + 2, 16 + (1 - t) * 26, 5 + (1 - t) * 7, 0, 0, Math.PI * 2);
+          ctx.ellipse(tx, groundY + 2, 16 + (1 - t) * 28, 5 + (1 - t) * 7, 0, 0, Math.PI * 2);
           ctx.stroke();
 
-          ctx.globalAlpha = 0.92;
-          ctx.strokeStyle = '#dc2626';
-          ctx.lineWidth = m.size * 1.45;
+          // Roaring volcanic flame comet tail
+          ctx.globalAlpha = 0.94;
+          ctx.strokeStyle = '#b91c1c';
+          ctx.lineWidth = m.size * 1.55;
           ctx.beginPath();
           ctx.moveTo(px, py);
           ctx.lineTo(mx, my);
           ctx.stroke();
 
-          ctx.strokeStyle = '#fb923c';
-          ctx.lineWidth = m.size * 0.85;
+          ctx.strokeStyle = '#f97316';
+          ctx.lineWidth = m.size * 0.95;
           ctx.stroke();
 
           ctx.strokeStyle = '#fef08a';
-          ctx.lineWidth = m.size * 0.36;
+          ctx.lineWidth = m.size * 0.42;
           ctx.stroke();
 
-          ctx.fillStyle = '#292524';
+          // Cracked molten volcanic boulder matching bull-fortress cut-in fireball
+          ctx.fillStyle = '#431407';
           ctx.strokeStyle = '#090514';
-          ctx.lineWidth = 2.5;
+          ctx.lineWidth = 2.6;
           ctx.beginPath();
-          ctx.arc(mx, my, m.size * 0.85, 0, Math.PI * 2);
+          ctx.arc(mx, my, m.size * 0.9, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
 
-          ctx.fillStyle = '#fbbf24';
+          // Glowing lava cracks inside the boulder
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2.4;
           ctx.beginPath();
-          ctx.arc(mx - 2, my + 2, m.size * 0.42, 0, Math.PI * 2);
+          ctx.moveTo(mx - m.size * 0.5, my - m.size * 0.25);
+          ctx.lineTo(mx, my + m.size * 0.1);
+          ctx.lineTo(mx + m.size * 0.45, my - m.size * 0.3);
+          ctx.moveTo(mx, my + m.size * 0.1);
+          ctx.lineTo(mx - m.size * 0.2, my + m.size * 0.55);
+          ctx.stroke();
+
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.arc(mx - m.size * 0.18, my - m.size * 0.08, m.size * 0.3, 0, Math.PI * 2);
           ctx.fill();
         } else {
-          const burstP = (fx.elapsed - (m.delay + m.flight)) / 0.42;
+          const burstP = (fx.elapsed - (m.delay + m.flight)) / 0.48;
           if (burstP >= 1) continue;
           const alpha = Math.max(0, 1 - burstP);
-          const h = (88 + burstP * 38) * Math.sin(Math.min(1, burstP * 1.6) * Math.PI * 0.5);
-          const colW = 28 - burstP * 12;
+          const h = (96 + burstP * 44) * Math.sin(Math.min(1, burstP * 1.6) * Math.PI * 0.5);
+          const colW = (m.fromMouth ? 34 : 28) - burstP * 12;
 
-          ctx.globalAlpha = alpha * 0.9;
+          ctx.globalAlpha = alpha * 0.92;
           ctx.fillStyle = '#b91c1c';
           ctx.beginPath();
           ctx.moveTo(tx - colW, groundY + 2);
@@ -1306,82 +1382,148 @@ export function drawEnemyCannonEffects(ctx, W, groundY, airY, toX, effects, time
           ctx.fill();
 
           ctx.strokeStyle = '#fde047';
-          ctx.lineWidth = 3 * alpha;
+          ctx.lineWidth = 3.2 * alpha;
           ctx.beginPath();
-          ctx.ellipse(tx, groundY + 2, 22 + burstP * 48, 8 + burstP * 12, 0, 0, Math.PI * 2);
+          ctx.ellipse(tx, groundY + 2, 24 + burstP * 52, 8 + burstP * 12, 0, 0, Math.PI * 2);
           ctx.stroke();
         }
       }
     } else if (fx.kind === 'sky_storm') {
-      // Stage 3 Skybridge: Overhead blizzard-thundercloud + 5 vertical lightning bolts + hail spears
-      const alpha = p < 0.15 ? p / 0.15 : p > 0.72 ? (1 - p) / 0.28 : 1;
-      ctx.globalAlpha = alpha * 0.82;
-      ctx.fillStyle = '#0c1f3f';
-      ctx.fillRect(0, 0, W, 34);
-      ctx.fillStyle = '#1e3a5f';
+      // Stage 3 Eagle Carrier Fortress: Beak glacier-cyan ice-crystal torrent + 3 horizontal golden thunderbolts + flying diamond ice shards
+      const mouthX = toX(948);
+      const mouthY = fx.mouthY ?? (groundY - 74);
+      const alpha = p < 0.14 ? p / 0.14 : p > 0.78 ? (1 - p) / 0.22 : 1;
+      const topSpanY = Math.min(airY - 46, mouthY - 125);
+      const botSpanY = groundY + 6;
+
+      // Wide fanning glacier-cyan frost blast cone covering both sky (flying units) and ground
+      ctx.globalAlpha = alpha * 0.5;
+      ctx.fillStyle = '#0284c7';
       ctx.beginPath();
-      for (let cx = 24; cx < W; cx += 66) {
-        ctx.moveTo(cx + 42, 30);
-        ctx.arc(cx, 30, 42, 0, Math.PI * 2);
-      }
+      ctx.moveTo(mouthX, mouthY - 16);
+      ctx.lineTo(-20, topSpanY);
+      ctx.lineTo(-20, botSpanY);
+      ctx.lineTo(mouthX, mouthY + 16);
+      ctx.closePath();
       ctx.fill();
 
-      const bolts = fx.bolts || [830, 660, 490, 320, 150];
-      const segs = 7;
-      for (let bIdx = 0; bIdx < bolts.length; bIdx++) {
-        const bp = (fx.elapsed - bIdx * 0.05) / 0.55;
-        if (bp <= 0 || bp >= 1) continue;
-        const bAlpha = Math.sin(bp * Math.PI);
-        const bx = toX(bolts[bIdx]);
+      ctx.globalAlpha = alpha * 0.68;
+      ctx.fillStyle = '#7dd3fc';
+      ctx.beginPath();
+      ctx.moveTo(mouthX, mouthY - 9);
+      ctx.lineTo(-20, topSpanY + 46);
+      ctx.lineTo(-20, botSpanY - 36);
+      ctx.lineTo(mouthX, mouthY + 9);
+      ctx.closePath();
+      ctx.fill();
 
-        ctx.globalAlpha = bAlpha * 0.95;
+      // Eagle beak ice-ring burst
+      const ringP = Math.min(1, p * 1.45);
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.ellipse(mouthX - 24 - ringP * 90, mouthY, 14 + ringP * 16, 36 + ringP * 54, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 3 thick jagged golden-yellow thunderbolts blasting horizontally from eagle beak across air & ground
+      const boltOffsets = [-92, 0, 62];
+      const segs = 11;
+      for (let b = 0; b < boltOffsets.length; b++) {
         ctx.beginPath();
-        ctx.moveTo(bx, 22);
-        for (let s = 1; s < segs; s++) {
-          const frac = s / segs;
-          const jitter = ((s + bIdx) % 2 === 0 ? 1 : -1) * (10 + Math.sin(time * 42 + bIdx * 3 + s) * 6);
-          ctx.lineTo(bx + jitter, 22 + (groundY - 20) * frac);
+        ctx.moveTo(mouthX, mouthY);
+        for (let s = 1; s <= segs; s++) {
+          const f = s / segs;
+          const bx = mouthX - f * (mouthX + 24);
+          const targetOff = boltOffsets[b] * Math.min(1, f * 1.4);
+          const jag = s === segs ? 0 : ((s + b) % 2 === 0 ? 1 : -1) * (12 + Math.sin(time * 48 + b * 4 + s) * 7);
+          ctx.lineTo(bx, mouthY + targetOff + jag);
         }
-        ctx.lineTo(bx, groundY + 2);
-
-        ctx.strokeStyle = '#0284c7';
-        ctx.lineWidth = 14;
+        ctx.globalAlpha = alpha * 0.94;
+        ctx.strokeStyle = '#ca8a04';
+        ctx.lineWidth = 11;
         ctx.stroke();
-
         ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 6.5;
+        ctx.lineWidth = 5.5;
         ctx.stroke();
-
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.6;
-        ctx.stroke();
-
-        ctx.strokeStyle = '#7dd3fc';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.ellipse(bx, groundY + 2, 16 + bp * 34, 6 + bp * 8, 0, 0, Math.PI * 2);
+        ctx.lineWidth = 2.2;
         ctx.stroke();
       }
 
-      ctx.globalAlpha = alpha * 0.88;
+      // 18 razor-sharp diamond glacier ice crystal shards shooting horizontally right-to-left
+      ctx.globalAlpha = alpha * 0.94;
       ctx.fillStyle = '#e0f2fe';
-      ctx.strokeStyle = '#0284c7';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#0369a1';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      for (let i = 0; i < 16; i++) {
-        const drop = (p * 1.9 + i * 0.17) % 1;
-        const hx = toX(900 - i * 54) - drop * 38;
-        const hy = 24 + drop * (groundY - 26);
-        ctx.moveTo(hx - 4, hy + 12);
-        ctx.lineTo(hx + 2, hy - 10);
-        ctx.lineTo(hx + 8, hy - 2);
+      for (let i = 0; i < 18; i++) {
+        const sp = (p * 1.65 + i * 0.09) % 1;
+        const ix = toX(950 - sp * 980);
+        const spread = ((i % 5) - 2) * (16 + sp * 34);
+        const iy = mouthY + spread + Math.sin(time * 16 + i) * 5;
+        const len = 14 + (i % 3) * 5;
+        const halfH = 4.5 + (i % 2) * 2;
+        ctx.moveTo(ix - len, iy);
+        ctx.lineTo(ix, iy - halfH);
+        ctx.lineTo(ix + len * 0.55, iy);
+        ctx.lineTo(ix, iy + halfH);
         ctx.closePath();
       }
       ctx.fill();
       ctx.stroke();
     } else if (fx.kind === 'naval_missile' || fx.kind === 'omega_overload') {
-      // Stage 4 Port (6 naval missiles) & Stage 8 Volcano (4 omega sky-plasma missiles + framing overdrive rings)
+      // Stage 4 Shark Battleship (top triple guns orange-gold fire + 6 shark-jaw red-tip missiles)
+      // & Stage 8 Omega Mecha (mouth cyan plasma core + 6 red-tip shoulder missiles + mega-beam)
       const isOmega = fx.kind === 'omega_overload';
+
+      if (!isOmega) {
+        // Stage 4: Top triple battleship guns firing 3 blazing orange-gold tracers + muzzle rings
+        const gunX = toX(954);
+        const gunY = fx.turretY ?? (groundY - 112);
+        if (p < 0.62) {
+          const gp = p / 0.62;
+          const ga = Math.sin(gp * Math.PI);
+          for (let g = 0; g < 3; g++) {
+            const gyOff = gunY - 14 + g * 14;
+            const endX = toX(920 - gp * 860 - g * 45);
+            const startX = toX(Math.min(954, 954 - Math.max(0, gp - 0.35) * 760));
+            ctx.globalAlpha = ga * 0.92;
+            ctx.strokeStyle = '#ea580c';
+            ctx.lineWidth = 10;
+            ctx.beginPath();
+            ctx.moveTo(startX, gyOff);
+            ctx.lineTo(endX, gyOff + 18 + g * 10);
+            ctx.stroke();
+            ctx.strokeStyle = '#fef08a';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+          }
+          // Concentric muzzle blast rings at triple gun barrels
+          ctx.globalAlpha = ga * 0.88;
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(gunX - 18, gunY, 10 + gp * 12, 24 + gp * 20, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else {
+        // Stage 8: Omega mouth blazing cyan-white plasma core starburst
+        const mx = toX(950);
+        const my = fx.mouthY ?? (groundY - 66);
+        const coreA = p < 0.2 ? p / 0.2 : Math.max(0, 1 - (p - 0.2) / 0.8);
+        const r = 24 + Math.sin(time * 36) * 5;
+        ctx.globalAlpha = coreA * 0.95;
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(mx, my, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(mx, my, r * 0.52, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       const missiles = fx.missiles || [];
       for (let i = 0; i < missiles.length; i++) {
         const m = missiles[i];
@@ -1402,72 +1544,87 @@ export function drawEnemyCannonEffects(ctx, W, groundY, airY, toX, effects, time
           const dy = 2 * inv * (cy - sy) + 2 * t * (ty - cy);
           const ang = Math.atan2(dy, dx);
 
-          ctx.globalAlpha = 0.72;
-          ctx.strokeStyle = isOmega ? '#38bdf8' : '#ef4444';
+          // Double-ring golden cross radar target reticle matching shark-battleship cut-in
+          ctx.globalAlpha = 0.82;
+          ctx.strokeStyle = isOmega ? '#38bdf8' : '#facc15';
           ctx.lineWidth = 2.2;
-          const lr = 10 + (1 - t) * 16;
+          const lr = 12 + (1 - t) * 18;
           ctx.beginPath();
           ctx.arc(tx, ty, lr, 0, Math.PI * 2);
-          ctx.moveTo(tx - lr - 5, ty);
-          ctx.lineTo(tx + lr + 5, ty);
-          ctx.moveTo(tx, ty - lr - 5);
-          ctx.lineTo(tx, ty + lr + 5);
+          ctx.moveTo(tx - lr - 7, ty);
+          ctx.lineTo(tx + lr + 7, ty);
+          ctx.moveTo(tx, ty - lr - 7);
+          ctx.lineTo(tx, ty + lr + 7);
+          ctx.stroke();
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(tx, ty, Math.max(5, lr * 0.54), 0, Math.PI * 2);
           ctx.stroke();
 
-          const tTrail = Math.max(0, t - 0.24);
+          // Puffy white smoke contrail + bright golden rocket exhaust
+          const tTrail = Math.max(0, t - 0.28);
           const invT = 1 - tTrail;
           const px = invT * invT * sx + 2 * invT * tTrail * cx + tTrail * tTrail * tx;
           const py = invT * invT * sy + 2 * invT * tTrail * cy + tTrail * tTrail * ty;
-          ctx.globalAlpha = 0.78;
-          ctx.strokeStyle = isOmega ? '#7dd3fc' : '#cbd5e1';
-          ctx.lineWidth = 6;
+          ctx.globalAlpha = 0.8;
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 8.5;
           ctx.beginPath();
           ctx.moveTo(px, py);
           ctx.lineTo(mx, my);
           ctx.stroke();
           ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 2.4;
+          ctx.lineWidth = 3;
           ctx.stroke();
 
+          // Cel-shaded red-tipped white missile body (matching both Port & Omega cut-in missiles!)
           ctx.save();
           ctx.translate(mx, my);
           ctx.rotate(ang);
           ctx.globalAlpha = 1;
-          ctx.fillStyle = isOmega ? '#f8fafc' : '#e2e8f0';
+          ctx.fillStyle = '#f8fafc';
           ctx.strokeStyle = '#0f172a';
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.moveTo(10, 0);
-          ctx.lineTo(3, -4);
-          ctx.lineTo(-10, -4);
-          ctx.lineTo(-10, 4);
-          ctx.lineTo(3, 4);
+          ctx.moveTo(11, 0);
+          ctx.lineTo(3, -4.5);
+          ctx.lineTo(-11, -4.5);
+          ctx.lineTo(-11, 4.5);
+          ctx.lineTo(3, 4.5);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
 
-          ctx.fillStyle = isOmega ? '#0284c7' : '#ef4444';
+          ctx.fillStyle = '#ef4444';
           ctx.beginPath();
-          ctx.moveTo(11, 0);
-          ctx.lineTo(4, -3.8);
-          ctx.lineTo(4, 3.8);
+          ctx.moveTo(12, 0);
+          ctx.lineTo(4, -4.2);
+          ctx.lineTo(4, 4.2);
           ctx.closePath();
           ctx.fill();
 
-          ctx.fillStyle = '#facc15';
+          ctx.fillStyle = '#fb923c';
           ctx.beginPath();
-          ctx.moveTo(-10, -3);
-          ctx.lineTo(-19, 0);
-          ctx.lineTo(-10, 3);
+          ctx.moveTo(-11, -3.5);
+          ctx.lineTo(-22, 0);
+          ctx.lineTo(-11, 3.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.moveTo(-11, -1.8);
+          ctx.lineTo(-17, 0);
+          ctx.lineTo(-11, 1.8);
           ctx.closePath();
           ctx.fill();
           ctx.restore();
         } else {
-          const bp = (fx.elapsed - (m.delay + m.flight)) / 0.36;
+          const bp = (fx.elapsed - (m.delay + m.flight)) / 0.38;
           if (bp >= 1) continue;
           const alpha = Math.max(0, 1 - bp);
-          const r = 14 + bp * 36;
-          ctx.globalAlpha = alpha * 0.9;
+          const r = 16 + bp * 38;
+          ctx.globalAlpha = alpha * 0.92;
           ctx.fillStyle = isOmega ? '#38bdf8' : '#f97316';
           ctx.beginPath();
           ctx.arc(tx, ty, r * 0.72, 0, Math.PI * 2);
@@ -1484,13 +1641,45 @@ export function drawEnemyCannonEffects(ctx, W, groundY, airY, toX, effects, time
         }
       }
     } else if (fx.kind === 'obsidian_rift') {
-      // Stage 5 Fortress: Central obsidian gravity singularity pulling inward -> violet-gold X-slash
+      // Stage 5 Obsidian Dragon Fortress: Dragon-mouth twin-ring violet-gold tether beam -> central gravity singularity -> X-slash tear
       const sx = toX(fx.centerX ?? 500);
       const sy = fx.centerY ?? (groundY - 78);
+      const mouthX = toX(952);
+      const mouthY = fx.mouthY ?? (groundY - 68);
       const alpha = p > 0.78 ? (1 - p) / 0.22 : 1;
 
-      ctx.globalAlpha = alpha * 0.92;
-      const coreR = p < 0.45 ? 16 + (p / 0.45) * 44 : 60 + ((p - 0.45) / 0.55) * 28;
+      // Phase 1-2: Dragon mouth fires purple-gold energy stream + twin rings directly into singularity
+      if (p < 0.72) {
+        const ba = p > 0.5 ? (0.72 - p) / 0.22 : 1;
+        ctx.globalAlpha = ba * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(mouthX, mouthY);
+        ctx.lineTo(sx, sy);
+        ctx.strokeStyle = '#090514';
+        ctx.lineWidth = 24;
+        ctx.stroke();
+        ctx.strokeStyle = '#a21caf';
+        ctx.lineWidth = 15;
+        ctx.stroke();
+        ctx.strokeStyle = '#f5d0fe';
+        ctx.lineWidth = 6;
+        ctx.stroke();
+
+        // Twin dragon-breath rings matching cutin_enemy_demon
+        for (let r = 0; r < 2; r++) {
+          const rf = ((p * 2.2 + r * 0.45) % 1);
+          const rx = mouthX + (sx - mouthX) * rf;
+          const ry = mouthY + (sy - mouthY) * rf;
+          ctx.strokeStyle = r === 0 ? '#e879f9' : '#facc15';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.ellipse(rx, ry, 10, 26 + rf * 16, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      ctx.globalAlpha = alpha * 0.94;
+      const coreR = p < 0.45 ? 16 + (p / 0.45) * 46 : 62 + ((p - 0.45) / 0.55) * 28;
       ctx.fillStyle = '#090514';
       ctx.strokeStyle = '#9333ea';
       ctx.lineWidth = 6;
@@ -1550,69 +1739,104 @@ export function drawEnemyCannonEffects(ctx, W, groundY, airY, toX, effects, time
         }
       }
     } else if (fx.kind === 'yokai_torii_storm') {
-      // Stage 6 Shrine: 4 floating crimson-gold spirit lanterns dropping jagged thunder-drum strikes + spirit rings
-      const lanterns = fx.lanterns || YOKAI_LANTERN_XS;
-      const alpha = p < 0.14 ? p / 0.14 : p > 0.76 ? (1 - p) / 0.24 : 1;
-      for (let i = 0; i < lanterns.length; i++) {
-        const lx = toX(lanterns[i]);
-        const ly = 58 + Math.sin(time * 9 + i * 1.6) * 6;
-        const bp = (fx.elapsed - i * 0.06) / 0.62;
+      // Stage 6 Hannya Oni-Mask Shrine Fortress: Oni mouth breathes surging crimson-orange spirit fire torrent + 2 jagged golden lightning arcs + 6 swirling spirit lanterns
+      const mouthX = toX(948);
+      const mouthY = fx.mouthY ?? (groundY - 64);
+      const alpha = p < 0.14 ? p / 0.14 : p > 0.78 ? (1 - p) / 0.22 : 1;
+      const reachX = toX(Math.max(-20, 950 - Math.min(1, p * 2.2) * 990));
 
-        // Floating crimson-gold shrine lantern
+      // Surging billowing crimson-orange yokai fire torrent from oni jaws
+      ctx.globalAlpha = alpha * 0.86;
+      const segs = 12;
+      ctx.beginPath();
+      ctx.moveTo(mouthX, mouthY - 14);
+      for (let s = 1; s <= segs; s++) {
+        const f = s / segs;
+        const fxX = mouthX + (reachX - mouthX) * f;
+        const spread = 14 + f * 72 + Math.sin(time * 26 + s * 1.4) * 14;
+        ctx.lineTo(fxX, mouthY - spread);
+      }
+      for (let s = segs; s >= 1; s--) {
+        const f = s / segs;
+        const fxX = mouthX + (reachX - mouthX) * f;
+        const spread = 14 + f * 48 + Math.cos(time * 22 + s * 1.6) * 10;
+        ctx.lineTo(fxX, Math.min(groundY + 4, mouthY + spread));
+      }
+      ctx.lineTo(mouthX, mouthY + 14);
+      ctx.closePath();
+      ctx.fillStyle = '#dc2626';
+      ctx.fill();
+
+      // Inner blazing orange-gold core flame ribbon
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.beginPath();
+      ctx.moveTo(mouthX, mouthY);
+      for (let s = 1; s <= segs; s++) {
+        const f = s / segs;
+        const fxX = mouthX + (reachX - mouthX) * f;
+        const wave = Math.sin(time * 32 + s * 1.9) * (10 + f * 24);
+        ctx.lineTo(fxX, mouthY + wave);
+      }
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 22;
+      ctx.stroke();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 8;
+      ctx.stroke();
+
+      // 2 jagged golden thunder-drum lightning bolts weaving through the fire torrent
+      for (let b = 0; b < 2; b++) {
+        ctx.beginPath();
+        ctx.moveTo(mouthX, mouthY);
+        for (let s = 1; s <= 10; s++) {
+          const f = s / 10;
+          const bx = mouthX + (reachX - mouthX) * f;
+          const baseOff = (b === 0 ? -1 : 1) * (18 + f * 36);
+          const jag = ((s + b) % 2 === 0 ? 1 : -1) * 14;
+          ctx.lineTo(bx, mouthY + baseOff + jag);
+        }
+        ctx.globalAlpha = alpha * 0.95;
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.strokeStyle = '#fefce8';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // 6 swirling glowing crimson-gold shrine lanterns + spirit flame wisps swept across the battlefield
+      const lanterns = fx.lanterns || YOKAI_LANTERN_XS;
+      for (let i = 0; i < lanterns.length; i++) {
+        const lp = Math.max(0, Math.min(1, p * 1.35 - i * 0.08));
+        if (lp <= 0) continue;
+        const lx = toX(930 - lp * (930 - lanterns[i] + 120));
+        const ly = mouthY + ((i % 3) - 1) * (34 + lp * 22) + Math.sin(time * 12 + i * 2) * 12;
         ctx.globalAlpha = alpha * 0.95;
         ctx.fillStyle = '#dc2626';
         ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 2.6;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.ellipse(lx, ly, 15, 20, 0, 0, Math.PI * 2);
+        ctx.ellipse(lx, ly, 13, 17, Math.sin(time * 8 + i) * 0.25, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#facc15';
-        ctx.fillRect(lx - 9, ly - 22, 18, 5);
-        ctx.fillRect(lx - 9, ly + 17, 18, 5);
+        ctx.fillRect(lx - 7, ly - 18, 14, 4);
+        ctx.fillRect(lx - 7, ly + 14, 14, 4);
         ctx.fillStyle = '#fef08a';
         ctx.beginPath();
-        ctx.arc(lx, ly, 6.5, 0, Math.PI * 2);
+        ctx.arc(lx, ly, 5.5, 0, Math.PI * 2);
         ctx.fill();
-
-        if (bp > 0 && bp < 1) {
-          const bAlpha = Math.sin(bp * Math.PI);
-          ctx.globalAlpha = bAlpha * 0.94;
-          ctx.beginPath();
-          ctx.moveTo(lx, ly + 20);
-          for (let s = 1; s < 6; s++) {
-            const frac = s / 6;
-            const jag = ((s + i) % 2 === 0 ? 1 : -1) * 14;
-            ctx.lineTo(lx + jag, ly + 20 + (groundY - ly - 18) * frac);
-          }
-          ctx.lineTo(lx, groundY + 2);
-          ctx.strokeStyle = '#7f1d1d';
-          ctx.lineWidth = 13;
-          ctx.stroke();
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 5.5;
-          ctx.stroke();
-          ctx.strokeStyle = '#fef9c3';
-          ctx.lineWidth = 2.2;
-          ctx.stroke();
-
-          ctx.strokeStyle = '#ef4444';
-          ctx.lineWidth = 3.2;
-          ctx.beginPath();
-          ctx.ellipse(lx, groundY + 2, 18 + bp * 42, 7 + bp * 10, 0, 0, Math.PI * 2);
-          ctx.stroke();
-        }
       }
     } else if (fx.kind === 'shura_slash_wave') {
-      // Stage 7 Sanctuary: 3 giant blazing crimson-gold Shura crescent inferno slashes + ground fire cracks
-      const waves = fx.waves || [0, 0.14, 0.28];
+      // Stage 7 Shura Oni: 3 giant crimson-gold Shura thunder-inferno crescent waves + crackling gold arcs + flying rock shards
+      const waves = fx.waves || [0, 0.16, 0.32];
       for (let idx = 0; idx < waves.length; idx++) {
-        const lp = (fx.elapsed - waves[idx]) / 0.56;
+        const lp = (fx.elapsed - waves[idx]) / 0.64;
         if (lp <= 0 || lp >= 1) continue;
         const alpha = Math.sin(lp * Math.PI);
-        const sx = toX(955 - lp * 960);
+        const sx = toX(955 - lp * 965);
         const cy = groundY - 76 + (idx - 1) * 12;
-        const r = 104 + idx * 14;
+        const r = 108 + idx * 14;
 
         ctx.globalAlpha = alpha * 0.95;
         ctx.strokeStyle = '#1c0705';
@@ -1635,14 +1859,43 @@ export function drawEnemyCannonEffects(ctx, W, groundY, airY, toX, effects, time
         ctx.arc(sx + 26, cy, r - 4, Math.PI * 0.66, Math.PI * 1.34);
         ctx.stroke();
 
-        // Erupting ground flame burst along bottom edge of crescent
+        // Crackling golden kanabo thunder-fire arc along crescent edge
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let s = 0; s <= 5; s++) {
+          const ang = Math.PI * (0.68 + s * 0.13);
+          const rr = r - 10 + (s % 2 === 0 ? -9 : 9);
+          const px = sx + 26 + Math.cos(ang) * rr;
+          const py = cy + Math.sin(ang) * rr;
+          if (s === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // Erupting ground flame burst + flying dark rock shards matching cutin_enemy_shura
         ctx.fillStyle = '#fb923c';
         ctx.beginPath();
         ctx.moveTo(sx - 24, groundY + 2);
-        ctx.lineTo(sx - 6, groundY - 46 * alpha);
+        ctx.lineTo(sx - 6, groundY - 52 * alpha);
         ctx.lineTo(sx + 16, groundY + 2);
         ctx.closePath();
         ctx.fill();
+
+        ctx.fillStyle = '#44403c';
+        ctx.strokeStyle = '#090514';
+        ctx.lineWidth = 1.6;
+        for (let d = 0; d < 3; d++) {
+          const dx = sx + 12 + d * 22;
+          const dy = groundY - 22 - lp * (38 + d * 18);
+          ctx.beginPath();
+          ctx.moveTo(dx, dy - 5);
+          ctx.lineTo(dx + 6, dy + 1);
+          ctx.lineTo(dx - 3, dy + 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
       }
     } else if (fx.kind === 'super_annihilation') {
       const alpha = Math.max(0, 1 - p);

@@ -275,7 +275,7 @@ export function drawCannonCutin(ctx, W, H, cutin) {
   ctx.restore();
 }
 
-// Non-blocking 0.72s Right-to-Left Enemy Fortress Cannon Banner Cut-In
+// Non-blocking 1.0s Right-to-Left Enemy Fortress Cannon Banner Cut-In
 // Keeps lower battle lane & typing prompts readable so pilot typing flow is never interrupted.
 // Performance invariants: zero shadowBlur, batched speed lines.
 export function drawEnemyCannonCutin(ctx, W, H, cutin) {
@@ -284,9 +284,9 @@ export function drawEnemyCannonCutin(ctx, W, H, cutin) {
   const elapsed = Math.max(0, cutin.duration - cutin.timer);
   const p = Math.min(1, elapsed / cutin.duration);
 
-  const enterT = Math.min(1, p / 0.22);
+  const enterT = Math.min(1, p / 0.15);
   const enterEase = easeOutCubic(enterT);
-  const exitT = p > 0.78 ? (p - 0.78) / 0.22 : 0;
+  const exitT = p > 0.84 ? (p - 0.84) / 0.16 : 0;
   const exitEase = exitT * exitT;
   const alpha = Math.max(0, 1 - exitEase);
 
