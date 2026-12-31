@@ -347,25 +347,118 @@ export function drawEnemyCannonCutin(ctx, W, H, cutin) {
   ctx.fillStyle = textScrim;
   ctx.fillRect(W * 0.36, bandTopL - 10, W * 0.66, bandH + H * 0.16);
 
-  // Batched right-to-left anime speed lines (single stroke pass, zero shadowBlur)
-  ctx.beginPath();
-  const lineShift = p * W * 0.65;
-  for (let i = 0; i < 8; i++) {
-    const ly = bandTopL + 10 + (i / 7) * (bandH + 14);
-    const rawX = W + 120 - ((i * 157 + lineShift) % (W + 220));
-    const len = 85 + (i % 3) * 48;
-    ctx.moveTo(rawX, ly);
-    ctx.lineTo(rawX - len, ly - len * 0.06);
-  }
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // Left-facing muzzle charge starburst (colored by enemy fortress cannon element)
+  const cannonId = cutin.cannonId || 'gale';
   const muzzleX = W * 0.16;
   const muzzleY = bandTopL + bandH * 0.52;
+
+  // Stage-themed dynamic motion overlay inside banner (zero shadowBlur, batched paths)
+  if (cannonId === 'gale') {
+    ctx.strokeStyle = 'rgba(167, 243, 208, 0.72)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      const gx = W * 0.72 - ((p * W * 0.9 + i * W * 0.24) % (W * 0.85));
+      const gy = bandTopL + bandH * (0.28 + (i % 3) * 0.22);
+      ctx.beginPath();
+      ctx.arc(gx, gy, 32 + i * 8, Math.PI * 0.62, Math.PI * 1.38);
+      ctx.stroke();
+    }
+  } else if (cannonId === 'lava' || cannonId === 'shura') {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const ex = W - ((i * 119 + p * W * 0.78) % (W + 120));
+      const ey = bandBotR - ((i * 31 + p * 85) % (bandH + 20));
+      ctx.moveTo(ex, ey);
+      ctx.lineTo(ex - (cannonId === 'shura' ? 54 : 36), ey - (cannonId === 'shura' ? 12 : 18));
+    }
+    ctx.strokeStyle = cannonId === 'shura' ? 'rgba(251, 146, 60, 0.78)' : 'rgba(253, 224, 71, 0.64)';
+    ctx.lineWidth = cannonId === 'shura' ? 3.2 : 2.6;
+    ctx.stroke();
+  } else if (cannonId === 'storm') {
+    ctx.beginPath();
+    for (let b = 0; b < 2; b++) {
+      const by = bandTopL + bandH * (0.28 + b * 0.42);
+      ctx.moveTo(W * 0.85, by);
+      for (let s = 1; s <= 6; s++) {
+        const sx = W * 0.85 - s * (W * 0.13);
+        const sy = by + (s % 2 === 0 ? -10 : 12);
+        ctx.lineTo(sx, sy);
+      }
+    }
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.78)';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.78)';
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const ix = W * 0.1 + ((i * 137 - p * W * 0.5 + W) % (W * 0.75));
+      const iy = bandTopL + 16 + ((i * 43) % Math.max(20, bandH - 18));
+      ctx.moveTo(ix, iy - 7);
+      ctx.lineTo(ix + 4.5, iy);
+      ctx.lineTo(ix, iy + 7);
+      ctx.lineTo(ix - 4.5, iy);
+      ctx.closePath();
+    }
+    ctx.fill();
+  } else if (cannonId === 'barrage' || cannonId === 'omega') {
+    const lockR = Math.min(W, H) * (0.14 - p * 0.04);
+    ctx.strokeStyle = cannonId === 'omega' ? 'rgba(56, 189, 248, 0.86)' : 'rgba(250, 204, 21, 0.82)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(muzzleX + W * 0.05, muzzleY, Math.max(18, lockR), 0, Math.PI * 2);
+    ctx.moveTo(muzzleX + W * 0.05 - lockR - 10, muzzleY);
+    ctx.lineTo(muzzleX + W * 0.05 + lockR + 10, muzzleY);
+    ctx.moveTo(muzzleX + W * 0.05, muzzleY - lockR - 10);
+    ctx.lineTo(muzzleX + W * 0.05, muzzleY + lockR + 10);
+    ctx.stroke();
+
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const ly = bandTopL + 12 + (i / 7) * (bandH + 10);
+      const rawX = W + 100 - ((i * 149 + p * W * 0.85) % (W + 200));
+      ctx.moveTo(rawX, ly);
+      ctx.lineTo(rawX - 80, ly - 4);
+    }
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.52)';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+  } else if (cannonId === 'void' || cannonId === 'yokai') {
+    ctx.strokeStyle = cannonId === 'yokai' ? 'rgba(250, 204, 21, 0.78)' : 'rgba(250, 204, 21, 0.72)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(muzzleX + W * 0.04, muzzleY, 56 + p * 26, 20 + p * 8, -0.35 + p * 1.4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = cannonId === 'yokai' ? 'rgba(239, 68, 68, 0.82)' : 'rgba(216, 180, 254, 0.78)';
+    ctx.beginPath();
+    ctx.ellipse(muzzleX + W * 0.04, muzzleY, 40 + p * 18, 14 + p * 6, 0.45 - p * 1.6, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(W * 0.02, bandTopL + bandH * 0.25);
+    ctx.lineTo(W * 0.52, bandTopL + bandH * 0.78);
+    ctx.moveTo(W * 0.48, bandTopL + bandH * 0.14);
+    ctx.lineTo(W * 0.08, bandTopL + bandH * 0.9);
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    const lineShift = p * W * 0.75;
+    for (let i = 0; i < 10; i++) {
+      const ly = bandTopL + 10 + (i / 9) * (bandH + 14);
+      const rawX = W + 120 - ((i * 157 + lineShift) % (W + 220));
+      const len = 95 + (i % 3) * 52;
+      ctx.moveTo(rawX, ly);
+      ctx.lineTo(rawX - len, ly - len * 0.06);
+    }
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+  }
+
+  // Left-facing muzzle charge starburst (colored by enemy fortress cannon element)
   const pulse = 0.76 + Math.sin(p * Math.PI * 6) * 0.24;
-  const starR = Math.min(W, H) * (0.09 + p * 0.08) * pulse;
+  const starR = Math.min(W, H) * (0.085 + p * 0.075) * pulse;
   ctx.beginPath();
   for (let i = 0; i < 8; i++) {
     const ang = (i * Math.PI) / 4 - p * 1.6;
@@ -377,18 +470,18 @@ export function drawEnemyCannonCutin(ctx, W, H, cutin) {
   }
   ctx.closePath();
   ctx.fillStyle = beamColor;
-  ctx.globalAlpha = alpha * 0.82;
+  ctx.globalAlpha = alpha * 0.78;
   ctx.fill();
   ctx.globalAlpha = alpha;
 
   ctx.beginPath();
-  ctx.arc(muzzleX, muzzleY, starR * 0.3, 0, Math.PI * 2);
+  ctx.arc(muzzleX, muzzleY, starR * 0.28, 0, Math.PI * 2);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
 
   ctx.restore(); // end clip
 
-  // Sharp cel-shaded diagonal borders (accent + beam color)
+  // Sharp cel-shaded diagonal borders (accent + beam color; demon stages add violet top edge)
   ctx.lineWidth = 5.5;
   ctx.strokeStyle = '#0f172a';
   ctx.beginPath();
@@ -399,7 +492,7 @@ export function drawEnemyCannonCutin(ctx, W, H, cutin) {
   ctx.stroke();
 
   ctx.lineWidth = 3;
-  ctx.strokeStyle = accent;
+  ctx.strokeStyle = cutin.isDemon ? '#c026d3' : accent;
   ctx.beginPath();
   ctx.moveTo(-24, bandTopL - 3.5);
   ctx.lineTo(W + 24, bandTopR - 3.5);

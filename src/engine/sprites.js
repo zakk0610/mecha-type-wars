@@ -108,6 +108,11 @@ import cutinIronwallUrl from '../assets/cutins/cutin_ironwall.webp';
 import cutinNavigatorUrl from '../assets/cutins/cutin_navigator.webp';
 import cutinEnemyFortressUrl from '../assets/cutins/cutin_enemy_fortress.webp';
 import cutinEnemyDemonUrl from '../assets/cutins/cutin_enemy_demon.webp';
+import cutinEnemyMeadowUrl from '../assets/cutins/cutin_enemy_meadow.webp';
+import cutinEnemyCanyonUrl from '../assets/cutins/cutin_enemy_canyon.webp';
+import cutinEnemySkybridgeUrl from '../assets/cutins/cutin_enemy_skybridge.webp';
+import cutinEnemyPortUrl from '../assets/cutins/cutin_enemy_port.webp';
+import cutinEnemyShrineUrl from '../assets/cutins/cutin_enemy_shrine.webp';
 import cutinEnemyShuraUrl from '../assets/cutins/cutin_enemy_shura.webp';
 import cutinEnemyOmegaUrl from '../assets/cutins/cutin_enemy_omega.webp';
 
@@ -313,6 +318,11 @@ export const CUTIN_SPRITE_URLS = {
   navigator: cutinNavigatorUrl,
   enemy_fortress: cutinEnemyFortressUrl,
   enemy_demon: cutinEnemyDemonUrl,
+  enemy_meadow: cutinEnemyMeadowUrl,
+  enemy_canyon: cutinEnemyCanyonUrl,
+  enemy_skybridge: cutinEnemySkybridgeUrl,
+  enemy_port: cutinEnemyPortUrl,
+  enemy_shrine: cutinEnemyShrineUrl,
   enemy_shura: cutinEnemyShuraUrl,
   enemy_omega: cutinEnemyOmegaUrl,
 };

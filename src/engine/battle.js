@@ -349,6 +349,7 @@ export class BattleEngine {
     this.enemies = [];
     this.projectiles = []; // parabolic missiles, shells, plasma orbs
     this.beams = [];
+    this.enemyCannonEffects = []; // 8 stage-themed enemy fortress ultimate VFX + super framing
     this.slashes = []; // melee slash arcs & shield bash waves
     this.shockwaves = []; // expanding cel-shaded impact rings
     this.fireZones = []; // ground scorch areas from missile / a2b
@@ -688,6 +689,7 @@ export class BattleEngine {
     this.running = false;
     this.cannonCutin = null;
     this.enemyCannonCutin = null;
+    this.enemyCannonEffects = [];
     this.gattaiAnims = [];
     this.combineOffer = null;
     this.allyCombineAnims = [];
@@ -2573,6 +2575,7 @@ export class BattleEngine {
     if (!this.running || this.enemyBaseHp <= 0) return;
 
     const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
     const canvasH = this.renderer?.height || 380;
     const beamCenterY = Math.round(canvasH * 0.48);
     const aliveAllies = this.allies.filter((a) => a.hp > 0);
@@ -2608,6 +2611,13 @@ export class BattleEngine {
         life: 0.76,
         maxLife: 0.76,
         kind: cannonDef.beamKind,
+      });
+      this.enemyCannonEffects.push({
+        kind: 'super_annihilation',
+        elapsed: 0,
+        duration: 0.86,
+        color: cannonDef.color,
+        accentColor: cannonDef.accentColor,
       });
       this.spawnShockwave(720, gy - 56, '#d946ef', 175);
       this.spawnShockwave(480, gy - 56, '#f43f5e', 165);
@@ -2648,55 +2658,36 @@ export class BattleEngine {
       return;
     }
 
-    // Normal Enemy Fortress Cannon: elemental beams & effects mirroring Player Base Cannons
+    // Normal Enemy Fortress Cannon: 8 distinct stage-themed attack shapes & combat effects
     const normalDef = getEnemyCannonDef(this.stage, false, this.isDemon);
     sound.enemyCannon(normalDef.id, false);
-    this.triggerShake(16, 0.42);
-    const enemyRatio = 0.8;
-    this.beams.push({
-      x1: 955,
-      y1: beamCenterY,
-      x2: -20,
-      y2: beamCenterY,
-      color: normalDef.color,
-      width: Math.round(canvasH * enemyRatio),
-      heightRatio: enemyRatio,
-      fullScreenBeam: true,
-      centerY: beamCenterY,
-      muzzleY: gy - 62,
-      life: 0.62,
-      maxLife: 0.62,
-      kind: normalDef.beamKind,
-    });
-    this.spawnShockwave(520, gy - 56, normalDef.color, 140);
+    this.triggerShake(normalDef.id === 'gale' ? 12 : 16, 0.42);
 
     const baseDmg = Math.round((65 + this.stageTier * 35) * (this.isDemon ? 1.75 : 1));
-    if (normalDef.id === 'frost') {
-      const freezeSec = normalDef.freezeDuration || 2.2;
-      for (const px of [800, 600, 400, 200]) {
-        this.spawnExplosion(px, gy - 54, '#67e8f9', 5);
-        this.spawnExplosion(px, gy - 58, '#e0f2fe', 4);
-      }
-      for (const a of aliveAllies) {
-        if (this.rollAllyCannonDodge(a)) continue;
-        const rawHit = Math.max(Math.round(baseDmg * 0.85), Math.round(a.maxHp * (this.isDemon ? 0.28 : 0.16)));
-        const hitDmg = Math.max(10, Math.round(rawHit * (1 - this.ultDmgReduce)));
-        this.damageAlly(a, hitDmg);
-        if (a.hp > 0) {
-          a.freezeTimer = Math.max(a.freezeTimer || 0, freezeSec);
-          // Freezing locks the ally in place cleanly without knockback drift
-          a.kbTimer = 0;
-          a.kbVx = 0;
-          a.kbZ = 0;
-          a.kbRot = 0;
-        }
-      }
-    } else if (normalDef.id === 'lava') {
+    if (normalDef.id === 'lava') {
+      // Stage 2 Canyon: 4 high-arc volcanic meteors + 3 molten fire zones + burn
+      const landingXs = [760, 580, 400, 220];
+      this.enemyCannonEffects.push({
+        kind: 'lava_meteor',
+        elapsed: 0,
+        duration: 0.94,
+        color: normalDef.color,
+        accentColor: normalDef.accentColor,
+        meteors: landingXs.map((tx, idx) => ({
+          startX: 952,
+          startY: gy - 76,
+          targetX: tx,
+          targetY: gy - 8,
+          delay: idx * 0.08,
+          flight: 0.34,
+          size: idx % 2 === 0 ? 18 : 15,
+        })),
+      });
       const burnSec = normalDef.burnDuration || 4.0;
       const zoneSec = normalDef.fireZoneDuration || 4.0;
       const zoneDps = Math.max(6, Math.round((10 + this.stageTier * 5) * (this.isDemon ? 1.45 : 1) * (1 - this.ultDmgReduce)));
       const burnDps = Math.max(6, Math.round((12 + this.stageTier * 5) * (this.isDemon ? 1.45 : 1) * (1 - this.ultDmgReduce)));
-      for (const zx of [760, 540, 320]) {
+      for (const zx of [740, 520, 300]) {
         pushCapped(this.enemyFireZones, {
           x: zx,
           radius: 105,
@@ -2706,9 +2697,10 @@ export class BattleEngine {
           tickTimer: 0.35,
         }, 6);
       }
-      for (const px of [820, 620, 420, 220]) {
-        this.spawnExplosion(px, gy - 46, '#f97316', 5);
-        this.spawnExplosion(px, gy - 56, '#fde047', 4);
+      for (const px of landingXs) {
+        this.spawnShockwave(px, gy - 18, '#f97316', 96);
+        this.spawnExplosion(px, gy - 28, '#f97316', 6);
+        this.spawnExplosion(px, gy - 44, '#fde047', 4);
       }
       for (const a of aliveAllies) {
         if (this.rollAllyCannonDodge(a)) continue;
@@ -2721,53 +2713,149 @@ export class BattleEngine {
           a.burnTick = Math.min(a.burnTick || 0.5, 0.5);
         }
       }
-    } else if (normalDef.id === 'pierce') {
+    } else if (normalDef.id === 'storm') {
+      // Stage 3 Skybridge: Overhead blizzard-thundercloud dropping 5 vertical lightning bolts + hail
+      const bolts = [830, 660, 490, 320, 150];
+      this.enemyCannonEffects.push({
+        kind: 'sky_storm',
+        elapsed: 0,
+        duration: 0.9,
+        color: normalDef.color,
+        accentColor: normalDef.accentColor,
+        bolts,
+      });
+      const freezeSec = normalDef.freezeDuration || 2.0;
+      const shockSec = normalDef.shockDuration || 3.6;
+      for (const bx of bolts) {
+        this.spawnShockwave(bx, gy - 18, '#38bdf8', 78);
+        this.spawnExplosion(bx, gy - 42, '#fde047', 4);
+        this.spawnExplosion(bx, ay, '#bae6fd', 4);
+      }
+      for (const a of aliveAllies) {
+        if (this.rollAllyCannonDodge(a)) continue;
+        const airMult = a.flying ? 1.25 : 1.0;
+        const uncappedHit = Math.max(
+          Math.round(baseDmg * 0.82 * airMult),
+          Math.round(a.maxHp * (this.isDemon ? 0.26 : 0.15) * airMult)
+        );
+        const rawHit = Math.min(uncappedHit, Math.round(a.maxHp * (a.flying ? 0.58 : 0.46)));
+        const hitDmg = Math.max(10, Math.round(rawHit * (1 - this.ultDmgReduce)));
+        this.damageAlly(a, hitDmg);
+        if (a.hp > 0) {
+          a.freezeTimer = Math.max(a.freezeTimer || 0, freezeSec);
+          a.shockTimer = Math.max(a.shockTimer || 0, shockSec);
+          a.kbTimer = 0;
+          a.kbVx = 0;
+          a.kbZ = 0;
+          a.kbRot = 0;
+          if (a.flying) {
+            this.spawnText(a.x, ay - 40, '⛈️ 對空雷擊！', '#fde047', 14);
+          }
+        }
+      }
+    } else if (normalDef.id === 'barrage') {
+      // Stage 4 Port: 6 curved tracking naval missiles locking frontline up to 4 targets + shield shred + def-break
       const cap = normalDef.maxTargets || 4;
+      const defBreakSec = normalDef.defBreakDuration || 3.2;
       const targets = [...aliveAllies].sort((a, b) => b.x - a.x).slice(0, cap);
+      const missiles = [];
+      for (let i = 0; i < 6; i++) {
+        const tgt = targets.length > 0 ? targets[i % targets.length] : null;
+        const tx = tgt ? tgt.x : 740 - i * 95;
+        const ty = tgt ? (tgt.flying ? ay - 10 : gy - 32) : gy - 26;
+        missiles.push({
+          startX: 954,
+          startY: gy - 82,
+          targetX: tx + (i % 2 === 0 ? -12 : 12),
+          targetY: ty,
+          peakY: Math.max(24, gy - 210 - (i % 3) * 26),
+          delay: i * 0.055,
+          flight: 0.36,
+        });
+      }
+      this.enemyCannonEffects.push({
+        kind: 'naval_missile',
+        elapsed: 0,
+        duration: 0.94,
+        color: normalDef.color,
+        accentColor: normalDef.accentColor,
+        missiles,
+      });
       for (const a of targets) {
         if (this.rollAllyCannonDodge(a)) continue;
         if (a.shieldHp > 0) {
           a.shieldHp = Math.floor(a.shieldHp * 0.5);
         }
-        const rawHit = Math.max(Math.round(baseDmg * 1.25), Math.round(a.maxHp * (this.isDemon ? 0.36 : 0.24)));
+        a.defBreakTimer = Math.max(a.defBreakTimer || 0, defBreakSec);
+        const rawHit = Math.max(Math.round(baseDmg * 1.2), Math.round(a.maxHp * (this.isDemon ? 0.34 : 0.22)));
         const hitDmg = Math.max(14, Math.round(rawHit * (1 - this.ultDmgReduce)));
         this.damageAlly(a, hitDmg);
-        this.spawnExplosion(a.x, gy - 42, '#fb923c', 7);
-        if (a.hp > 0 && a.kbTimer <= 0) {
-          this.applyKnockback(a, 'ally', 0.72);
+        const uy = a.flying ? ay - 12 : gy - 38;
+        this.spawnExplosion(a.x, uy, '#fb923c', 7);
+        this.spawnShockwave(a.x, uy, '#facc15', 66);
+        if (a.hp > 0) {
+          this.spawnText(a.x, uy - 34, '💔 破甲鎖定！', '#facc15', 14);
+          if (a.kbTimer <= 0) {
+            this.applyKnockback(a, 'ally', 0.55);
+          }
         }
       }
     } else if (normalDef.id === 'void') {
-      // Stage 5 Obsidian Fortress Cannon: void-crystal blast + shield shred + temporary defense break
+      // Stage 5 Fortress: Central obsidian gravity singularity pulling formation inward + shield shred + def-break + rift dmg
+      const frontAvg = aliveAllies.length > 0
+        ? aliveAllies.reduce((sum, a) => sum + a.x, 0) / aliveAllies.length
+        : 500;
+      const centerX = Math.max(260, Math.min(720, Math.round(frontAvg)));
       const defBreakSec = normalDef.defBreakDuration || 3.0;
-      for (const px of [800, 580, 360, 180]) {
-        this.spawnExplosion(px, gy - 54, '#c084fc', 5);
-        this.spawnExplosion(px, gy - 48, '#e879f9', 4);
-      }
-      this.spawnShockwave(460, gy - 54, '#a855f7', 145);
+      this.enemyCannonEffects.push({
+        kind: 'obsidian_rift',
+        elapsed: 0,
+        duration: 0.98,
+        centerX,
+        centerY: gy - 78,
+        color: normalDef.color,
+        accentColor: normalDef.accentColor,
+      });
+      this.spawnShockwave(centerX, gy - 78, '#9333ea', 165);
+      this.spawnShockwave(centerX, gy - 78, '#facc15', 115);
+      this.spawnExplosion(centerX, gy - 78, '#c084fc', 10);
       for (const a of aliveAllies) {
         if (this.rollAllyCannonDodge(a)) continue;
+        const delta = centerX - a.x;
+        const pull = Math.max(-130, Math.min(130, delta * 0.44));
+        a.x = Math.max(65, Math.min(860, a.x + pull));
         if (a.shieldHp > 0) {
           a.shieldHp = Math.floor(a.shieldHp * 0.6);
         }
-        const rawHit = Math.max(Math.round(baseDmg * 1.05), Math.round(a.maxHp * (this.isDemon ? 0.31 : 0.19)));
-        const hitDmg = Math.max(12, Math.round(rawHit * (1 - this.ultDmgReduce)));
+        a.defBreakTimer = Math.max(a.defBreakTimer || 0, defBreakSec);
+        const pctPart = Math.round(a.maxHp * (this.isDemon ? 0.12 : 0.1));
+        const rawHit = Math.round(baseDmg * 0.85) + pctPart;
+        const hitDmg = Math.max(14, Math.round(rawHit * (1 - this.ultDmgReduce)));
         this.damageAlly(a, hitDmg);
         if (a.hp > 0) {
-          a.defBreakTimer = Math.max(a.defBreakTimer || 0, defBreakSec);
-          if (a.kbTimer <= 0) this.applyKnockback(a, 'ally', 0.68);
+          const uy = a.flying ? ay - 12 : gy - 38;
+          this.spawnExplosion(a.x, uy, '#a855f7', 5);
         }
       }
     } else if (normalDef.id === 'yokai') {
-      // Stage 6 Hyakki Shrine Cannon: crimson yokai-fire + golden thunderwave (burn + shock slow)
+      // Stage 6 Hyakki Shrine: 4 floating spirit lanterns dropping crimson-gold thunder-drum strikes (burn + shock)
+      const lanterns = [800, 610, 420, 230];
+      this.enemyCannonEffects.push({
+        kind: 'yokai_torii_storm',
+        elapsed: 0,
+        duration: 0.94,
+        color: normalDef.color,
+        accentColor: normalDef.accentColor,
+        lanterns,
+      });
       const burnSec = normalDef.burnDuration || 3.5;
-      const shockSec = normalDef.shockDuration || 2.0;
+      const shockSec = normalDef.shockDuration || 2.4;
       const burnDps = Math.max(8, Math.round((12 + this.stageTier * 5) * (this.isDemon ? 1.25 : 1) * (1 - this.ultDmgReduce)));
-      for (const px of [810, 610, 410, 210]) {
-        this.spawnExplosion(px, gy - 54, '#dc2626', 5);
-        this.spawnExplosion(px, gy - 58, '#facc15', 4);
+      for (const px of lanterns) {
+        this.spawnExplosion(px, gy - 46, '#dc2626', 5);
+        this.spawnExplosion(px, gy - 54, '#facc15', 4);
+        this.spawnShockwave(px, gy - 18, '#facc15', 86);
       }
-      this.spawnShockwave(480, gy - 56, '#facc15', 140);
       for (const a of aliveAllies) {
         if (this.rollAllyCannonDodge(a)) continue;
         const rawHit = Math.max(Math.round(baseDmg * 0.95), Math.round(a.maxHp * (this.isDemon ? 0.29 : 0.18)));
@@ -2780,16 +2868,121 @@ export class BattleEngine {
           a.shockTimer = Math.max(a.shockTimer || 0, shockSec);
         }
       }
-    } else {
-      // Shock Cannon: sweeping blast + stronger frontline pushback
-      this.spawnShockwave(320, gy - 56, normalDef.accentColor, 110);
+    } else if (normalDef.id === 'shura') {
+      // Stage 7 Sanctuary: 3 giant crimson-gold Shura crescent inferno slashes + 2 molten fissure fire zones + pushback
+      this.enemyCannonEffects.push({
+        kind: 'shura_slash_wave',
+        elapsed: 0,
+        duration: 0.9,
+        color: normalDef.color,
+        accentColor: normalDef.accentColor,
+        waves: [0, 0.14, 0.28],
+      });
+      const burnSec = normalDef.burnDuration || 4.0;
+      const zoneSec = normalDef.fireZoneDuration || 3.6;
+      const zoneDps = Math.max(8, Math.round((12 + this.stageTier * 5) * (1 - this.ultDmgReduce)));
+      const burnDps = Math.max(10, Math.round((14 + this.stageTier * 5) * (1 - this.ultDmgReduce)));
+      for (const zx of [680, 400]) {
+        pushCapped(this.enemyFireZones, {
+          x: zx,
+          radius: 110,
+          dps: zoneDps,
+          life: zoneSec,
+          maxLife: zoneSec,
+          tickTimer: 0.35,
+        }, 6);
+      }
+      this.spawnShockwave(640, gy - 54, '#ea580c', 135);
+      this.spawnShockwave(340, gy - 54, '#fde047', 120);
       for (const a of aliveAllies) {
         if (this.rollAllyCannonDodge(a)) continue;
-        const rawHit = Math.max(baseDmg, Math.round(a.maxHp * (this.isDemon ? 0.32 : 0.2)));
-        const hitDmg = Math.max(12, Math.round(rawHit * (1 - this.ultDmgReduce)));
+        const rawHit = Math.max(Math.round(baseDmg * 1.08), Math.round(a.maxHp * 0.22));
+        const hitDmg = Math.max(14, Math.round(rawHit * (1 - this.ultDmgReduce)));
         this.damageAlly(a, hitDmg);
-        if (a.hp > 0 && a.kbTimer <= 0) {
-          this.applyKnockback(a, 'ally', 0.85);
+        if (a.hp > 0) {
+          a.burnTimer = Math.max(a.burnTimer || 0, burnSec);
+          a.burnDps = Math.max(a.burnDps || 0, burnDps);
+          a.burnTick = Math.min(a.burnTick || 0.5, 0.5);
+          if (a.kbTimer <= 0) this.applyKnockback(a, 'ally', 0.95);
+        }
+      }
+    } else if (normalDef.id === 'omega') {
+      // Stage 8 Volcano: Hybrid 4 sky-plasma missiles + full-screen golden-cyan Overdrive Mega-Beam + shield shred + defBreak + shock
+      const enemyRatio = 0.82;
+      this.beams.push({
+        x1: 955,
+        y1: beamCenterY,
+        x2: -20,
+        y2: beamCenterY,
+        color: normalDef.color,
+        width: Math.round(canvasH * enemyRatio),
+        heightRatio: enemyRatio,
+        fullScreenBeam: true,
+        centerY: beamCenterY,
+        muzzleY: gy - 66,
+        life: 0.64,
+        maxLife: 0.64,
+        kind: normalDef.beamKind || 'enemy_omega_cannon',
+      });
+      const frontTargets = [...aliveAllies].sort((a, b) => b.x - a.x).slice(0, 4);
+      const missiles = [];
+      for (let i = 0; i < 4; i++) {
+        const tgt = frontTargets[i % Math.max(1, frontTargets.length)] || null;
+        missiles.push({
+          startX: 954,
+          startY: gy - 88,
+          targetX: tgt ? tgt.x : 740 - i * 145,
+          targetY: tgt ? (tgt.flying ? ay - 10 : gy - 32) : gy - 26,
+          peakY: Math.max(20, gy - 220 - (i % 2) * 28),
+          delay: i * 0.06,
+          flight: 0.34,
+        });
+      }
+      this.enemyCannonEffects.push({
+        kind: 'omega_overload',
+        elapsed: 0,
+        duration: 0.92,
+        color: normalDef.color,
+        accentColor: normalDef.accentColor,
+        missiles,
+      });
+      const defBreakSec = normalDef.defBreakDuration || 3.0;
+      const shockSec = normalDef.shockDuration || 2.6;
+      this.spawnShockwave(560, gy - 54, '#38bdf8', 155);
+      this.spawnShockwave(280, gy - 54, '#facc15', 135);
+      for (const a of aliveAllies) {
+        if (this.rollAllyCannonDodge(a)) continue;
+        if (a.shieldHp > 0) {
+          a.shieldHp = Math.floor(a.shieldHp * 0.5);
+        }
+        const rawHit = Math.max(Math.round(baseDmg * 1.15), Math.round(a.maxHp * 0.24));
+        const hitDmg = Math.max(16, Math.round(rawHit * (1 - this.ultDmgReduce)));
+        this.damageAlly(a, hitDmg);
+        if (a.hp > 0) {
+          a.defBreakTimer = Math.max(a.defBreakTimer || 0, defBreakSec);
+          a.shockTimer = Math.max(a.shockTimer || 0, shockSec);
+          if (a.kbTimer <= 0) this.applyKnockback(a, 'ally', 0.72);
+        }
+      }
+    } else {
+      // Stage 1 Meadow (gale): 3 sweeping emerald crescent wind blades + gentle dmg + huge full-army pushback
+      this.enemyCannonEffects.push({
+        kind: 'gale_wave',
+        elapsed: 0,
+        duration: 0.86,
+        color: normalDef.color,
+        accentColor: normalDef.accentColor,
+        waves: [0, 0.14, 0.28],
+      });
+      this.spawnShockwave(720, gy - 64, normalDef.color, 130);
+      this.spawnShockwave(420, gy - 64, normalDef.accentColor, 130);
+      for (const a of aliveAllies) {
+        if (this.rollAllyCannonDodge(a)) continue;
+        const rawHit = Math.max(Math.round(baseDmg * 0.72), Math.round(a.maxHp * (this.isDemon ? 0.22 : 0.12)));
+        const hitDmg = Math.max(8, Math.round(rawHit * (1 - this.ultDmgReduce)));
+        this.damageAlly(a, hitDmg);
+        if (a.hp > 0) {
+          this.applyKnockback(a, 'ally', 1.48);
         }
       }
     }
@@ -4171,6 +4364,9 @@ export class BattleEngine {
 
     for (let i = 0; i < this.beams.length; i++) this.beams[i].life -= dt;
     compactInPlace(this.beams, (b) => b.life > 0);
+
+    for (let i = 0; i < this.enemyCannonEffects.length; i++) this.enemyCannonEffects[i].elapsed += dt;
+    compactInPlace(this.enemyCannonEffects, (fx) => fx.elapsed < fx.duration);
 
     for (let i = 0; i < this.slashes.length; i++) this.slashes[i].life -= dt;
     compactInPlace(this.slashes, (sl) => sl.life > 0);

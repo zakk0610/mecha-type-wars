@@ -26,6 +26,7 @@ import {
   ACHIEVEMENTS,
   BOSS_SKILLS,
   getStageGimmickDef,
+  getEnemyCannonDef,
 } from './data/gameData.js';
 import {
   KEYBOARD_ROWS,
@@ -623,12 +624,22 @@ function renderStagesTab(container) {
         .filter((e) => e && (e.isYokai || e.isWordArena) && e.skillName && e.skillDesc);
       const gimmickDef = !isTrainingTab ? getStageGimmickDef(st) : null;
       const bossSkill = !isTrainingTab && st.bossType ? BOSS_SKILLS[st.bossType] : null;
+      const enemyCannon = (!isTrainingTab || st.trainingKind === 'endless')
+        ? getEnemyCannonDef(st, false, isDemonTab)
+        : null;
       const items = [
         ...(gimmickDef
           ? [{
             label: `${gimmickDef.icon} 場地特色・${gimmickDef.badge}`,
             text: isDemonTab && gimmickDef.demonDesc ? gimmickDef.demonDesc : gimmickDef.desc,
             state: 'accent',
+          }]
+          : []),
+        ...(enemyCannon
+          ? [{
+            label: `${enemyCannon.icon} ${enemyCannon.badge}・${enemyCannon.name}`,
+            text: enemyCannon.desc,
+            state: 'active',
           }]
           : []),
         ...(bossSkill

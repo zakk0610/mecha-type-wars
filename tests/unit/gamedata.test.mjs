@@ -7,6 +7,8 @@ import {
   TURRET_UPGRADE_COSTS,
   ENEMY_TYPES,
   STAGES,
+  ENEMY_CANNONS,
+  getEnemyCannonDef,
   PILOT_STATS,
   TALENT_TREES,
   TALENT_TIER_REQ,
@@ -177,6 +179,11 @@ test('all stages reference valid enemy types, boss types, and monotonic scaling'
     if (st.bossType) {
       assert.ok(ENEMY_TYPES[st.bossType], `Unknown boss type ${st.bossType} in stage ${st.id}`);
     }
+  }
+  const stageCannonIds = STAGES.map((st) => getEnemyCannonDef(st, false, false).id);
+  assert.equal(new Set(stageCannonIds).size, STAGES.length, 'Every normal stage (1-8) must map to its own distinct enemy fortress cannon');
+  for (const c of Object.values(ENEMY_CANNONS)) {
+    assert.ok(c.name && c.title && c.desc && c.icon && c.effectKind && c.cutinKey, `Enemy cannon ${c.id} missing required metadata`);
   }
 });
 

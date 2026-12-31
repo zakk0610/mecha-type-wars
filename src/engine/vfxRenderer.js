@@ -1063,3 +1063,605 @@ export function drawParticlesBatched(ctx, particles, toX, toY = null) {
   }
   ctx.restore();
 }
+
+const LAVA_WARN_XS = [760, 580, 400, 220];
+const SUPER_RING_XS = [780, 520, 260];
+const RIFT_SLASH_DIRS = [[1, -0.38], [1, 0.38]];
+const YOKAI_LANTERN_XS = [800, 610, 420, 230];
+
+export function drawEnemyCannonTelegraph(ctx, W, groundY, airY, toX, state) {
+  const def = state.enemyUltDef || state.enemyCannonDef;
+  if (!def) return;
+  const id = state.enemyUltKind === 'super' ? 'super' : def.id;
+  const time = state.time || 0;
+  const pulse = 0.46 + Math.sin(time * 16) * 0.28;
+
+  ctx.save();
+  ctx.globalAlpha = pulse;
+  if (id === 'gale') {
+    ctx.strokeStyle = '#5eead4';
+    ctx.lineWidth = 2.6;
+    for (let i = 0; i < 3; i++) {
+      const phase = (time * 2.4 + i * 0.33) % 1;
+      const gx = toX(820 + phase * 115);
+      ctx.beginPath();
+      ctx.arc(gx, groundY - 62, 34 - phase * 16, Math.PI * 0.65, Math.PI * 1.35);
+      ctx.stroke();
+    }
+  } else if (id === 'lava') {
+    ctx.strokeStyle = '#fb923c';
+    ctx.fillStyle = 'rgba(249, 115, 22, 0.22)';
+    ctx.lineWidth = 2.4;
+    for (let i = 0; i < LAVA_WARN_XS.length; i++) {
+      const sx = toX(LAVA_WARN_XS[i]);
+      ctx.beginPath();
+      ctx.ellipse(sx, groundY + 2, 34, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (id === 'storm') {
+    ctx.fillStyle = 'rgba(12, 34, 68, 0.56)';
+    ctx.fillRect(0, 0, W, 38);
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const sx = toX(150 + i * 170);
+      ctx.moveTo(sx, 20);
+      ctx.lineTo(sx - 6, 36);
+      ctx.lineTo(sx + 5, 48);
+    }
+    ctx.stroke();
+  } else if (id === 'barrage' || id === 'omega') {
+    const targets = [...(state.allies || [])]
+      .filter((a) => a.hp > 0)
+      .sort((a, b) => b.x - a.x)
+      .slice(0, 4);
+    ctx.strokeStyle = id === 'omega' ? '#38bdf8' : '#facc15';
+    ctx.lineWidth = 2.4;
+    for (let i = 0; i < targets.length; i++) {
+      const a = targets[i];
+      const sx = toX(a.x);
+      const sy = (a.flying ? airY : groundY) - 36;
+      const r = 20 + Math.sin(time * 20) * 3;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.moveTo(sx - r - 6, sy);
+      ctx.lineTo(sx - r + 5, sy);
+      ctx.moveTo(sx + r - 5, sy);
+      ctx.lineTo(sx + r + 6, sy);
+      ctx.moveTo(sx, sy - r - 6);
+      ctx.lineTo(sx, sy - r + 5);
+      ctx.moveTo(sx, sy + r - 5);
+      ctx.lineTo(sx, sy + r + 6);
+      ctx.stroke();
+    }
+  } else if (id === 'void') {
+    const alive = (state.allies || []).filter((a) => a.hp > 0);
+    const cx = alive.length > 0
+      ? Math.max(260, Math.min(720, Math.round(alive.reduce((s, a) => s + a.x, 0) / alive.length)))
+      : 500;
+    const sx = toX(cx);
+    const sy = groundY - 78;
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, 36 + Math.sin(time * 14) * 5, 16, time * 1.8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#facc15';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, 24, 10, -time * 2.2, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (id === 'yokai') {
+    ctx.strokeStyle = '#facc15';
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.45)';
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < YOKAI_LANTERN_XS.length; i++) {
+      const lx = toX(YOKAI_LANTERN_XS[i]);
+      const ly = 56 + Math.sin(time * 6 + i * 1.4) * 5;
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 12, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (id === 'shura') {
+    ctx.strokeStyle = '#f97316';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 2; i++) {
+      const gx = toX(830 - i * 48);
+      ctx.beginPath();
+      ctx.arc(gx, groundY - 72, 46 + i * 14, Math.PI * 0.65, Math.PI * 1.35);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+export function drawEnemyCannonEffects(ctx, W, groundY, airY, toX, effects, time = 0) {
+  for (let eIdx = 0; eIdx < effects.length; eIdx++) {
+    const fx = effects[eIdx];
+    const p = Math.max(0, Math.min(1, fx.elapsed / Math.max(0.05, fx.duration)));
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (fx.kind === 'gale_wave') {
+      // Stage 1 Meadow: 3 giant sweeping emerald-cyan crescent wind blades + slipstream ribbons
+      const waves = fx.waves || [0, 0.14, 0.28];
+      for (let idx = 0; idx < waves.length; idx++) {
+        const localP = (fx.elapsed - waves[idx]) / 0.56;
+        if (localP <= 0 || localP >= 1) continue;
+        const alpha = Math.sin(localP * Math.PI);
+        const wx = 960 - localP * 970;
+        const sx = toX(wx);
+        const cy = groundY - 74 + (idx - 1) * 14;
+        const radius = 92 + idx * 14;
+
+        ctx.globalAlpha = alpha * 0.92;
+        ctx.strokeStyle = '#064e3b';
+        ctx.lineWidth = 18;
+        ctx.beginPath();
+        ctx.arc(sx + 26, cy, radius, Math.PI * 0.62, Math.PI * 1.38);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 12;
+        ctx.beginPath();
+        ctx.arc(sx + 26, cy, radius, Math.PI * 0.64, Math.PI * 1.36);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ccfbf1';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(sx + 21, cy, radius - 4, Math.PI * 0.68, Math.PI * 1.32);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#5eead4';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (let s = -2; s <= 2; s++) {
+          const ly = cy + s * 30 + Math.sin(time * 24 + s + idx) * 6;
+          const len = 58 + (Math.abs(s) % 2) * 28;
+          ctx.moveTo(sx + 10, ly);
+          ctx.lineTo(sx + 10 + len, ly - s * 4);
+        }
+        ctx.stroke();
+      }
+    } else if (fx.kind === 'lava_meteor') {
+      // Stage 2 Canyon: 4 high-arc volcanic meteors crashing down into molten geyser pillars
+      const meteors = fx.meteors || [];
+      for (let i = 0; i < meteors.length; i++) {
+        const m = meteors[i];
+        const t = (fx.elapsed - m.delay) / m.flight;
+        if (t < 0) continue;
+        const sx0 = toX(m.startX);
+        const tx = toX(m.targetX);
+        const ty = m.targetY;
+        if (t <= 1) {
+          const mx = sx0 + (tx - sx0) * t;
+          const arcLift = Math.sin(t * Math.PI) * 185;
+          const my = m.startY + (ty - m.startY) * t - arcLift;
+          const prevT = Math.max(0, t - 0.14);
+          const px = sx0 + (tx - sx0) * prevT;
+          const py = m.startY + (ty - m.startY) * prevT - Math.sin(prevT * Math.PI) * 185;
+
+          ctx.globalAlpha = 0.55;
+          ctx.strokeStyle = '#f97316';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.ellipse(tx, groundY + 2, 16 + (1 - t) * 26, 5 + (1 - t) * 7, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.globalAlpha = 0.92;
+          ctx.strokeStyle = '#dc2626';
+          ctx.lineWidth = m.size * 1.45;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(mx, my);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#fb923c';
+          ctx.lineWidth = m.size * 0.85;
+          ctx.stroke();
+
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = m.size * 0.36;
+          ctx.stroke();
+
+          ctx.fillStyle = '#292524';
+          ctx.strokeStyle = '#090514';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(mx, my, m.size * 0.85, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.arc(mx - 2, my + 2, m.size * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const burstP = (fx.elapsed - (m.delay + m.flight)) / 0.42;
+          if (burstP >= 1) continue;
+          const alpha = Math.max(0, 1 - burstP);
+          const h = (88 + burstP * 38) * Math.sin(Math.min(1, burstP * 1.6) * Math.PI * 0.5);
+          const colW = 28 - burstP * 12;
+
+          ctx.globalAlpha = alpha * 0.9;
+          ctx.fillStyle = '#b91c1c';
+          ctx.beginPath();
+          ctx.moveTo(tx - colW, groundY + 2);
+          ctx.lineTo(tx - colW * 0.45, groundY - h);
+          ctx.lineTo(tx + colW * 0.45, groundY - h);
+          ctx.lineTo(tx + colW, groundY + 2);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.moveTo(tx - colW * 0.52, groundY + 2);
+          ctx.lineTo(tx, groundY - h * 0.86);
+          ctx.lineTo(tx + colW * 0.52, groundY + 2);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 3 * alpha;
+          ctx.beginPath();
+          ctx.ellipse(tx, groundY + 2, 22 + burstP * 48, 8 + burstP * 12, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    } else if (fx.kind === 'sky_storm') {
+      // Stage 3 Skybridge: Overhead blizzard-thundercloud + 5 vertical lightning bolts + hail spears
+      const alpha = p < 0.15 ? p / 0.15 : p > 0.72 ? (1 - p) / 0.28 : 1;
+      ctx.globalAlpha = alpha * 0.82;
+      ctx.fillStyle = '#0c1f3f';
+      ctx.fillRect(0, 0, W, 34);
+      ctx.fillStyle = '#1e3a5f';
+      ctx.beginPath();
+      for (let cx = 24; cx < W; cx += 66) {
+        ctx.moveTo(cx + 42, 30);
+        ctx.arc(cx, 30, 42, 0, Math.PI * 2);
+      }
+      ctx.fill();
+
+      const bolts = fx.bolts || [830, 660, 490, 320, 150];
+      const segs = 7;
+      for (let bIdx = 0; bIdx < bolts.length; bIdx++) {
+        const bp = (fx.elapsed - bIdx * 0.05) / 0.55;
+        if (bp <= 0 || bp >= 1) continue;
+        const bAlpha = Math.sin(bp * Math.PI);
+        const bx = toX(bolts[bIdx]);
+
+        ctx.globalAlpha = bAlpha * 0.95;
+        ctx.beginPath();
+        ctx.moveTo(bx, 22);
+        for (let s = 1; s < segs; s++) {
+          const frac = s / segs;
+          const jitter = ((s + bIdx) % 2 === 0 ? 1 : -1) * (10 + Math.sin(time * 42 + bIdx * 3 + s) * 6);
+          ctx.lineTo(bx + jitter, 22 + (groundY - 20) * frac);
+        }
+        ctx.lineTo(bx, groundY + 2);
+
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 14;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 6.5;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(bx, groundY + 2, 16 + bp * 34, 6 + bp * 8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.globalAlpha = alpha * 0.88;
+      ctx.fillStyle = '#e0f2fe';
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const drop = (p * 1.9 + i * 0.17) % 1;
+        const hx = toX(900 - i * 54) - drop * 38;
+        const hy = 24 + drop * (groundY - 26);
+        ctx.moveTo(hx - 4, hy + 12);
+        ctx.lineTo(hx + 2, hy - 10);
+        ctx.lineTo(hx + 8, hy - 2);
+        ctx.closePath();
+      }
+      ctx.fill();
+      ctx.stroke();
+    } else if (fx.kind === 'naval_missile' || fx.kind === 'omega_overload') {
+      // Stage 4 Port (6 naval missiles) & Stage 8 Volcano (4 omega sky-plasma missiles + framing overdrive rings)
+      const isOmega = fx.kind === 'omega_overload';
+      const missiles = fx.missiles || [];
+      for (let i = 0; i < missiles.length; i++) {
+        const m = missiles[i];
+        const t = (fx.elapsed - m.delay) / m.flight;
+        if (t < 0) continue;
+        const sx = toX(m.startX);
+        const sy = m.startY;
+        const tx = toX(m.targetX);
+        const ty = m.targetY;
+        const cx = (sx + tx) * 0.5;
+        const cy = m.peakY;
+
+        if (t <= 1) {
+          const inv = 1 - t;
+          const mx = inv * inv * sx + 2 * inv * t * cx + t * t * tx;
+          const my = inv * inv * sy + 2 * inv * t * cy + t * t * ty;
+          const dx = 2 * inv * (cx - sx) + 2 * t * (tx - cx);
+          const dy = 2 * inv * (cy - sy) + 2 * t * (ty - cy);
+          const ang = Math.atan2(dy, dx);
+
+          ctx.globalAlpha = 0.72;
+          ctx.strokeStyle = isOmega ? '#38bdf8' : '#ef4444';
+          ctx.lineWidth = 2.2;
+          const lr = 10 + (1 - t) * 16;
+          ctx.beginPath();
+          ctx.arc(tx, ty, lr, 0, Math.PI * 2);
+          ctx.moveTo(tx - lr - 5, ty);
+          ctx.lineTo(tx + lr + 5, ty);
+          ctx.moveTo(tx, ty - lr - 5);
+          ctx.lineTo(tx, ty + lr + 5);
+          ctx.stroke();
+
+          const tTrail = Math.max(0, t - 0.24);
+          const invT = 1 - tTrail;
+          const px = invT * invT * sx + 2 * invT * tTrail * cx + tTrail * tTrail * tx;
+          const py = invT * invT * sy + 2 * invT * tTrail * cy + tTrail * tTrail * ty;
+          ctx.globalAlpha = 0.78;
+          ctx.strokeStyle = isOmega ? '#7dd3fc' : '#cbd5e1';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(mx, my);
+          ctx.stroke();
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+
+          ctx.save();
+          ctx.translate(mx, my);
+          ctx.rotate(ang);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = isOmega ? '#f8fafc' : '#e2e8f0';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(10, 0);
+          ctx.lineTo(3, -4);
+          ctx.lineTo(-10, -4);
+          ctx.lineTo(-10, 4);
+          ctx.lineTo(3, 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = isOmega ? '#0284c7' : '#ef4444';
+          ctx.beginPath();
+          ctx.moveTo(11, 0);
+          ctx.lineTo(4, -3.8);
+          ctx.lineTo(4, 3.8);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.moveTo(-10, -3);
+          ctx.lineTo(-19, 0);
+          ctx.lineTo(-10, 3);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        } else {
+          const bp = (fx.elapsed - (m.delay + m.flight)) / 0.36;
+          if (bp >= 1) continue;
+          const alpha = Math.max(0, 1 - bp);
+          const r = 14 + bp * 36;
+          ctx.globalAlpha = alpha * 0.9;
+          ctx.fillStyle = isOmega ? '#38bdf8' : '#f97316';
+          ctx.beginPath();
+          ctx.arc(tx, ty, r * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.arc(tx, ty, r * 0.38, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = isOmega ? '#facc15' : '#2563eb';
+          ctx.lineWidth = 4 * alpha;
+          ctx.beginPath();
+          ctx.arc(tx, ty, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    } else if (fx.kind === 'obsidian_rift') {
+      // Stage 5 Fortress: Central obsidian gravity singularity pulling inward -> violet-gold X-slash
+      const sx = toX(fx.centerX ?? 500);
+      const sy = fx.centerY ?? (groundY - 78);
+      const alpha = p > 0.78 ? (1 - p) / 0.22 : 1;
+
+      ctx.globalAlpha = alpha * 0.92;
+      const coreR = p < 0.45 ? 16 + (p / 0.45) * 44 : 60 + ((p - 0.45) / 0.55) * 28;
+      ctx.fillStyle = '#090514';
+      ctx.strokeStyle = '#9333ea';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(sx, sy, coreR * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, coreR * 1.45, coreR * 0.45, -0.3 + p * 2.8, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, coreR * 1.15, coreR * 0.35, 0.45 - p * 3.2, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (p < 0.55) {
+        const pullFrac = 1 - p / 0.55;
+        ctx.strokeStyle = '#d8b4fe';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const ang = (i * Math.PI) / 4 + p * 1.6;
+          const rOuter = 70 + pullFrac * 115;
+          const rInner = 28 + pullFrac * 45;
+          ctx.moveTo(sx + Math.cos(ang) * rOuter, sy + Math.sin(ang) * rOuter * 0.58);
+          ctx.lineTo(sx + Math.cos(ang) * rInner, sy + Math.sin(ang) * rInner * 0.58);
+        }
+        ctx.stroke();
+      }
+
+      if (p >= 0.32) {
+        const sp = Math.min(1, (p - 0.32) / 0.48);
+        const slashLen = 40 + sp * 210;
+        const slashAlpha = Math.max(0, 1 - Math.max(0, p - 0.65) / 0.35);
+        ctx.globalAlpha = slashAlpha * 0.96;
+
+        for (let i = 0; i < RIFT_SLASH_DIRS.length; i++) {
+          const dx = RIFT_SLASH_DIRS[i][0];
+          const dy = RIFT_SLASH_DIRS[i][1];
+          ctx.beginPath();
+          ctx.moveTo(sx - dx * slashLen, sy - dy * slashLen);
+          ctx.lineTo(sx + dx * slashLen, sy + dy * slashLen);
+          ctx.strokeStyle = '#090514';
+          ctx.lineWidth = 18 * (1 - sp * 0.35);
+          ctx.stroke();
+          ctx.strokeStyle = '#9333ea';
+          ctx.lineWidth = 11 * (1 - sp * 0.35);
+          ctx.stroke();
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 4 * (1 - sp * 0.35);
+          ctx.stroke();
+        }
+      }
+    } else if (fx.kind === 'yokai_torii_storm') {
+      // Stage 6 Shrine: 4 floating crimson-gold spirit lanterns dropping jagged thunder-drum strikes + spirit rings
+      const lanterns = fx.lanterns || YOKAI_LANTERN_XS;
+      const alpha = p < 0.14 ? p / 0.14 : p > 0.76 ? (1 - p) / 0.24 : 1;
+      for (let i = 0; i < lanterns.length; i++) {
+        const lx = toX(lanterns[i]);
+        const ly = 58 + Math.sin(time * 9 + i * 1.6) * 6;
+        const bp = (fx.elapsed - i * 0.06) / 0.62;
+
+        // Floating crimson-gold shrine lantern
+        ctx.globalAlpha = alpha * 0.95;
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(lx, ly, 15, 20, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(lx - 9, ly - 22, 18, 5);
+        ctx.fillRect(lx - 9, ly + 17, 18, 5);
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(lx, ly, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (bp > 0 && bp < 1) {
+          const bAlpha = Math.sin(bp * Math.PI);
+          ctx.globalAlpha = bAlpha * 0.94;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly + 20);
+          for (let s = 1; s < 6; s++) {
+            const frac = s / 6;
+            const jag = ((s + i) % 2 === 0 ? 1 : -1) * 14;
+            ctx.lineTo(lx + jag, ly + 20 + (groundY - ly - 18) * frac);
+          }
+          ctx.lineTo(lx, groundY + 2);
+          ctx.strokeStyle = '#7f1d1d';
+          ctx.lineWidth = 13;
+          ctx.stroke();
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 5.5;
+          ctx.stroke();
+          ctx.strokeStyle = '#fef9c3';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.ellipse(lx, groundY + 2, 18 + bp * 42, 7 + bp * 10, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    } else if (fx.kind === 'shura_slash_wave') {
+      // Stage 7 Sanctuary: 3 giant blazing crimson-gold Shura crescent inferno slashes + ground fire cracks
+      const waves = fx.waves || [0, 0.14, 0.28];
+      for (let idx = 0; idx < waves.length; idx++) {
+        const lp = (fx.elapsed - waves[idx]) / 0.56;
+        if (lp <= 0 || lp >= 1) continue;
+        const alpha = Math.sin(lp * Math.PI);
+        const sx = toX(955 - lp * 960);
+        const cy = groundY - 76 + (idx - 1) * 12;
+        const r = 104 + idx * 14;
+
+        ctx.globalAlpha = alpha * 0.95;
+        ctx.strokeStyle = '#1c0705';
+        ctx.lineWidth = 24;
+        ctx.beginPath();
+        ctx.arc(sx + 34, cy, r, Math.PI * 0.62, Math.PI * 1.38);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 16;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 9;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(sx + 26, cy, r - 4, Math.PI * 0.66, Math.PI * 1.34);
+        ctx.stroke();
+
+        // Erupting ground flame burst along bottom edge of crescent
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.moveTo(sx - 24, groundY + 2);
+        ctx.lineTo(sx - 6, groundY - 46 * alpha);
+        ctx.lineTo(sx + 16, groundY + 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (fx.kind === 'super_annihilation') {
+      const alpha = Math.max(0, 1 - p);
+      ctx.globalAlpha = alpha * 0.85;
+      for (let i = 0; i < SUPER_RING_XS.length; i++) {
+        const sx = toX(SUPER_RING_XS[i]);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 3.5 * alpha;
+        ctx.beginPath();
+        ctx.ellipse(sx, groundY - 56, 18 + p * 24, 52 + p * 48, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#e879f9';
+        ctx.lineWidth = 2.5 * alpha;
+        ctx.beginPath();
+        ctx.ellipse(sx, groundY - 56, 10 + p * 16, 36 + p * 34, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+}

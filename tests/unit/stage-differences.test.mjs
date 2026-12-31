@@ -193,14 +193,20 @@ test('Stage 4 naval core, Stage 5 shadow crystal & void cannon, and Stage 6 yoka
   assert.equal(eng5.hasActiveShadowCrystal(), false);
   assert.ok(targetB.freezeTimer >= 2.0, 'Shattering shadow crystal must stun nearby enemies');
 
-  // Stage 5 Void Cannon applies defBreakTimer
+  // Stage 5 Obsidian Rift Cannon applies gravity pull + defBreakTimer
   const ally5 = eng5.spawnAlly(eng5.cards[0]);
+  ally5.x = 200;
   ally5.maxHp = 2000;
   ally5.hp = 2000;
+  const ally5Front = eng5.spawnAlly(eng5.cards[1]);
+  ally5Front.x = 760;
+  ally5Front.maxHp = 2000;
+  ally5Front.hp = 2000;
   eng5.executeEnemyFortressUltimate('normal');
-  assert.ok(ally5.defBreakTimer > 0, 'Stage 5 Void Cannon must apply defBreakTimer to allies');
-  assert.ok(eng5.beams.some((b) => b.kind === 'enemy_void_cannon'), 'Stage 5 must fire enemy_void_cannon beam');
-  assert.equal(isMegaCannonBeam({ kind: 'enemy_void_cannon' }), true, 'Stage 5 Void Cannon must use mega-beam renderer');
+  assert.ok(ally5.defBreakTimer > 0, 'Stage 5 Obsidian Rift Cannon must apply defBreakTimer to allies');
+  assert.ok(ally5.x > 200 && ally5Front.x < 760, 'Stage 5 Obsidian Rift Cannon must pull allies inward');
+  assert.ok(eng5.enemyCannonEffects.some((fx) => fx.kind === 'obsidian_rift'), 'Stage 5 must emit obsidian_rift effect');
+  assert.equal(isMegaCannonBeam({ kind: 'enemy_void_cannon' }), true, 'Mega-beam palette retains void beam support');
 
   // Stage 6: Yokai Lantern heals yokai & extinguishing blasts nearby enemies + Yokai Cannon burns & shocks
   const s6 = createDefaultSave();
@@ -225,8 +231,9 @@ test('Stage 4 naval core, Stage 5 shadow crystal & void cannon, and Stage 6 yoka
   ally6.hp = 2000;
   eng6.executeEnemyFortressUltimate('normal');
   assert.ok(ally6.burnTimer > 0 && ally6.shockTimer > 0, 'Stage 6 Yokai Cannon must apply burn & shock');
-  assert.ok(eng6.beams.some((b) => b.kind === 'enemy_yokai_cannon'), 'Stage 6 must fire enemy_yokai_cannon beam');
-  assert.equal(isMegaCannonBeam({ kind: 'enemy_yokai_cannon' }), true, 'Stage 6 Yokai Cannon must use mega-beam renderer');
+  assert.equal(eng6.enemyCannonCutin.cutinKey, 'enemy_shrine', 'Stage 6 must use dedicated Hannya shrine fortress cut-in');
+  assert.ok(eng6.enemyCannonEffects.some((fx) => fx.kind === 'yokai_torii_storm'), 'Stage 6 must emit yokai_torii_storm effect');
+  assert.equal(isMegaCannonBeam({ kind: 'enemy_yokai_cannon' }), true, 'Mega-beam palette retains yokai beam support');
 });
 
 test('all 8 stage bosses execute distinct signature ultimates on shield-break failure', () => {

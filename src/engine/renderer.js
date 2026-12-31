@@ -30,6 +30,8 @@ import {
   drawChainArcs,
   drawGattaiAnims,
   drawParticlesBatched,
+  drawEnemyCannonTelegraph,
+  drawEnemyCannonEffects,
 } from './vfxRenderer.js';
 
 const EMBER_COLORS = ['#f97316', '#e879f9', '#facc15'];
@@ -1391,6 +1393,12 @@ export class BattleRenderer {
         drawBeam(ctx, toX(b.x1), b.y1, toX(b.x2), b.y2, b, state.time);
       }
     }
+    if (state.enemyUltWindup > 0) {
+      drawEnemyCannonTelegraph(ctx, W, this.groundY, this.airY, toX, state);
+    }
+    if (state.enemyCannonEffects?.length > 0) {
+      drawEnemyCannonEffects(ctx, W, this.groundY, this.airY, toX, state.enemyCannonEffects, state.time);
+    }
     const orbEndX = Math.max(120, W - 210);
     for (const orb of state.energyOrbs || []) {
       drawEnergyOrb(ctx, orb, toX(orb.fromX), orb.fromY, orbEndX, 12, 52);
@@ -1433,7 +1441,7 @@ export class BattleRenderer {
       const pulse = 0.86 + Math.sin(state.time * 16) * 0.14;
       ctx.save();
       ctx.globalAlpha = pulse;
-      ctx.fillStyle = isSuper ? 'rgba(162, 28, 175, 0.94)' : 'rgba(185, 28, 28, 0.94)';
+      ctx.fillStyle = isSuper ? 'rgba(162, 28, 175, 0.94)' : (cannonDef?.bgTint || 'rgba(185, 28, 28, 0.94)');
       ctx.strokeStyle = isSuper ? '#fde047' : (cannonDef?.accentColor || '#fca5a5');
       ctx.lineWidth = 2.5;
       this.roundRect(ctx, W / 2 - 108, 8, 216, 28, 14);
@@ -2188,11 +2196,11 @@ export class BattleRenderer {
       ctx.fill();
     }
 
-    // Left-mounted Enemy Fortress Cannon Turret (5 distinct beast-mech silhouettes!)
+    // Left-mounted Enemy Fortress Cannon Turret (9 stage-themed silhouettes!)
     const enemyCannon = (state.enemyUltWindup > 0 ? state.enemyUltDef : state.enemyCannonDef) || {
-      id: 'shock',
-      color: state.isDemon ? '#c026d3' : '#f43f5e',
-      accentColor: '#fb7185',
+      id: 'gale',
+      color: state.isDemon ? '#c026d3' : '#10b981',
+      accentColor: '#5eead4',
     };
     const isSuper = state.enemyUltKind === 'super';
     const etx = -Math.round(size * 0.12);
@@ -2203,7 +2211,7 @@ export class BattleRenderer {
         ? Math.min(1, (state.enemyUltCharge || 0) / state.enemyUltCooldown)
         : 0;
     drawEnemyFortressTurret(ctx, etx, ety, {
-      cannonId: enemyCannon.id || 'shock',
+      cannonId: enemyCannon.id || 'gale',
       color: enemyCannon.color,
       accentColor: enemyCannon.accentColor,
       time: state.time,

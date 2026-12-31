@@ -226,7 +226,7 @@ test('lobby screens define properly encoded mecha tactical SVG cursors scoped ou
   );
 });
 
-test('all 8 cannon cut-in artworks exist and cannonCutinRenderer maintains zero-shadowBlur invariant', () => {
+test('all 13 cannon cut-in artworks exist and cannon renderers maintain zero-shadowBlur invariant', () => {
   for (const name of [
     'cutin_default.webp',
     'cutin_assault.webp',
@@ -234,6 +234,11 @@ test('all 8 cannon cut-in artworks exist and cannonCutinRenderer maintains zero-
     'cutin_navigator.webp',
     'cutin_enemy_fortress.webp',
     'cutin_enemy_demon.webp',
+    'cutin_enemy_meadow.webp',
+    'cutin_enemy_canyon.webp',
+    'cutin_enemy_skybridge.webp',
+    'cutin_enemy_port.webp',
+    'cutin_enemy_shrine.webp',
     'cutin_enemy_shura.webp',
     'cutin_enemy_omega.webp',
   ]) {
@@ -241,19 +246,12 @@ test('all 8 cannon cut-in artworks exist and cannonCutinRenderer maintains zero-
     assert.ok(fs.existsSync(filePath), `Missing cannon cut-in asset: ${name}`);
     assert.ok(fs.statSync(filePath).size > 5000, `Cut-in asset ${name} appears unexpectedly empty`);
   }
-  const rendererSrc = fs.readFileSync(path.resolve('src/engine/cannonCutinRenderer.js'), 'utf8');
-  assert.equal(
-    /shadowBlur\s*=/.test(rendererSrc),
-    false,
-    'cannonCutinRenderer.js must never assign ctx.shadowBlur (Canvas hot-loop perf invariant)'
-  );
-  const turretPath = path.resolve('src/engine/turretRenderer.js');
-  if (fs.existsSync(turretPath)) {
-    const turretSrc = fs.readFileSync(turretPath, 'utf8');
+  for (const rel of ['src/engine/cannonCutinRenderer.js', 'src/engine/turretRenderer.js', 'src/engine/vfxRenderer.js']) {
+    const src = fs.readFileSync(path.resolve(rel), 'utf8');
     assert.equal(
-      /shadowBlur\s*=/.test(turretSrc),
+      /shadowBlur\s*=/.test(src),
       false,
-      'turretRenderer.js must never assign ctx.shadowBlur (Canvas hot-loop perf invariant)'
+      `${rel} must never assign ctx.shadowBlur (Canvas hot-loop perf invariant)`
     );
   }
 });

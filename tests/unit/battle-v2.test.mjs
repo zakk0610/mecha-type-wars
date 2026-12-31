@@ -1388,59 +1388,115 @@ test('burn cannon requires separate gold purchase and deals full-field hit + 5s 
   assert.ok(fMob.freezeTimer >= 4.0, 'Freeze cannon must freeze enemy for at least 4s');
 });
 
-test('enemy fortress cannons fire stage-themed beams, effects, and non-blocking right-to-left banner cut-ins', () => {
-  // 1. Stage 3 (skybridge) -> Frost Cannon: enemy_freeze_cannon beam + 2.2s ally freeze + non-blocking banner
-  const frostSave = createDefaultSave();
-  const frostEng = new BattleEngine(STAGES[2], frostSave, createStubRenderer(), createStubCallbacks().callbacks);
-  frostEng.running = true;
-  const ally1 = frostEng.spawnAlly(frostEng.cards[0]);
-  ally1.x = 420;
-  const xBeforeFreeze = ally1.x;
-  frostEng.executeEnemyFortressUltimate('normal');
+test('enemy fortress cannons fire 8 stage-themed attack shapes, distinct effects, and non-blocking banner cut-ins', () => {
+  // 1. Stage 1 (meadow) -> Gale Wave: 3 sweeping wind blades + strong knockback + enemy_meadow cut-in
+  const galeEng = new BattleEngine(STAGES[0], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
+  galeEng.running = true;
+  const galeAlly = galeEng.spawnAlly(galeEng.cards[0]);
+  galeAlly.x = 500;
+  galeEng.executeEnemyFortressUltimate('normal');
+  assert.ok(galeEng.enemyCannonCutin, 'Meadow cannon must trigger non-blocking banner cut-in');
+  assert.equal(galeEng.enemyCannonCutin.side, 'enemy');
+  assert.equal(galeEng.enemyCannonCutin.cannonId, 'gale');
+  assert.equal(galeEng.enemyCannonCutin.cutinKey, 'enemy_meadow');
+  assert.ok(galeEng.enemyCannonEffects.some((fx) => fx.kind === 'gale_wave'), 'Meadow must emit gale_wave effect');
+  assert.equal(galeEng.beams.length, 0, 'Meadow gale cannon must NOT reuse a flat horizontal laser beam');
+  assert.ok(galeAlly.kbTimer > 0 && galeAlly.kbVx < -200, 'Gale wave must strongly push back ally mechas');
 
-  assert.ok(frostEng.enemyCannonCutin, 'Enemy cannon must trigger non-blocking banner cut-in');
-  assert.equal(frostEng.enemyCannonCutin.side, 'enemy');
-  assert.equal(frostEng.enemyCannonCutin.cannonId, 'frost');
-  assert.ok(frostEng.beams.some((b) => b.kind === 'enemy_freeze_cannon'), 'Skybridge must emit enemy_freeze_cannon');
-  assert.ok(ally1.freezeTimer >= 2.1, 'Frost cannon must freeze ally mecha for ~2.2s');
-
-  // Non-blocking invariant: battle time continues advancing during enemy banner cut-in, while frozen ally stays put
-  const t0 = frostEng.time;
-  frostEng.update(0.3);
-  assert.ok(frostEng.time > t0, 'Enemy banner cut-in must NOT freeze battle simulation or player typing');
-  assert.equal(ally1.x, xBeforeFreeze, 'Frozen ally must not advance while freezeTimer > 0');
-  frostEng.update(0.5);
-  assert.equal(frostEng.enemyCannonCutin, null, 'Enemy banner cut-in must clear cleanly after 0.72s');
-
-  // 2. Stage 2 (canyon) -> Lava Cannon: enemy_burn_cannon beam + 3 enemyFireZones + ally burnTimer
+  // 2. Stage 2 (canyon) -> Lava Meteor: 4 high-arc meteors + 3 enemyFireZones + ally burnTimer + enemy_canyon cut-in
   const lavaEng = new BattleEngine(STAGES[1], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
   lavaEng.running = true;
   const ally2 = lavaEng.spawnAlly(lavaEng.cards[0]);
   lavaEng.executeEnemyFortressUltimate('normal');
-  assert.ok(lavaEng.beams.some((b) => b.kind === 'enemy_burn_cannon'), 'Canyon must emit enemy_burn_cannon');
-  assert.ok(lavaEng.enemyFireZones.length >= 3, 'Lava cannon must leave 3 enemy fire zones');
-  assert.ok(ally2.burnTimer >= 3.9, 'Lava cannon must ignite ally mechas');
+  assert.equal(lavaEng.enemyCannonCutin.cannonId, 'lava');
+  assert.equal(lavaEng.enemyCannonCutin.cutinKey, 'enemy_canyon');
+  assert.ok(
+    lavaEng.enemyCannonEffects.some((fx) => fx.kind === 'lava_meteor' && fx.meteors.length === 4),
+    'Canyon must emit 4 lava_meteor arcs'
+  );
+  assert.ok(lavaEng.enemyFireZones.length >= 3, 'Lava meteor cannon must leave 3 enemy fire zones');
+  assert.ok(ally2.burnTimer >= 3.9, 'Lava meteor cannon must ignite ally mechas');
 
-  // 3. Stage 4 (port) -> Pierce Cannon: enemy_pierce_cannon beam + shield halving + hits up to 4 targets
+  // 3. Stage 3 (skybridge) -> Sky Storm: vertical lightning + hail + freeze + shock + non-blocking banner
+  const stormSave = createDefaultSave();
+  stormSave.deck = ['shield', 'falcon'];
+  const stormEng = new BattleEngine(STAGES[2], stormSave, createStubRenderer(), createStubCallbacks().callbacks);
+  stormEng.running = true;
+  const groundAlly = stormEng.spawnAlly(stormEng.cards[0]);
+  const airAlly = stormEng.spawnAlly(stormEng.cards[1]);
+  groundAlly.x = 420;
+  airAlly.x = 440;
+  const xBeforeFreeze = groundAlly.x;
+  stormEng.executeEnemyFortressUltimate('normal');
+
+  assert.equal(stormEng.enemyCannonCutin.cannonId, 'storm');
+  assert.equal(stormEng.enemyCannonCutin.cutinKey, 'enemy_skybridge');
+  assert.ok(stormEng.enemyCannonEffects.some((fx) => fx.kind === 'sky_storm'), 'Skybridge must emit sky_storm effect');
+  assert.ok(groundAlly.freezeTimer >= 1.9, 'Sky storm must freeze ally mecha');
+  assert.ok(groundAlly.shockTimer >= 3.5, 'Sky storm must apply shock slow/haste debuff');
+
+  // Non-blocking invariant: battle time continues advancing during enemy banner cut-in, while frozen ally stays put
+  const t0 = stormEng.time;
+  stormEng.update(0.3);
+  assert.ok(stormEng.time > t0, 'Enemy banner cut-in must NOT freeze battle simulation or player typing');
+  assert.equal(groundAlly.x, xBeforeFreeze, 'Frozen ally must not advance while freezeTimer > 0');
+  stormEng.update(0.5);
+  assert.equal(stormEng.enemyCannonCutin, null, 'Enemy banner cut-in must clear cleanly after 0.72s');
+
+  // 4. Stage 4 (port) -> Naval Barrage: 6 curved tracking missiles + shield halving + defBreakTimer + enemy_port cut-in
   const portEng = new BattleEngine(STAGES[3], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
   portEng.running = true;
   const tank = portEng.spawnAlly(portEng.cards[0]);
   tank.shieldHp = 100;
   tank.x = 600;
   portEng.executeEnemyFortressUltimate('normal');
-  assert.ok(portEng.beams.some((b) => b.kind === 'enemy_pierce_cannon'), 'Port must emit enemy_pierce_cannon');
-  assert.ok(tank.shieldHp < 100, 'Pierce cannon must shred ally energy shield');
+  assert.equal(portEng.enemyCannonCutin.cannonId, 'barrage');
+  assert.equal(portEng.enemyCannonCutin.cutinKey, 'enemy_port');
+  assert.ok(
+    portEng.enemyCannonEffects.some((fx) => fx.kind === 'naval_missile' && fx.missiles.length === 6),
+    'Port must emit 6 naval_missile tracking arcs'
+  );
+  assert.ok(tank.shieldHp < 100, 'Naval barrage must shred ally energy shield');
+  assert.ok(tank.defBreakTimer >= 3.0, 'Naval barrage must apply defense break to locked frontline targets');
 
-  // 4. Super-Ultimate -> enemy_super_cannon + enemy_demon cut-in artwork
+  // 5. Stage 7 (sanctuary) -> Shura Slash Wave + enemy_shura cut-in + burn + 2 fire zones
+  const shuraEng = new BattleEngine(STAGES[6], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
+  shuraEng.running = true;
+  const shuraAlly = shuraEng.spawnAlly(shuraEng.cards[0]);
+  shuraAlly.maxHp = 2000;
+  shuraAlly.hp = 2000;
+  shuraEng.executeEnemyFortressUltimate('normal');
+  assert.equal(shuraEng.enemyCannonCutin.cannonId, 'shura');
+  assert.equal(shuraEng.enemyCannonCutin.cutinKey, 'enemy_shura');
+  assert.ok(shuraEng.enemyCannonEffects.some((fx) => fx.kind === 'shura_slash_wave'), 'Sanctuary must emit shura_slash_wave');
+  assert.ok(shuraAlly.burnTimer >= 3.9 && shuraEng.enemyFireZones.length >= 2, 'Shura cannon must ignite and leave fire zones');
+
+  // 6. Stage 8 (volcano) -> Omega Overload (4 missiles + enemy_omega_cannon mega-beam) + enemy_omega cut-in + defBreak + shock
+  const omegaEng = new BattleEngine(STAGES[7], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
+  omegaEng.running = true;
+  const omegaAlly = omegaEng.spawnAlly(omegaEng.cards[0]);
+  omegaAlly.maxHp = 2000;
+  omegaAlly.hp = 2000;
+  omegaAlly.shieldHp = 200;
+  omegaEng.executeEnemyFortressUltimate('normal');
+  assert.equal(omegaEng.enemyCannonCutin.cannonId, 'omega');
+  assert.equal(omegaEng.enemyCannonCutin.cutinKey, 'enemy_omega');
+  assert.ok(omegaEng.enemyCannonEffects.some((fx) => fx.kind === 'omega_overload'), 'Volcano must emit omega_overload missiles');
+  assert.ok(omegaEng.beams.some((b) => b.kind === 'enemy_omega_cannon'), 'Volcano must emit enemy_omega_cannon mega-beam');
+  assert.equal(isMegaCannonBeam({ kind: 'enemy_omega_cannon' }), true);
+  assert.ok(omegaAlly.shieldHp < 200 && omegaAlly.defBreakTimer >= 2.9 && omegaAlly.shockTimer >= 2.5);
+
+  // 7. Super-Ultimate -> enemy_super_cannon + super_annihilation + enemy_demon cut-in artwork
   const superEng = new BattleEngine(STAGES[4], createDefaultSave(), createStubRenderer(), createStubCallbacks().callbacks);
   superEng.running = true;
   superEng.spawnAlly(superEng.cards[0]);
   superEng.spawnAlly(superEng.cards[1]);
   superEng.executeEnemyFortressUltimate('super');
   assert.ok(superEng.beams.some((b) => b.kind === 'enemy_super_cannon'), 'Super ult must emit enemy_super_cannon');
+  assert.ok(superEng.enemyCannonEffects.some((fx) => fx.kind === 'super_annihilation'), 'Super ult must emit super_annihilation');
   assert.equal(superEng.enemyCannonCutin.cutinKey, 'enemy_demon', 'Super ult must use enemy_demon cut-in artwork');
 
-  // 5. Respects settings.cannonCutin === false and stop() cleanup
+  // 8. Respects settings.cannonCutin === false and stop() cleanup
   const noAnimSave = createDefaultSave();
   noAnimSave.settings.cannonCutin = false;
   const noAnimEng = new BattleEngine(STAGES[0], noAnimSave, createStubRenderer(), createStubCallbacks().callbacks);
@@ -1448,10 +1504,11 @@ test('enemy fortress cannons fire stage-themed beams, effects, and non-blocking 
   noAnimEng.spawnAlly(noAnimEng.cards[0]);
   noAnimEng.executeEnemyFortressUltimate('normal');
   assert.equal(noAnimEng.enemyCannonCutin, null, 'Disabled cannonCutin setting must also skip enemy banner cut-in');
-  assert.ok(noAnimEng.beams.some((b) => b.kind === 'enemy_shock_cannon'), 'Meadow must emit enemy_shock_cannon');
+  assert.ok(noAnimEng.enemyCannonEffects.some((fx) => fx.kind === 'gale_wave'), 'Meadow must still fire gale_wave');
 
   superEng.stop();
   assert.equal(superEng.enemyCannonCutin, null, 'stop() must clear active enemy banner cut-in');
+  assert.equal(superEng.enemyCannonEffects.length, 0, 'stop() must clear active enemyCannonEffects');
 });
 
 test('ultimate base cannons emit >= 80% screen-height mega beams covering both sky and ground', () => {

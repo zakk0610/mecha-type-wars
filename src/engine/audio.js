@@ -979,35 +979,84 @@ export class SoundEngine {
     }
   }
 
-  enemyCannonCutin(type = 'shock', isSuper = false) {
-    const startFreq = isSuper ? 140 : type === 'frost' ? 390 : type === 'lava' ? 190 : type === 'void' ? 170 : type === 'yokai' ? 260 : 220;
-    const endFreq = isSuper ? 720 : type === 'frost' ? 1040 : type === 'pierce' ? 960 : type === 'void' ? 840 : type === 'yokai' ? 780 : 620;
-    this.playTone(startFreq, 0.26, 'sawtooth', isSuper ? 0.15 : 0.12, endFreq, 0);
-    this.playTone(startFreq * 0.75, 0.22, 'square', isSuper ? 0.12 : 0.09, endFreq * 0.65, 0.055);
+  enemyCannonCutin(type = 'gale', isSuper = false) {
+    const startFreq = isSuper
+      ? 140
+      : type === 'storm'
+        ? 440
+        : type === 'barrage'
+          ? 620
+          : type === 'omega'
+            ? 520
+            : type === 'void'
+              ? 165
+              : type === 'yokai'
+                ? 260
+                : type === 'shura'
+                  ? 210
+                  : type === 'lava'
+                    ? 185
+                    : 300;
+    const endFreq = isSuper
+      ? 720
+      : type === 'storm'
+        ? 1180
+        : type === 'barrage'
+          ? 980
+          : type === 'omega'
+            ? 1260
+            : type === 'void'
+              ? 640
+              : type === 'yokai'
+                ? 780
+                : type === 'shura'
+                  ? 680
+                  : type === 'gale'
+                    ? 780
+                    : 580;
+    const wave = type === 'gale' ? 'triangle' : type === 'storm' ? 'sine' : 'sawtooth';
+    this.playTone(startFreq, 0.25, wave, isSuper ? 0.15 : 0.12, endFreq, 0);
+    this.playTone(startFreq * 0.78, 0.22, 'square', isSuper ? 0.12 : 0.085, endFreq * 0.68, 0.055);
   }
 
-  enemyCannon(type = 'shock', isSuper = false) {
+  enemyCannon(type = 'gale', isSuper = false) {
     if (isSuper || type === 'super') {
       this.playTone(135, 0.58, 'sawtooth', 0.19, 38, 0);
       this.playTone(540, 0.36, 'square', 0.13, 120, 0.06);
       this.playTone(210, 0.42, 'sawtooth', 0.14, 48, 0.15);
-    } else if (type === 'frost') {
-      this.playTone(1120, 0.36, 'sine', 0.14, 340, 0);
-      this.playTone(1580, 0.24, 'triangle', 0.1, 680, 0.055);
+    } else if (type === 'gale') {
+      this.playTone(260, 0.34, 'triangle', 0.14, 740, 0);
+      this.playTone(340, 0.3, 'sine', 0.12, 160, 0.09);
+      this.playTone(420, 0.28, 'triangle', 0.11, 210, 0.19);
     } else if (type === 'lava') {
-      this.playTone(155, 0.48, 'sawtooth', 0.16, 58, 0);
-      this.playTone(390, 0.34, 'sawtooth', 0.12, 110, 0.07);
-    } else if (type === 'pierce') {
-      this.playTone(880, 0.28, 'sawtooth', 0.15, 190, 0);
-      this.playTone(310, 0.32, 'square', 0.12, 85, 0.055);
+      this.playTone(145, 0.42, 'sawtooth', 0.16, 56, 0);
+      this.playTone(210, 0.26, 'sawtooth', 0.13, 68, 0.12);
+      this.playTone(175, 0.28, 'sawtooth', 0.13, 52, 0.23);
+    } else if (type === 'storm') {
+      this.playTone(1240, 0.32, 'sine', 0.13, 380, 0);
+      this.playTone(620, 0.22, 'square', 0.12, 130, 0.06);
+      this.playTone(1580, 0.24, 'triangle', 0.1, 660, 0.14);
+    } else if (type === 'barrage') {
+      this.playTone(980, 0.09, 'square', 0.11, 980, 0);
+      this.playTone(760, 0.22, 'sawtooth', 0.13, 210, 0.08);
+      this.playTone(680, 0.22, 'sawtooth', 0.12, 180, 0.165);
+      this.playTone(580, 0.24, 'sawtooth', 0.12, 150, 0.25);
     } else if (type === 'void') {
-      this.playTone(145, 0.5, 'sawtooth', 0.16, 44, 0);
-      this.playTone(620, 0.34, 'triangle', 0.13, 185, 0.05);
-      this.playTone(280, 0.28, 'square', 0.1, 90, 0.125);
+      this.playTone(320, 0.38, 'sawtooth', 0.15, 72, 0);
+      this.playTone(190, 0.32, 'triangle', 0.13, 52, 0.11);
+      this.playTone(880, 0.26, 'sine', 0.12, 260, 0.22);
     } else if (type === 'yokai') {
       this.playTone(220, 0.42, 'sawtooth', 0.15, 76, 0);
       this.playTone(980, 0.24, 'square', 0.11, 320, 0.055);
       this.playTone(520, 0.3, 'triangle', 0.11, 140, 0.115);
+    } else if (type === 'shura') {
+      this.playTone(160, 0.44, 'sawtooth', 0.17, 54, 0);
+      this.playTone(460, 0.24, 'sawtooth', 0.13, 140, 0.08);
+      this.playTone(360, 0.28, 'square', 0.12, 95, 0.18);
+    } else if (type === 'omega') {
+      this.playTone(940, 0.24, 'sawtooth', 0.15, 220, 0);
+      this.playTone(180, 0.48, 'sawtooth', 0.17, 46, 0.07);
+      this.playTone(1320, 0.26, 'triangle', 0.12, 420, 0.16);
     } else {
       this.playTone(185, 0.42, 'sawtooth', 0.16, 52, 0);
       this.playTone(480, 0.24, 'square', 0.1, 145, 0.065);
