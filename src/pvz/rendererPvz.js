@@ -5,7 +5,7 @@
 // - Rail Command Cannon, Per-Lane Orbital Sweepers, Terrain Bonus Tiles, Prep Wave Previews,
 //   Hover/Recommended Placement Guides, Mark Indicators, and Zero-ShadowBlur Hot Loops.
 
-import { preloadAllSprites, getSprite, getMechaSprite, getMechaAttackSprite } from '../engine/sprites.js';
+import { getSprite, getMechaSprite, getMechaAttackSprite } from '../engine/sprites.js';
 import { drawCannonCutin } from '../engine/cannonCutinRenderer.js';
 import { isMegaCannonBeam, drawMegaCannonBeam } from '../engine/megaBeamRenderer.js';
 import { drawTalentArmamentBack, drawTalentArmamentFront } from '../engine/talentArmamentRenderer.js';
@@ -191,7 +191,6 @@ export class BattleRenderer {
     this._mechaAnimState = createMechaAttackAnimState();
     this._atkFxOpts = { sprite: null, drawSize: 0, spriteOffsetY: 0, centerY: 0, time: 0, uid: 0 };
     this._promptLayoutCache = { prompt: null, progress: -1, wordW: 0, keysRowW: 0, chips: null };
-    preloadAllSprites();
 
     this._onWindowResize = () => this.resize();
     this._ro = null;

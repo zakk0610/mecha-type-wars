@@ -6,7 +6,9 @@ import {
   getMechaAttackFallbackKeys,
 } from './mechaAnimRenderer.js';
 import { getEnemyBaseSpriteKey } from '../data/gameData.js';
+import { collectBattleSpriteKeys } from './spritePlanner.js';
 export { getEnemyBaseSpriteKey };
+export { collectBattleSpriteKeys } from './spritePlanner.js';
 
 import mechaShieldUrl from '../assets/sprites/mecha_shield.webp';
 import mechaBeamUrl from '../assets/sprites/mecha_beam.webp';
@@ -199,6 +201,7 @@ export function getMechaAttackSpriteUrl(unitId, evoStage = 0, form = null, baseK
 export function registerMechaAttackSprite(key, url) {
   if (!key || !url) return null;
   MECHA_ATTACK_SPRITE_URLS[key] = url;
+  SPRITE_URL_REGISTRY.set(key, url);
   return loadImg(key, url);
 }
 
@@ -345,14 +348,42 @@ export function getTalentBgUrl(branch) {
 }
 
 const imageCache = new Map();
+const SPRITE_URL_REGISTRY = new Map();
+for (const [k, url] of Object.entries(MECHA_SPRITE_URLS)) SPRITE_URL_REGISTRY.set(`ally:${k}`, url);
+for (const [k, url] of Object.entries(MECHA_EVO_SPRITE_URLS)) SPRITE_URL_REGISTRY.set(`ally:${k}:evo`, url);
+for (const [k, url] of Object.entries(MECHA_HUMANOID_SPRITE_URLS)) SPRITE_URL_REGISTRY.set(`ally:${k}:humanoid`, url);
+for (const [k, url] of Object.entries(MECHA_HUMANOID_EVO_SPRITE_URLS)) SPRITE_URL_REGISTRY.set(`ally:${k}:humanoid_evo`, url);
+for (const [k, url] of Object.entries(MECHA_COMBINER_SPRITE_URLS)) SPRITE_URL_REGISTRY.set(`ally:${k}`, url);
+for (const [key, url] of Object.entries(MECHA_ATTACK_SPRITE_URLS)) SPRITE_URL_REGISTRY.set(key, url);
+for (const [k, url] of Object.entries(ENEMY_SPRITE_URLS)) SPRITE_URL_REGISTRY.set(`enemy:${k}`, url);
+for (const [k, url] of Object.entries(BASE_SPRITE_URLS)) SPRITE_URL_REGISTRY.set(`base:${k}`, url);
+for (const [k, url] of Object.entries(TURRET_SPRITE_URLS)) SPRITE_URL_REGISTRY.set(`turret:${k}`, url);
+for (const [k, url] of Object.entries(STAGE_BG_URLS)) SPRITE_URL_REGISTRY.set(`bg:${k}`, url);
+for (const [k, url] of Object.entries(TALENT_BG_URLS)) SPRITE_URL_REGISTRY.set(`talent_bg:${k}`, url);
+for (const [k, url] of Object.entries(CUTIN_SPRITE_URLS)) SPRITE_URL_REGISTRY.set(`cutin:${k}`, url);
 
 function loadImg(key, url) {
-  if (typeof Image === 'undefined') return null;
+  if (typeof Image === 'undefined' || !url) return null;
   if (imageCache.has(key)) return imageCache.get(key);
   const img = new Image();
+  img.decoding = 'async';
   img.src = url;
   imageCache.set(key, img);
   return img;
+}
+
+export function preloadSpriteKey(key) {
+  const url = SPRITE_URL_REGISTRY.get(key);
+  if (!url) return null;
+  return loadImg(key, url);
+}
+
+export function preloadBattleSprites(stage, save = null, options = {}) {
+  const keys = collectBattleSpriteKeys(stage, save, options);
+  for (const key of keys) {
+    preloadSpriteKey(key);
+  }
+  return keys;
 }
 
 export function preloadAllSprites() {
@@ -371,7 +402,10 @@ export function preloadAllSprites() {
 }
 
 export function getSprite(key) {
-  const img = imageCache.get(key);
+  let img = imageCache.get(key);
+  if (!img) {
+    img = preloadSpriteKey(key);
+  }
   if (img && img.complete && img.naturalWidth > 0) return img;
   return null;
 }

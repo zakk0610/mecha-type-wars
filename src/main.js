@@ -131,7 +131,7 @@ import {
   getStageBgUrl,
   getTalentBgUrl,
   getTurretSpriteUrl,
-  preloadAllSprites,
+  preloadBattleSprites,
 } from './engine/sprites.js';
 import { BattleRenderer } from './engine/renderer.js';
 import { BattleEngine } from './engine/battle.js';
@@ -155,7 +155,6 @@ ensureDailyState(save);
 sound.setMuted(save.settings.muted);
 sound.setBgmEnabled(save.settings.bgm);
 sound.ttsEnabled = save.settings.tts;
-preloadAllSprites();
 
 // Backfill any retroactive achievements on load without spamming toast
 if (evaluateAchievements(save).length > 0) {
@@ -2474,6 +2473,20 @@ function startBattle(stage) {
   closeStarHelpModal();
   teardownBattle();
   clearAchievementToasts();
+  const branchPts = {
+    assault: getBranchPoints(save, 'assault'),
+    ironwall: getBranchPoints(save, 'ironwall'),
+    navigator: getBranchPoints(save, 'navigator'),
+  };
+  let dominantBranch = 'default';
+  let maxBranchPts = 0;
+  for (const [b, pts] of Object.entries(branchPts)) {
+    if (pts > maxBranchPts) {
+      maxBranchPts = pts;
+      dominantBranch = b;
+    }
+  }
+  preloadBattleSprites(stage, save, { dominantBranch });
   document.body.classList.add('in-battle');
   delete document.body.dataset.lobbyTab;
 

@@ -11,6 +11,7 @@ export class VirtualKeyboardUI {
     this.hintBannerEl = null;
     this.lastHighlightSig = '';
     this.lastHintSig = '';
+    this._highlightedCodes = new Set();
     this.render();
   }
 
@@ -22,6 +23,7 @@ export class VirtualKeyboardUI {
     this.hintBannerEl.innerHTML = `${uiIcon('target', { size: 16 })}<span>按敵人頭上的發光按鍵！</span>`;
     this.lastHighlightSig = '';
     this.lastHintSig = 'default';
+    this._highlightedCodes.clear();
     this.containerEl.appendChild(this.hintBannerEl);
 
     const grid = document.createElement('div');
@@ -88,25 +90,46 @@ export class VirtualKeyboardUI {
     if (highlightSig === this.lastHighlightSig) return;
     this.lastHighlightSig = highlightSig;
 
+    const isOverheated = Boolean(overheated);
+    const isEnlarge = Boolean(enlargeHint);
+    const isCannonReady = Boolean(cannonReady);
     if (this.containerEl.dataset.lang !== lang) {
       this.containerEl.dataset.lang = lang;
     }
-    this.containerEl.classList.toggle('kb-overheated', Boolean(overheated));
+    this.containerEl.classList.toggle('kb-overheated', isOverheated);
     this.containerEl.classList.toggle('kb-mode-fade', kbMode === 'fade');
-    const candSet = candidateCodes instanceof Set ? candidateCodes : new Set(candArr);
 
-    for (const [code, el] of this.keyEls.entries()) {
-      el.classList.remove('kb-primary', 'kb-candidate', 'kb-enlarge', 'kb-cannon-ready');
-      if (code === 'Space') {
-        if (cannonReady) el.classList.add('kb-cannon-ready');
-        continue;
+    // Clear only previously highlighted keys (2-5 keys instead of scanning all 42)
+    for (const prevCode of this._highlightedCodes) {
+      const el = this.keyEls.get(prevCode);
+      if (el) el.classList.remove('kb-primary', 'kb-candidate', 'kb-enlarge', 'kb-cannon-ready');
+    }
+    this._highlightedCodes.clear();
+
+    if (isCannonReady) {
+      const spaceEl = this.keyEls.get('Space');
+      if (spaceEl) {
+        spaceEl.classList.add('kb-cannon-ready');
+        this._highlightedCodes.add('Space');
       }
-      if (primaryCode && code === primaryCode) {
-        el.classList.add('kb-primary');
-        if (enlargeHint || overheated) el.classList.add('kb-enlarge');
-      } else if (candSet.has(code)) {
-        el.classList.add('kb-candidate');
-        if (overheated) el.classList.add('kb-enlarge');
+    }
+
+    if (primaryCode && primaryCode !== 'Space') {
+      const pEl = this.keyEls.get(primaryCode);
+      if (pEl) {
+        pEl.classList.add('kb-primary');
+        if (isEnlarge || isOverheated) pEl.classList.add('kb-enlarge');
+        this._highlightedCodes.add(primaryCode);
+      }
+    }
+
+    for (const code of candArr) {
+      if (!code || code === 'Space' || code === primaryCode) continue;
+      const cEl = this.keyEls.get(code);
+      if (cEl) {
+        cEl.classList.add('kb-candidate');
+        if (isOverheated) cEl.classList.add('kb-enlarge');
+        this._highlightedCodes.add(code);
       }
     }
 

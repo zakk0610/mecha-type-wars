@@ -20,7 +20,8 @@
 
 ### 1.3 延遲計時器雙重防護與無頭可測性
 - 凡排程延遲命中、震波、魔王登場或連段音效，皆應於換關／暫停／結束時主動取消（或綁定於模擬時間 `this.time` 而非裸 `setTimeout`）；若使用非同步回呼，進入時必二次檢查 `this.running` 與目標 `hp > 0`。
-- **引擎層無頭可測**：`src/engine/*` 存取 `window` / `document` / `Image` 前一律檢查 `typeof window !== 'undefined'`（或對應全域物件存在），確保純 Node.js `node:test` 單元測試可直接驅動引擎邏輯。
+- **Web Audio 精準時鐘排程＋同類音效節流**：所有連音與延遲音效（含附身、合體）一律使用 `ctx.currentTime + delaySec` 取代不可取消的 `setTimeout`；高頻戰鬥音效（雷射、斬擊、爆炸、盾擊、擊退）加入 20–65ms 節流、同時發聲上限（`MAX_ACTIVE_SFX`）並於 `onended` 主動 `disconnect()`，避免大混戰破音與音訊執行緒過載。
+- **引擎層無頭可測**：`src/engine/*` 存取 `window` / `document` / `Image` 前一律檢查 `typeof window !== 'undefined'`（或對應全域物件存在），純資料規則（如 `spritePlanner.js`）與 `.webp` 靜態匯入分離，確保純 Node.js `node:test` 單元測試可直接驅動引擎邏輯。
 
 ---
 
@@ -28,7 +29,7 @@
 
 戰鬥中 HUD 每秒可能刷新數十次，若直接整包重建 `innerHTML`，除了造成版面重排（Layout Thrashing），還會打斷按鈕點擊與 CSS 轉場動畫。
 
-- **DOM 快取更新**：進戰鬥前建一次卡片 DOM 並保存節點參照，戰鬥中只比對差異更新文字、class 與 CSS `transform`。
+- **DOM 快取更新**：進戰鬥前建一次卡片 DOM 並保存節點參照，戰鬥中只比對差異更新文字、class 與 CSS `transform`；虛擬鍵盤高亮加上狀態簽章與已亮鍵集合追蹤，未換題時達成 0 次寫入、換題時僅更新少數變動按鍵。
 - **純合成層進度條**：血條、能量爐與卡片水波冷卻遮罩一律優先用 `transform: scaleX()` / `scaleY()`（搭配 `transform-origin: bottom`），不改動 `height` / `width` / `top`。
 - **卡片狀態切分清晰**：冷卻中卡片隱藏文字題目改顯遮罩，避免 DOM 尺寸跳動。
 
@@ -62,7 +63,7 @@
 ## 5. 雙模式打包、多頁 A/B 試玩與推前防呆
 
 - **雙模式建置（[`vite.config.js`](../../vite.config.js)）**：
-  - `npm run build`：產出標準 `dist/` 部署至 GitHub Pages（`base: './'`）。
+  - `npm run build`：產出標準 `dist/` 部署至 GitHub Pages（`base: './'`，`assetsInlineLimit: 4096`），讓全部 WebP 圖檔保持獨立帶 hash 靜態檔、可長期快取並搭配 `preloadBattleSprites()` 按關卡按需載入（`img.decoding = 'async'`），避免數十上百張圖 Base64 內嵌撐爆主 JS。
   - `npm run build:single`：以 `SINGLE_FILE=true` 搭配 `vite-plugin-singlefile` 與 `assetsInlineLimit: 100000`，將所有 JS、CSS 與 WebP 精靈圖壓成單一離線 HTML（`dist-single/index.html`），方便無網路教室或家長直接雙擊離線試玩。
 - **多頁 A/B 試玩並行建置**：進行核心玩法大改版時，可在 `vite.config.js` 僅於非單檔模式（`!isSingle`）設定 `build.rollupOptions.input`（如 `index.html` ＋ `pvz.html`），共用靜態精靈、音訊與鍵盤模組，並為試玩頁配置獨立 `localStorage` 鍵名與大廳雙向切換連結，同時不破壞 `npm run build:single` 單檔離線打包。
 - **提交前單一指令全驗**：

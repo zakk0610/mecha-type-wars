@@ -9,7 +9,7 @@ export default defineConfig({
   plugins: isSingle ? [viteSingleFile()] : [],
   build: {
     target: 'es2020',
-    assetsInlineLimit: 100000,
+    assetsInlineLimit: isSingle ? 100000 : 4096,
     ...(isSingle
       ? {}
       : {

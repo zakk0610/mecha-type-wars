@@ -17,6 +17,7 @@ const LOOKAHEAD_SEC = 0.12;
 const BGM_VOLUME_BATTLE = 0.34;
 const BGM_VOLUME_LOBBY = 0.25;
 const DUCK_TARGET_GAIN = 0.24;
+const MAX_ACTIVE_SFX = 20;
 
 export class SoundEngine {
   constructor() {
@@ -59,6 +60,10 @@ export class SoundEngine {
     this.unlocked = false;
     this.visibilityBound = false;
     this.pausedByVisibility = false;
+
+    // SFX throttling & voice budgeting (prevents clipping & audio-thread stalls during dense battles)
+    this._sfxLastPlayed = new Map();
+    this._activeSfxCount = 0;
   }
 
   getBgmComboTier() {
@@ -860,38 +865,69 @@ export class SoundEngine {
   }
 
   // ============================================================
-  // Procedural Sound Effects (SFX) — scheduled on AudioContext clock
+  // Procedural Sound Effects (SFX) — scheduled on AudioContext clock + throttled
   // ============================================================
+  _nowMs() {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  }
+
+  _canPlaySfx(tag, minGapMs = 0) {
+    if (this.muted) return false;
+    if (minGapMs > 0) {
+      const now = this._nowMs();
+      const prev = this._sfxLastPlayed.get(tag) || -Infinity;
+      if (now - prev < minGapMs) return false;
+      this._sfxLastPlayed.set(tag, now);
+    }
+    return true;
+  }
+
   playTone(freq, duration, type = 'sine', volume = 0.12, endFreq = null, delaySec = 0) {
     const ctx = this.ensureCtx();
     if (!ctx) return;
+    if (this._activeSfxCount >= MAX_ACTIVE_SFX) return;
     const start = ctx.currentTime + Math.max(0, delaySec);
+    const stopAt = start + Math.max(0.01, duration);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, start);
     if (endFreq !== null) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), start + duration);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), stopAt);
     }
     gain.gain.setValueAtTime(volume, start);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+    gain.gain.exponentialRampToValueAtTime(0.001, stopAt);
     osc.connect(gain);
     gain.connect(ctx.destination);
+    this._activeSfxCount += 1;
+    osc.onended = () => {
+      this._activeSfxCount = Math.max(0, this._activeSfxCount - 1);
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {
+        // Ignore
+      }
+    };
     osc.start(start);
-    osc.stop(start + duration);
+    osc.stop(stopAt);
   }
 
   keyHit(combo = 1) {
+    if (!this._canPlaySfx('keyHit', 20)) return;
     const pitch = 520 + Math.min(combo, 12) * 35;
     this.playTone(pitch, 0.09, 'triangle', 0.14, pitch * 1.25);
   }
 
   keyMiss() {
+    if (!this._canPlaySfx('keyMiss', 35)) return;
     this.playTone(190, 0.12, 'sine', 0.08, 145);
   }
 
   overheat() {
-    if (this.muted) return;
+    if (!this._canPlaySfx('overheat', 120)) return;
     this.playTone(420, 0.28, 'sawtooth', 0.12, 110);
     this.playTone(260, 0.34, 'triangle', 0.09, 75);
     const ctx = this.ensureCtx();
@@ -911,15 +947,25 @@ export class SoundEngine {
     src.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
-    src.start(now);
-    src.stop(now + dur);
+    src.onended = () => {
+      try {
+        src.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      } catch {
+        // Ignore
+      }
+    };
+    src.start(now, 0, dur);
   }
 
   overheatJam() {
+    if (!this._canPlaySfx('overheatJam', 65)) return;
     this.playTone(135, 0.08, 'triangle', 0.09, 82);
   }
 
   summon(isAce = false) {
+    if (!this._canPlaySfx('summon', 60)) return;
     if (isAce) {
       this.playTone(330, 0.12, 'sawtooth', 0.12, 660, 0);
       this.playTone(554, 0.14, 'triangle', 0.14, 880, 0.08);
@@ -931,24 +977,29 @@ export class SoundEngine {
   }
 
   overdrive() {
+    if (!this._canPlaySfx('overdrive', 90)) return;
     this.playTone(580, 0.14, 'sawtooth', 0.11, 1160, 0);
     this.playTone(880, 0.18, 'triangle', 0.13, 1480, 0.075);
   }
 
   laser() {
+    if (!this._canPlaySfx('laser', 55)) return;
     this.playTone(980, 0.08, 'sawtooth', 0.06, 320);
   }
 
   slash() {
+    if (!this._canPlaySfx('slash', 55)) return;
     this.playTone(760, 0.09, 'sawtooth', 0.09, 210, 0);
     this.playTone(520, 0.06, 'triangle', 0.07, 150, 0.03);
   }
 
   shieldHit() {
+    if (!this._canPlaySfx('shieldHit', 55)) return;
     this.playTone(240, 0.09, 'triangle', 0.1, 110);
   }
 
   sniperKill(combo = 1) {
+    if (!this._canPlaySfx('sniperKill', 40)) return;
     const base = 360 + Math.min(combo, 12) * 28;
     this.playTone(base, 0.11, 'sawtooth', 0.14, base * 1.65, 0);
     this.playTone(150, 0.18, 'sawtooth', 0.14, 48, 0.035);
@@ -956,6 +1007,7 @@ export class SoundEngine {
   }
 
   explosion() {
+    if (!this._canPlaySfx('explosion', 65)) return;
     this.playTone(160, 0.22, 'sawtooth', 0.12, 42);
   }
 
@@ -1075,27 +1127,28 @@ export class SoundEngine {
   }
 
   knockback() {
+    if (!this._canPlaySfx('knockback', 55)) return;
     this.playTone(260, 0.12, 'triangle', 0.12, 520);
   }
 
   possessChant() {
     // Eerie rising Japanese-scale spirit chime signaling 3-second possession chant
-    this.playTone(440, 0.18, 'sine', 0.11, 587);
-    setTimeout(() => this.playTone(622, 0.22, 'triangle', 0.11, 466), 95);
-    setTimeout(() => this.playTone(330, 0.28, 'sine', 0.09, 494), 210);
+    this.playTone(440, 0.18, 'sine', 0.11, 587, 0);
+    this.playTone(622, 0.22, 'triangle', 0.11, 466, 0.095);
+    this.playTone(330, 0.28, 'sine', 0.09, 494, 0.21);
   }
 
   possessInterrupt() {
     // Crisp bright dispel chime when player interrupts the 3-second chant
-    this.playTone(587, 0.1, 'triangle', 0.14, 988);
-    setTimeout(() => this.playTone(880, 0.16, 'sine', 0.13, 1318), 70);
+    this.playTone(587, 0.1, 'triangle', 0.14, 988, 0);
+    this.playTone(880, 0.16, 'sine', 0.13, 1318, 0.07);
   }
 
   possessSuccess() {
     // Dramatic eerie takeover chord when an allied mecha turns around!
-    this.playTone(466, 0.24, 'sawtooth', 0.13, 196);
-    setTimeout(() => this.playTone(311, 0.28, 'square', 0.11, 138), 75);
-    setTimeout(() => this.playTone(207, 0.36, 'sawtooth', 0.12, 92), 165);
+    this.playTone(466, 0.24, 'sawtooth', 0.13, 196, 0);
+    this.playTone(311, 0.28, 'square', 0.11, 138, 0.075);
+    this.playTone(207, 0.36, 'sawtooth', 0.12, 92, 0.165);
   }
 
   airdrop() {
@@ -1105,19 +1158,19 @@ export class SoundEngine {
 
   combineStart() {
     // Crisp metallic mecha latch-lock + rising hero energy surge
-    this.playTone(220, 0.08, 'square', 0.14, 330);
-    setTimeout(() => this.playTone(330, 0.09, 'square', 0.14, 494), 90);
-    setTimeout(() => this.playTone(440, 0.36, 'sawtooth', 0.12, 880), 190);
-    setTimeout(() => this.playTone(659, 0.32, 'triangle', 0.14, 1046), 340);
+    this.playTone(220, 0.08, 'square', 0.14, 330, 0);
+    this.playTone(330, 0.09, 'square', 0.14, 494, 0.09);
+    this.playTone(440, 0.36, 'sawtooth', 0.12, 880, 0.19);
+    this.playTone(659, 0.32, 'triangle', 0.14, 1046, 0.34);
   }
 
   combineFinish() {
     // Super-robot heroic arrival brass fanfare + impact boom
-    this.playTone(130, 0.28, 'sawtooth', 0.16, 65);
-    this.playTone(523, 0.22, 'triangle', 0.16);
-    setTimeout(() => this.playTone(659, 0.22, 'triangle', 0.16), 70);
-    setTimeout(() => this.playTone(784, 0.26, 'triangle', 0.17), 140);
-    setTimeout(() => this.playTone(1046, 0.42, 'triangle', 0.19), 210);
+    this.playTone(130, 0.28, 'sawtooth', 0.16, 65, 0);
+    this.playTone(523, 0.22, 'triangle', 0.16, null, 0);
+    this.playTone(659, 0.22, 'triangle', 0.16, null, 0.07);
+    this.playTone(784, 0.26, 'triangle', 0.17, null, 0.14);
+    this.playTone(1046, 0.42, 'triangle', 0.19, null, 0.21);
   }
 
   victory() {

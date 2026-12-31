@@ -42,7 +42,7 @@ import {
   resolveEffectiveMechaStats,
 } from '../engine/mechaForms.js';
 import { sound } from '../engine/audio.js';
-import { getMechaSpriteUrl, getTalentBgUrl, getTurretSpriteUrl, preloadAllSprites } from '../engine/sprites.js';
+import { getMechaSpriteUrl, getTalentBgUrl, getTurretSpriteUrl, preloadBattleSprites } from '../engine/sprites.js';
 import { BattleRenderer } from './rendererPvz.js';
 import { BattleEngine } from './battlePvz.js';
 import { VirtualKeyboardUI } from '../ui/keyboard.js';
@@ -60,7 +60,6 @@ let save = loadSave();
 sound.setMuted(save.settings.muted);
 sound.setBgmEnabled(save.settings.bgm);
 sound.ttsEnabled = save.settings.tts;
-preloadAllSprites();
 
 let activeTab = 'stages'; // 'stages' | 'pilot' | 'hangar' | 'save'
 let activeBattle = null;
@@ -915,6 +914,7 @@ function startBattle(stage) {
   closeMechaPreviewModal();
   closeStarHelpModal();
   teardownBattle();
+  preloadBattleSprites(stage, save);
 
   document.body.classList.add('in-battle');
   delete document.body.dataset.lobbyTab;
