@@ -244,3 +244,88 @@ test('P2: shockwaves cap at 32 and keyboardMap memoizes static pools and handles
   });
   assert.equal(engineB.recentPromptKeys, sharedRecent, 'Next battle must reuse session recentPromptKeys');
 });
+
+test('finishBattle renders final 0-HP frame and emits final HUD before onBattleEnd', () => {
+  // Defeat: player base drops from high HP to 0 in one hit
+  {
+    const save = createClassicSave();
+    const events = [];
+    const renderer = {
+      groundY: 320,
+      airY: 145,
+      render(state) {
+        events.push({ type: 'render', playerBaseHp: state.playerBaseHp, enemyBaseHp: state.enemyBaseHp });
+      },
+    };
+    const engine = new BattleEngine(STAGES[0], save, renderer, {
+      onHudUpdate(hud) {
+        events.push({ type: 'hud', playerBaseHp: hud.playerBaseHp, enemyBaseHp: hud.enemyBaseHp });
+      },
+      onBattleEnd(res) {
+        events.push({ type: 'end', victory: res.victory });
+      },
+      onKeyFeedback() {},
+      onExpGain() {},
+    });
+    engine.running = true;
+    engine.playerBaseHp = 400;
+    engine.playerBaseArmorPct = 0;
+    engine.playerBaseBlockChance = 0;
+    engine.playerBaseShieldHp = 0;
+
+    engine.damagePlayerBase(9999, { armorPierce: 1 });
+
+    assert.equal(engine.playerBaseHp, 0);
+    const endIdx = events.findIndex((e) => e.type === 'end');
+    assert.ok(endIdx >= 2, 'HUD update and render must fire before onBattleEnd');
+    assert.equal(events[endIdx].victory, false);
+    const lastHud = events.slice(0, endIdx).reverse().find((e) => e.type === 'hud');
+    const lastRender = events.slice(0, endIdx).reverse().find((e) => e.type === 'render');
+    assert.equal(lastHud?.playerBaseHp, 0, 'Final HUD before onBattleEnd must show playerBaseHp === 0');
+    assert.equal(lastRender?.playerBaseHp, 0, 'Final render before onBattleEnd must draw playerBaseHp === 0');
+
+    // Re-entrant finishBattle must not re-render
+    const renderCountBefore = events.filter((e) => e.type === 'render').length;
+    engine.finishBattle(false);
+    assert.equal(events.filter((e) => e.type === 'render').length, renderCountBefore);
+  }
+
+  // Victory: enemy base drops from high HP to 0 in one hit
+  {
+    const save = createClassicSave();
+    const events = [];
+    const renderer = {
+      groundY: 320,
+      airY: 145,
+      render(state) {
+        events.push({ type: 'render', playerBaseHp: state.playerBaseHp, enemyBaseHp: state.enemyBaseHp });
+      },
+    };
+    const engine = new BattleEngine(STAGES[0], save, renderer, {
+      onHudUpdate(hud) {
+        events.push({ type: 'hud', playerBaseHp: hud.playerBaseHp, enemyBaseHp: hud.enemyBaseHp });
+      },
+      onBattleEnd(res) {
+        events.push({ type: 'end', victory: res.victory });
+      },
+      onKeyFeedback() {},
+      onExpGain() {},
+    });
+    engine.running = true;
+    engine.enemyBaseHp = 400;
+    engine.enemyBaseDef = 0;
+    engine.enemyBaseGuardChance = 0;
+    engine.enemyBaseShieldHp = 0;
+
+    engine.damageEnemyBase(9999);
+
+    assert.equal(engine.enemyBaseHp, 0);
+    const endIdx = events.findIndex((e) => e.type === 'end');
+    assert.ok(endIdx >= 2, 'HUD update and render must fire before onBattleEnd');
+    assert.equal(events[endIdx].victory, true);
+    const lastHud = events.slice(0, endIdx).reverse().find((e) => e.type === 'hud');
+    const lastRender = events.slice(0, endIdx).reverse().find((e) => e.type === 'render');
+    assert.equal(lastHud?.enemyBaseHp, 0, 'Final HUD before onBattleEnd must show enemyBaseHp === 0');
+    assert.equal(lastRender?.enemyBaseHp, 0, 'Final render before onBattleEnd must draw enemyBaseHp === 0');
+  }
+});

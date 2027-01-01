@@ -8477,6 +8477,8 @@ export class BattleEngine {
   finishBattle(victory) {
     if (!this.running) return;
     this.stop();
+    this.emitHud();
+    this.renderer?.render?.(this);
     sound.setBgmMode('lobby');
     sound.duckBgmForSpeech(1400);
     const resultVictory = this.trainingKind === 'sprint' ? true : Boolean(victory);
@@ -8765,7 +8767,7 @@ export class BattleEngine {
       hc.cdRatio = c.maxCooldown > 0 ? Math.min(1, c.cooldown / c.maxCooldown) : 0;
     }
 
-    this.callbacks.onHudUpdate({
+    this.callbacks?.onHudUpdate?.({
       energy: Math.floor(this.energy),
       maxEnergy: this.getMaxEnergy(),
       walletLevel: this.walletLevel,

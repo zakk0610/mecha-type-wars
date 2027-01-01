@@ -961,5 +961,33 @@ test('PvZ all 4 base cannons emit >= 80% screen-height mega beams', () => {
   }
 });
 
+test('PvZ finishBattle emits final HUD and renders final frame before onBattleEnd', () => {
+  const save = createDefaultSave();
+  const events = [];
+  const stubRenderer = {
+    width: 1040,
+    height: 520,
+    render() {
+      events.push('render');
+    },
+    resize() {},
+    destroy() {},
+  };
+  const eng = new BattleEngine(STAGES[0], save, stubRenderer, {
+    onHudUpdate() {
+      events.push('hud');
+    },
+    onBattleEnd(res) {
+      events.push(`end:${res.victory}`);
+    },
+  });
+  eng.running = true;
+  eng.finishBattle(false);
+
+  assert.deepEqual(events, ['hud', 'render', 'end:false']);
+  eng.finishBattle(true);
+  assert.deepEqual(events, ['hud', 'render', 'end:false']);
+});
+
 
 

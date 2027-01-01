@@ -3047,6 +3047,8 @@ export class BattleEngine {
   finishBattle(victory) {
     if (!this.running) return;
     this.stop();
+    this.emitHud();
+    this.renderer?.render?.(this);
     sound.setBgmMode('lobby');
     sound.duckBgmForSpeech(1400);
     if (victory) sound.victory();
@@ -3184,6 +3186,6 @@ export class BattleEngine {
   }
 
   emitHud() {
-    this.callbacks.onHudUpdate?.(this.getHudSnapshot());
+    this.callbacks?.onHudUpdate?.(this.getHudSnapshot());
   }
 }
