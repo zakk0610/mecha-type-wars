@@ -355,6 +355,7 @@ export class BattleEngine {
       .map((s) => getBaseSkillStats(s, save.baseSkillLevels?.[s.id] || 1))
       .filter(Boolean);
     this.baseSkillCds = { pulse: 0, barrier: 0, thunder: 0 };
+    this.baseSkillFlashes = { pulse: 0, barrier: 0, thunder: 0 };
     this.basePassiveTriggers = 0;
     this.enemyBaseMaxHp = stage.enemyBaseHp;
     this.enemyBaseHp = stage.enemyBaseHp;
@@ -4632,6 +4633,13 @@ export class BattleEngine {
         }
       }
     }
+    if (this.baseSkillFlashes) {
+      for (const skillId of Object.keys(this.baseSkillFlashes)) {
+        if (this.baseSkillFlashes[skillId] > 0) {
+          this.baseSkillFlashes[skillId] = Math.max(0, this.baseSkillFlashes[skillId] - dt);
+        }
+      }
+    }
     if (this.enemyBaseSkillCds) {
       for (const skillId of Object.keys(this.enemyBaseSkillCds)) {
         if (this.enemyBaseSkillCds[skillId] > 0) {
@@ -8302,6 +8310,7 @@ export class BattleEngine {
       if (this.baseDefenseRng() >= cfg.procChance) continue;
 
       this.baseSkillCds[cfg.id] = cfg.cooldown;
+      if (this.baseSkillFlashes) this.baseSkillFlashes[cfg.id] = 0.45;
       this.playerBasePassiveFlash = 0.32;
       this.basePassiveTriggers += 1;
 

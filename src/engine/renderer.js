@@ -9,6 +9,7 @@ import { getEnemyBaseSize, getEnemyBaseSpriteKey } from '../data/gameData.js';
 import { drawCannonCutin, drawEnemyCannonCutin } from './cannonCutinRenderer.js';
 import { isMegaCannonBeam, drawMegaCannonBeam } from './megaBeamRenderer.js';
 import { drawPlayerBaseTurret, drawEnemyFortressTurret } from './turretRenderer.js';
+import { drawPlayerBaseAccessories, drawPlayerBasePassiveBadges } from './fortressAccessoryRenderer.js';
 import { drawTalentArmamentBack, drawTalentArmamentFront } from './talentArmamentRenderer.js';
 import {
   createMechaAttackAnimState,
@@ -2065,6 +2066,9 @@ export class BattleRenderer {
       ctx.fill();
     }
 
+    // Mounted passive defense accessories (sonic ring, shield pylon, Tesla coil)
+    drawPlayerBaseAccessories(ctx, size, state);
+
     // Active energy barrier shield dome from base passive skill (zero shadowBlur)
     if ((state.playerBaseShieldHp || 0) > 0) {
       const shieldPulse = 0.72 + Math.sin((state.time || 0) * 6) * 0.14;
@@ -2222,6 +2226,7 @@ export class BattleRenderer {
       this.roundRect(ctx, sx + 1, sy + 0.75, Math.max(3, 84 * sRatio), 3, 1.5);
       ctx.fill();
     }
+    drawPlayerBasePassiveBadges(ctx, 37, -pSize * 0.92 + 5.5, state);
     ctx.restore();
 
     // Enemy base HP, shield & ult charge bars (always razor-clear above prompts)

@@ -33,6 +33,12 @@ import {
 } from '../../src/engine/storage.js';
 import { BattleEngine } from '../../src/engine/battle.js';
 import { buildBasePreviewData } from '../../src/ui/mechaPreviewModal.js';
+import {
+  getBasePassiveIndicatorStates,
+  getFortressAccessoryAnchors,
+  drawPlayerBaseAccessories,
+  drawPlayerBasePassiveBadges,
+} from '../../src/engine/fortressAccessoryRenderer.js';
 
 function createStubRenderer() {
   return {
@@ -519,4 +525,130 @@ test('Demon Stage 1 clear bonus EXP and gold strictly exceed final Normal stage 
   // Defeat consolation bonus EXP stays low to prevent AFK defeat farming
   const d1Loss = finishFor(DEMON_STAGES[0], false);
   assert.ok(d1Loss.bonusExp <= 10, 'Demon defeat consolation bonusExp must stay low to prevent defeat farming');
+});
+
+test('getBasePassiveIndicatorStates tracks dormant/ready/triggered/cooldown and BattleEngine.baseSkillFlashes decays', () => {
+  const lockedSave = createDefaultSave();
+  const lockedEng = new BattleEngine(STAGES[0], lockedSave, {
+    groundY: 320,
+    airY: 140,
+    render() {},
+  }, {
+    onHudUpdate() {},
+    onBattleEnd() {},
+    onKeyFeedback() {},
+    onExpGain() {},
+  });
+  assert.deepEqual(getBasePassiveIndicatorStates(lockedEng), [], 'No passives unlocked must yield empty indicator list');
+
+  const save = createDefaultSave();
+  save.unlockedBaseSkills = ['pulse', 'barrier', 'thunder'];
+  const eng = new BattleEngine(STAGES[0], save, {
+    groundY: 320,
+    airY: 140,
+    render() {},
+  }, {
+    onHudUpdate() {},
+    onBattleEnd() {},
+    onKeyFeedback() {},
+    onExpGain() {},
+  });
+  eng.running = true;
+  eng.enemies = [];
+  eng.allies = [];
+  eng.waveStates = [];
+  eng.reactorTimer = 0;
+
+  const dormant = getBasePassiveIndicatorStates(eng);
+  assert.equal(dormant.length, 3);
+  assert.ok(dormant.every((x) => x.status === 'dormant'), 'Dormant reactor must mark all indicators dormant');
+
+  eng.reactorTimer = 5;
+  const ready = getBasePassiveIndicatorStates(eng);
+  assert.ok(ready.every((x) => x.status === 'ready' && x.readyRatio === 1), 'Active reactor with 0 cd must mark all ready');
+
+  eng.baseDefenseRng = () => 0;
+  const fired = eng.triggerBasePassiveDefense();
+  assert.equal(fired, 'pulse');
+  assert.equal(eng.baseSkillFlashes.pulse, 0.45);
+
+  const triggered = getBasePassiveIndicatorStates(eng);
+  const pulseTrig = triggered.find((x) => x.id === 'pulse');
+  assert.equal(pulseTrig.status, 'triggered');
+  assert.equal(triggered.find((x) => x.id === 'barrier').status, 'ready');
+
+  eng.update(0.5);
+  assert.equal(eng.baseSkillFlashes.pulse, 0, 'Flash timer must decay to 0 after 0.5s');
+  const cooling = getBasePassiveIndicatorStates(eng).find((x) => x.id === 'pulse');
+  assert.equal(cooling.status, 'cooldown');
+  assert.ok(cooling.readyRatio > 0 && cooling.readyRatio < 1, `Expected partial cooldown recovery, got ${cooling.readyRatio}`);
+});
+
+test('drawPlayerBaseAccessories & drawPlayerBasePassiveBadges render cleanly headless with zero shadowBlur', () => {
+  const createMockCtx = () => {
+    let drawOps = 0;
+    let maxShadowBlur = 0;
+    const noop = () => {};
+    return {
+      get drawOps() { return drawOps; },
+      get maxShadowBlur() { return maxShadowBlur; },
+      set shadowBlur(v) { if (v > maxShadowBlur) maxShadowBlur = v; },
+      get shadowBlur() { return maxShadowBlur; },
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: 'butt',
+      lineJoin: 'miter',
+      globalAlpha: 1,
+      beginPath: noop,
+      closePath: noop,
+      moveTo: noop,
+      lineTo: noop,
+      arc: noop,
+      arcTo: noop,
+      quadraticCurveTo: noop,
+      roundRect: noop,
+      fill() { drawOps += 1; },
+      stroke() { drawOps += 1; },
+    };
+  };
+
+  // Unlocked none -> zero draw calls
+  const emptyCtx = createMockCtx();
+  drawPlayerBaseAccessories(emptyCtx, 166, { baseSkillConfigs: [] });
+  drawPlayerBasePassiveBadges(emptyCtx, 37, -147, { baseSkillConfigs: [] });
+  assert.equal(emptyCtx.drawOps, 0, 'Empty passive config must perform zero draw calls');
+
+  const baseState = {
+    time: 2.3,
+    baseEvoStage: 0,
+    reactorTimer: 4,
+    playerBaseShieldHp: 120,
+    baseSkillConfigs: [
+      { id: 'pulse', cooldown: 5.5 },
+      { id: 'barrier', cooldown: 6.5 },
+      { id: 'thunder', cooldown: 6.0 },
+    ],
+    baseSkillCds: { pulse: 0, barrier: 3.25, thunder: 0 },
+    baseSkillFlashes: { pulse: 0.3, barrier: 0, thunder: 0 },
+  };
+
+  for (const evo of [0, 1, 2]) {
+    const size = 166 + evo * 12;
+    const anchors = getFortressAccessoryAnchors(evo, size);
+    assert.ok(anchors.pulse.x > 0 && anchors.barrier.x < 0 && anchors.thunder.y < -size * 0.5);
+
+    const ctx = createMockCtx();
+    drawPlayerBaseAccessories(ctx, size, { ...baseState, baseEvoStage: evo });
+    drawPlayerBasePassiveBadges(ctx, 37, -size * 0.92 + 5.5, { ...baseState, baseEvoStage: evo });
+    assert.ok(ctx.drawOps > 20, `Expected draw ops for evo ${evo}, got ${ctx.drawOps}`);
+    assert.equal(ctx.maxShadowBlur, 0, 'Hot-loop fortress overlays must never use shadowBlur');
+  }
+
+  // Dormant state also renders muted hardware without shadowBlur
+  const dormantCtx = createMockCtx();
+  drawPlayerBaseAccessories(dormantCtx, 190, { ...baseState, baseEvoStage: 2, reactorTimer: 0, baseSkillFlashes: {} });
+  drawPlayerBasePassiveBadges(dormantCtx, 37, -169, { ...baseState, baseEvoStage: 2, reactorTimer: 0, baseSkillFlashes: {} });
+  assert.ok(dormantCtx.drawOps > 15);
+  assert.equal(dormantCtx.maxShadowBlur, 0);
 });
