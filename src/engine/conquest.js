@@ -178,7 +178,7 @@ export function normalizeConquestSave(raw) {
   if (raw.randomChest && typeof raw.randomChest === 'object') {
     const node = NODE_MAP.get(raw.randomChest.nodeId);
     if (node && captured[node.id]) {
-      const gold = clampInt(raw.randomChest.gold, 150, 480, 180);
+      const gold = clampInt(raw.randomChest.gold, 150, 950, 400);
       randomChest = {
         nodeId: node.id,
         regionId: node.regionId,
@@ -600,12 +600,12 @@ export function recordConquestBattleActivity(save, res, todayStr, rng = Math.ran
       const pickedId = capturedIds[Math.floor(rng() * capturedIds.length)];
       const node = NODE_MAP.get(pickedId);
       const regionOrder = REGION_MAP.get(node.regionId)?.order || 1;
-      const baseGold = 180 + (regionOrder - 1) * 60;
-      const jitter = Math.floor(rng() * 61);
+      const baseGold = 400 + (regionOrder - 1) * 140;
+      const jitter = Math.floor(rng() * 101);
       cq.randomChest = {
         nodeId: node.id,
         regionId: node.regionId,
-        gold: Math.min(480, baseGold + jitter),
+        gold: Math.min(950, baseGold + jitter),
       };
       spawnedChest = cq.randomChest;
     }

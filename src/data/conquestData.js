@@ -161,7 +161,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.62,
     bossDamageCapRatio: 0.022,
-    rewardGold: 1800,
+    rewardGold: 1300,
     bossTriggerRatio: 0.58,
     bossType: 'runner',
     bossScaleBoost: 24.58,
@@ -200,7 +200,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.59,
     bossDamageCapRatio: 0.021,
-    rewardGold: 1860,
+    rewardGold: 1350,
     bossTriggerRatio: 0.62,
     bossType: 'bat',
     bossScaleBoost: 7.9,
@@ -239,7 +239,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.56,
     bossDamageCapRatio: 0.02,
-    rewardGold: 1920,
+    rewardGold: 1400,
     bossTriggerRatio: 0.64,
     bossType: 'tank',
     bossScaleBoost: 5.53,
@@ -279,7 +279,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.53,
     bossDamageCapRatio: 0.019,
-    rewardGold: 2000,
+    rewardGold: 1460,
     bossTriggerRatio: 0.68,
     bossType: 'tank',
     bossScaleBoost: 5.82,
@@ -324,7 +324,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.5,
     bossDamageCapRatio: 0.018,
-    rewardGold: 2060,
+    rewardGold: 1520,
     bossTriggerRatio: 0.68,
     bossType: 'artillery',
     bossScaleBoost: 10.82,
@@ -363,7 +363,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.48,
     bossDamageCapRatio: 0.018,
-    rewardGold: 2120,
+    rewardGold: 1580,
     bossTriggerRatio: 0.7,
     bossType: 'bat',
     bossScaleBoost: 9.8,
@@ -402,7 +402,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.45,
     bossDamageCapRatio: 0.017,
-    rewardGold: 2180,
+    rewardGold: 1640,
     bossTriggerRatio: 0.72,
     bossType: 'tank',
     bossScaleBoost: 6.7,
@@ -441,7 +441,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.43,
     bossDamageCapRatio: 0.016,
-    rewardGold: 2250,
+    rewardGold: 1700,
     bossTriggerRatio: 0.74,
     bossType: 'boss',
     bossScaleBoost: 15.48,
@@ -483,7 +483,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.4,
     bossDamageCapRatio: 0.016,
-    rewardGold: 2340,
+    rewardGold: 1780,
     bossTriggerRatio: 0.75,
     bossType: 'artillery',
     bossScaleBoost: 9.53,
@@ -528,7 +528,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.38,
     bossDamageCapRatio: 0.015,
-    rewardGold: 2420,
+    rewardGold: 1840,
     bossTriggerRatio: 0.75,
     bossType: 'gashadokuro',
     bossScaleBoost: 5.12,
@@ -567,7 +567,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.36,
     bossDamageCapRatio: 0.015,
-    rewardGold: 2500,
+    rewardGold: 1900,
     bossTriggerRatio: 0.76,
     bossType: 'shura_oni',
     bossScaleBoost: 17.83,
@@ -606,7 +606,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.34,
     bossDamageCapRatio: 0.014,
-    rewardGold: 2580,
+    rewardGold: 1960,
     bossTriggerRatio: 0.76,
     bossType: 'gashadokuro',
     bossScaleBoost: 5.59,
@@ -645,7 +645,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.32,
     bossDamageCapRatio: 0.014,
-    rewardGold: 2680,
+    rewardGold: 2030,
     bossTriggerRatio: 0.78,
     bossType: 'omega_mecha',
     bossScaleBoost: 16.38,
@@ -686,7 +686,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.3,
     bossDamageCapRatio: 0.013,
-    rewardGold: 2800,
+    rewardGold: 2110,
     bossTriggerRatio: 0.78,
     bossType: 'gashadokuro',
     bossScaleBoost: 4.47,
@@ -732,7 +732,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.28,
     bossDamageCapRatio: 0.013,
-    rewardGold: 2920,
+    rewardGold: 2180,
     bossTriggerRatio: 0.76,
     bossType: 'tank',
     bossScaleBoost: 9.54,
@@ -772,7 +772,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.26,
     bossDamageCapRatio: 0.012,
-    rewardGold: 3060,
+    rewardGold: 2250,
     bossTriggerRatio: 0.78,
     bossType: 'bat',
     bossScaleBoost: 15.01,
@@ -812,7 +812,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.24,
     bossDamageCapRatio: 0.012,
-    rewardGold: 3220,
+    rewardGold: 2320,
     bossTriggerRatio: 0.78,
     bossType: 'boss',
     bossScaleBoost: 30.0,
@@ -855,7 +855,7 @@ export const CONQUEST_STRONGHOLDS = [
     superUltThreshold: 6,
     endlessInterval: 1.22,
     bossDamageCapRatio: 0.011,
-    rewardGold: 3500,
+    rewardGold: 2400,
     bossTriggerRatio: 0.8,
     bossType: 'boss',
     bossScaleBoost: 24.16,
@@ -872,7 +872,7 @@ export const CONQUEST_STRONGHOLDS = [
   },
 ];
 
-// 6 One-Time Hidden Fog Caches revealed when their adjacent stronghold is captured (total 3,550 G)
+// 6 One-Time Hidden Fog Caches revealed when their adjacent stronghold is captured (total 5,600 G)
 export const CONQUEST_CACHES = [
   {
     id: 'cache_r1_1',
@@ -881,7 +881,7 @@ export const CONQUEST_CACHES = [
     name: '綠野秘寶箱',
     x: 215,
     y: 108,
-    gold: 300,
+    gold: 500,
   },
   {
     id: 'cache_r1_2',
@@ -890,7 +890,7 @@ export const CONQUEST_CACHES = [
     name: '赤岩礦脈箱',
     x: 645,
     y: 318,
-    gold: 400,
+    gold: 650,
   },
   {
     id: 'cache_r2_1',
@@ -899,7 +899,7 @@ export const CONQUEST_CACHES = [
     name: '雲端空投箱',
     x: 525,
     y: 92,
-    gold: 500,
+    gold: 800,
   },
   {
     id: 'cache_r2_2',
@@ -908,7 +908,7 @@ export const CONQUEST_CACHES = [
     name: '海灣沉船箱',
     x: 710,
     y: 304,
-    gold: 600,
+    gold: 950,
   },
   {
     id: 'cache_r3_1',
@@ -917,7 +917,7 @@ export const CONQUEST_CACHES = [
     name: '狐火古寶箱',
     x: 575,
     y: 312,
-    gold: 750,
+    gold: 1200,
   },
   {
     id: 'cache_r4_1',
@@ -926,23 +926,23 @@ export const CONQUEST_CACHES = [
     name: '暗星結晶箱',
     x: 655,
     y: 88,
-    gold: 1000,
+    gold: 1500,
   },
 ];
 
 export const CONQUEST_SUPPLY_MIN_HITS = 40;
 export const CONQUEST_SUPPLY_MIN_WIN_HITS = 25;
 export const CONQUEST_SUPPLY_MIN_ACCURACY = 70;
-export const CONQUEST_SUPPLY_BASE_GOLD = 120;
-export const CONQUEST_SUPPLY_PER_NODE_GOLD = 30;
-export const CONQUEST_SUPPLY_PER_REGION_GOLD = 80;
-export const CONQUEST_SUPPLY_CAP_GOLD = 980;
+export const CONQUEST_SUPPLY_BASE_GOLD = 240;
+export const CONQUEST_SUPPLY_PER_NODE_GOLD = 40;
+export const CONQUEST_SUPPLY_PER_REGION_GOLD = 110;
+export const CONQUEST_SUPPLY_CAP_GOLD = 1400;
 export const CONQUEST_WEEKLY_DEFENSE_CAP = 2;
 export const CONQUEST_WEEKLY_CHEST_CAP = 3;
 export const CONQUEST_CHEST_MIN_HITS = 20;
 export const CONQUEST_CHEST_MIN_ACCURACY = 70;
 export const CONQUEST_DEFENSE_REWARD_MULT = 0.75;
 export const CONQUEST_EXP_MULT = 1.0;
-export const CONQUEST_WEEKLY_CLEAR_BONUS_BASE = 350;
-export const CONQUEST_WEEKLY_CLEAR_BONUS_PER_REGION = 100;
-export const CONQUEST_WEEKLY_CLEAR_BONUS_CAP = 750;
+export const CONQUEST_WEEKLY_CLEAR_BONUS_BASE = 800;
+export const CONQUEST_WEEKLY_CLEAR_BONUS_PER_REGION = 200;
+export const CONQUEST_WEEKLY_CLEAR_BONUS_CAP = 1600;

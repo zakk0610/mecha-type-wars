@@ -442,13 +442,16 @@ import {
   recordKeyStat,
   ensureDailyState,
   recordBattleDailyProgress,
+  getProgressRewardScale,
+  getDailyMissionRewardGold,
+  getDailyBonusChestGold,
   claimDailyMission,
   claimDailyBonusChest,
   unlockTurretWithGold,
   upgradeTurretLevel,
   getRewardMultiplier,
 } from '../../src/engine/storage.js';
-import { BASE_TURRETS } from '../../src/data/gameData.js';
+import { ACHIEVEMENTS, BASE_TURRETS } from '../../src/data/gameData.js';
 import { getZoneCodes } from '../../src/data/keyboardMap.js';
 
 test('physical blind hits unlock Gold keys & blind achievements while virtual clicks do not forge blind mastery', () => {
@@ -731,4 +734,55 @@ test('keystone runes and paragon points sanitize cleanly through save export/imp
   assert.equal(getKeystoneRune(dirty, 'b4'), 'fortress_heal');
   assert.equal(dirty.paragonPointsSpent.might, 50, 'Paragon rank must clamp to max 50');
   assert.equal(dirty.paragonPointsSpent.fortune, 0, 'Negative paragon rank must clamp to 0');
+});
+
+test('daily missions scale by progression tier (1.0x / 1.6x / 2.2x) and achievement copy/rewards align with endgame', () => {
+  const normalSave = createDefaultSave();
+  assert.equal(getProgressRewardScale(normalSave), 1.0);
+  ensureDailyState(normalSave, '2027-01-02');
+  assert.deepEqual(
+    normalSave.daily.missions.map((m) => getDailyMissionRewardGold(normalSave, m)),
+    [80, 100, 120]
+  );
+  normalSave.daily.streak = 1;
+  assert.equal(getDailyBonusChestGold(normalSave), 160);
+
+  const demonSave = createDefaultSave();
+  demonSave.stageStars = { 9: 2 };
+  assert.equal(getProgressRewardScale(demonSave), 1.6);
+  ensureDailyState(demonSave, '2027-01-02');
+  assert.deepEqual(
+    demonSave.daily.missions.map((m) => getDailyMissionRewardGold(demonSave, m)),
+    [130, 160, 190]
+  );
+  demonSave.daily.streak = 1;
+  assert.equal(getDailyBonusChestGold(demonSave), 260);
+  recordBattleDailyProgress(demonSave, { hits: 80, maxCombo: 15, kbMode: 'blind', accuracy: 95 }, '2027-01-02');
+  const goldBeforeDemonClaim = demonSave.gold;
+  assert.equal(claimDailyMission(demonSave, 'daily_keys', '2027-01-02'), true);
+  assert.equal(demonSave.gold, goldBeforeDemonClaim + 130);
+  const demonChest = claimDailyBonusChest(demonSave, '2027-01-02');
+  assert.equal(demonSave.daily.streak, 2);
+  assert.equal(demonChest.bonusGold, 270);
+
+  const conquestSave = createDefaultSave();
+  conquestSave.demonStageStars = { 4: 3 };
+  assert.equal(getProgressRewardScale(conquestSave), 2.2);
+  ensureDailyState(conquestSave, '2027-01-02');
+  assert.deepEqual(
+    conquestSave.daily.missions.map((m) => getDailyMissionRewardGold(conquestSave, m)),
+    [180, 220, 260]
+  );
+  conquestSave.daily.streak = 10;
+  assert.equal(getDailyBonusChestGold(conquestSave), 550);
+
+  const blindAll = ACHIEVEMENTS.find((a) => a.id === 'blind_all_normal');
+  assert.ok(blindAll && blindAll.desc.includes('普通 9 關'));
+  assert.ok(!blindAll.desc.includes('普通 6 關'));
+
+  const demonAllStars = ACHIEVEMENTS.find((a) => a.id === 'demon_all_stars');
+  const conquestAllStars = ACHIEVEMENTS.find((a) => a.id === 'conquest_all_stars');
+  assert.ok(conquestAllStars.rewardGold > demonAllStars.rewardGold);
+  const conquestAchSum = ACHIEVEMENTS.filter((a) => a.category === '大陸').reduce((sum, a) => sum + a.rewardGold, 0);
+  assert.equal(conquestAchSum, 8750);
 });

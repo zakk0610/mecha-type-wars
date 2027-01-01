@@ -108,6 +108,7 @@ import {
   getStagePreviewGold,
   ensureDailyState,
   recordBattleDailyProgress,
+  getDailyMissionRewardGold,
   claimDailyMission,
   claimDailyBonusChest,
   MYSTERY_CHEST_SPRINT_MIN_HITS,
@@ -565,7 +566,7 @@ function renderStagesTab(container) {
               <div class="daily-chip ${done ? (m.claimed ? 'is-claimed' : 'is-ready') : ''}">
                 <span class="ui-inline">${uiIcon(m.icon, { size: 14 })}<span>${m.title}</span></span>
                 ${done && !m.claimed
-                  ? `<button type="button" class="btn-gold btn-xs ui-inline" data-claim-daily="${m.id}">${uiIcon('gold', { size: 12 })}<span>+${m.rewardGold}</span></button>`
+                  ? `<button type="button" class="btn-gold btn-xs ui-inline" data-claim-daily="${m.id}">${uiIcon('gold', { size: 12 })}<span>+${getDailyMissionRewardGold(save, m)}</span></button>`
                   : `<span class="daily-prog ui-inline">${m.claimed ? uiIcon('check', { size: 13 }) : `${m.progress}/${m.target}`}</span>`
                 }
               </div>

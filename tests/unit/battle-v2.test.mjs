@@ -2032,4 +2032,51 @@ test('accuracy 75%-84% grants full 1.0x reward and stage preview gold matches fi
   assert.ok(cb3.events.end.goldReward >= demonRepeatPreview);
 });
 
+test('classic training modes scale rawBaseGold by progress tier and paragon fortune scales evenly to +25% at rank 50', () => {
+  const runTraining = (save, stage, { hits, endlessWave = 1, kills = 0 }) => {
+    const cb = createStubCallbacks();
+    const eng = new BattleEngine(stage, save, createStubRenderer(), cb.callbacks);
+    eng.running = true;
+    eng.hits = hits;
+    eng.misses = 0;
+    eng.kills = kills;
+    eng.endlessWave = endlessWave;
+    eng.finishBattle(stage.trainingKind === 'sprint');
+    return cb.events.end;
+  };
+
+  const normalSave = createDefaultSave();
+  const demonSave = createDefaultSave();
+  demonSave.stageStars = { 9: 2 };
+  const conquestSave = createDefaultSave();
+  conquestSave.demonStageStars = { 4: 3 };
+
+  // 0-hit AFK remains 0 G even at conquest tier
+  assert.equal(runTraining(conquestSave, TRAINING_MODES[0], { hits: 0 }).goldReward, 0);
+  assert.equal(runTraining(conquestSave, TRAINING_MODES[1], { hits: 0, endlessWave: 10 }).goldReward, 0);
+
+  // Sprint 100 hits: base 110 -> 1.0x=110, 1.6x=176, 2.2x=242
+  assert.equal(runTraining(normalSave, TRAINING_MODES[0], { hits: 100 }).rawBaseGold, 110);
+  assert.equal(runTraining(demonSave, TRAINING_MODES[0], { hits: 100 }).rawBaseGold, 176);
+  assert.equal(runTraining(conquestSave, TRAINING_MODES[0], { hits: 100 }).rawBaseGold, 242);
+
+  // Endless W80 caps: 420 -> 672 -> 924
+  assert.equal(runTraining(normalSave, TRAINING_MODES[1], { hits: 200, endlessWave: 80, kills: 800 }).rawBaseGold, 420);
+  assert.equal(runTraining(demonSave, TRAINING_MODES[1], { hits: 200, endlessWave: 80, kills: 800 }).rawBaseGold, 672);
+  assert.equal(runTraining(conquestSave, TRAINING_MODES[1], { hits: 200, endlessWave: 80, kills: 800 }).rawBaseGold, 924);
+
+  // Paragon fortune: +0.5% per rank, rank 25 = 1.125, rank 50 = 1.25 (without conquest bonus)
+  const p25 = createDefaultSave();
+  p25.level = 55;
+  p25.paragonPointsSpent.fortune = 25;
+  const eng25 = new BattleEngine(STAGES[0], p25, createStubRenderer(), createStubCallbacks().callbacks);
+  assert.equal(eng25.paragonFortuneMult, 1.125);
+
+  const p50 = createDefaultSave();
+  p50.level = 80;
+  p50.paragonPointsSpent.fortune = 50;
+  const eng50 = new BattleEngine(STAGES[0], p50, createStubRenderer(), createStubCallbacks().callbacks);
+  assert.equal(eng50.paragonFortuneMult, 1.25);
+});
+
 

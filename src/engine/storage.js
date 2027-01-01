@@ -72,6 +72,7 @@ import {
 import {
   createDefaultConquestSave,
   normalizeConquestSave,
+  isConquestUnlocked,
   getCapturedCount,
   getClearedRegions,
 } from './conquest.js';
@@ -792,12 +793,29 @@ export function recordBattleDailyProgress(save, res, todayStr = getLocalDateStri
   }
 }
 
+export function getProgressRewardScale(save) {
+  if (isConquestUnlocked(save)) return 2.2;
+  if (isDemonModeUnlocked(save)) return 1.6;
+  return 1.0;
+}
+
+export function getDailyMissionRewardGold(save, mission) {
+  const base = Math.max(0, Number(mission?.rewardGold) || 0);
+  return Math.round((base * getProgressRewardScale(save)) / 10) * 10;
+}
+
+export function getDailyBonusChestGold(save) {
+  const streak = Math.max(1, Number(save?.daily?.streak) || 1);
+  const base = 150 + Math.min(100, streak * 10);
+  return Math.round((base * getProgressRewardScale(save)) / 10) * 10;
+}
+
 export function claimDailyMission(save, missionId, todayStr = getLocalDateString()) {
   const daily = ensureDailyState(save, todayStr);
   const m = daily?.missions?.find((x) => x.id === missionId);
   if (!m || m.claimed || m.progress < m.target) return false;
   m.claimed = true;
-  save.gold += m.rewardGold;
+  save.gold += getDailyMissionRewardGold(save, m);
   return true;
 }
 
@@ -806,7 +824,7 @@ export function claimDailyBonusChest(save, todayStr = getLocalDateString()) {
   if (!daily || daily.bonusClaimed) return null;
   if (!daily.missions.every((m) => m.progress >= m.target)) return null;
   daily.bonusClaimed = true;
-  const bonusGold = 150 + Math.min(100, (daily.streak || 1) * 10);
+  const bonusGold = getDailyBonusChestGold(save);
   save.gold += bonusGold;
   return { bonusGold, streak: daily.streak };
 }

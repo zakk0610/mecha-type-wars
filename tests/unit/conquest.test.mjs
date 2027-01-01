@@ -65,6 +65,7 @@ test('conquest static data has 4 regions, 18 connected strongholds, 100% reused 
 
   let prevBossTotalHp = 0;
   let prevScale = 0;
+  let prevGold = 0;
   let totalFirstGold = 0;
 
   for (const node of CONQUEST_STRONGHOLDS) {
@@ -107,10 +108,12 @@ test('conquest static data has 4 regions, 18 connected strongholds, 100% reused 
       `Boss total HP must stay monotonic: ${node.id} (${totalBossHp}) <= prev (${prevBossTotalHp})`
     );
     prevBossTotalHp = totalBossHp;
+    assert.ok(node.rewardGold > prevGold, `rewardGold must stay monotonic: ${node.id} (${node.rewardGold}) <= prev (${prevGold})`);
+    prevGold = node.rewardGold;
     totalFirstGold += node.rewardGold;
   }
 
-  assert.equal(totalFirstGold, 44210, '18 strongholds base first-capture gold must total 44,210 G');
+  assert.equal(totalFirstGold, 32720, '18 strongholds base first-capture gold must total 32,720 G');
 
   // BFS reachability from entry node c1_outpost
   const reached = new Set(['c1_outpost']);
@@ -175,8 +178,8 @@ test('conquest fog-of-war reveals dual branches and hidden caches, and caps perm
   // Hidden cache can be opened once and never twice
   const goldBefore = save.gold;
   const opened = openConquestCache(save, 'cache_r1_1');
-  assert.equal(opened.gold, 300);
-  assert.equal(save.gold, goldBefore + 300);
+  assert.equal(opened.gold, 500);
+  assert.equal(save.gold, goldBefore + 500);
   assert.equal(openConquestCache(save, 'cache_r1_1'), null);
 
   // Capture all 18 strongholds -> verify strict bonus caps
@@ -246,11 +249,11 @@ test('weekly counterattacks are strictly zero-penalty, pause only 1 node perk, a
   // Weekly alert full-clear bonus chest unlocked once all weekly alerts are cleared
   const clearInfo = getWeeklyAlertClearInfo(save, '2027-02-02');
   assert.equal(clearInfo.canClaim, true);
-  assert.equal(clearInfo.gold, 450); // 350 base + 1 cleared region * 100
+  assert.equal(clearInfo.gold, 1000); // 800 base + 1 cleared region * 200
   const goldBeforeClear = save.gold;
   const clearClaimed = claimWeeklyAlertClearBonus(save, '2027-02-02');
-  assert.equal(clearClaimed.gold, 450);
-  assert.equal(save.gold, goldBeforeClear + 450);
+  assert.equal(clearClaimed.gold, 1000);
+  assert.equal(save.gold, goldBeforeClear + 1000);
   assert.equal(claimWeeklyAlertClearBonus(save, '2027-02-02'), null, 'Cannot claim weekly clear chest twice');
 
   // Building stage again after clearing alert switches to replay, preventing repeat defense farming
@@ -295,14 +298,15 @@ test('frontline supply and drifting chests enforce Anti-AFK accuracy/hits and mo
     () => 0.01
   );
   assert.ok(legitRes.spawnedChest, 'Legit battle can spawn a drifting chest on captured territory');
+  assert.ok(legitRes.spawnedChest.gold >= 400 && legitRes.spawnedChest.gold <= 500, `R1 drifting chest should be 400..500 G, got ${legitRes.spawnedChest.gold}`);
   info = getConquestSupplyInfo(save, today);
   assert.equal(info.canClaim, true);
-  assert.equal(info.gold, 150); // 120 + 1 * 30
+  assert.equal(info.gold, 280); // 240 + 1 * 40
 
   const goldBefore = save.gold;
   const claimed = claimConquestSupply(save, today);
-  assert.equal(claimed.gold, 150);
-  assert.equal(save.gold, goldBefore + 150);
+  assert.equal(claimed.gold, 280);
+  assert.equal(save.gold, goldBefore + 280);
   assert.equal(claimConquestSupply(save, today), null, 'Cannot claim twice on same day');
 
   // Rewinding clock backwards to yesterday MUST NOT re-enable supply claim
@@ -326,13 +330,13 @@ test('frontline supply and drifting chests enforce Anti-AFK accuracy/hits and mo
   );
   assert.equal(blocked.spawnedChest, null, 'No drifting chest after weekly cap reached');
 
-  // Max 18/18 supply chest is strictly hard-capped at 980 G
+  // Max 18/18 supply chest is strictly hard-capped at 1400 G
   for (const n of CONQUEST_STRONGHOLDS) {
     save.conquest.captured[n.id] = { stars: 3, leader: 'shield' };
   }
   save.conquest.activeAlerts = [];
   const maxSupply = getConquestSupplyInfo(save, '2027-01-12');
-  assert.equal(maxSupply.gold, 980);
+  assert.equal(maxSupply.gold, 1400);
 });
 
 test('legacy MTW1- save without conquest imports cleanly and normalizeConquestSave sanitizes forged fields', () => {
@@ -381,6 +385,18 @@ test('legacy MTW1- save without conquest imports cleanly and normalizeConquestSa
   assert.equal(sanitized.activeAlerts.length, 1);
   assert.equal(sanitized.weeklyDefenses, CONQUEST_WEEKLY_DEFENSE_CAP);
   assert.equal(sanitized.randomChest, null);
+
+  // Legacy 180 G drifting chest remains valid and high forged values clamp to 950 G
+  const legacyChest = normalizeConquestSave({
+    captured: { c1_outpost: { stars: 2, leader: 'shield' } },
+    randomChest: { nodeId: 'c1_outpost', regionId: 'r1', gold: 180 },
+  });
+  assert.equal(legacyChest.randomChest.gold, 180);
+  const clampedChest = normalizeConquestSave({
+    captured: { c1_outpost: { stars: 2, leader: 'shield' } },
+    randomChest: { nodeId: 'c1_outpost', regionId: 'r1', gold: 9999 },
+  });
+  assert.equal(clampedChest.randomChest.gold, 950);
 
   // ISO week key sanity check
   assert.match(getIsoWeekKey('2027-01-01'), /^\d{4}-W\d{2}$/);

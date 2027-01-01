@@ -41,6 +41,7 @@ import {
   getKeystoneRune,
   getDominantTalentBranch,
   getEffectiveKbMode,
+  getProgressRewardScale,
   getRewardMultiplier,
   getCombinerReadiness,
   recordKeyStat,
@@ -197,7 +198,7 @@ export class BattleEngine {
     this.paragonAtkMult = 1 + mightPts * 0.03;
     this.paragonHpMult = 1 + bastionPts * 0.035;
     this.paragonTempoMult = 1 + tempoPts * 0.02;
-    this.paragonFortuneMult = 1 + Math.min(0.5, fortunePts * 0.02) + (this.conquestBonuses.fortuneBonus || 0);
+    this.paragonFortuneMult = 1 + Math.min(0.25, fortunePts * 0.005) + (this.conquestBonuses.fortuneBonus || 0);
     this.conquestExpBonus = this.conquestBonuses.expBonus || 0;
     this.conquestKeyEnergyBonus = this.conquestBonuses.keyEnergyBonus || 0;
 
@@ -9069,8 +9070,9 @@ export class BattleEngine {
         baseBonusExp = 0;
         goldReward = 0;
       } else {
+        const trainingTierMult = getProgressRewardScale(this.save);
         const participation = Math.min(1, this.hits / MYSTERY_CHEST_SPRINT_MIN_HITS);
-        rawBaseGold = Math.round(25 * participation + Math.min(this.hits, 160) * 0.85);
+        rawBaseGold = Math.round((25 * participation + Math.min(this.hits, 160) * 0.85) * trainingTierMult);
         baseBonusExp = Math.round(15 * participation + Math.min(this.hits, 200) * 0.35);
         feverGold = Math.round(Math.min(40, this.feverHits) * accMult);
         goldReward = Math.round(rawBaseGold * multInfo.totalMult * accMult * fortuneMult) + feverGold;
@@ -9081,6 +9083,8 @@ export class BattleEngine {
         baseBonusExp = 0;
         goldReward = 0;
       } else {
+        const trainingTierMult = getProgressRewardScale(this.save);
+        const endlessRawCap = Math.round(420 * trainingTierMult);
         const w = Math.max(1, this.endlessWave);
         const w1 = Math.min(w, 5);
         const w2 = Math.max(0, Math.min(w, 12) - 5);
@@ -9088,8 +9092,8 @@ export class BattleEngine {
         const w4 = Math.max(0, w - 20);
         const participation = Math.min(1, this.hits / MYSTERY_CHEST_ENDLESS_MIN_HITS);
         rawBaseGold = Math.min(
-          420,
-          Math.round((20 + w1 * 24 + w2 * 14 + w3 * 7 + w4 * 2 + Math.min(this.kills, 150) * 0.4) * participation)
+          endlessRawCap,
+          Math.round((20 + w1 * 24 + w2 * 14 + w3 * 7 + w4 * 2 + Math.min(this.kills, 150) * 0.4) * participation * trainingTierMult)
         );
         baseBonusExp = Math.round((15 + Math.min(w, 20) * 14) * participation);
         feverGold = Math.round(Math.min(60, this.feverHits) * accMult);
