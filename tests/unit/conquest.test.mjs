@@ -49,7 +49,7 @@ import {
 
 function createUnlockedSave() {
   const save = createDefaultSave();
-  save.stageStars[1] = 3;
+  save.demonStageStars = { 4: 3 };
   return save;
 }
 
@@ -92,6 +92,7 @@ test('conquest static data has 4 regions, 18 connected strongholds, 100% reused 
 
     // Strict monotonic difficulty & boss HP verification (exact BattleEngine formula)
     assert.ok(node.enemyStatScale > prevScale, `enemyStatScale must increase on ${node.id}`);
+    assert.ok(node.enemyStatScale > 6.3, `enemyStatScale must stay strictly above Demon 4 (6.3) on ${node.id}`);
     prevScale = node.enemyStatScale;
 
     const bossDef = ENEMY_TYPES[node.bossType];
@@ -100,6 +101,7 @@ test('conquest static data has 4 regions, 18 connected strongholds, 100% reused 
     const hpScale = effBoost * (bossDef.isBoss ? 1 : 2.6 * node.enemyStatScale);
     const singleBossHp = Math.round(bossDef.hp * hpScale);
     const totalBossHp = isDouble ? singleBossHp * 2 : singleBossHp;
+    assert.ok(totalBossHp > 35220, `Boss total HP on ${node.id} (${totalBossHp}) must stay above Demon 4 (35220)`);
     assert.ok(
       totalBossHp > prevBossTotalHp,
       `Boss total HP must stay monotonic: ${node.id} (${totalBossHp}) <= prev (${prevBossTotalHp})`
@@ -108,7 +110,7 @@ test('conquest static data has 4 regions, 18 connected strongholds, 100% reused 
     totalFirstGold += node.rewardGold;
   }
 
-  assert.equal(totalFirstGold, 8145, '18 strongholds base first-capture gold must stay tightly budgeted at 8,145 G');
+  assert.equal(totalFirstGold, 44210, '18 strongholds base first-capture gold must total 44,210 G');
 
   // BFS reachability from entry node c1_outpost
   const reached = new Set(['c1_outpost']);
@@ -129,18 +131,36 @@ test('conquest static data has 4 regions, 18 connected strongholds, 100% reused 
     assert.ok(nodeMap.has(c.revealAfter), `Invalid cache revealAfter ${c.revealAfter}`);
     assert.ok(regionIds.has(c.regionId), `Invalid cache regionId ${c.regionId}`);
   }
+
+  // Dedicated 2.5D regional map WebPs exist, have valid headers, and stay under 100 KB
+  for (const name of ['map_r1_plains.webp', 'map_r2_harbor.webp', 'map_r3_islands.webp', 'map_r4_abyss.webp']) {
+    const fp = path.resolve('src/assets/backgrounds', name);
+    assert.ok(fs.existsSync(fp), `Missing conquest map asset: ${fp}`);
+    const buf = fs.readFileSync(fp);
+    assert.ok(buf.length > 4096, `Conquest map asset unexpectedly small: ${fp}`);
+    assert.ok(buf.length < 100_000, `Conquest map asset exceeds 100KB inline limit: ${fp} (${buf.length}B)`);
+    assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF', `Invalid RIFF header: ${fp}`);
+    assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP', `Invalid WEBP header: ${fp}`);
+  }
 });
 
 test('conquest fog-of-war reveals dual branches and hidden caches, and caps permanent bonuses strictly', () => {
   const save = createDefaultSave();
-  assert.equal(isConquestUnlocked(save), false, 'Locked before clearing Normal Stage 1');
+  save.stageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 3, 8: 3 };
+  save.demonStageStars = { 1: 3, 2: 3, 3: 3 };
+  assert.equal(isConquestUnlocked(save), false, 'Locked across Normal 1-8 and Demon 1-3');
 
-  save.stageStars[1] = 2;
-  assert.equal(isConquestUnlocked(save), true, 'Unlocks after clearing Normal Stage 1');
+  save.demonStageStars[4] = 1;
+  assert.equal(isConquestUnlocked(save), true, 'Unlocks after clearing Demon Stage 4');
   assert.equal(getNodeState(save, 'c1_outpost'), 'available');
   assert.equal(getNodeState(save, 'c1_bridge'), 'fog');
   assert.equal(getNodeState(save, 'c1_valley'), 'fog');
   assert.equal(isCacheRevealed(save, 'cache_r1_1'), false);
+
+  // Legacy save compatibility: already having a captured stronghold keeps map unlocked even without Demon 4
+  const legacyCaptured = createDefaultSave();
+  legacyCaptured.conquest.captured.c1_outpost = { stars: 1, leader: 'shield' };
+  assert.equal(isConquestUnlocked(legacyCaptured), true, 'Legacy captured strongholds remain unlocked');
 
   // Capture c1_outpost -> reveals both c1_bridge and c1_valley + hidden cache_r1_1
   const stage1 = buildConquestStageConfig(save, 'c1_outpost');
@@ -155,8 +175,8 @@ test('conquest fog-of-war reveals dual branches and hidden caches, and caps perm
   // Hidden cache can be opened once and never twice
   const goldBefore = save.gold;
   const opened = openConquestCache(save, 'cache_r1_1');
-  assert.equal(opened.gold, 45);
-  assert.equal(save.gold, goldBefore + 45);
+  assert.equal(opened.gold, 300);
+  assert.equal(save.gold, goldBefore + 300);
   assert.equal(openConquestCache(save, 'cache_r1_1'), null);
 
   // Capture all 18 strongholds -> verify strict bonus caps
@@ -226,11 +246,11 @@ test('weekly counterattacks are strictly zero-penalty, pause only 1 node perk, a
   // Weekly alert full-clear bonus chest unlocked once all weekly alerts are cleared
   const clearInfo = getWeeklyAlertClearInfo(save, '2027-02-02');
   assert.equal(clearInfo.canClaim, true);
-  assert.equal(clearInfo.gold, 80); // 60 base + 1 cleared region * 20
+  assert.equal(clearInfo.gold, 450); // 350 base + 1 cleared region * 100
   const goldBeforeClear = save.gold;
   const clearClaimed = claimWeeklyAlertClearBonus(save, '2027-02-02');
-  assert.equal(clearClaimed.gold, 80);
-  assert.equal(save.gold, goldBeforeClear + 80);
+  assert.equal(clearClaimed.gold, 450);
+  assert.equal(save.gold, goldBeforeClear + 450);
   assert.equal(claimWeeklyAlertClearBonus(save, '2027-02-02'), null, 'Cannot claim weekly clear chest twice');
 
   // Building stage again after clearing alert switches to replay, preventing repeat defense farming
@@ -277,12 +297,12 @@ test('frontline supply and drifting chests enforce Anti-AFK accuracy/hits and mo
   assert.ok(legitRes.spawnedChest, 'Legit battle can spawn a drifting chest on captured territory');
   info = getConquestSupplyInfo(save, today);
   assert.equal(info.canClaim, true);
-  assert.equal(info.gold, 40); // 30 + 1 * 10
+  assert.equal(info.gold, 150); // 120 + 1 * 30
 
   const goldBefore = save.gold;
   const claimed = claimConquestSupply(save, today);
-  assert.equal(claimed.gold, 40);
-  assert.equal(save.gold, goldBefore + 40);
+  assert.equal(claimed.gold, 150);
+  assert.equal(save.gold, goldBefore + 150);
   assert.equal(claimConquestSupply(save, today), null, 'Cannot claim twice on same day');
 
   // Rewinding clock backwards to yesterday MUST NOT re-enable supply claim
@@ -291,7 +311,7 @@ test('frontline supply and drifting chests enforce Anti-AFK accuracy/hits and mo
 
   // Claiming drifting chest respects weekly cap of 3 & unlocks conquest_treasure_3 achievement
   for (let i = 0; i < CONQUEST_WEEKLY_CHEST_CAP; i++) {
-    save.conquest.randomChest = { nodeId: 'c1_outpost', regionId: 'r1', gold: 40 };
+    save.conquest.randomChest = { nodeId: 'c1_outpost', regionId: 'r1', gold: 180 };
     assert.ok(claimRandomChest(save, today));
   }
   assert.equal(save.conquest.weeklyChestsFound, CONQUEST_WEEKLY_CHEST_CAP);
@@ -306,13 +326,13 @@ test('frontline supply and drifting chests enforce Anti-AFK accuracy/hits and mo
   );
   assert.equal(blocked.spawnedChest, null, 'No drifting chest after weekly cap reached');
 
-  // Max 18/18 supply chest is strictly hard-capped at 310 G
+  // Max 18/18 supply chest is strictly hard-capped at 980 G
   for (const n of CONQUEST_STRONGHOLDS) {
     save.conquest.captured[n.id] = { stars: 3, leader: 'shield' };
   }
   save.conquest.activeAlerts = [];
   const maxSupply = getConquestSupplyInfo(save, '2027-01-12');
-  assert.equal(maxSupply.gold, 310);
+  assert.equal(maxSupply.gold, 980);
 });
 
 test('legacy MTW1- save without conquest imports cleanly and normalizeConquestSave sanitizes forged fields', () => {
@@ -328,7 +348,13 @@ test('legacy MTW1- save without conquest imports cleanly and normalizeConquestSa
   assert.equal(restored.gold, 777);
   assert.equal(restored.stageStars[1], 3);
   assert.deepEqual(restored.conquest.captured, {});
-  assert.equal(isConquestUnlocked(restored), true);
+  assert.equal(isConquestUnlocked(restored), false, 'Legacy save without Demon 4 or captured nodes stays locked');
+
+  const legacyDemon4 = createDefaultSave();
+  legacyDemon4.demonStageStars = { 4: 2 };
+  delete legacyDemon4.conquest;
+  const restoredDemon4 = importSaveCode(exportSaveCode(legacyDemon4));
+  assert.equal(isConquestUnlocked(restoredDemon4), true, 'Legacy save with Demon 4 clears unlocks conquest');
 
   const sanitized = normalizeConquestSave({
     captured: {
@@ -358,7 +384,7 @@ test('legacy MTW1- save without conquest imports cleanly and normalizeConquestSa
 
   // ISO week key sanity check
   assert.match(getIsoWeekKey('2027-01-01'), /^\d{4}-W\d{2}$/);
-  assert.equal(isNodeAvailable(restored, 'c1_outpost'), true);
+  assert.equal(isNodeAvailable(restoredDemon4, 'c1_outpost'), true);
 });
 
 test('conquest v2 fixes: no same-second alert on just-captured 2nd node, first-visit notice dot, leader cycle, doubleBoss defense consistency & chest clearance', () => {

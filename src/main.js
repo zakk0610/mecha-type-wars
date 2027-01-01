@@ -481,8 +481,11 @@ function renderStagesTab(container) {
       ? `<div id="conquest-root"></div>`
       : `
         <div class="conquest-lock-panel">
-          <div class="conquest-lock-title ui-inline ui-inline-center">${uiIcon('lock', { size: 20 })}<span>過普通第 1 關「綠野前線」就能開啟機甲大陸！</span></div>
-          <button type="button" class="btn-primary ui-inline" id="btn-conquest-go-s1">${uiIcon('rocket', { size: 16 })}<span>前往第 1 關</span></button>
+          <div class="conquest-lock-title ui-inline ui-inline-center">${uiIcon('lock', { size: 20 })}<span>過魔王第 4 關「煉獄軍港」就能開啟機甲大陸！</span></div>
+          ${demonUnlocked
+            ? `<button type="button" class="btn-demon ui-inline" id="btn-conquest-go-unlock">${uiIcon('crown', { size: 16 })}<span>前往魔王級</span></button>`
+            : `<button type="button" class="btn-primary ui-inline" id="btn-conquest-go-unlock">${uiIcon('swords', { size: 16 })}<span>前往普通模式</span></button>`
+          }
         </div>
       `
     ) : `
@@ -594,11 +597,11 @@ function renderStagesTab(container) {
       });
     }
   } else if (isConquestTab && !conquestUnlocked) {
-    const goS1 = document.getElementById('btn-conquest-go-s1');
-    if (goS1) {
-      goS1.onclick = () => {
-        stageMode = 'normal';
-        startBattle(STAGES[0]);
+    const goUnlock = document.getElementById('btn-conquest-go-unlock');
+    if (goUnlock) {
+      goUnlock.onclick = () => {
+        stageMode = demonUnlocked ? 'demon' : 'normal';
+        renderHome();
       };
     }
   }

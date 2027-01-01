@@ -2744,9 +2744,13 @@ export class BattleEngine {
     sound.enemyCannon(normalDef.id, false);
     this.triggerShake(normalDef.id === 'gale' ? 12 : 16, 0.42);
 
+    const conquestOrder = Math.max(1, Number(this.stage.conquestOrder) || 1);
+    const conquestDotBase = 54 + Math.min(10, Math.floor((conquestOrder - 1) / 2)) * 4;
     const baseDmg = this.isDemon
       ? Math.round(370 + (this.stageTier - 1) * 42)
-      : Math.round(65 + this.stageTier * 35);
+      : this.isConquest
+        ? Math.round(420 + (conquestOrder - 1) * 12)
+        : Math.round(65 + this.stageTier * 35);
     if (normalDef.id === 'lava') {
       // Stage 2 Canyon: Bull-jaw mouth fires massive molten fireball + top mortar lobs 3 volcanic meteors
       const landingXs = [740, 560, 380, 200];
@@ -2773,11 +2777,11 @@ export class BattleEngine {
       const zoneSec = normalDef.fireZoneDuration || 4.0;
       const zoneDps = Math.max(
         6,
-        Math.round((this.isDemon ? 54 + (this.stageTier - 1) * 6 : 10 + this.stageTier * 5) * (1 - this.ultDmgReduce))
+        Math.round((this.isDemon ? 54 + (this.stageTier - 1) * 6 : this.isConquest ? conquestDotBase : 10 + this.stageTier * 5) * (1 - this.ultDmgReduce))
       );
       const burnDps = Math.max(
         6,
-        Math.round((this.isDemon ? 54 + (this.stageTier - 1) * 6 : 12 + this.stageTier * 5) * (1 - this.ultDmgReduce))
+        Math.round((this.isDemon ? 54 + (this.stageTier - 1) * 6 : this.isConquest ? conquestDotBase : 12 + this.stageTier * 5) * (1 - this.ultDmgReduce))
       );
       for (const zx of [740, 520, 300]) {
         pushCapped(this.enemyFireZones, {
@@ -2948,7 +2952,7 @@ export class BattleEngine {
       const shockSec = normalDef.shockDuration || 2.4;
       const burnDps = Math.max(
         8,
-        Math.round((this.isDemon ? 54 + (this.stageTier - 1) * 6 : 12 + this.stageTier * 5) * (1 - this.ultDmgReduce))
+        Math.round((this.isDemon ? 54 + (this.stageTier - 1) * 6 : this.isConquest ? conquestDotBase : 12 + this.stageTier * 5) * (1 - this.ultDmgReduce))
       );
       for (const px of lanterns) {
         this.spawnExplosion(px, gy - 46, '#dc2626', 5);
@@ -2979,8 +2983,8 @@ export class BattleEngine {
       });
       const burnSec = normalDef.burnDuration || 4.0;
       const zoneSec = normalDef.fireZoneDuration || 3.6;
-      const zoneDps = Math.max(8, Math.round((12 + this.stageTier * 5) * (1 - this.ultDmgReduce)));
-      const burnDps = Math.max(10, Math.round((14 + this.stageTier * 5) * (1 - this.ultDmgReduce)));
+      const zoneDps = Math.max(8, Math.round((this.isConquest ? conquestDotBase : 12 + this.stageTier * 5) * (1 - this.ultDmgReduce)));
+      const burnDps = Math.max(10, Math.round((this.isConquest ? conquestDotBase : 14 + this.stageTier * 5) * (1 - this.ultDmgReduce)));
       for (const zx of [680, 400]) {
         pushCapped(this.enemyFireZones, {
           x: zx,
@@ -3221,8 +3225,12 @@ export class BattleEngine {
     const hpScale = isStageBoss
       ? scaleBoost * (def.isBoss ? (isEndless ? stageScale : 1) : 2.6 * stageScale)
       : scaleBoost * stageScale;
-    const demonAtkBoost = this.isDemon ? (isStageBoss ? 2.15 : 1.8) : 1;
-    const bossAtkCoef = isEndless ? 0.62 : (this.isDemon ? 0.45 : 0.25);
+    const demonAtkBoost = this.isDemon
+      ? (isStageBoss ? 2.15 : 1.8)
+      : this.isConquest
+        ? (isStageBoss ? 2.05 : 1.75)
+        : 1;
+    const bossAtkCoef = isEndless ? 0.62 : (this.isDemon || this.isConquest ? 0.45 : 0.25);
     const atkScale = (isStageBoss
       ? (def.isBoss ? (1 + (stageScale - 1) * bossAtkCoef) : 1.4 * (1 + (stageScale - 1) * 0.65))
       : (1 + (stageScale - 1) * 0.78) * frenzyBoost) * demonAtkBoost;
@@ -7728,8 +7736,12 @@ export class BattleEngine {
     const endlessBossCap = this.trainingKind === 'endless' && this.endlessWave >= 20
       ? (this.endlessWave >= 30 ? 0.025 : 0.035)
       : 0;
-    if ((this.isDemon || endlessBossCap > 0) && e.isBoss && !bypassBossCap) {
-      const capRatio = this.isDemon ? (this.stage.bossDamageCapRatio || 0.08) : endlessBossCap;
+    if ((this.isDemon || this.isConquest || endlessBossCap > 0) && e.isBoss && !bypassBossCap) {
+      const capRatio = (this.isDemon || this.isConquest) && this.stage.bossDamageCapRatio
+        ? this.stage.bossDamageCapRatio
+        : this.isDemon
+          ? 0.08
+          : endlessBossCap;
       dmg = Math.min(dmg, Math.max(40, Math.round(e.maxHp * capRatio)));
     }
 
@@ -8531,7 +8543,11 @@ export class BattleEngine {
       }
     } else if (this.isConquest) {
       rawBaseGold = this.stage.rewardGold;
-      baseBonusExp = victory ? Math.round((20 + this.stageTier * 8) * CONQUEST_EXP_MULT) : 5;
+      const maxNormalBaseBonusExp = 20 + STAGES.length * 8;
+      const conquestOrder = Math.max(1, Number(this.stage.conquestOrder) || 1);
+      baseBonusExp = victory
+        ? Math.round((maxNormalBaseBonusExp + 58 + (conquestOrder - 1) * 3) * CONQUEST_EXP_MULT)
+        : 5;
       if (victory) {
         const starMult = stars === 3 ? 1.05 : 1.0;
         feverGold = Math.round(Math.min(60, this.feverHits) * accMult);

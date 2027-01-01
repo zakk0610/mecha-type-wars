@@ -4622,29 +4622,14 @@ body:not(.in-battle) textarea {
   box-shadow: 0 5px 0 #050a14;
 }
 
-.conquest-map-bg {
-  position: absolute;
-  inset: 0;
-  background-size: cover;
-  background-position: center;
-  opacity: 0.58;
-  pointer-events: none;
-}
-
-.conquest-map-tint {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(6, 12, 26, 0.62) 0%, rgba(7, 15, 32, 0.44) 48%, rgba(4, 9, 20, 0.72) 100%);
-  pointer-events: none;
-}
-
 .conquest-map-svg {
   position: relative;
   z-index: 1;
   display: block;
   width: 100%;
   height: auto;
-  max-height: clamp(220px, 33vh, 300px);
+  max-height: clamp(220px, 34vh, 330px);
+  margin: 0 auto;
   user-select: none;
 }
 

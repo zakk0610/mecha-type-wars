@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { STAGES } from '../../src/data/gameData.js';
+import { STAGES, DEMON_STAGES } from '../../src/data/gameData.js';
 import { CONQUEST_STRONGHOLDS, CONQUEST_DEFENSE_REWARD_MULT } from '../../src/data/conquestData.js';
 import { createDefaultSave } from '../../src/engine/storage.js';
 import { buildConquestStageConfig } from '../../src/engine/conquest.js';
@@ -38,7 +38,7 @@ test('BattleEngine preserves conquest typingBonus across setKbMode switches and 
 
   assert.equal(engine.isConquest, true);
   assert.equal(engine.isDemon, false);
-  assert.equal(engine.stageTier, 2, 'stageTier must use conquestTier (2), never numId (301)');
+  assert.equal(engine.stageTier, 6, 'stageTier must use conquestTier (6), never numId (301)');
   assert.equal(engine.typingDmgBonus, 1.08);
   assert.ok(engine.conquestBanner?.title?.includes('據點攻堅'), 'Non-affix conquest node should still show opening banner');
 
@@ -52,7 +52,7 @@ test('BattleEngine preserves conquest typingBonus across setKbMode switches and 
 
 test('all 4 conquest affixes run cleanly in headless BattleEngine and heavy_phalanx grants shields', () => {
   const save = createDefaultSave();
-  save.stageStars[1] = 3;
+  save.demonStageStars = { 4: 3 };
   const affixNodes = ['c1_bridge', 'c1_valley', 'c1_citadel', 'c2_admiral'];
 
   for (const nodeId of affixNodes) {
@@ -100,7 +100,7 @@ test('all 4 conquest affixes run cleanly in headless BattleEngine and heavy_phal
 
 test('conquest finishBattle applies defense multiplier cleanly without polluting stageStars or demonStageStars', () => {
   const save = createDefaultSave();
-  save.stageStars[1] = 3;
+  save.demonStageStars = { 4: 3 };
   save.conquest.captured.c1_outpost = { stars: 2, leader: 'shield' };
   save.conquest.activeAlerts = [{ id: 'c1_outpost', affix: 'air_raid', cleared: false }];
 
@@ -117,13 +117,30 @@ test('conquest finishBattle applies defense multiplier cleanly without polluting
   engine.misses = 0;
   engine.finishBattle(true);
 
+  let demon4Result = null;
+  const demon4Engine = new BattleEngine(DEMON_STAGES[3], createDefaultSave(), null, {
+    onHudUpdate: () => {},
+    onBattleEnd: (res) => { demon4Result = res; },
+    onKeyFeedback: () => {},
+    onExpGain: () => {},
+  });
+  demon4Engine.running = true;
+  demon4Engine.hits = 30;
+  demon4Engine.misses = 0;
+  demon4Engine.finishBattle(true);
+
   assert.ok(result);
+  assert.ok(demon4Result);
   assert.equal(result.isConquest, true);
   assert.equal(result.conquestRunType, 'defense');
   assert.equal(result.repeatMult, CONQUEST_DEFENSE_REWARD_MULT);
   assert.equal(result.extraStarGold, 0, 'Defense clear must not double-stack extraStarGold');
+  assert.ok(
+    result.bonusExp >= demon4Result.bonusExp,
+    `Conquest c1_outpost bonusExp (${result.bonusExp}) must not invert below Demon 4 (${demon4Result.bonusExp})`
+  );
   assert.equal(save.stageStars[defStage.id], undefined, 'Conquest battle must never write to stageStars');
-  assert.deepEqual(save.demonStageStars, {}, 'Conquest battle must never write to demonStageStars');
+  assert.equal(save.demonStageStars[4], 3, 'Conquest battle must never overwrite demonStageStars');
 });
 
 test('Anti-AFK redline: 18/18 maxed conquest bonuses + Lv.10 roster still loses with 0 typing', () => {

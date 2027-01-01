@@ -104,6 +104,11 @@ import bgTalentAssaultUrl from '../assets/backgrounds/bg_talent_assault.webp';
 import bgTalentIronwallUrl from '../assets/backgrounds/bg_talent_ironwall.webp';
 import bgTalentNavigatorUrl from '../assets/backgrounds/bg_talent_navigator.webp';
 
+import mapR1PlainsUrl from '../assets/backgrounds/map_r1_plains.webp';
+import mapR2HarborUrl from '../assets/backgrounds/map_r2_harbor.webp';
+import mapR3IslandsUrl from '../assets/backgrounds/map_r3_islands.webp';
+import mapR4AbyssUrl from '../assets/backgrounds/map_r4_abyss.webp';
+
 import cutinDefaultUrl from '../assets/cutins/cutin_default.webp';
 import cutinAssaultUrl from '../assets/cutins/cutin_assault.webp';
 import cutinIronwallUrl from '../assets/cutins/cutin_ironwall.webp';
@@ -314,6 +319,17 @@ export const TALENT_BG_URLS = {
   navigator: bgTalentNavigatorUrl,
 };
 
+export const CONQUEST_MAP_BG_URLS = {
+  r1: mapR1PlainsUrl,
+  r2: mapR2HarborUrl,
+  r3: mapR3IslandsUrl,
+  r4: mapR4AbyssUrl,
+};
+
+export function getConquestMapBgUrl(regionId) {
+  return CONQUEST_MAP_BG_URLS[regionId] || CONQUEST_MAP_BG_URLS.r1;
+}
+
 export const CUTIN_SPRITE_URLS = {
   default: cutinDefaultUrl,
   assault: cutinAssaultUrl,
@@ -360,6 +376,7 @@ for (const [k, url] of Object.entries(BASE_SPRITE_URLS)) SPRITE_URL_REGISTRY.set
 for (const [k, url] of Object.entries(TURRET_SPRITE_URLS)) SPRITE_URL_REGISTRY.set(`turret:${k}`, url);
 for (const [k, url] of Object.entries(STAGE_BG_URLS)) SPRITE_URL_REGISTRY.set(`bg:${k}`, url);
 for (const [k, url] of Object.entries(TALENT_BG_URLS)) SPRITE_URL_REGISTRY.set(`talent_bg:${k}`, url);
+for (const [k, url] of Object.entries(CONQUEST_MAP_BG_URLS)) SPRITE_URL_REGISTRY.set(`map:${k}`, url);
 for (const [k, url] of Object.entries(CUTIN_SPRITE_URLS)) SPRITE_URL_REGISTRY.set(`cutin:${k}`, url);
 
 function loadImg(key, url) {
@@ -398,6 +415,7 @@ export function preloadAllSprites() {
   Object.entries(TURRET_SPRITE_URLS).forEach(([k, url]) => loadImg(`turret:${k}`, url));
   Object.entries(STAGE_BG_URLS).forEach(([k, url]) => loadImg(`bg:${k}`, url));
   Object.entries(TALENT_BG_URLS).forEach(([k, url]) => loadImg(`talent_bg:${k}`, url));
+  Object.entries(CONQUEST_MAP_BG_URLS).forEach(([k, url]) => loadImg(`map:${k}`, url));
   Object.entries(CUTIN_SPRITE_URLS).forEach(([k, url]) => loadImg(`cutin:${k}`, url));
 }
 

@@ -43,46 +43,47 @@ import {
 } from '../engine/conquest.js';
 import { getEvolutionStage, getRewardMultiplier } from '../engine/storage.js';
 import { getActiveMechaForm } from '../engine/mechaForms.js';
-import { getMechaSpriteUrl, getStageBgUrl } from '../engine/sprites.js';
+import { getMechaSpriteUrl, getStageBgUrl, getConquestMapBgUrl } from '../engine/sprites.js';
 import { uiIcon, uiStars } from './icons.js';
 import { showInfoModal } from './infoModal.js';
 
-const REGION_LAND_PATHS = {
-  // R1 蒼穹平原：西側高地延伸到寬廣雙叉草原，東端收束至平原指揮堡
-  r1: 'M 42,216 C 72,118 205,58 378,56 C 538,54 702,78 824,132 C 878,158 874,244 804,312 C 692,374 440,382 184,358 C 72,344 18,284 42,216 Z',
-  // R2 鋼鐵海灣：北岸碼頭與南岸熔爐交錯的 Z 字港灣大陸
-  r2: 'M 38,94 C 138,44 358,42 468,94 C 522,120 456,192 536,204 C 632,218 672,78 784,68 C 864,62 886,158 844,238 C 796,326 638,368 486,364 C 318,360 176,348 154,282 C 138,234 218,214 156,184 C 86,154 8,128 38,94 Z',
-  // R3 妖月群島：三座弧形主島跳島相連
-  r3: 'M 42,248 C 58,156 168,78 292,72 C 378,68 408,136 376,198 C 344,258 244,344 128,348 C 54,350 28,308 42,248 Z M 332,272 C 354,218 456,210 518,242 C 578,274 568,346 472,360 C 378,374 308,328 332,272 Z M 484,116 C 516,58 634,54 708,96 C 788,142 872,188 854,268 C 836,344 720,352 664,296 C 618,248 594,202 526,188 C 474,178 462,154 484,116 Z',
-  // R4 暗星邊境：火山裂谷夾擊中央雙線匯聚王座
-  r4: 'M 54,186 C 92,98 228,48 422,52 C 616,56 768,76 854,158 C 892,196 890,224 854,260 C 770,342 622,368 458,368 C 254,368 92,324 54,234 Z',
-};
+function buildFogCloudBankSvg(cx, cy) {
+  return `
+    <g class="cq-fog-cloud" transform="translate(${cx}, ${cy})">
+      <path d="M -68,14 C -76,-6 -58,-28 -36,-26 C -26,-48 10,-52 28,-36 C 52,-40 72,-20 68,4 C 78,20 66,40 44,38 L -48,38 C -70,38 -80,24 -68,14 Z" fill="#0f172a" fill-opacity="0.92" stroke="#020617" stroke-width="3.5" stroke-linejoin="round"/>
+      <path d="M -62,10 C -68,-8 -52,-25 -32,-22 C -24,-42 8,-46 26,-32 C 48,-35 64,-18 60,4 C 70,18 58,34 40,32 L -44,32 C -64,32 -72,20 -62,10 Z" fill="#1e293b"/>
+      <path d="M -52,-2 C -50,-16 -36,-24 -22,-18 C -16,-36 10,-38 24,-25 C 40,-27 52,-14 48,0 C 32,-6 14,-2 0,2 C -18,-6 -36,-8 -52,-2 Z" fill="#334155"/>
+      <path d="M -18,-27 C -8,-36 10,-36 20,-26" fill="none" stroke="#64748b" stroke-width="3.5" stroke-linecap="round" opacity="0.8"/>
+      <path d="M -46,-11 C -40,-18 -29,-19 -22,-14" fill="none" stroke="#64748b" stroke-width="3" stroke-linecap="round" opacity="0.72"/>
+      <path d="M 30,-20 C 39,-20 45,-14 44,-6" fill="none" stroke="#64748b" stroke-width="2.6" stroke-linecap="round" opacity="0.65"/>
+    </g>
+  `;
+}
 
-const REGION_DECOR_SVG = {
-  r1: `
-    <path d="M 118,326 C 248,266 368,208 552,192 C 668,182 746,248 836,274" stroke="#38bdf8" stroke-width="10" fill="none" opacity="0.24" stroke-linecap="round"/>
-    <path d="M 244,176 Q 290,144 338,176" stroke="#86efac" stroke-width="3" fill="none" opacity="0.45" stroke-linecap="round"/>
-    <path d="M 558,298 Q 612,262 666,298" stroke="#86efac" stroke-width="3" fill="none" opacity="0.42" stroke-linecap="round"/>
-    <circle cx="176" cy="144" r="24" fill="none" stroke="#4ade80" stroke-width="2" stroke-dasharray="5 7" opacity="0.32"/>
-  `,
-  r2: `
-    <path d="M 218,172 L 456,172 M 412,228 L 656,228" stroke="#7dd3fc" stroke-width="2.5" stroke-dasharray="8 8" opacity="0.36" stroke-linecap="round"/>
-    <path d="M 416,54 C 466,138 418,228 452,346" stroke="#0284c7" stroke-width="20" fill="none" opacity="0.24" stroke-linecap="round"/>
-    <rect x="614" y="256" width="52" height="14" rx="4" fill="none" stroke="#38bdf8" stroke-width="2" opacity="0.35"/>
-  `,
-  r3: `
-    <circle cx="728" cy="88" r="38" fill="#fb923c" opacity="0.2"/>
-    <path d="M 190,322 L 228,322 M 198,322 L 198,346 M 220,322 L 220,346" stroke="#fdba74" stroke-width="3" opacity="0.45" stroke-linecap="round"/>
-    <path d="M 318,200 Q 372,186 410,224" stroke="#f97316" stroke-width="2.5" fill="none" stroke-dasharray="4 7" opacity="0.42"/>
-    <path d="M 594,254 Q 652,208 696,262" stroke="#fdba74" stroke-width="2.5" fill="none" opacity="0.36"/>
-  `,
-  r4: `
-    <polygon points="274,116 294,76 314,116" fill="#e879f9" opacity="0.28"/>
-    <polygon points="628,334 652,290 676,334" fill="#f43f5e" opacity="0.28"/>
-    <path d="M 222,208 L 318,174 L 418,218 L 548,172 L 664,218" stroke="#f43f5e" stroke-width="3.5" fill="none" opacity="0.36" stroke-dasharray="7 7"/>
-    <circle cx="765" cy="202" r="58" fill="none" stroke="#e879f9" stroke-width="2" stroke-dasharray="6 9" opacity="0.36"/>
-  `,
-};
+function buildCompassRoseSvg(cx, cy, accent) {
+  return `
+    <g transform="translate(${cx}, ${cy})" opacity="0.46" pointer-events="none">
+      <circle cx="0" cy="0" r="21" fill="#0f172a" fill-opacity="0.58" stroke="#e2e8f0" stroke-width="1.4"/>
+      <circle cx="0" cy="0" r="16" fill="none" stroke="#94a3b8" stroke-width="0.9" stroke-dasharray="2.5 3"/>
+      <polygon points="0,-18 4,-4 0,0 -4,-4" fill="${accent}"/>
+      <polygon points="0,18 4,4 0,0 -4,4" fill="#cbd5e1"/>
+      <polygon points="18,0 4,4 0,0 4,-4" fill="#cbd5e1"/>
+      <polygon points="-18,0 -4,4 0,0 -4,-4" fill="#cbd5e1"/>
+      <circle cx="0" cy="0" r="2.8" fill="#fef08a" stroke="#0f172a" stroke-width="1"/>
+    </g>
+  `;
+}
+
+function buildCornerBracketsSvg(accent) {
+  return `
+    <g fill="none" stroke="${accent}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.65" pointer-events="none">
+      <path d="M 10,28 L 10,10 L 28,10"/>
+      <path d="M 892,10 L 910,10 L 910,28"/>
+      <path d="M 10,372 L 10,390 L 28,390"/>
+      <path d="M 892,390 L 910,390 L 910,372"/>
+    </g>
+  `;
+}
 
 /**
  * Pure transform/opacity coin-pop burst anchored directly over a clicked chest or supply button.
@@ -332,7 +333,7 @@ export function renderConquestView(container, opts) {
   const totalCaptured = getCapturedCount(save);
   const multInfo = getRewardMultiplier(save);
   const regionCleared = isRegionCleared(save, region);
-  const mapBgUrl = getStageBgUrl(region.mapBgTheme || region.theme);
+  const mapBgUrl = getConquestMapBgUrl(region.id);
 
   const revealedNodeSet = new Set(recentAnim?.revealedNodeIds || []);
   const revealedCacheSet = new Set(recentAnim?.revealedCacheIds || []);
@@ -350,13 +351,13 @@ export function renderConquestView(container, opts) {
       const isCompleted = srcCaptured && isNodeCaptured(save, node.id);
       const mx = (src.x + node.x) * 0.5;
       const my = (src.y + node.y) * 0.5 + (src.y === node.y ? 0 : (node.y < src.y ? -24 : 24));
-      const stroke = isCompleted ? '#facc15' : isLit ? '#38bdf8' : '#64748b';
+      const stroke = isCompleted ? '#facc15' : isLit ? '#38bdf8' : '#94a3b8';
       const dash = isCompleted ? '' : isLit ? 'stroke-dasharray="10 7"' : 'stroke-dasharray="5 9"';
       const width = isCompleted ? 6 : isLit ? 5 : 3.5;
-      const opacity = isLit ? 0.96 : 0.45;
+      const opacity = isLit ? 0.98 : 0.62;
       const routeCls = `${isLit && !isCompleted ? 'cq-route-lit' : ''} ${justRevealed ? 'cq-route-just-lit' : ''}`.trim();
       routeLinesHtml.push(
-        `<path d="M ${src.x},${src.y} Q ${mx},${my} ${node.x},${node.y}" fill="none" stroke="#0f172a" stroke-width="${width + 4.5}" stroke-linecap="round" opacity="${opacity * 0.78}" ${dash}/>`,
+        `<path d="M ${src.x},${src.y} Q ${mx},${my} ${node.x},${node.y}" fill="none" stroke="#0f172a" stroke-width="${width + 5}" stroke-linecap="round" opacity="${opacity * 0.88}" ${dash}/>`,
         `<path class="${routeCls}" d="M ${src.x},${src.y} Q ${mx},${my} ${node.x},${node.y}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" opacity="${opacity}" ${dash}/>`
       );
     }
@@ -396,10 +397,11 @@ export function renderConquestView(container, opts) {
     if (state === 'fog') {
       return `
         <g class="cq-node cq-node-fog" data-cq-fog="${node.id}" aria-disabled="true">
-          <circle cx="${node.x}" cy="${node.y}" r="${radius - 4}" fill="#0f172a" fill-opacity="0.86" stroke="#64748b" stroke-width="3" stroke-dasharray="6 5"/>
-          <text x="${node.x}" y="${node.y + 10}" text-anchor="middle" font-size="28" font-weight="900" fill="#cbd5e1">?</text>
-          <rect x="${node.x - 42}" y="${node.y + radius + 4}" width="84" height="22" rx="11" fill="#0f172a" fill-opacity="0.82" stroke="#475569" stroke-width="1.5"/>
-          <text x="${node.x}" y="${node.y + radius + 19}" text-anchor="middle" font-size="12" font-weight="800" fill="#cbd5e1">未探索</text>
+          ${buildFogCloudBankSvg(node.x, node.y)}
+          <circle cx="${node.x}" cy="${node.y - 2}" r="${radius - 8}" fill="#0f172a" fill-opacity="0.9" stroke="#64748b" stroke-width="2.5" stroke-dasharray="5 4"/>
+          <text x="${node.x}" y="${node.y + 8}" text-anchor="middle" font-size="26" font-weight="900" fill="#e2e8f0">?</text>
+          <rect x="${node.x - 42}" y="${node.y + radius + 2}" width="84" height="22" rx="11" fill="#0f172a" fill-opacity="0.95" stroke="#475569" stroke-width="1.6"/>
+          <text x="${node.x}" y="${node.y + radius + 17}" text-anchor="middle" font-size="12" font-weight="800" fill="#cbd5e1">未探索</text>
         </g>
       `;
     }
@@ -637,20 +639,20 @@ export function renderConquestView(container, opts) {
       </div>
 
       <div class="conquest-map-wrap" style="--map-water:${region.waterTint};--map-accent:${region.color};">
-        <div class="conquest-map-bg" style="background-image:url('${mapBgUrl}')" aria-hidden="true"></div>
-        <div class="conquest-map-tint" aria-hidden="true"></div>
         ${fogHintMsg ? `<div class="conquest-fog-hint ui-inline ui-inline-center" role="status">${uiIcon('sparkle', { size: 14 })}<span>${fogHintMsg}</span></div>` : ''}
         <svg class="conquest-map-svg" viewBox="0 0 920 400" role="img" aria-label="${region.name}據點地圖">
           <defs>
             ${clipDefs.join('')}
-            <pattern id="cq-tactical-grid" width="46" height="46" patternUnits="userSpaceOnUse">
-              <path d="M 46 0 L 0 0 0 46" fill="none" stroke="#94a3b8" stroke-width="0.7" opacity="0.16"/>
-            </pattern>
+            <radialGradient id="cq-map-vignette" cx="50%" cy="50%" r="68%">
+              <stop offset="0%" stop-color="rgba(4,9,20,0)"/>
+              <stop offset="72%" stop-color="rgba(4,9,20,0.08)"/>
+              <stop offset="100%" stop-color="rgba(4,9,20,0.44)"/>
+            </radialGradient>
           </defs>
-          <rect x="0" y="0" width="920" height="400" fill="url(#cq-tactical-grid)"/>
-          <path d="${REGION_LAND_PATHS[region.id] || REGION_LAND_PATHS.r1}" fill="${region.landFill}" fill-opacity="0.38" stroke="#0f172a" stroke-width="8" stroke-linejoin="round"/>
-          <path d="${REGION_LAND_PATHS[region.id] || REGION_LAND_PATHS.r1}" fill="none" stroke="${region.landStroke}" stroke-width="2.8" stroke-linejoin="round" opacity="0.72"/>
-          ${REGION_DECOR_SVG[region.id] || ''}
+          <image href="${mapBgUrl}" x="0" y="0" width="920" height="400" preserveAspectRatio="xMidYMid slice"/>
+          <rect x="0" y="0" width="920" height="400" fill="url(#cq-map-vignette)" pointer-events="none"/>
+          ${buildCornerBracketsSvg(region.color)}
+          ${buildCompassRoseSvg(882, 362, region.color)}
           ${routeLinesHtml.join('')}
           ${nextPortalSvg}
           ${nodesSvgHtml}

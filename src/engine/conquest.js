@@ -3,6 +3,7 @@
 // anti-AFK frontline supplies, hidden/drifting treasure chests, permanent bonuses & battle stage building.
 
 import {
+  CONQUEST_UNLOCK_DEMON_STAGE,
   CONQUEST_AFFIXES,
   CONQUEST_REGIONS,
   CONQUEST_NODE_PERKS,
@@ -11,6 +12,10 @@ import {
   CONQUEST_SUPPLY_MIN_HITS,
   CONQUEST_SUPPLY_MIN_WIN_HITS,
   CONQUEST_SUPPLY_MIN_ACCURACY,
+  CONQUEST_SUPPLY_BASE_GOLD,
+  CONQUEST_SUPPLY_PER_NODE_GOLD,
+  CONQUEST_SUPPLY_PER_REGION_GOLD,
+  CONQUEST_SUPPLY_CAP_GOLD,
   CONQUEST_WEEKLY_DEFENSE_CAP,
   CONQUEST_WEEKLY_CHEST_CAP,
   CONQUEST_CHEST_MIN_HITS,
@@ -173,7 +178,7 @@ export function normalizeConquestSave(raw) {
   if (raw.randomChest && typeof raw.randomChest === 'object') {
     const node = NODE_MAP.get(raw.randomChest.nodeId);
     if (node && captured[node.id]) {
-      const gold = clampInt(raw.randomChest.gold, 25, 100, 45);
+      const gold = clampInt(raw.randomChest.gold, 150, 480, 180);
       randomChest = {
         nodeId: node.id,
         regionId: node.regionId,
@@ -214,7 +219,10 @@ export function normalizeConquestSave(raw) {
 
 export function isConquestUnlocked(save) {
   if (!save) return false;
-  if ((save.stageStars?.[1] || 0) > 0) return true;
+  const demonStars = save.demonStageStars || {};
+  for (const [k, v] of Object.entries(demonStars)) {
+    if (Number(k) >= CONQUEST_UNLOCK_DEMON_STAGE && Number(v) > 0) return true;
+  }
   if (Object.keys(save.conquest?.captured || {}).length > 0) return true;
   return false;
 }
@@ -500,7 +508,7 @@ export function getConquestBonuses(save) {
  * - Strictly monotonic date check (todayStr > supplyLastClaimDate) prevents clock-rewind abuse.
  * - Requires genuine typing today (cumulative >= 40 hits across >= 70% accuracy battles,
  *   OR 1 victory / sprint finish today with >= 25 hits and >= 70% accuracy).
- * - Hard-capped at 310 G/day.
+ * - Hard-capped at CONQUEST_SUPPLY_CAP_GOLD G/day.
  */
 export function getConquestSupplyInfo(save, todayStr) {
   const bonuses = getConquestBonuses(save);
@@ -508,7 +516,12 @@ export function getConquestSupplyInfo(save, todayStr) {
   const totalNodes = bonuses.totalCapturedCount;
   const gold = totalNodes <= 0
     ? 0
-    : Math.min(310, 30 + effectiveNodes * 10 + bonuses.clearedRegionCount * 25);
+    : Math.min(
+        CONQUEST_SUPPLY_CAP_GOLD,
+        CONQUEST_SUPPLY_BASE_GOLD +
+          effectiveNodes * CONQUEST_SUPPLY_PER_NODE_GOLD +
+          bonuses.clearedRegionCount * CONQUEST_SUPPLY_PER_REGION_GOLD
+      );
 
   const cq = save?.conquest || createDefaultConquestSave();
   const claimedToday = Boolean(cq.supplyLastClaimDate && todayStr <= cq.supplyLastClaimDate);
@@ -587,12 +600,12 @@ export function recordConquestBattleActivity(save, res, todayStr, rng = Math.ran
       const pickedId = capturedIds[Math.floor(rng() * capturedIds.length)];
       const node = NODE_MAP.get(pickedId);
       const regionOrder = REGION_MAP.get(node.regionId)?.order || 1;
-      const baseGold = 35 + (regionOrder - 1) * 12;
-      const jitter = Math.floor(rng() * 16);
+      const baseGold = 180 + (regionOrder - 1) * 60;
+      const jitter = Math.floor(rng() * 61);
       cq.randomChest = {
         nodeId: node.id,
         regionId: node.regionId,
-        gold: Math.min(85, baseGold + jitter),
+        gold: Math.min(480, baseGold + jitter),
       };
       spawnedChest = cq.randomChest;
     }
@@ -765,6 +778,8 @@ export function buildConquestStageConfig(save, nodeOrId, { forceReplay = false }
     conquestAffix: activeAffix,
     conquestAffixDef: affixDef,
     conquestTier: node.stageTier,
+    conquestOrder: node.conquestOrder || 1,
+    bossDamageCapRatio: node.bossDamageCapRatio || null,
     name: activeAlert ? `🚨 ${node.name}` : node.name,
     subtitle: node.subtitle,
     theme: node.theme,
