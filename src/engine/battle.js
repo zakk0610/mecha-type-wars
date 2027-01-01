@@ -390,10 +390,18 @@ export class BattleEngine {
           timer: 2.6,
           duration: 2.6,
         }
-      : null;
+      : stage.isConquest
+        ? {
+            title: `🚩 據點攻堅・${stage.name}`,
+            color: '#38bdf8',
+            isDefense: false,
+            timer: 2.0,
+            duration: 2.0,
+          }
+        : null;
     this.conquestAffixTimer =
       this.conquestAffix === 'air_raid'
-        ? (CONQUEST_AFFIXES.air_raid.airReinforceInterval || 11.5)
+        ? (CONQUEST_AFFIXES.air_raid.airReinforceInterval || 12)
         : this.conquestAffix === 'swift_ambush'
           ? (CONQUEST_AFFIXES.swift_ambush.ambushInterval || 12.5)
           : 0;
@@ -3247,8 +3255,10 @@ export class BattleEngine {
         demonShieldHp = Math.round(maxHp * 0.32);
       }
     }
+    let shieldStyle = 'demon';
     if (this.conquestAffix === 'heavy_phalanx' && demonShieldHp <= 0 && (isStageBoss || (def.weight || 1) >= 2 || def.armored)) {
       demonShieldHp = Math.round(maxHp * (CONQUEST_AFFIXES.heavy_phalanx.shieldRatio || 0.24));
+      shieldStyle = 'phalanx';
     }
     const isFlame = demonAffix === 'flame';
     const conquestSpeedMult = this.conquestAffix === 'swift_ambush' ? (CONQUEST_AFFIXES.swift_ambush.speedMult || 1.16) : 1;
@@ -3264,6 +3274,7 @@ export class BattleEngine {
       maxHp,
       demonShieldHp,
       demonShieldMaxHp: demonShieldHp,
+      shieldStyle,
       demonAffix,
       shockCharge: 0,
       isDemonEnemy: this.isDemon || (isEndless && w >= 10 && (Boolean(demonAffix) || isStageBoss)),
@@ -4447,6 +4458,23 @@ export class BattleEngine {
         }
       } else {
         e.x = Math.max(42, e.x - e.speed * speedMult * dt);
+        if (this.conquestAffix === 'swift_ambush' && (e.isSwiftAmbush || e.speed >= 100)) {
+          e.swiftTrailCd = (e.swiftTrailCd || 0) - dt;
+          if (e.swiftTrailCd <= 0) {
+            e.swiftTrailCd = 0.35;
+            pushCapped(this.afterimages, {
+              side: 'enemy',
+              typeId: e.typeId,
+              flying: Boolean(e.flying),
+              x: e.x + 10,
+              yJitter: e.yJitter || 0,
+              scale: e.scale || 1,
+              color: '#f43f5e',
+              life: 0.2,
+              maxLife: 0.2,
+            }, MAX_AFTERIMAGES);
+          }
+        }
       }
     }
   }
@@ -4642,19 +4670,46 @@ export class BattleEngine {
       if (this.conquestAffixTimer <= 0) {
         const cfg = CONQUEST_AFFIXES[this.conquestAffix];
         this.conquestAffixTimer = this.conquestAffix === 'air_raid'
-          ? (cfg.airReinforceInterval || 11.5)
+          ? (cfg.airReinforceInterval || 12)
           : (cfg.ambushInterval || 12.5);
-        if (this.enemies.length < 14) {
+        if (this.enemies.length < 15) {
           if (this.conquestAffix === 'air_raid') {
             const airPool = this.stageTier >= 6 ? ['imp_lancer', 'chochin'] : this.stageTier >= 4 ? ['bat', 'ufo'] : ['ufo'];
-            const pick = airPool[this.enemySpawnSeq % airPool.length];
-            this.spawnEnemy(pick);
-            this.spawnText(760, 86, '✈️ 空中增援！', '#38bdf8', 16);
+            const pickA = airPool[this.enemySpawnSeq % airPool.length];
+            const pickB = airPool[(this.enemySpawnSeq + 1) % airPool.length];
+            const mobA = this.spawnEnemy(pickA);
+            if (mobA) {
+              mobA.x = 940;
+              mobA.yJitter = -10;
+            }
+            if (this.enemies.length < 15) {
+              const mobB = this.spawnEnemy(pickB);
+              if (mobB) {
+                mobB.x = 978;
+                mobB.yJitter = 12;
+              }
+            }
+            this.spawnShockwave(928, this.renderer?.airY || 145, '#38bdf8', 72);
+            this.spawnText(750, 82, '✈️ 空襲編隊逼近！', '#38bdf8', 16);
           } else {
             const fastPool = this.stageTier >= 6 ? ['kamaitachi', 'goblin_rogue'] : ['runner', 'karakasa'];
-            const pick = fastPool[this.enemySpawnSeq % fastPool.length];
-            this.spawnEnemy(pick);
-            this.spawnText(760, 128, '💨 高速突襲！', '#f43f5e', 16);
+            const pickA = fastPool[this.enemySpawnSeq % fastPool.length];
+            const pickB = fastPool[(this.enemySpawnSeq + 1) % fastPool.length];
+            const mobA = this.spawnEnemy(pickA);
+            if (mobA) {
+              mobA.x = 938;
+              mobA.isSwiftAmbush = true;
+              mobA.swiftTrailCd = 0.12;
+            }
+            if (this.enemies.length < 15) {
+              const mobB = this.spawnEnemy(pickB);
+              if (mobB) {
+                mobB.x = 972;
+                mobB.isSwiftAmbush = true;
+                mobB.swiftTrailCd = 0.22;
+              }
+            }
+            this.spawnText(745, 124, '💨 突襲小隊衝鋒！', '#f43f5e', 16);
           }
         }
       }
@@ -7683,9 +7738,10 @@ export class BattleEngine {
     const midY = (e.flying ? ay : gy) - 34 - (e.kbZ || 0);
     const baseY = (e.flying ? ay : gy) - 44 - (e.kbZ || 0);
 
-    // Demon Hex Shield barrier absorbs damage before HP (armor break & typing finishers shred it +35%!)
+    // Shield barrier absorbs damage before HP (amber phalanx armor vs violet demon hex shield)
     let hpDmg = dmg;
     if ((e.demonShieldHp || 0) > 0) {
+      const isPhalanx = e.shieldStyle === 'phalanx';
       const shieldEff = fromTyping || e.armorBreakTimer > 0 || this.armorPen >= 0.2 ? 1.35 : 1.0;
       const shieldDmg = Math.round(dmg * shieldEff);
       if (shieldDmg >= e.demonShieldHp) {
@@ -7694,14 +7750,26 @@ export class BattleEngine {
         hpDmg = overflow;
         sound.bossBreak();
         this.spawnDemonShards(e.x, midY, e.isBoss ? 14 : 9);
-        this.spawnShockwave(e.x, midY, '#c084fc', e.isBoss ? 88 : 58);
-        this.spawnText(e.x, baseY - 22, '💥 魔盾碎裂！', '#e879f9', 16);
+        this.spawnShockwave(e.x, midY, isPhalanx ? '#f59e0b' : '#c084fc', e.isBoss ? 88 : 58);
+        this.spawnText(
+          e.x,
+          baseY - 22,
+          isPhalanx ? '🛡️ 重甲破盾！' : '💥 魔盾碎裂！',
+          isPhalanx ? '#fde047' : '#e879f9',
+          16
+        );
       } else {
         e.demonShieldHp -= shieldDmg;
         hpDmg = 0;
         e.hitFlash = 0.11;
         if (showNumber) {
-          this.spawnText(e.x + (Math.random() - 0.5) * 16, baseY - 12, `🛡️ -${shieldDmg}`, '#c084fc', 14);
+          this.spawnText(
+            e.x + (Math.random() - 0.5) * 16,
+            baseY - 12,
+            `🛡️ -${shieldDmg}`,
+            isPhalanx ? '#fbbf24' : '#c084fc',
+            14
+          );
         }
       }
     }

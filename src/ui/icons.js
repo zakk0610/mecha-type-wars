@@ -485,6 +485,40 @@ const ICON_BODY = {
     <path d="M7.8 5.2l8.2 2.1-1.9 2.3-6.3-.7V5.2z" fill="#bae6fd"/>
     <circle cx="6" cy="3.2" r="1.6" fill="#facc15" stroke="${INK}" stroke-width="1.2"/>
   `,
+
+  meadow: `
+    <path d="M3 18.8c2.6-3.8 6-5.2 9-5.2s6.4 1.4 9 5.2H3z" fill="#16a34a" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M12 13.6V7.6" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M12 10.6C8.2 10.6 5.6 8.2 5.4 4.8c3.6 0 6.2 2 6.6 5.8z" fill="#4ade80" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M12 9.2C15.8 9.2 18.4 6.8 18.6 3.4c-3.6 0-6.2 2-6.6 5.8z" fill="#86efac" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M5.4 17.6c2-2 4.3-2.9 6.6-2.9" stroke="#bbf7d0" stroke-width="1.2" stroke-linecap="round"/>
+  `,
+
+  anchor: `
+    <circle cx="12" cy="5.2" r="2.6" fill="#facc15" stroke="${INK}" stroke-width="1.6"/>
+    <path d="M12 7.8v11.6M8.2 10.2h7.6" stroke="${INK}" stroke-width="3.4" stroke-linecap="round"/>
+    <path d="M12 7.8v11.6M8.2 10.2h7.6" stroke="#7dd3fc" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M4.8 14.2a7.2 7.2 0 0 0 14.4 0" fill="none" stroke="${INK}" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M4.8 14.2a7.2 7.2 0 0 0 14.4 0" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/>
+    <polygon points="4.2,12.2 6.8,14.6 3.4,15.6" fill="#facc15" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="19.8,12.2 17.2,14.6 20.6,15.6" fill="#facc15" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>
+  `,
+
+  torii: `
+    <path d="M6.8 9.2v11.2M17.2 9.2v11.2" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>
+    <path d="M6.8 9.2v11.2M17.2 9.2v11.2" stroke="#ea580c" stroke-width="2" stroke-linecap="round"/>
+    <path d="M4.6 10.4h14.8v2.4H4.6z" fill="#dc2626" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M2.6 5.2c4.4 1.6 14.4 1.6 18.8 0l-.8 3.2c-4.2 1-13 1-17.2 0l-.8-3.2z" fill="#ef4444" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/>
+    <rect x="10.4" y="7.4" width="3.2" height="4.2" rx="0.6" fill="#facc15" stroke="${INK}" stroke-width="1.2"/>
+    <path d="M4.4 6.2c4.2 1 11 1 15.2 0" stroke="#fde047" stroke-width="1.1" stroke-linecap="round"/>
+  `,
+
+  volcano: `
+    <path d="M2.8 20.2L8.4 9.6h7.2l5.6 10.6H2.8z" fill="#4c1d95" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M8.8 9.6h6.4l2.4 5.2-2.6-1.8-2.2 3.2-1.8-2.6-2.4 2-1.6-2.6 1.8-3.4z" fill="#f97316" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M12 2.4c1.6 2.1 2.8 3.7 2.4 5.8-.3 1.4-1.3 2.1-2.4 2.1s-2.1-.7-2.4-2.1c-.4-2.1.8-3.7 2.4-5.8z" fill="#f43f5e" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M12 5.2c.8 1.2 1.2 2.1 1 3-.2.7-.6 1.1-1 1.1s-.8-.4-1-1.1c-.2-.9.2-1.8 1-3z" fill="#fde047"/>
+  `,
 };
 
 export const EMOJI_TO_ICON_NAME = {
@@ -560,10 +594,10 @@ export const EMOJI_TO_ICON_NAME = {
   '🚩': 'flag',
   '🚨': 'warn',
   '📦': 'gift',
-  '🌿': 'sparkle',
-  '⚓': 'shield',
-  '🏮': 'flame',
-  '🌋': 'meteor',
+  '🌿': 'meadow',
+  '⚓': 'anchor',
+  '🏮': 'torii',
+  '🌋': 'volcano',
 };
 
 export const ICON_NAMES = Object.freeze(Object.keys(ICON_BODY));

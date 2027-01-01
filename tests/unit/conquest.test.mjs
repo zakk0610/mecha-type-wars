@@ -33,12 +33,18 @@ import {
   getConquestBonuses,
   getConquestSupplyInfo,
   claimConquestSupply,
+  getWeeklyAlertClearInfo,
+  claimWeeklyAlertClearBonus,
+  pickDefaultConquestLeader,
+  cycleConquestNodeLeader,
   recordConquestBattleActivity,
   isCacheRevealed,
   openConquestCache,
   claimRandomChest,
   applyConquestVictory,
   buildConquestStageConfig,
+  getConquestNoticeSummary,
+  pickDriftingChestCoords,
 } from '../../src/engine/conquest.js';
 
 function createUnlockedSave() {
@@ -102,7 +108,7 @@ test('conquest static data has 4 regions, 18 connected strongholds, 100% reused 
     totalFirstGold += node.rewardGold;
   }
 
-  assert.equal(totalFirstGold, 7660, '18 strongholds base first-capture gold must stay tightly budgeted at 7,660 G');
+  assert.equal(totalFirstGold, 8145, '18 strongholds base first-capture gold must stay tightly budgeted at 8,145 G');
 
   // BFS reachability from entry node c1_outpost
   const reached = new Set(['c1_outpost']);
@@ -162,13 +168,13 @@ test('conquest fog-of-war reveals dual branches and hidden caches, and caps perm
   assert.equal(isRegionCleared(save, 'r4'), true);
 
   const maxBonuses = getConquestBonuses(save);
-  assert.equal(maxBonuses.atkBonus, 0.07);
-  assert.equal(maxBonuses.hpBonus, 0.1);
-  assert.equal(maxBonuses.typingBonus, 0.07);
-  assert.equal(maxBonuses.cannonDmgBonus, 0.1);
+  assert.equal(maxBonuses.atkBonus, 0.08);
+  assert.equal(maxBonuses.hpBonus, 0.11);
+  assert.equal(maxBonuses.typingBonus, 0.08);
+  assert.equal(maxBonuses.cannonDmgBonus, 0.12);
   assert.equal(maxBonuses.keyEnergyBonus, 2);
-  assert.equal(maxBonuses.fortuneBonus, 0.06);
-  assert.equal(maxBonuses.expBonus, 0.06);
+  assert.equal(maxBonuses.fortuneBonus, 0.08);
+  assert.equal(maxBonuses.expBonus, 0.08);
 
   // Evaluate conquest achievements
   evaluateAchievements(save);
@@ -204,7 +210,7 @@ test('weekly counterattacks are strictly zero-penalty, pause only 1 node perk, a
   }
   save.conquest.activeAlerts = [{ id: 'c1_outpost', affix: 'air_raid', cleared: false }];
   const withAlert = getConquestBonuses(save);
-  assert.equal(withAlert.atkBonus, 0.03, 'Region 1 +3% atk mastery stays active while c1_outpost +0.8% is paused');
+  assert.equal(withAlert.atkBonus, 0.04, 'Region 1 +4% atk mastery stays active while c1_outpost +0.8% is paused');
   assert.equal(withAlert.pausedCount, 1);
 
   // Defend the alert -> perk immediately restored & defense counted
@@ -215,7 +221,17 @@ test('weekly counterattacks are strictly zero-penalty, pause only 1 node perk, a
   assert.equal(defOutcome.defenseCleared, true);
   assert.equal(save.conquest.weeklyDefenses, 1);
   assert.equal(save.conquest.totalDefenses, 1);
-  assert.equal(getConquestBonuses(save).atkBonus, 0.038);
+  assert.equal(getConquestBonuses(save).atkBonus, 0.048);
+
+  // Weekly alert full-clear bonus chest unlocked once all weekly alerts are cleared
+  const clearInfo = getWeeklyAlertClearInfo(save, '2027-02-02');
+  assert.equal(clearInfo.canClaim, true);
+  assert.equal(clearInfo.gold, 80); // 60 base + 1 cleared region * 20
+  const goldBeforeClear = save.gold;
+  const clearClaimed = claimWeeklyAlertClearBonus(save, '2027-02-02');
+  assert.equal(clearClaimed.gold, 80);
+  assert.equal(save.gold, goldBeforeClear + 80);
+  assert.equal(claimWeeklyAlertClearBonus(save, '2027-02-02'), null, 'Cannot claim weekly clear chest twice');
 
   // Building stage again after clearing alert switches to replay, preventing repeat defense farming
   const afterDefStage = buildConquestStageConfig(save, 'c1_outpost');
@@ -240,7 +256,7 @@ test('frontline supply and drifting chests enforce Anti-AFK accuracy/hits and mo
   assert.equal(info.canClaim, false);
   assert.equal(claimConquestSupply(save, today), null);
 
-  // Spamming low accuracy (50%) does NOT qualify supply or spawn drifting chest
+  // Spamming low accuracy (50%) does NOT qualify supply or spawn drifting chest, and returns friendly hint flag
   const spamRes = recordConquestBattleActivity(
     save,
     { victory: false, hits: 50, accuracy: 50 },
@@ -248,6 +264,7 @@ test('frontline supply and drifting chests enforce Anti-AFK accuracy/hits and mo
     () => 0.01
   );
   assert.equal(spamRes.spawnedChest, null);
+  assert.equal(spamRes.supplySkippedLowAccuracy, true);
   assert.equal(getConquestSupplyInfo(save, today).canClaim, false);
 
   // Genuine typing >= 40 hits with >= 70% accuracy qualifies supply & can spawn drifting chest
@@ -342,4 +359,63 @@ test('legacy MTW1- save without conquest imports cleanly and normalizeConquestSa
   // ISO week key sanity check
   assert.match(getIsoWeekKey('2027-01-01'), /^\d{4}-W\d{2}$/);
   assert.equal(isNodeAvailable(restored, 'c1_outpost'), true);
+});
+
+test('conquest v2 fixes: no same-second alert on just-captured 2nd node, first-visit notice dot, leader cycle, doubleBoss defense consistency & chest clearance', () => {
+  const save = createUnlockedSave();
+
+  // First-visit badge lights up immediately after clearing Normal S1
+  const firstNotice = getConquestNoticeSummary(save, '2027-01-05');
+  assert.equal(firstNotice.hasNotice, true);
+  assert.equal(firstNotice.needsFirstVisit, true);
+
+  // Leader selection favors highest-level mecha in deck
+  save.unlockedUnits = ['shield', 'beam', 'falcon'];
+  save.deck = ['shield', 'beam', 'falcon'];
+  save.unitLevels.shield = 1;
+  save.unitLevels.beam = 4;
+  save.unitLevels.falcon = 3;
+  assert.equal(pickDefaultConquestLeader(save), 'beam');
+
+  // Capture c1_outpost (1st node) -> reveals hidden cache_r1_1 in outcome
+  const s1 = buildConquestStageConfig(save, 'c1_outpost');
+  const out1 = applyConquestVictory(save, s1, { victory: true, stars: 3 }, '2027-01-05');
+  assert.equal(save.conquest.captured.c1_outpost.leader, 'beam');
+  assert.ok(out1.newlyRevealedCaches.some((c) => c.id === 'cache_r1_1'));
+
+  // Capture c1_bridge (2nd node) -> alert MUST NOT target c1_bridge (just captured!)
+  const s2 = buildConquestStageConfig(save, 'c1_bridge');
+  applyConquestVictory(save, s2, { victory: true, stars: 2 }, '2027-01-05');
+  const alerts = getActiveAlerts(save);
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].id, 'c1_outpost', 'Initial alert must pick an older stronghold, never the node just captured');
+
+  // Cycling flag bearer rotates cleanly across deck/unlocked units
+  const nextLeader = cycleConquestNodeLeader(save, 'c1_outpost');
+  assert.equal(nextLeader, 'falcon');
+
+  // Double-boss node hit by non-twin_boss alert must NOT force doubleBoss during counterattack
+  save.conquest.captured.c2_admiral = { stars: 3, leader: 'beam' };
+  save.conquest.activeAlerts = [{ id: 'c2_admiral', affix: 'air_raid', cleared: false }];
+  const defAdmiral = buildConquestStageConfig(save, 'c2_admiral');
+  assert.equal(defAdmiral.conquestAffix, 'air_raid');
+  assert.equal(defAdmiral.doubleBoss, false);
+
+  // Drifting chest coordinates stay clear of node bodies and hidden caches in all 4 regions
+  for (const r of CONQUEST_REGIONS) {
+    const rNodes = CONQUEST_STRONGHOLDS.filter((n) => n.regionId === r.id);
+    const rCaches = CONQUEST_CACHES.filter((c) => c.regionId === r.id);
+    for (const anchor of rNodes) {
+      const pos = pickDriftingChestCoords(rNodes, rCaches, anchor, { x: 866, y: 205 });
+      assert.ok(pos.x >= 60 && pos.x <= 860, `Chest X out of bounds in ${r.id}`);
+      assert.ok(pos.y >= 50 && pos.y <= 340, `Chest Y out of bounds in ${r.id}`);
+      for (const n of rNodes) {
+        const minDist = (n.isRegionBoss ? 40 : 35) + 24;
+        assert.ok(
+          Math.hypot(pos.x - n.x, pos.y - n.y) >= minDist,
+          `Drifting chest too close to node ${n.id} from anchor ${anchor.id}`
+        );
+      }
+    }
+  }
 });

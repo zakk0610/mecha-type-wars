@@ -79,3 +79,19 @@ test('uiStars renders exact counts of filled and empty cel-shaded SVG stars', ()
   assert.equal((threeDiff.match(/ui-star-on/g) || []).length, 3);
   assert.equal((threeDiff.match(/ui-star-off/g) || []).length, 0);
 });
+
+test('4 conquest region icons map to distinct dedicated SVG icons', () => {
+  const regionPairs = [
+    ['🌿', 'meadow'],
+    ['⚓', 'anchor'],
+    ['🏮', 'torii'],
+    ['🌋', 'volcano'],
+  ];
+  const mapped = new Set();
+  for (const [emoji, expectedKey] of regionPairs) {
+    assert.equal(EMOJI_TO_ICON_NAME[emoji], expectedKey, `${emoji} must map to dedicated icon ${expectedKey}`);
+    assert.ok(ICON_NAMES.includes(expectedKey), `ICON_NAMES must include ${expectedKey}`);
+    mapped.add(expectedKey);
+  }
+  assert.equal(mapped.size, 4);
+});

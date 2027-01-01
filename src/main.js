@@ -180,6 +180,7 @@ let stageMode = 'normal'; // 'normal' | 'conquest' | 'training' | 'demon'
 let conquestRegionId = 'r1';
 let conquestSelectedNodeId = null;
 let conquestFogHint = '';
+let conquestRecentAnim = null;
 let achFilter = 'all'; // 'all' | 'ready' | category name
 let combineFilter = 'human_human'; // 'human_human' | 'beast_beast' | 'beast_human'
 let activeBattle = null;
@@ -556,12 +557,15 @@ function renderStagesTab(container) {
   if (isConquestTab && conquestUnlocked) {
     const cqRoot = document.getElementById('conquest-root');
     if (cqRoot) {
+      const pendingAnim = conquestRecentAnim;
+      conquestRecentAnim = null;
       renderConquestView(cqRoot, {
         save,
         todayStr,
         activeRegionId: conquestRegionId,
         selectedNodeId: conquestSelectedNodeId,
         fogHintMsg: conquestFogHint,
+        recentAnim: pendingAnim,
         sound,
         onSelectRegion: (nextRegionId, nextNodeId) => {
           conquestRegionId = nextRegionId;
@@ -2720,6 +2724,11 @@ function startBattle(stage) {
           if (conquestOutcome.newlyRevealedIds?.length > 0) {
             conquestSelectedNodeId = conquestOutcome.newlyRevealedIds[0];
           }
+          conquestRecentAnim = {
+            capturedNodeId: stage.conquestNodeId,
+            revealedNodeIds: conquestOutcome.newlyRevealedIds || [],
+            revealedCacheIds: (conquestOutcome.newlyRevealedCaches || []).map((c) => c.id),
+          };
         }
       } else if (stage.isTraining) {
         if (stage.trainingKind === 'sprint') {
@@ -2749,7 +2758,7 @@ function startBattle(stage) {
         }
       }
 
-      const { spawnedChest } = recordConquestBattleActivity(save, res, todayStr);
+      const { spawnedChest, supplySkippedLowAccuracy } = recordConquestBattleActivity(save, res, todayStr);
       recordBattleDailyProgress(save, res, todayStr);
       const demonJustUnlocked = !wasDemonUnlocked && isDemonModeUnlocked(save);
       const conquestJustUnlocked = !wasConquestUnlocked && isConquestUnlocked(save);
@@ -2759,6 +2768,7 @@ function startBattle(stage) {
         conquestOutcome,
         conquestJustUnlocked,
         spawnedChest,
+        supplySkippedLowAccuracy,
       });
     },
   });
@@ -2849,7 +2859,12 @@ function showResultModal(
   isNewRecord = false,
   extra = {}
 ) {
-  const { conquestOutcome = null, conquestJustUnlocked = false, spawnedChest = null } = extra;
+  const {
+    conquestOutcome = null,
+    conquestJustUnlocked = false,
+    spawnedChest = null,
+    supplySkippedLowAccuracy = false,
+  } = extra;
   const modal = document.createElement('div');
   modal.className = 'modal-backdrop';
   const isSprint = stage.trainingKind === 'sprint';
@@ -2918,9 +2933,20 @@ function showResultModal(
   const bonusMultHtml = multParts.length > 0
     ? `<div class="bonus-mult-line ui-inline ui-inline-center">${multParts.join('<span>｜</span>')}</div>`
     : '';
-  const hideRetry = Boolean(
-    stage.isConquest && res.victory && (stage.conquestRunType === 'capture' || stage.conquestRunType === 'defense')
+  const canPushThreeStars = Boolean(
+    stage.isConquest &&
+    res.victory &&
+    (stage.conquestRunType === 'capture' || stage.conquestRunType === 'defense') &&
+    res.stars < 3
   );
+  const hideRetry = Boolean(
+    stage.isConquest &&
+    res.victory &&
+    (stage.conquestRunType === 'capture' || stage.conquestRunType === 'defense') &&
+    !canPushThreeStars
+  );
+  const retryLabel = canPushThreeStars ? '衝 3 星' : '再玩';
+  const revealedCacheNames = (conquestOutcome?.newlyRevealedCaches || []).map((c) => c.name);
 
   modal.innerHTML = `
     <div class="modal-card ${stage.isDemon ? 'modal-demon' : ''}">
@@ -2934,7 +2960,9 @@ function showResultModal(
       ${conquestOutcome?.firstCapture ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('flag', { size: 16 })}<span>${conquestOutcome.newlyRevealedIds?.length > 0 ? '插上我方旗幟！前方迷霧已揭開！' : '插上我方旗幟！領地強化已啟動！'}</span></div>` : ''}
       ${conquestOutcome?.defenseCleared ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('shield', { size: 16 })}<span>成功守住據點，強化已恢復！</span></div>` : ''}
       ${conquestOutcome?.regionJustCleared ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('trophy', { size: 16 })}<span>制霸「${conquestOutcome.regionJustCleared.name}」！</span></div>` : ''}
+      ${revealedCacheNames.length > 0 ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('gift', { size: 16 })}<span>發現隱藏寶箱：${revealedCacheNames.join('、')}！</span></div>` : ''}
       ${spawnedChest ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('gift', { size: 16 })}<span>機甲大陸發現一顆漂流寶箱！</span></div>` : ''}
+      ${supplySkippedLowAccuracy ? `<div class="conquest-supply-tip ui-inline ui-inline-center">${uiIcon('target', { size: 15 })}<span>打慢一點提高準度，才能累積今天的前線補給！</span></div>` : ''}
       ${demonJustUnlocked ? `<div class="unlock-banner demon-unlock-banner ui-inline ui-inline-center">${uiIcon('crown', { size: 16 })}<span>解鎖「魔王級」挑戰！</span></div>` : ''}
       ${unlockedNames.length > 0 ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('unlock', { size: 16 })}<span>解鎖：${unlockedNames.join('、')}</span></div>` : ''}
       ${newAchievements.length > 0 ? `<div class="unlock-banner ui-inline ui-inline-center">${uiIcon('trophy', { size: 16 })}<span>成就：${newAchievements.map((a) => a.name).join('、')}</span></div>` : ''}
@@ -2955,12 +2983,13 @@ function showResultModal(
         </div>
       ` : ''}
       <div class="modal-actions">
-        ${hideRetry ? '' : `<button class="btn-primary ui-inline" id="btn-retry">${uiIcon('retry', { size: 16 })}<span>再玩</span></button>`}
+        ${conquestJustUnlocked ? `<button class="btn-primary ui-inline" id="btn-to-conquest">${uiIcon('flag', { size: 16 })}<span>前往機甲大陸</span></button>` : ''}
+        ${hideRetry ? '' : `<button class="${conquestJustUnlocked ? 'btn-ghost' : 'btn-primary'} ui-inline" id="btn-retry">${uiIcon('retry', { size: 16 })}<span>${retryLabel}</span></button>`}
         ${newAchievements.length > 0
           ? `<button class="btn-gold ui-inline" id="btn-to-ach">${uiIcon('trophy', { size: 16 })}<span>領獎</span></button>`
           : `<button class="btn-gold ui-inline" id="btn-to-pilot">${uiIcon('bolt', { size: 16 })}<span>強化</span></button>`
         }
-        <button class="${hideRetry ? 'btn-primary' : 'btn-ghost'} ui-inline" id="btn-to-home">${uiIcon(stage.isConquest ? 'flag' : 'map', { size: 16 })}<span>${stage.isConquest ? '回大陸' : '出擊'}</span></button>
+        <button class="${hideRetry && !conquestJustUnlocked ? 'btn-primary' : 'btn-ghost'} ui-inline" id="btn-to-home">${uiIcon(stage.isConquest ? 'flag' : 'map', { size: 16 })}<span>${stage.isConquest ? '回大陸' : '出擊'}</span></button>
       </div>
     </div>
   `;
@@ -3012,13 +3041,20 @@ function showResultModal(
     });
   }
 
+  const toConquestBtn = modal.querySelector('#btn-to-conquest');
+  if (toConquestBtn) {
+    toConquestBtn.onclick = () => {
+      modal.remove();
+      goLobby('stages', { nextStageMode: 'conquest' });
+    };
+  }
   const retryBtn = modal.querySelector('#btn-retry');
   if (retryBtn) {
     retryBtn.onclick = () => {
       modal.remove();
       if (stage.isConquest) {
         const fresh = buildConquestStageConfig(save, stage.conquestNodeId, {
-          forceReplay: stage.conquestRunType === 'replay',
+          forceReplay: stage.conquestRunType === 'replay' || canPushThreeStars,
         });
         if (fresh) startBattle(fresh);
       } else {

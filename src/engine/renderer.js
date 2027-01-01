@@ -1409,11 +1409,16 @@ export class BattleRenderer {
       this.drawDemonShards(ctx, toX, state.demonShards);
     }
 
-    // 9. Target Word Prompts (drawn above units & VFX so typing targets are ALWAYS razor-clear!)
+    // 9. Target Word Prompts (vertically staggered to prevent overlap & never hide base HP bars)
+    const enemyBaseBarRect = this.getEnemyBaseBarRect(toX(1000), this.groundY, state);
+    this.resolvePromptLayout(ctx, W, promptDraws, enemyBaseBarRect);
     promptDraws.sort((a, b) => a.priority - b.priority);
     for (const pd of promptDraws) {
       this.drawTargetPromptBadge(ctx, W, pd);
     }
+
+    // 9.5 Base HP / Shield / Enemy Ult Bars (always drawn above word cards for maximum readability)
+    this.drawBaseStatusBars(ctx, toX(0), toX(1000), this.groundY, state);
 
     // 10. Floating Combat Texts (single save/restore outside hot loop)
     if (state.floatingTexts.length > 0) {
@@ -1768,37 +1773,42 @@ export class BattleRenderer {
   }
 
   drawStageGimmickStatusPill(ctx, W, state) {
-    let label = null;
-    let border = '#38bdf8';
+    const pills = [];
     if (state.windState && state.windState.dir === 1) {
-      label = '💨 順風加速';
-      border = '#38bdf8';
+      pills.push({ label: '💨 順風加速', border: '#38bdf8' });
     } else if (state.windState && state.windState.dir === -1) {
-      label = state.isDemon ? '⛈️ 雷暴逆風' : '💨 逆風阻礙';
-      border = '#f472b6';
+      pills.push({ label: state.isDemon ? '⛈️ 雷暴逆風' : '💨 逆風阻礙', border: '#f472b6' });
     } else if (state.hasActiveShadowCrystal?.()) {
-      label = '🔮 敵軍結界減傷';
-      border = '#c084fc';
+      pills.push({ label: '🔮 敵軍結界減傷', border: '#c084fc' });
     } else if ((state.getActiveLanternCount?.() || 0) > 0) {
-      label = '🏮 妖怪加速回血';
-      border = '#fb923c';
+      pills.push({ label: '🏮 妖怪加速回血', border: '#fb923c' });
     }
-    if (!label) return;
+    if (state.isConquest && state.conquestAffixDef) {
+      pills.push({
+        label: `${state.conquestAffixDef.icon} ${state.conquestAffixDef.name}`,
+        border: state.conquestAffixDef.color || '#38bdf8',
+      });
+    }
+    if (pills.length === 0) return;
 
     ctx.save();
     ctx.font = '900 13px "Noto Sans TC", sans-serif';
-    const bw = Math.ceil(ctx.measureText(label).width) + 22;
-    const bx = W - bw - 14;
+    let rightX = W - 14;
     const by = 12;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.strokeStyle = border;
-    ctx.lineWidth = 2.2;
-    this.roundRect(ctx, bx, by, bw, 28, 14);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#f8fafc';
-    ctx.textAlign = 'center';
-    ctx.fillText(label, bx + bw / 2, by + 18.5);
+    for (const p of pills) {
+      const bw = Math.ceil(ctx.measureText(p.label).width) + 22;
+      const bx = rightX - bw;
+      ctx.fillStyle = 'rgba(11, 20, 40, 0.92)';
+      ctx.strokeStyle = p.border;
+      ctx.lineWidth = 2.2;
+      this.roundRect(ctx, bx, by, bw, 28, 14);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.fillText(p.label, bx + bw / 2, by + 18.5);
+      rightX = bx - 8;
+    }
     ctx.restore();
   }
 
@@ -2178,18 +2188,69 @@ export class BattleRenderer {
       ctx.fill();
     }
 
-    this.drawHpBar(ctx, -6, -size * 0.92, 86, 11, state.playerBaseHp, state.playerBaseMaxHp, '#22c55e');
+    ctx.restore();
+  }
+
+  getEnemyBaseBarRect(x, gy, state) {
+    const size = getEnemyBaseSize(state.stage, gy - 26);
+    const barW = Math.max(76, Math.min(104, Math.round(78 + (size - 150) * 0.28)));
+    const top = gy - size - ((state.enemyBaseShieldHp || 0) > 0 ? 15 : 9);
+    const bottom = gy - size + 16;
+    return {
+      left: x + 8 - barW / 2 - 4,
+      right: x + 8 + barW / 2 + 4,
+      top,
+      bottom,
+    };
+  }
+
+  drawBaseStatusBars(ctx, playerX, enemyX, gy, state) {
+    // Player base HP & shield bar
+    const pSize = 166 + (state.baseEvoStage || 0) * 12;
+    ctx.save();
+    ctx.translate(playerX, gy);
+    this.drawHpBar(ctx, -6, -pSize * 0.92, 86, 11, state.playerBaseHp, state.playerBaseMaxHp, '#22c55e');
     if ((state.playerBaseShieldHp || 0) > 0) {
       const shieldMax = Math.max(1, state.playerBaseMaxShieldHp || Math.round((state.playerBaseMaxHp || 900) * 0.35));
       const sRatio = Math.max(0, Math.min(1, state.playerBaseShieldHp / shieldMax));
       const sx = -49;
-      const sy = -size * 0.92 - 6;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      const sy = -pSize * 0.92 - 6;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
       this.roundRect(ctx, sx, sy, 86, 4.5, 2);
       ctx.fill();
       ctx.fillStyle = '#22d3ee';
       this.roundRect(ctx, sx + 1, sy + 0.75, Math.max(3, 84 * sRatio), 3, 1.5);
       ctx.fill();
+    }
+    ctx.restore();
+
+    // Enemy base HP, shield & ult charge bars (always razor-clear above prompts)
+    const eSize = getEnemyBaseSize(state.stage, gy - 26);
+    const barW = Math.max(76, Math.min(104, Math.round(78 + (eSize - 150) * 0.28)));
+    ctx.save();
+    ctx.translate(enemyX, gy);
+    this.drawHpBar(ctx, 8, -eSize - 6, barW, 11, state.enemyBaseHp, state.enemyBaseMaxHp, state.isDemon ? '#c026d3' : '#ef4444');
+    if ((state.enemyBaseShieldHp || 0) > 0) {
+      const shieldMax = Math.max(1, state.enemyBaseMaxShieldHp || Math.round((state.enemyBaseMaxHp || 1350) * (state.isDemon ? 0.08 : 0.12)));
+      const sRatio = Math.max(0, Math.min(1, state.enemyBaseShieldHp / shieldMax));
+      const sx = 8 - barW / 2;
+      const sy = -eSize - 12;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      this.roundRect(ctx, sx, sy, barW, 4.5, 2);
+      ctx.fill();
+      ctx.fillStyle = '#e879f9';
+      this.roundRect(ctx, sx + 1, sy + 0.75, Math.max(3, (barW - 2) * sRatio), 3, 1.5);
+      ctx.fill();
+    }
+    if (state.enemyUltWindup > 0 || (state.enemyUltCharge > 0 && state.enemyUltCooldown > 0)) {
+      const ratio = state.enemyUltWindup > 0
+        ? 1
+        : Math.min(1, state.enemyUltCharge / state.enemyUltCooldown);
+      const barColor = state.enemyUltKind === 'super' ||
+        (state.superUltThreshold != null && state.allies.length >= state.superUltThreshold)
+        ? '#e879f9'
+        : '#fb923c';
+      this.drawHpBar(ctx, 8, -eSize + 8, barW, 5, ratio, 1, barColor);
     }
     ctx.restore();
   }
@@ -2351,30 +2412,6 @@ export class BattleRenderer {
       ctx.globalAlpha = 1;
     }
 
-    const barW = Math.max(76, Math.min(104, Math.round(78 + (size - 150) * 0.28)));
-    this.drawHpBar(ctx, 8, -size - 6, barW, 11, state.enemyBaseHp, state.enemyBaseMaxHp, state.isDemon ? '#c026d3' : '#ef4444');
-    if ((state.enemyBaseShieldHp || 0) > 0) {
-      const shieldMax = Math.max(1, state.enemyBaseMaxShieldHp || Math.round((state.enemyBaseMaxHp || 1350) * (state.isDemon ? 0.08 : 0.12)));
-      const sRatio = Math.max(0, Math.min(1, state.enemyBaseShieldHp / shieldMax));
-      const sx = 8 - barW / 2;
-      const sy = -size - 12;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
-      this.roundRect(ctx, sx, sy, barW, 4.5, 2);
-      ctx.fill();
-      ctx.fillStyle = '#e879f9';
-      this.roundRect(ctx, sx + 1, sy + 0.75, Math.max(3, (barW - 2) * sRatio), 3, 1.5);
-      ctx.fill();
-    }
-    if (state.enemyUltWindup > 0 || (state.enemyUltCharge > 0 && state.enemyUltCooldown > 0)) {
-      const ratio = state.enemyUltWindup > 0
-        ? 1
-        : Math.min(1, state.enemyUltCharge / state.enemyUltCooldown);
-      const barColor = state.enemyUltKind === 'super' ||
-        (state.superUltThreshold != null && state.allies.length >= state.superUltThreshold)
-        ? '#e879f9'
-        : '#fb923c';
-      this.drawHpBar(ctx, 8, -size + 8, barW, 5, ratio, 1, barColor);
-    }
     ctx.restore();
   }
 
@@ -2452,11 +2489,16 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawHexBarrier(ctx, cx, cy, r, time, enraged = false) {
+  drawHexBarrier(ctx, cx, cy, r, time, enraged = false, style = 'demon') {
     const rot = time * (enraged ? 1.4 : 0.7);
-    ctx.fillStyle = enraged ? 'rgba(220, 38, 38, 0.16)' : 'rgba(168, 85, 247, 0.18)';
-    ctx.strokeStyle = enraged ? '#f43f5e' : '#c084fc';
-    ctx.lineWidth = 3;
+    const isPhalanx = style === 'phalanx';
+    ctx.fillStyle = enraged
+      ? 'rgba(220, 38, 38, 0.16)'
+      : isPhalanx
+        ? 'rgba(245, 158, 11, 0.2)'
+        : 'rgba(168, 85, 247, 0.18)';
+    ctx.strokeStyle = enraged ? '#f43f5e' : isPhalanx ? '#f59e0b' : '#c084fc';
+    ctx.lineWidth = isPhalanx ? 3.2 : 3;
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
       const a = rot + (i * Math.PI) / 3;
@@ -2469,8 +2511,8 @@ export class BattleRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Inner gold-accented counter-rotating hex rim
-    ctx.strokeStyle = '#facc15';
+    // Inner accent counter-rotating hex rim
+    ctx.strokeStyle = isPhalanx ? '#fef08a' : '#facc15';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
@@ -2698,16 +2740,18 @@ export class BattleRenderer {
     const fadeOut = p > 0.8 ? Math.max(0, (1 - p) / 0.2) : 1;
     const alpha = Math.min(1, fadeIn, fadeOut);
     const def = banner.def;
-    if (!def) return;
+    const title = def
+      ? (banner.isDefense
+        ? `🚨 反攻戰況・${def.icon} ${def.name}`
+        : `🚩 據點戰況・${def.icon} ${def.name}`)
+      : banner.title;
+    if (!title) return;
 
     const pillW = Math.min(W - 40, 320);
     const pillH = 44;
     const px = Math.round((W - pillW) * 0.5);
     const py = Math.round(Math.max(40, H * 0.11));
-    const accent = banner.isDefense ? '#f97316' : (def.color || '#38bdf8');
-    const title = banner.isDefense
-      ? `🚨 反攻戰況・${def.icon} ${def.name}`
-      : `🚩 據點戰況・${def.icon} ${def.name}`;
+    const accent = banner.isDefense ? '#f97316' : (def?.color || banner.color || '#38bdf8');
 
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -3666,9 +3710,17 @@ export class BattleRenderer {
       }
     }
 
-    // Demon Hexagonal Shield Dome around shielded mobs & bosses
+    // Hexagonal Shield Dome (amber gold for phalanx armor, violet for demon hex shield)
     if ((e.demonShieldHp || 0) > 0) {
-      this.drawHexBarrier(ctx, 0, centerY, drawSize * 0.48, time + e.uid * 0.3, Boolean(e.enraged));
+      this.drawHexBarrier(
+        ctx,
+        0,
+        centerY,
+        drawSize * 0.48,
+        time + e.uid * 0.3,
+        Boolean(e.enraged),
+        e.shieldStyle === 'phalanx' ? 'phalanx' : 'demon'
+      );
     }
 
     // Rising deterministic crimson/violet diamond flecks on Demon bosses & affixed elites
@@ -3762,7 +3814,16 @@ export class BattleRenderer {
     }
     if ((e.demonShieldHp || 0) > 0 && (e.demonShieldMaxHp || 0) > 0) {
       topBarY = hpBarY - 6;
-      this.drawHpBar(ctx, 0, topBarY, bw, 4.5, e.demonShieldHp, e.demonShieldMaxHp, '#c084fc');
+      this.drawHpBar(
+        ctx,
+        0,
+        topBarY,
+        bw,
+        4.5,
+        e.demonShieldHp,
+        e.demonShieldMaxHp,
+        e.shieldStyle === 'phalanx' ? '#f59e0b' : '#c084fc'
+      );
     }
     if (isDemon && e.demonAffix) {
       const icon = e.demonAffix === 'flame' ? '🔥' : e.demonAffix === 'shock' ? '⚡' : '🛡️';
@@ -3834,10 +3895,9 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  // Razor-clear word & keychip badge floating above battlefield targets!
-  drawTargetPromptBadge(ctx, canvasW, pd) {
+  measureTargetPromptBadge(ctx, canvasW, pd) {
     const p = pd.prompt;
-    if (!p || !p.keys || p.keys.length === 0) return;
+    if (!p || !p.keys || p.keys.length === 0) return null;
 
     const isLocked = pd.isLocked;
     const isBoss = pd.isBossCharging;
@@ -3867,7 +3927,6 @@ export class BattleRenderer {
                   ? `🎯 基地${p.wordLabel ? `・${p.wordLabel}` : ''}`
                   : p.wordLabel;
 
-    ctx.save();
     let headerW = 0;
     if (hasHeader) {
       if (p._cachedHeaderText !== headerText) {
@@ -3882,11 +3941,99 @@ export class BattleRenderer {
     const boxW = Math.max(keysRowW + padX * 2, headerW);
     const headerH = hasHeader ? 18 : 0;
     const boxH = padY * 2 + headerH + chipH;
-
-    // Clamp cleanly inside canvas bounds
     const cx = Math.max(boxW / 2 + 8, Math.min(canvasW - boxW / 2 - 8, pd.x));
-    const topY = Math.max(8, pd.y - boxH);
+    const topY = Math.max(38, pd.y - boxH);
+
+    return {
+      cx,
+      topY,
+      boxW,
+      boxH,
+      padY,
+      headerH,
+      hasHeader,
+      headerText,
+      chipW,
+      chipH,
+      chipGap,
+      keysRowW,
+    };
+  }
+
+  resolvePromptLayout(ctx, canvasW, promptDraws, enemyBaseBarRect = null) {
+    if (!promptDraws || promptDraws.length === 0) return;
+    const placed = enemyBaseBarRect ? [enemyBaseBarRect] : [];
+    // Lay out highest-priority targets first so locked/boss prompts stay closest to their units
+    const order = [...promptDraws].sort((a, b) => b.priority - a.priority || b.x - a.x);
+    const minTop = 38;
+    const maxBottom = Math.max(120, this.groundY - 4);
+
+    const overlaps = (rA, rB) =>
+      rA.left < rB.right && rA.right > rB.left && rA.top < rB.bottom && rA.bottom > rB.top;
+
+    for (const pd of order) {
+      const m = this.measureTargetPromptBadge(ctx, canvasW, pd);
+      if (!m) {
+        pd._layout = null;
+        continue;
+      }
+      const makeRect = (ty) => ({
+        left: m.cx - m.boxW / 2 - 4,
+        right: m.cx + m.boxW / 2 + 4,
+        top: ty - 3,
+        bottom: ty + m.boxH + 7,
+      });
+
+      let chosenY = m.topY;
+      // First pass: nudge upward to keep overlapping enemy cards readable above one another
+      for (let step = 0; step < 5; step++) {
+        const rect = makeRect(chosenY);
+        const blocker = placed.find((r) => overlaps(rect, r));
+        if (!blocker) break;
+        const upY = blocker.top - m.boxH - 10;
+        if (upY >= minTop) {
+          chosenY = upY;
+        } else {
+          break;
+        }
+      }
+
+      // Second pass: if still overlapping near top bar, try nudging downward clear of blocker
+      let rect = makeRect(chosenY);
+      const blockerDown = placed.find((r) => overlaps(rect, r));
+      if (blockerDown) {
+        const downY = blockerDown.bottom + 5;
+        if (downY + m.boxH <= maxBottom) {
+          const downRect = makeRect(downY);
+          if (!placed.some((r) => overlaps(downRect, r))) {
+            chosenY = downY;
+          }
+        }
+      }
+
+      m.topY = Math.max(minTop, Math.min(maxBottom - m.boxH, chosenY));
+      pd._layout = m;
+      placed.push(makeRect(m.topY));
+    }
+  }
+
+  // Razor-clear word & keychip badge floating above battlefield targets!
+  drawTargetPromptBadge(ctx, canvasW, pd) {
+    const p = pd.prompt;
+    if (!p || !p.keys || p.keys.length === 0) return;
+
+    const m = pd._layout || this.measureTargetPromptBadge(ctx, canvasW, pd);
+    if (!m) return;
+
+    const isLocked = pd.isLocked;
+    const isBoss = pd.isBossCharging;
+    const isPossessing = Boolean(pd.isPossessing);
+    const isPossessedMecha = Boolean(pd.isPossessedMecha);
+    const keyCount = p.keys.length;
+    const { cx, topY, boxW, boxH, padY, headerH, hasHeader, headerText, chipW, chipH, chipGap, keysRowW } = m;
     const bx = cx - boxW / 2;
+
+    ctx.save();
 
     // Background plate
     ctx.fillStyle = isBoss

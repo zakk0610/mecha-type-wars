@@ -1,7 +1,7 @@
 // Mecha Continent Stronghold Conquest — Single-Screen 4-Region Fog-of-War Tactical SVG Map UI
-// Features: top 4-region continent route bar, per-region 920x400 single-screen SVG map (large touch nodes),
-// fog-of-war '?' discovery with dual-branch paths, leader mecha flag badges, hidden fog caches,
-// post-battle drifting treasure chests, anti-AFK frontline supplies, and zero-penalty weekly counterattacks.
+// Features: reused stage tactical backdrops (zero new images, zero backdrop-filter),
+// 4 distinct region route topologies, animated SVG nodes/routes/chests, in-place coin bursts,
+// flag-bearer mecha cycling, hidden fog caches, anti-AFK frontline supplies, and weekly clear bonus chest.
 
 import {
   CONQUEST_REGIONS,
@@ -30,12 +30,16 @@ import {
   getConquestBonuses,
   getConquestSupplyInfo,
   claimConquestSupply,
+  getWeeklyAlertClearInfo,
+  claimWeeklyAlertClearBonus,
+  cycleConquestNodeLeader,
   isCacheRevealed,
   isCacheOpened,
   openConquestCache,
   claimRandomChest,
   buildConquestStageConfig,
   getCapturedCount,
+  pickDriftingChestCoords,
 } from '../engine/conquest.js';
 import { getEvolutionStage, getRewardMultiplier } from '../engine/storage.js';
 import { getActiveMechaForm } from '../engine/mechaForms.js';
@@ -44,33 +48,79 @@ import { uiIcon, uiStars } from './icons.js';
 import { showInfoModal } from './infoModal.js';
 
 const REGION_LAND_PATHS = {
-  r1: 'M 62,158 C 110,64 265,42 440,54 C 618,64 785,84 845,168 C 885,224 855,318 742,354 C 585,392 315,386 150,342 C 62,315 28,236 62,158 Z',
-  r2: 'M 54,174 C 95,78 242,48 415,58 C 520,64 590,118 675,92 C 765,68 852,118 866,204 C 878,284 800,352 692,356 C 565,360 475,326 365,356 C 228,386 85,342 54,254 Z',
-  r3: 'M 66,184 C 102,94 218,66 346,62 C 474,58 552,118 656,102 C 762,84 854,132 864,212 C 874,296 786,356 668,360 C 525,364 446,374 308,354 C 170,334 38,268 66,184 Z',
-  r4: 'M 70,152 C 142,60 315,44 480,58 C 668,74 818,104 856,192 C 886,262 824,344 708,362 C 538,388 308,382 152,334 C 52,302 24,218 70,152 Z',
+  // R1 蒼穹平原：西側高地延伸到寬廣雙叉草原，東端收束至平原指揮堡
+  r1: 'M 42,216 C 72,118 205,58 378,56 C 538,54 702,78 824,132 C 878,158 874,244 804,312 C 692,374 440,382 184,358 C 72,344 18,284 42,216 Z',
+  // R2 鋼鐵海灣：北岸碼頭與南岸熔爐交錯的 Z 字港灣大陸
+  r2: 'M 38,94 C 138,44 358,42 468,94 C 522,120 456,192 536,204 C 632,218 672,78 784,68 C 864,62 886,158 844,238 C 796,326 638,368 486,364 C 318,360 176,348 154,282 C 138,234 218,214 156,184 C 86,154 8,128 38,94 Z',
+  // R3 妖月群島：三座弧形主島跳島相連
+  r3: 'M 42,248 C 58,156 168,78 292,72 C 378,68 408,136 376,198 C 344,258 244,344 128,348 C 54,350 28,308 42,248 Z M 332,272 C 354,218 456,210 518,242 C 578,274 568,346 472,360 C 378,374 308,328 332,272 Z M 484,116 C 516,58 634,54 708,96 C 788,142 872,188 854,268 C 836,344 720,352 664,296 C 618,248 594,202 526,188 C 474,178 462,154 484,116 Z',
+  // R4 暗星邊境：火山裂谷夾擊中央雙線匯聚王座
+  r4: 'M 54,186 C 92,98 228,48 422,52 C 616,56 768,76 854,158 C 892,196 890,224 854,260 C 770,342 622,368 458,368 C 254,368 92,324 54,234 Z',
 };
 
 const REGION_DECOR_SVG = {
   r1: `
-    <path d="M 190,118 Q 240,92 292,118" stroke="#4ade80" stroke-width="3" fill="none" opacity="0.35" stroke-linecap="round"/>
-    <path d="M 548,296 Q 604,264 660,296" stroke="#4ade80" stroke-width="3" fill="none" opacity="0.35" stroke-linecap="round"/>
-    <path d="M 118,288 C 260,248 395,212 580,235 C 668,246 735,274 804,264" stroke="#38bdf8" stroke-width="9" fill="none" opacity="0.22" stroke-linecap="round"/>
+    <path d="M 118,326 C 248,266 368,208 552,192 C 668,182 746,248 836,274" stroke="#38bdf8" stroke-width="10" fill="none" opacity="0.24" stroke-linecap="round"/>
+    <path d="M 244,176 Q 290,144 338,176" stroke="#86efac" stroke-width="3" fill="none" opacity="0.45" stroke-linecap="round"/>
+    <path d="M 558,298 Q 612,262 666,298" stroke="#86efac" stroke-width="3" fill="none" opacity="0.42" stroke-linecap="round"/>
+    <circle cx="176" cy="144" r="24" fill="none" stroke="#4ade80" stroke-width="2" stroke-dasharray="5 7" opacity="0.32"/>
   `,
   r2: `
-    <path d="M 480,76 C 535,148 525,244 468,334" stroke="#0284c7" stroke-width="18" fill="none" opacity="0.25" stroke-linecap="round"/>
-    <path d="M 176,120 L 222,120 M 628,128 L 690,128" stroke="#7dd3fc" stroke-width="3" opacity="0.35" stroke-linecap="round"/>
+    <path d="M 218,172 L 456,172 M 412,228 L 656,228" stroke="#7dd3fc" stroke-width="2.5" stroke-dasharray="8 8" opacity="0.36" stroke-linecap="round"/>
+    <path d="M 416,54 C 466,138 418,228 452,346" stroke="#0284c7" stroke-width="20" fill="none" opacity="0.24" stroke-linecap="round"/>
+    <rect x="614" y="256" width="52" height="14" rx="4" fill="none" stroke="#38bdf8" stroke-width="2" opacity="0.35"/>
   `,
   r3: `
-    <circle cx="722" cy="96" r="34" fill="#f97316" opacity="0.16"/>
-    <path d="M 218,320 L 252,320 M 224,320 L 224,344 M 246,320 L 246,344" stroke="#fb923c" stroke-width="3" opacity="0.4" stroke-linecap="round"/>
-    <path d="M 612,136 Q 664,110 718,136" stroke="#fdba74" stroke-width="3" fill="none" opacity="0.3" stroke-linecap="round"/>
+    <circle cx="728" cy="88" r="38" fill="#fb923c" opacity="0.2"/>
+    <path d="M 190,322 L 228,322 M 198,322 L 198,346 M 220,322 L 220,346" stroke="#fdba74" stroke-width="3" opacity="0.45" stroke-linecap="round"/>
+    <path d="M 318,200 Q 372,186 410,224" stroke="#f97316" stroke-width="2.5" fill="none" stroke-dasharray="4 7" opacity="0.42"/>
+    <path d="M 594,254 Q 652,208 696,262" stroke="#fdba74" stroke-width="2.5" fill="none" opacity="0.36"/>
   `,
   r4: `
-    <polygon points="278,104 294,76 310,104" fill="#e879f9" opacity="0.24"/>
-    <polygon points="642,328 662,292 682,328" fill="#f43f5e" opacity="0.24"/>
-    <path d="M 225,244 L 315,212 L 420,248 L 542,196 L 672,240" stroke="#c026d3" stroke-width="3" fill="none" opacity="0.28" stroke-dasharray="6 8"/>
+    <polygon points="274,116 294,76 314,116" fill="#e879f9" opacity="0.28"/>
+    <polygon points="628,334 652,290 676,334" fill="#f43f5e" opacity="0.28"/>
+    <path d="M 222,208 L 318,174 L 418,218 L 548,172 L 664,218" stroke="#f43f5e" stroke-width="3.5" fill="none" opacity="0.36" stroke-dasharray="7 7"/>
+    <circle cx="765" cy="202" r="58" fill="none" stroke="#e879f9" stroke-width="2" stroke-dasharray="6 9" opacity="0.36"/>
   `,
 };
+
+/**
+ * Pure transform/opacity coin-pop burst anchored directly over a clicked chest or supply button.
+ * Zero blocking modal dialogs — players stay immersed on the map.
+ */
+function spawnInPlaceCoinBurst(anchorEl, { gold, label = '', accent = '#facc15' } = {}) {
+  if (typeof document === 'undefined' || !anchorEl?.getBoundingClientRect) return;
+  const rect = anchorEl.getBoundingClientRect();
+  const cx = Math.round(rect.left + rect.width * 0.5);
+  const cy = Math.round(rect.top + rect.height * 0.5);
+  const wrap = document.createElement('div');
+  wrap.className = 'cq-coin-burst';
+  wrap.style.left = `${cx}px`;
+  wrap.style.top = `${cy}px`;
+  wrap.style.setProperty('--burst-accent', accent);
+
+  const sparks = [0, 45, 90, 135, 180, 225, 270, 315]
+    .map((deg, i) => {
+      const rad = (deg * Math.PI) / 180;
+      const dist = i % 2 === 0 ? 44 : 30;
+      const tx = Math.round(Math.cos(rad) * dist);
+      const ty = Math.round(Math.sin(rad) * dist);
+      return `<span class="cq-spark" style="--tx:${tx}px;--ty:${ty}px;"></span>`;
+    })
+    .join('');
+
+  wrap.innerHTML = `
+    ${sparks}
+    <div class="cq-coin-pop">
+      <span class="cq-coin-amount">+${gold} ${uiIcon('gold', { size: 17 })}</span>
+      ${label ? `<span class="cq-coin-label">${label}</span>` : ''}
+    </div>
+  `;
+  document.body.appendChild(wrap);
+  window.setTimeout(() => {
+    wrap.remove();
+  }, 1050);
+}
 
 function getRegionBadgeCounts(save, regionId) {
   const nodes = getRegionNodes(regionId);
@@ -127,12 +177,12 @@ function openConquestHelpModal(save) {
       },
       {
         label: '🎁 前線補給',
-        text: '佔領據點後，每天打字熱身就能領取一次前線金幣補給；佔領越多補給越豐富。',
+        text: '每天準確打字累積鍵數或打贏一場，就能領取前線金幣補給；佔領越多領地補給越豐富。',
         state: 'active',
       },
       {
         label: '🚨 每週反攻警報',
-        text: '敵軍每週會隨機偷襲我方領地，擊退就能拿額外金幣並恢復強化；城上主旗永遠穩穩插著不會丟！',
+        text: '敵軍每週會隨機偷襲舊領地，擊退就能拿額外金幣；全數擊退還能再領每週守衛箱！',
         state: 'neutral',
       },
       {
@@ -258,6 +308,7 @@ export function renderConquestView(container, opts) {
     activeRegionId,
     selectedNodeId,
     fogHintMsg,
+    recentAnim = null,
     sound,
     onSelectRegion,
     onSelectNode,
@@ -270,20 +321,27 @@ export function renderConquestView(container, opts) {
     ? getConquestRegion(activeRegionId)
     : CONQUEST_REGIONS[0];
   const nodes = getRegionNodes(region.id);
+  const regionCaches = getRegionCaches(region.id);
   const resolvedSelectedId = pickDefaultSelectedNode(save, region.id, selectedNodeId);
   const selectedNode = getConquestNode(resolvedSelectedId) || nodes[0];
   const selectedState = selectedNode ? getNodeState(save, selectedNode) : 'fog';
 
   const supply = getConquestSupplyInfo(save, todayStr);
+  const weeklyClear = getWeeklyAlertClearInfo(save, todayStr);
   const activeAlerts = getActiveAlerts(save);
   const totalCaptured = getCapturedCount(save);
   const multInfo = getRewardMultiplier(save);
   const regionCleared = isRegionCleared(save, region);
+  const mapBgUrl = getStageBgUrl(region.mapBgTheme || region.theme);
+
+  const revealedNodeSet = new Set(recentAnim?.revealedNodeIds || []);
+  const revealedCacheSet = new Set(recentAnim?.revealedCacheIds || []);
 
   // Build SVG route edges between prerequisites and nodes within this region
   const routeLinesHtml = [];
   for (const node of nodes) {
     const targetState = getNodeState(save, node);
+    const justRevealed = revealedNodeSet.has(node.id);
     for (const reqId of node.requires || []) {
       const src = getConquestNode(reqId);
       if (!src || src.regionId !== region.id) continue;
@@ -291,32 +349,36 @@ export function renderConquestView(container, opts) {
       const isLit = srcCaptured && targetState !== 'fog';
       const isCompleted = srcCaptured && isNodeCaptured(save, node.id);
       const mx = (src.x + node.x) * 0.5;
-      const my = (src.y + node.y) * 0.5 + (src.y === node.y ? 0 : (node.y < src.y ? -22 : 22));
-      const stroke = isCompleted ? '#facc15' : isLit ? '#38bdf8' : '#475569';
+      const my = (src.y + node.y) * 0.5 + (src.y === node.y ? 0 : (node.y < src.y ? -24 : 24));
+      const stroke = isCompleted ? '#facc15' : isLit ? '#38bdf8' : '#64748b';
       const dash = isCompleted ? '' : isLit ? 'stroke-dasharray="10 7"' : 'stroke-dasharray="5 9"';
       const width = isCompleted ? 6 : isLit ? 5 : 3.5;
-      const opacity = isLit ? 0.92 : 0.45;
+      const opacity = isLit ? 0.96 : 0.45;
+      const routeCls = `${isLit && !isCompleted ? 'cq-route-lit' : ''} ${justRevealed ? 'cq-route-just-lit' : ''}`.trim();
       routeLinesHtml.push(
-        `<path d="M ${src.x},${src.y} Q ${mx},${my} ${node.x},${node.y}" fill="none" stroke="#0f172a" stroke-width="${width + 4}" stroke-linecap="round" opacity="${opacity * 0.65}" ${dash}/>`,
-        `<path d="M ${src.x},${src.y} Q ${mx},${my} ${node.x},${node.y}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" opacity="${opacity}" ${dash}/>`
+        `<path d="M ${src.x},${src.y} Q ${mx},${my} ${node.x},${node.y}" fill="none" stroke="#0f172a" stroke-width="${width + 4.5}" stroke-linecap="round" opacity="${opacity * 0.78}" ${dash}/>`,
+        `<path class="${routeCls}" d="M ${src.x},${src.y} Q ${mx},${my} ${node.x},${node.y}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" opacity="${opacity}" ${dash}/>`
       );
     }
   }
 
-  // Right-edge sea/sky portal to next region
+  // Right-edge sea/sky portal aligned cleanly with this region's boss node
   const nextRegion = region.nextRegionId ? getConquestRegion(region.nextRegionId) : null;
   const bossNode = getConquestNode(region.bossNodeId);
   const nextUnlocked = Boolean(nextRegion && isNodeCaptured(save, region.bossNodeId));
+  const portalPos = nextRegion && bossNode
+    ? { x: 866, y: Math.max(96, Math.min(286, bossNode.y)) }
+    : null;
   let nextPortalSvg = '';
-  if (nextRegion && bossNode) {
-    const px = 868;
-    const py = 205;
+  if (nextRegion && bossNode && portalPos) {
+    const px = portalPos.x;
+    const py = portalPos.y;
     nextPortalSvg = `
-      <line x1="${bossNode.x + 36}" y1="${bossNode.y}" x2="${px - 28}" y2="${py}" stroke="${nextUnlocked ? '#facc15' : '#475569'}" stroke-width="${nextUnlocked ? 5 : 3}" stroke-dasharray="${nextUnlocked ? '10 6' : '4 8'}" opacity="${nextUnlocked ? 0.95 : 0.45}"/>
+      <line class="${nextUnlocked ? 'cq-route-lit' : ''}" x1="${bossNode.x + 38}" y1="${bossNode.y}" x2="${px - 28}" y2="${py}" stroke="${nextUnlocked ? '#facc15' : '#64748b'}" stroke-width="${nextUnlocked ? 5 : 3}" stroke-dasharray="${nextUnlocked ? '10 6' : '4 8'}" opacity="${nextUnlocked ? 0.96 : 0.5}"/>
       <g class="cq-portal ${nextUnlocked ? 'is-open' : 'is-locked'}" data-cq-jump-region="${nextRegion.id}" ${nextUnlocked ? 'tabindex="0" role="button"' : 'aria-disabled="true"'}>
-        <circle cx="${px}" cy="${py}" r="28" fill="${nextUnlocked ? '#0f172a' : '#1e293b'}" stroke="${nextUnlocked ? '#facc15' : '#475569'}" stroke-width="3.5"/>
-        <text x="${px}" y="${py + 6}" text-anchor="middle" font-size="22" font-weight="900" fill="${nextUnlocked ? '#fde047' : '#64748b'}">${nextUnlocked ? '➔' : '?'}</text>
-        <text x="${px}" y="${py + 44}" text-anchor="middle" font-size="13" font-weight="900" fill="${nextUnlocked ? '#fef08a' : '#94a3b8'}">${nextUnlocked ? nextRegion.name : '未知區域'}</text>
+        <circle cx="${px}" cy="${py}" r="27" fill="${nextUnlocked ? '#0f172a' : '#1e293b'}" stroke="${nextUnlocked ? '#facc15' : '#64748b'}" stroke-width="3.5"/>
+        <text x="${px}" y="${py + 6}" text-anchor="middle" font-size="22" font-weight="900" fill="${nextUnlocked ? '#fde047' : '#94a3b8'}">${nextUnlocked ? '➔' : '?'}</text>
+        <text x="${px}" y="${py + 44}" text-anchor="middle" font-size="13" font-weight="900" fill="${nextUnlocked ? '#fef08a' : '#cbd5e1'}">${nextUnlocked ? nextRegion.name : '未知區域'}</text>
       </g>
     `;
   }
@@ -328,14 +390,16 @@ export function renderConquestView(container, opts) {
     const isSelected = node.id === selectedNode?.id && state !== 'fog';
     const entry = save?.conquest?.captured?.[node.id] || null;
     const radius = node.isRegionBoss ? 40 : 35;
+    const justCapturedCls = recentAnim?.capturedNodeId === node.id ? 'cq-just-captured' : '';
+    const justRevealedCls = revealedNodeSet.has(node.id) ? 'cq-just-revealed' : '';
 
     if (state === 'fog') {
       return `
         <g class="cq-node cq-node-fog" data-cq-fog="${node.id}" aria-disabled="true">
-          <circle cx="${node.x}" cy="${node.y}" r="${radius - 4}" fill="#0f172a" fill-opacity="0.82" stroke="#475569" stroke-width="3" stroke-dasharray="6 5"/>
-          <text x="${node.x}" y="${node.y + 10}" text-anchor="middle" font-size="28" font-weight="900" fill="#94a3b8">?</text>
-          <rect x="${node.x - 42}" y="${node.y + radius + 4}" width="84" height="22" rx="11" fill="#0f172a" fill-opacity="0.72" stroke="#334155" stroke-width="1.5"/>
-          <text x="${node.x}" y="${node.y + radius + 19}" text-anchor="middle" font-size="12" font-weight="800" fill="#94a3b8">未探索</text>
+          <circle cx="${node.x}" cy="${node.y}" r="${radius - 4}" fill="#0f172a" fill-opacity="0.86" stroke="#64748b" stroke-width="3" stroke-dasharray="6 5"/>
+          <text x="${node.x}" y="${node.y + 10}" text-anchor="middle" font-size="28" font-weight="900" fill="#cbd5e1">?</text>
+          <rect x="${node.x - 42}" y="${node.y + radius + 4}" width="84" height="22" rx="11" fill="#0f172a" fill-opacity="0.82" stroke="#475569" stroke-width="1.5"/>
+          <text x="${node.x}" y="${node.y + radius + 19}" text-anchor="middle" font-size="12" font-weight="800" fill="#cbd5e1">未探索</text>
         </g>
       `;
     }
@@ -390,7 +454,7 @@ export function renderConquestView(container, opts) {
     const labelWidth = Math.max(92, node.name.length * 16 + 22);
 
     return `
-      <g class="cq-node cq-node-${state} ${isSelected ? 'is-selected' : ''}" data-cq-node="${node.id}" tabindex="0" role="button" aria-label="${node.name}">
+      <g class="cq-node cq-node-${state} ${isSelected ? 'is-selected' : ''} ${justCapturedCls} ${justRevealedCls}" data-cq-node="${node.id}" tabindex="0" role="button" aria-label="${node.name}">
         ${isSelected ? `<circle class="cq-select-ring" cx="${node.x}" cy="${node.y}" r="${radius + 9}" fill="none" stroke="#fef08a" stroke-width="3.5"/>` : ''}
         ${state === 'alert' ? `<circle class="cq-alert-pulse" cx="${node.x}" cy="${node.y}" r="${radius + 6}" fill="none" stroke="#fb923c" stroke-width="3"/>` : ''}
         <circle cx="${node.x}" cy="${node.y}" r="${radius}" fill="${fillBg}" stroke="#0f172a" stroke-width="6"/>
@@ -398,17 +462,17 @@ export function renderConquestView(container, opts) {
         ${spriteSvg}
         ${starsDots}
         ${flagTag}
-        <rect x="${node.x - labelWidth / 2}" y="${node.y + radius + 5}" width="${labelWidth}" height="24" rx="12" fill="#0f172a" fill-opacity="0.92" stroke="${isSelected ? '#fef08a' : ringColor}" stroke-width="2"/>
+        <rect x="${node.x - labelWidth / 2}" y="${node.y + radius + 5}" width="${labelWidth}" height="24" rx="12" fill="#0f172a" fill-opacity="0.94" stroke="${isSelected ? '#fef08a' : ringColor}" stroke-width="2"/>
         <text x="${node.x}" y="${node.y + radius + 21}" text-anchor="middle" font-size="13.5" font-weight="900" fill="#f8fafc">${node.name}</text>
       </g>
     `;
   }).join('');
 
   // Revealed hidden caches in this region
-  const cachesSvgHtml = getRegionCaches(region.id)
+  const cachesSvgHtml = regionCaches
     .filter((c) => isCacheRevealed(save, c) && !isCacheOpened(save, c.id))
     .map((c) => `
-      <g class="cq-chest" data-cq-cache="${c.id}" tabindex="0" role="button" aria-label="${c.name}">
+      <g class="cq-chest cq-chest-drift ${revealedCacheSet.has(c.id) ? 'cq-just-revealed' : ''}" data-cq-cache="${c.id}" tabindex="0" role="button" aria-label="${c.name}">
         <circle cx="${c.x}" cy="${c.y}" r="24" fill="#422006" stroke="#facc15" stroke-width="3"/>
         <text x="${c.x}" y="${c.y + 8}" text-anchor="middle" font-size="22">🎁</text>
         <rect x="${c.x - 42}" y="${c.y + 26}" width="84" height="20" rx="10" fill="#0f172a" stroke="#facc15" stroke-width="1.6"/>
@@ -416,16 +480,13 @@ export function renderConquestView(container, opts) {
       </g>
     `).join('');
 
-  // Drifting random treasure chest on captured territory (offset clear of node stars, flags & labels)
+  // Drifting random treasure chest on captured territory (clearance-scored away from routes, stars & labels)
   let randomChestSvg = '';
   const rc = save?.conquest?.randomChest;
   if (rc && rc.regionId === region.id) {
     const anchor = getConquestNode(rc.nodeId);
     if (anchor) {
-      const dx = anchor.x > 640 ? -96 : 92;
-      const dy = anchor.y > 220 ? -66 : 66;
-      const rx = Math.min(858, Math.max(62, anchor.x + dx));
-      const ry = Math.min(330, Math.max(54, anchor.y + dy));
+      const { x: rx, y: ry } = pickDriftingChestCoords(nodes, regionCaches, anchor, portalPos);
       randomChestSvg = `
         <g class="cq-chest cq-chest-drift" data-cq-random-chest="1" tabindex="0" role="button" aria-label="漂流寶箱">
           <circle cx="${rx}" cy="${ry}" r="24" fill="#172554" stroke="#38bdf8" stroke-width="3"/>
@@ -456,6 +517,23 @@ export function renderConquestView(container, opts) {
     const btnIcon = alert ? 'shield' : capturedEntry ? 'swords' : 'rocket';
     const btnCls = alert ? 'btn-demon' : 'btn-primary';
 
+    let leaderSwitchHtml = '';
+    if (capturedEntry) {
+      const lv = save.unitLevels?.[capturedEntry.leader] || 1;
+      const evo = getEvolutionStage(lv);
+      const form = getActiveMechaForm(capturedEntry.leader, save.unitForms, lv);
+      const leaderUrl = getMechaSpriteUrl(capturedEntry.leader, evo, form);
+      const canCycle = new Set([...(save.deck || []), ...(save.unlockedUnits || [])]).size > 1;
+      if (canCycle) {
+        leaderSwitchHtml = `
+          <button type="button" class="cq-leader-btn ui-inline" id="btn-cq-cycle-leader" title="切換這個據點展示的旗手機甲">
+            ${leaderUrl ? `<img class="cq-leader-thumb" src="${leaderUrl}" alt="" />` : uiIcon('flag', { size: 13 })}
+            <span>換旗手</span>
+          </button>
+        `;
+      }
+    }
+
     detailHtml = `
       <div class="conquest-detail-card ${alert ? 'is-alert' : capturedEntry ? 'is-captured' : ''}">
         <div class="conquest-detail-bg" style="background-image:url('${bgUrl}')"></div>
@@ -468,6 +546,7 @@ export function renderConquestView(container, opts) {
                 : `<span class="conquest-state-pill">⚔️ 未佔領</span>`
               }
               ${alert ? `<span class="conquest-alert-pill">🚨 敵軍偷襲</span>` : ''}
+              ${leaderSwitchHtml}
               <button type="button" class="help-btn help-btn-sm" id="btn-cq-node-info" aria-label="${selectedNode.name}說明">?</button>
             </div>
             <div class="conquest-detail-tags">
@@ -494,7 +573,7 @@ export function renderConquestView(container, opts) {
     `;
   }
 
-  // Supply button HTML
+  // Supply chip / button HTML
   let supplyHtml = '';
   if (supply.canClaim) {
     supplyHtml = `<button type="button" class="btn-gold btn-sm ui-inline conquest-supply-ready" id="btn-cq-supply">${uiIcon('gift', { size: 15 })}<span>領前線補給 +${supply.gold}</span></button>`;
@@ -503,7 +582,15 @@ export function renderConquestView(container, opts) {
   } else if (supply.totalNodes === 0) {
     supplyHtml = `<span class="conquest-chip ui-inline">${uiIcon('gift', { size: 14 })}<span>佔領據點開啟補給</span></span>`;
   } else {
-    supplyHtml = `<span class="conquest-chip ui-inline" title="今天打字累積按鍵或打贏一場就能領前線補給">${uiIcon('gift', { size: 14 })}<span>前線補給 ${Math.min(supply.todayHits, supply.targetHits)}/${supply.targetHits} 鍵</span></span>`;
+    supplyHtml = `<button type="button" class="conquest-chip conquest-chip-btn ui-inline" id="btn-cq-supply-info" title="今天準確打字累積鍵數或打贏一場就能領前線補給">${uiIcon('gift', { size: 14 })}<span>前線補給 ${Math.min(supply.todayHits, supply.targetHits)}/${supply.targetHits} 鍵</span></button>`;
+  }
+
+  // Weekly counterattack full-clear bonus chest
+  let weeklyClearHtml = '';
+  if (weeklyClear.canClaim) {
+    weeklyClearHtml = `<button type="button" class="btn-gold btn-sm ui-inline conquest-supply-ready" id="btn-cq-weekly-clear">${uiIcon('trophy', { size: 15 })}<span>領每週守衛箱 +${weeklyClear.gold}</span></button>`;
+  } else if (weeklyClear.allCleared && weeklyClear.claimedThisWeek) {
+    weeklyClearHtml = `<span class="conquest-chip is-done ui-inline">${uiIcon('check', { size: 14 })}<span>本週守衛箱已領</span></span>`;
   }
 
   container.innerHTML = `
@@ -537,6 +624,7 @@ export function renderConquestView(container, opts) {
       <div class="conquest-status-strip">
         <span class="conquest-chip is-flag ui-inline">${uiIcon('flag', { size: 15 })}<span>佔領 ${totalCaptured}/${CONQUEST_STRONGHOLDS.length}</span></span>
         ${supplyHtml}
+        ${weeklyClearHtml}
         ${activeAlerts.length > 0
           ? `<button type="button" class="conquest-alert-jump ui-inline" id="btn-cq-jump-alert">${uiIcon('warn', { size: 14 })}<span>反攻警報 ×${activeAlerts.length}</span></button>`
           : ''
@@ -548,16 +636,20 @@ export function renderConquestView(container, opts) {
         <button type="button" class="help-btn help-btn-sm" id="btn-conquest-help" title="機甲大陸說明" aria-label="機甲大陸說明">?</button>
       </div>
 
-      ${fogHintMsg ? `<div class="conquest-fog-hint ui-inline ui-inline-center">${uiIcon('sparkle', { size: 14 })}<span>${fogHintMsg}</span></div>` : ''}
-
       <div class="conquest-map-wrap" style="--map-water:${region.waterTint};--map-accent:${region.color};">
+        <div class="conquest-map-bg" style="background-image:url('${mapBgUrl}')" aria-hidden="true"></div>
+        <div class="conquest-map-tint" aria-hidden="true"></div>
+        ${fogHintMsg ? `<div class="conquest-fog-hint ui-inline ui-inline-center" role="status">${uiIcon('sparkle', { size: 14 })}<span>${fogHintMsg}</span></div>` : ''}
         <svg class="conquest-map-svg" viewBox="0 0 920 400" role="img" aria-label="${region.name}據點地圖">
           <defs>
             ${clipDefs.join('')}
+            <pattern id="cq-tactical-grid" width="46" height="46" patternUnits="userSpaceOnUse">
+              <path d="M 46 0 L 0 0 0 46" fill="none" stroke="#94a3b8" stroke-width="0.7" opacity="0.16"/>
+            </pattern>
           </defs>
-          <rect x="0" y="0" width="920" height="400" rx="18" fill="${region.waterTint}"/>
-          <path d="${REGION_LAND_PATHS[region.id] || REGION_LAND_PATHS.r1}" fill="${region.landFill}" stroke="#0f172a" stroke-width="8" stroke-linejoin="round"/>
-          <path d="${REGION_LAND_PATHS[region.id] || REGION_LAND_PATHS.r1}" fill="${region.landFill}" stroke="${region.landStroke}" stroke-width="3" stroke-linejoin="round" opacity="0.88"/>
+          <rect x="0" y="0" width="920" height="400" fill="url(#cq-tactical-grid)"/>
+          <path d="${REGION_LAND_PATHS[region.id] || REGION_LAND_PATHS.r1}" fill="${region.landFill}" fill-opacity="0.38" stroke="#0f172a" stroke-width="8" stroke-linejoin="round"/>
+          <path d="${REGION_LAND_PATHS[region.id] || REGION_LAND_PATHS.r1}" fill="none" stroke="${region.landStroke}" stroke-width="2.8" stroke-linejoin="round" opacity="0.72"/>
           ${REGION_DECOR_SVG[region.id] || ''}
           ${routeLinesHtml.join('')}
           ${nextPortalSvg}
@@ -595,7 +687,7 @@ export function renderConquestView(container, opts) {
     };
   });
 
-  // Bind fog nodes
+  // Bind fog nodes (floating overlay hint, zero map layout jump)
   container.querySelectorAll('[data-cq-fog]').forEach((el) => {
     el.onclick = () => {
       sound.keyMiss();
@@ -619,52 +711,83 @@ export function renderConquestView(container, opts) {
     };
   });
 
-  // Bind hidden fog caches
+  // Bind hidden fog caches (in-place coin burst, zero blocking modal)
   container.querySelectorAll('[data-cq-cache]').forEach((el) => {
-    el.onclick = () => {
+    const open = () => {
       const opened = openConquestCache(save, el.dataset.cqCache);
       if (!opened) return;
       sound.summon(true);
+      spawnInPlaceCoinBurst(el, { gold: opened.gold, label: opened.name, accent: '#facc15' });
       onSaveChanged();
-      showInfoModal({
-        title: `🎁 發現${opened.name}！`,
-        badge: `💰 +${opened.gold}`,
-        accent: '#facc15',
-        summary: '在迷霧角落挖出隱藏寶箱，裝滿閃亮金幣！',
-      });
+    };
+    el.onclick = open;
+    el.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        open();
+      }
     };
   });
 
-  // Bind drifting random chest
+  // Bind drifting random chest (in-place coin burst, zero blocking modal)
   container.querySelectorAll('[data-cq-random-chest]').forEach((el) => {
-    el.onclick = () => {
+    const open = () => {
       const reward = claimRandomChest(save, todayStr);
       if (!reward) return;
       sound.summon(true);
+      spawnInPlaceCoinBurst(el, { gold: reward.gold, label: '漂流寶箱', accent: '#38bdf8' });
       onSaveChanged();
-      showInfoModal({
-        title: '✨ 撿到漂流寶箱！',
-        badge: `💰 +${reward.gold}`,
-        accent: '#38bdf8',
-        summary: '巡邏機甲在領地旁撈到一顆閃亮寶箱！',
-      });
+    };
+    el.onclick = open;
+    el.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        open();
+      }
     };
   });
 
-  // Bind supply chest
+  // Bind supply chest (in-place coin burst, zero blocking modal)
   const supplyBtn = document.getElementById('btn-cq-supply');
   if (supplyBtn) {
     supplyBtn.onclick = () => {
       const claimed = claimConquestSupply(save, todayStr);
       if (!claimed) return;
       sound.summon(true);
+      spawnInPlaceCoinBurst(supplyBtn, { gold: claimed.gold, label: '前線補給', accent: '#facc15' });
       onSaveChanged();
-      showInfoModal({
-        title: '🎁 收到前線補給！',
-        badge: `💰 +${claimed.gold}`,
-        accent: '#facc15',
-        summary: '前線領地送來今天的戰備金幣！',
-      });
+    };
+  }
+
+  // Bind supply info chip for clarity
+  const supplyInfoBtn = document.getElementById('btn-cq-supply-info');
+  if (supplyInfoBtn) {
+    supplyInfoBtn.onclick = () => {
+      sound.keyHit(2);
+      onFogHint(`準確打字累積 ${supply.targetHits} 鍵（或打贏一場）即可領取前線補給！`);
+    };
+  }
+
+  // Bind weekly counterattack full-clear bonus chest
+  const weeklyClearBtn = document.getElementById('btn-cq-weekly-clear');
+  if (weeklyClearBtn) {
+    weeklyClearBtn.onclick = () => {
+      const claimed = claimWeeklyAlertClearBonus(save, todayStr);
+      if (!claimed) return;
+      sound.summon(true);
+      spawnInPlaceCoinBurst(weeklyClearBtn, { gold: claimed.gold, label: '每週守衛箱', accent: '#facc15' });
+      onSaveChanged();
+    };
+  }
+
+  // Bind flag-bearer mecha cycle button
+  const cycleLeaderBtn = document.getElementById('btn-cq-cycle-leader');
+  if (cycleLeaderBtn && selectedNode) {
+    cycleLeaderBtn.onclick = () => {
+      const next = cycleConquestNodeLeader(save, selectedNode.id);
+      if (!next) return;
+      sound.keyHit(4);
+      onSaveChanged();
     };
   }
 

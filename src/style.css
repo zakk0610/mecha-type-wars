@@ -1038,23 +1038,23 @@ textarea {
 
 .b-card.capped {
   border-color: #facc15;
-  background: #fefce8;
+  background: linear-gradient(180deg, #3b2f10 0%, #1d1a0d 100%);
 }
 
 .b-card.cooling {
-  border-color: #64748b;
-  background: #e2e8f0;
+  border-color: #475569;
+  background: linear-gradient(180deg, #131f38 0%, #0a1224 100%);
 }
 
 .b-card-compact.selected {
-  border-color: #2563eb;
-  background: #eff6ff;
+  border-color: #38bdf8;
+  background: linear-gradient(180deg, #1b3158 0%, #0f1d38 100%);
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.72), 0 6px 14px rgba(37, 99, 235, 0.28);
   transform: translateY(-2px);
 }
 
 .b-card-compact.cooling.selected {
-  background: #dbeafe;
+  background: linear-gradient(180deg, #172a4a 0%, #0c172c 100%);
   border-color: #38bdf8;
 }
 
@@ -1090,7 +1090,14 @@ textarea {
   transition: transform 0.12s linear;
 }
 
+.b-card-thumb {
+  position: relative;
+  z-index: 1;
+}
+
 .b-card-info {
+  position: relative;
+  z-index: 4;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1744,10 +1751,10 @@ textarea.save-box {
   height: 100%;
   transform-origin: bottom;
   will-change: transform;
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.42) 0%, rgba(15, 23, 42, 0.68) 100%);
-  border-top: 3px solid rgba(56, 189, 248, 0.85);
+  background: linear-gradient(180deg, rgba(2, 6, 23, 0.56) 0%, rgba(15, 23, 42, 0.86) 100%);
+  border-top: 3px solid rgba(56, 189, 248, 0.92);
   pointer-events: none;
-  z-index: 4;
+  z-index: 2;
   transition: transform 0.12s linear;
 }
 
@@ -3134,7 +3141,12 @@ body {
 
 .b-card .b-card-name {
   color: #f8fafc;
-  text-shadow: 0 1px 2px rgba(2, 6, 23, 0.85);
+  text-shadow: 0 1px 2px #020617, 0 0 6px rgba(2, 6, 23, 0.95);
+}
+
+.b-card.cooling .b-card-name {
+  color: #f8fafc;
+  text-shadow: 0 1px 3px #020617, 0 0 8px rgba(2, 6, 23, 0.98);
 }
 
 .b-card .b-card-cost {
@@ -4559,17 +4571,49 @@ body:not(.in-battle) textarea {
   background: #7c2d12;
 }
 
-.conquest-fog-hint {
-  padding: 6px 12px;
+.conquest-chip-btn {
+  cursor: var(--cursor-mecha-pointer);
+  font-family: inherit;
+}
+
+.conquest-chip-btn:hover {
+  border-color: #38bdf8;
+  color: #f8fafc;
+}
+
+.conquest-supply-tip {
+  padding: 5px 10px;
+  margin-bottom: 8px;
   border-radius: 10px;
-  background: #172554;
+  background: rgba(15, 23, 42, 0.85);
   border: 1.5px solid #38bdf8;
   color: #bae6fd;
   font-size: 13px;
   font-weight: 800;
 }
 
+.conquest-fog-hint {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  max-width: calc(100% - 28px);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 2px solid #38bdf8;
+  color: #e0f2fe;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.55);
+  animation: cqHintPop 0.2s ease-out;
+}
+
 .conquest-map-wrap {
+  position: relative;
   width: 100%;
   border-radius: 18px;
   overflow: hidden;
@@ -4578,7 +4622,25 @@ body:not(.in-battle) textarea {
   box-shadow: 0 5px 0 #050a14;
 }
 
+.conquest-map-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.58;
+  pointer-events: none;
+}
+
+.conquest-map-tint {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(6, 12, 26, 0.62) 0%, rgba(7, 15, 32, 0.44) 48%, rgba(4, 9, 20, 0.72) 100%);
+  pointer-events: none;
+}
+
 .conquest-map-svg {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: auto;
@@ -4605,6 +4667,233 @@ body:not(.in-battle) textarea {
 
 .cq-node:hover:not(.cq-node-fog) circle:nth-of-type(2) {
   stroke: #ffffff;
+}
+
+/* SVG Map Motion (GPU-friendly transform/opacity & dash flow, zero blur) */
+.cq-select-ring,
+.cq-alert-pulse,
+.cq-chest-drift,
+.cq-just-captured,
+.cq-just-revealed {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.cq-select-ring {
+  animation: cqSelectPulse 1.8s ease-in-out infinite;
+}
+
+.cq-alert-pulse {
+  animation: cqAlertPulse 1.35s ease-out infinite;
+}
+
+.cq-chest-drift {
+  animation: cqChestDrift 2.6s ease-in-out infinite;
+}
+
+.cq-route-lit {
+  animation: cqRouteFlow 1.9s linear infinite;
+}
+
+.cq-just-captured {
+  animation: cqFlagPop 0.75s cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+
+.cq-just-revealed {
+  animation: cqFogReveal 0.8s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.cq-route-just-lit {
+  animation: cqRouteGlow 0.8s ease-out both, cqRouteFlow 1.9s linear infinite;
+}
+
+@keyframes cqSelectPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.09);
+    opacity: 0.48;
+  }
+}
+
+@keyframes cqAlertPulse {
+  0% {
+    transform: scale(0.98);
+    opacity: 0.95;
+  }
+  75%, 100% {
+    transform: scale(1.3);
+    opacity: 0;
+  }
+}
+
+@keyframes cqChestDrift {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes cqRouteFlow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -34;
+  }
+}
+
+@keyframes cqFlagPop {
+  0% {
+    transform: scale(0.84);
+  }
+  45% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes cqFogReveal {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes cqRouteGlow {
+  0% {
+    opacity: 0.15;
+  }
+  100% {
+    opacity: 0.96;
+  }
+}
+
+@keyframes cqHintPop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* In-place chest & supply coin burst (zero blocking modals) */
+.cq-coin-burst {
+  position: fixed;
+  z-index: 220;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.cq-coin-pop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(9, 15, 30, 0.95);
+  border: 2.5px solid var(--burst-accent, #facc15);
+  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.65);
+  animation: cqCoinFloat 1s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+}
+
+.cq-coin-amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 18px;
+  font-weight: 900;
+  color: #fde047;
+  white-space: nowrap;
+}
+
+.cq-coin-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
+.cq-spark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--burst-accent, #facc15);
+  transform: translate(-50%, -50%);
+  animation: cqSparkBurst 0.65s ease-out forwards;
+}
+
+@keyframes cqCoinFloat {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.72);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-54px) scale(0.96);
+  }
+}
+
+@keyframes cqSparkBurst {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(0.25) rotate(120deg);
+  }
+}
+
+.cq-leader-btn {
+  padding: 2px 8px 2px 4px;
+  border-radius: 999px;
+  border: 1.5px solid #38bdf8;
+  background: #0f1c36;
+  color: #bae6fd;
+  font-size: 12px;
+  font-weight: 800;
+  gap: 4px;
+  cursor: var(--cursor-mecha-pointer);
+  font-family: inherit;
+}
+
+.cq-leader-btn:hover {
+  border-color: #fde047;
+  color: #fef08a;
+}
+
+.cq-leader-thumb {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  border-radius: 999px;
+  background: #172554;
 }
 
 .conquest-detail-card {

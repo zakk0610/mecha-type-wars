@@ -15,6 +15,9 @@ import {
   CONQUEST_WEEKLY_CHEST_CAP,
   CONQUEST_CHEST_MIN_HITS,
   CONQUEST_CHEST_MIN_ACCURACY,
+  CONQUEST_WEEKLY_CLEAR_BONUS_BASE,
+  CONQUEST_WEEKLY_CLEAR_BONUS_PER_REGION,
+  CONQUEST_WEEKLY_CLEAR_BONUS_CAP,
 } from '../data/conquestData.js';
 import { MECHA_UNITS } from '../data/gameData.js';
 import { clampInt } from './saveCodec.js';
@@ -25,6 +28,7 @@ const CACHE_MAP = new Map(CONQUEST_CACHES.map((c) => [c.id, c]));
 const AFFIX_IDS = Object.keys(CONQUEST_AFFIXES);
 const VALID_AFFIXES = new Set(AFFIX_IDS);
 const VALID_UNIT_IDS = new Set(MECHA_UNITS.map((u) => u.id));
+const UNIT_ORDER_MAP = new Map(MECHA_UNITS.map((u, idx) => [u.id, idx]));
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const WEEK_RE = /^\d{4}-W\d{2}$/;
@@ -83,6 +87,7 @@ export function createDefaultConquestSave() {
     supplyTodayWin: false,
     alertWeekKey: '',
     activeAlerts: [], // [{ id, affix, cleared }]
+    weeklyAlertClearClaimedWeek: '',
     weeklyDefenses: 0,
     totalDefenses: 0,
     randomChest: null, // { nodeId, regionId, gold } | null
@@ -133,6 +138,11 @@ export function normalizeConquestSave(raw) {
 
   const alertWeekKey =
     typeof raw.alertWeekKey === 'string' && WEEK_RE.test(raw.alertWeekKey) ? raw.alertWeekKey : '';
+
+  const weeklyAlertClearClaimedWeek =
+    typeof raw.weeklyAlertClearClaimedWeek === 'string' && WEEK_RE.test(raw.weeklyAlertClearClaimedWeek)
+      ? raw.weeklyAlertClearClaimedWeek
+      : '';
 
   const seenAlertIds = new Set();
   const activeAlerts = [];
@@ -186,6 +196,7 @@ export function normalizeConquestSave(raw) {
     supplyTodayWin,
     alertWeekKey,
     activeAlerts,
+    weeklyAlertClearClaimedWeek,
     weeklyDefenses,
     totalDefenses,
     randomChest,
@@ -298,15 +309,19 @@ export function ensureConquestState(save, todayStr) {
   return cq;
 }
 
-function generateWeeklyAlerts(save, weekKey) {
+function generateWeeklyAlerts(save, weekKey, excludeNodeId = null) {
   const capturedIds = CONQUEST_STRONGHOLDS
     .map((n) => n.id)
     .filter((id) => isNodeCaptured(save, id));
   if (capturedIds.length < 2) return [];
-  const targetCount = capturedIds.length >= 8 ? 2 : 1;
+  const eligibleIds = excludeNodeId
+    ? capturedIds.filter((id) => id !== excludeNodeId)
+    : capturedIds;
+  if (eligibleIds.length === 0) return [];
+  const targetCount = Math.min(eligibleIds.length, capturedIds.length >= 8 ? 2 : 1);
 
-  // Deterministic seeded pick for this week + roster of captured strongholds
-  const scored = capturedIds.map((id) => ({
+  // Deterministic seeded pick for this week + roster of eligible captured strongholds
+  const scored = eligibleIds.map((id) => ({
     id,
     score: stableHash(`${weekKey}:node:${id}`),
   }));
@@ -326,6 +341,85 @@ function generateWeeklyAlerts(save, weekKey) {
       cleared: false,
     };
   });
+}
+
+/**
+ * Picks the highest-level valid mecha from the player's current deck as the default stronghold flag bearer.
+ */
+export function pickDefaultConquestLeader(save) {
+  const deck = Array.isArray(save?.deck) ? save.deck.filter((id) => VALID_UNIT_IDS.has(id)) : [];
+  const pool = deck.length > 0 ? deck : ['shield'];
+  let bestId = pool[0];
+  let bestLv = save?.unitLevels?.[bestId] || 1;
+  let bestOrder = UNIT_ORDER_MAP.get(bestId) ?? 0;
+  for (let i = 1; i < pool.length; i++) {
+    const id = pool[i];
+    const lv = save?.unitLevels?.[id] || 1;
+    const order = UNIT_ORDER_MAP.get(id) ?? 0;
+    if (lv > bestLv || (lv === bestLv && order > bestOrder)) {
+      bestId = id;
+      bestLv = lv;
+      bestOrder = order;
+    }
+  }
+  return bestId;
+}
+
+/**
+ * Cycles the display flag-bearer mecha on a captured stronghold through unlocked units (deck first).
+ */
+export function cycleConquestNodeLeader(save, nodeId) {
+  const entry = save?.conquest?.captured?.[nodeId];
+  if (!entry) return null;
+  const deck = Array.isArray(save?.deck) ? save.deck.filter((id) => VALID_UNIT_IDS.has(id)) : [];
+  const unlocked = Array.isArray(save?.unlockedUnits)
+    ? save.unlockedUnits.filter((id) => VALID_UNIT_IDS.has(id))
+    : [];
+  const roster = [...new Set([...deck, ...unlocked])];
+  if (roster.length <= 1) return entry.leader || roster[0] || 'shield';
+  const curIdx = roster.indexOf(entry.leader);
+  const nextId = roster[(curIdx + 1) % roster.length];
+  entry.leader = nextId;
+  return nextId;
+}
+
+/**
+ * Computes weekly counterattack full-clear bonus chest status.
+ */
+export function getWeeklyAlertClearInfo(save, todayStr) {
+  const cq = save?.conquest || createDefaultConquestSave();
+  const weekKey = getIsoWeekKey(todayStr);
+  const alerts = Array.isArray(cq.activeAlerts)
+    ? cq.activeAlerts.filter((a) => a && isNodeCaptured(save, a.id))
+    : [];
+  const totalAlerts = alerts.length;
+  const clearedAlerts = alerts.filter((a) => a.cleared).length;
+  const allCleared = totalAlerts > 0 && clearedAlerts >= totalAlerts;
+  const claimedThisWeek = Boolean(cq.weeklyAlertClearClaimedWeek && weekKey <= cq.weeklyAlertClearClaimedWeek);
+  const clearedRegions = getClearedRegions(save).length;
+  const gold = Math.min(
+    CONQUEST_WEEKLY_CLEAR_BONUS_CAP,
+    CONQUEST_WEEKLY_CLEAR_BONUS_BASE + clearedRegions * CONQUEST_WEEKLY_CLEAR_BONUS_PER_REGION
+  );
+  return {
+    totalAlerts,
+    clearedAlerts,
+    allCleared,
+    claimedThisWeek,
+    gold,
+    canClaim: allCleared && !claimedThisWeek,
+  };
+}
+
+export function claimWeeklyAlertClearBonus(save, todayStr) {
+  if (!save) return null;
+  const cq = ensureConquestState(save, todayStr);
+  const info = getWeeklyAlertClearInfo(save, todayStr);
+  if (!info.canClaim || info.gold <= 0) return null;
+  cq.weeklyAlertClearClaimedWeek = getIsoWeekKey(todayStr);
+  cq.totalChestsOpened = (cq.totalChestsOpened || 0) + 1;
+  save.gold += info.gold;
+  return { gold: info.gold };
 }
 
 /**
@@ -380,13 +474,13 @@ export function getConquestBonuses(save) {
   const keyEnergyBonus = Math.min(2, Math.floor(cannonNodes / 2));
 
   return {
-    atkBonus: Number(Math.min(0.07, atkBonus).toFixed(4)),
-    hpBonus: Number(Math.min(0.1, hpBonus).toFixed(4)),
-    typingBonus: Number(Math.min(0.07, typingBonus).toFixed(4)),
-    cannonDmgBonus: Number(Math.min(0.1, cannonDmgBonus).toFixed(4)),
+    atkBonus: Number(Math.min(0.08, atkBonus).toFixed(4)),
+    hpBonus: Number(Math.min(0.11, hpBonus).toFixed(4)),
+    typingBonus: Number(Math.min(0.08, typingBonus).toFixed(4)),
+    cannonDmgBonus: Number(Math.min(0.12, cannonDmgBonus).toFixed(4)),
     keyEnergyBonus,
-    fortuneBonus: Number(Math.min(0.06, fortuneBonus).toFixed(4)),
-    expBonus: Number(Math.min(0.06, expBonus).toFixed(4)),
+    fortuneBonus: Number(Math.min(0.08, fortuneBonus).toFixed(4)),
+    expBonus: Number(Math.min(0.08, expBonus).toFixed(4)),
     activeCapturedCount,
     totalCapturedCount,
     clearedRegionCount,
@@ -444,7 +538,7 @@ export function claimConquestSupply(save, todayStr) {
  * and rolls for a drifting treasure chest on captured territory (capped at 3/week).
  */
 export function recordConquestBattleActivity(save, res, todayStr, rng = Math.random) {
-  if (!save || !res) return { spawnedChest: null };
+  if (!save || !res) return { spawnedChest: null, supplySkippedLowAccuracy: false };
   const cq = ensureConquestState(save, todayStr);
   const hits = Number(res.hits) || 0;
   const accuracy = res.accuracy === undefined ? 100 : Number(res.accuracy);
@@ -455,10 +549,16 @@ export function recordConquestBattleActivity(save, res, todayStr, rng = Math.ran
     cq.supplyTodayHits = 0;
     cq.supplyTodayWin = false;
   }
-  if (cq.supplyProgressDate === todayStr && accuracy >= CONQUEST_SUPPLY_MIN_ACCURACY && hits > 0) {
-    cq.supplyTodayHits = Math.min(9999, (cq.supplyTodayHits || 0) + hits);
-    if (res.victory && hits >= CONQUEST_SUPPLY_MIN_WIN_HITS) {
-      cq.supplyTodayWin = true;
+  const beforeSupply = getConquestSupplyInfo(save, todayStr);
+  let supplySkippedLowAccuracy = false;
+  if (cq.supplyProgressDate === todayStr && hits > 0) {
+    if (accuracy >= CONQUEST_SUPPLY_MIN_ACCURACY) {
+      cq.supplyTodayHits = Math.min(9999, (cq.supplyTodayHits || 0) + hits);
+      if (res.victory && hits >= CONQUEST_SUPPLY_MIN_WIN_HITS) {
+        cq.supplyTodayWin = true;
+      }
+    } else if (beforeSupply.totalNodes > 0 && !beforeSupply.claimedToday && !beforeSupply.qualifiedToday) {
+      supplySkippedLowAccuracy = true;
     }
   }
 
@@ -491,7 +591,7 @@ export function recordConquestBattleActivity(save, res, todayStr, rng = Math.ran
     }
   }
 
-  return { spawnedChest };
+  return { spawnedChest, supplySkippedLowAccuracy };
 }
 
 export function isCacheRevealed(save, cacheOrId) {
@@ -539,12 +639,24 @@ export function claimRandomChest(save, todayStr) {
  */
 export function applyConquestVictory(save, stage, res, todayStr) {
   if (!save || !stage?.isConquest || !res?.victory) {
-    return { firstCapture: false, defenseCleared: false, regionJustCleared: null, newlyRevealedIds: [] };
+    return {
+      firstCapture: false,
+      defenseCleared: false,
+      regionJustCleared: null,
+      newlyRevealedIds: [],
+      newlyRevealedCaches: [],
+    };
   }
   const cq = ensureConquestState(save, todayStr);
   const node = NODE_MAP.get(stage.conquestNodeId);
   if (!node) {
-    return { firstCapture: false, defenseCleared: false, regionJustCleared: null, newlyRevealedIds: [] };
+    return {
+      firstCapture: false,
+      defenseCleared: false,
+      regionJustCleared: null,
+      newlyRevealedIds: [],
+      newlyRevealedCaches: [],
+    };
   }
 
   const prevRegions = new Set(getClearedRegions(save).map((r) => r.id));
@@ -554,7 +666,9 @@ export function applyConquestVictory(save, stage, res, todayStr) {
 
   const prevEntry = cq.captured[node.id];
   const firstCapture = !prevEntry;
-  const leaderId = Array.isArray(save.deck) && VALID_UNIT_IDS.has(save.deck[0]) ? save.deck[0] : 'shield';
+  const leaderId = prevEntry && VALID_UNIT_IDS.has(prevEntry.leader)
+    ? prevEntry.leader
+    : pickDefaultConquestLeader(save);
   cq.captured[node.id] = {
     stars: Math.max(prevEntry?.stars || 0, Math.max(1, res.stars || 1)),
     leader: leaderId,
@@ -575,6 +689,10 @@ export function applyConquestVictory(save, stage, res, todayStr) {
     .filter((n) => !prevAvailable.has(n.id) && isNodeAvailable(save, n))
     .map((n) => n.id);
 
+  const newlyRevealedCaches = firstCapture
+    ? CONQUEST_CACHES.filter((c) => c.revealAfter === node.id && !isCacheOpened(save, c.id))
+    : [];
+
   let regionJustCleared = null;
   for (const r of getClearedRegions(save)) {
     if (!prevRegions.has(r.id)) {
@@ -583,12 +701,12 @@ export function applyConquestVictory(save, stage, res, todayStr) {
     }
   }
 
-  // If player just hit 2 captured nodes and hasn't had any alerts this week, roll initial alert
+  // If player just hit 2+ captured nodes and hasn't had any alerts this week, roll initial alert on an OLDER node
   if (firstCapture && getCapturedCount(save) >= 2 && cq.activeAlerts.length === 0 && cq.weeklyDefenses === 0) {
-    cq.activeAlerts = generateWeeklyAlerts(save, cq.alertWeekKey || getIsoWeekKey(todayStr));
+    cq.activeAlerts = generateWeeklyAlerts(save, cq.alertWeekKey || getIsoWeekKey(todayStr), node.id);
   }
 
-  return { firstCapture, defenseCleared, regionJustCleared, newlyRevealedIds };
+  return { firstCapture, defenseCleared, regionJustCleared, newlyRevealedIds, newlyRevealedCaches };
 }
 
 /**
@@ -605,7 +723,9 @@ export function buildConquestStageConfig(save, nodeOrId, { forceReplay = false }
   const runType = !captured ? 'capture' : activeAlert ? 'defense' : 'replay';
   const activeAffix = activeAlert ? activeAlert.affix : node.affix || null;
   const affixDef = activeAffix ? CONQUEST_AFFIXES[activeAffix] || null : null;
-  const useDoubleBoss = Boolean(node.doubleBoss || activeAffix === 'twin_boss');
+  const useDoubleBoss = activeAlert
+    ? activeAffix === 'twin_boss'
+    : Boolean(node.doubleBoss || activeAffix === 'twin_boss');
 
   // Clone waves and adapt slightly for air_raid / swift_ambush without mutating static definitions
   const waves = node.waves.map((w) => ({
@@ -663,12 +783,97 @@ export function buildConquestStageConfig(save, nodeOrId, { forceReplay = false }
   };
 }
 
+export function pointToSegmentDist(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 0.0001) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+/**
+ * Picks the clearest drifting treasure chest position around `anchorNode`,
+ * avoiding all stronghold circles/stars/labels, hidden caches, route lines, and next-region portal.
+ */
+export function pickDriftingChestCoords(regionNodes, regionCaches, anchorNode, portalPos = null) {
+  if (!anchorNode) return { x: 460, y: 200 };
+  const offsets = [
+    [98, -76],
+    [-98, -76],
+    [106, 20],
+    [-106, 20],
+    [98, 86],
+    [-98, 86],
+    [138, -28],
+    [-138, -28],
+    [0, -108],
+    [0, 118],
+  ];
+  const nodeMap = new Map(regionNodes.map((n) => [n.id, n]));
+  const segments = [];
+  for (const n of regionNodes) {
+    for (const reqId of n.requires || []) {
+      const src = nodeMap.get(reqId);
+      if (src) segments.push([src.x, src.y, n.x, n.y]);
+    }
+  }
+  if (portalPos && regionNodes.length > 0) {
+    const boss = regionNodes.find((n) => n.isRegionBoss);
+    if (boss) segments.push([boss.x, boss.y, portalPos.x, portalPos.y]);
+  }
+
+  let best = { x: Math.min(846, Math.max(66, anchorNode.x + 98)), y: Math.min(324, Math.max(58, anchorNode.y - 76)) };
+  let bestScore = -Infinity;
+
+  for (const [dx, dy] of offsets) {
+    const x = Math.min(846, Math.max(66, anchorNode.x + dx));
+    const y = Math.min(324, Math.max(58, anchorNode.y + dy));
+    let minClearance = Infinity;
+
+    for (const n of regionNodes) {
+      const r = n.isRegionBoss ? 40 : 35;
+      const dBody = Math.hypot(x - n.x, y - n.y) - (r + 30);
+      const dLabel = Math.hypot(x - n.x, y - (n.y + r + 16)) - 54;
+      const dStars = Math.hypot(x - n.x, y - (n.y - r - 12)) - 34;
+      minClearance = Math.min(minClearance, dBody, dLabel, dStars);
+    }
+
+    for (const c of regionCaches || []) {
+      minClearance = Math.min(minClearance, Math.hypot(x - c.x, y - c.y) - 62);
+    }
+
+    for (const [x1, y1, x2, y2] of segments) {
+      minClearance = Math.min(minClearance, pointToSegmentDist(x, y, x1, y1, x2, y2) - 34);
+    }
+
+    if (portalPos) {
+      minClearance = Math.min(minClearance, Math.hypot(x - portalPos.x, y - portalPos.y) - 62);
+    }
+
+    if (minClearance > bestScore) {
+      bestScore = minClearance;
+      best = { x: Math.round(x), y: Math.round(y) };
+    }
+  }
+
+  return best;
+}
+
 /**
  * Computes notification badge summary for the Lobby '據點' tab button.
  */
 export function getConquestNoticeSummary(save, todayStr) {
   if (!isConquestUnlocked(save)) {
-    return { hasNotice: false, alertCount: 0, supplyReady: false, unclaimedCaches: 0, hasRandomChest: false };
+    return {
+      hasNotice: false,
+      needsFirstVisit: false,
+      alertCount: 0,
+      supplyReady: false,
+      unclaimedCaches: 0,
+      hasRandomChest: false,
+      weeklyClearReady: false,
+    };
   }
   const alerts = getActiveAlerts(save);
   const supply = getConquestSupplyInfo(save, todayStr);
@@ -676,12 +881,22 @@ export function getConquestNoticeSummary(save, todayStr) {
     (c) => isCacheRevealed(save, c) && !isCacheOpened(save, c.id)
   ).length;
   const hasRandomChest = Boolean(save?.conquest?.randomChest);
-  const hasNotice = alerts.length > 0 || supply.canClaim || unclaimedCaches > 0 || hasRandomChest;
+  const needsFirstVisit = getCapturedCount(save) === 0;
+  const weeklyClearReady = getWeeklyAlertClearInfo(save, todayStr).canClaim;
+  const hasNotice =
+    needsFirstVisit ||
+    alerts.length > 0 ||
+    supply.canClaim ||
+    unclaimedCaches > 0 ||
+    hasRandomChest ||
+    weeklyClearReady;
   return {
     hasNotice,
+    needsFirstVisit,
     alertCount: alerts.length,
     supplyReady: supply.canClaim,
     unclaimedCaches,
     hasRandomChest,
+    weeklyClearReady,
   };
 }

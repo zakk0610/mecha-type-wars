@@ -39,14 +39,15 @@ test('BattleEngine preserves conquest typingBonus across setKbMode switches and 
   assert.equal(engine.isConquest, true);
   assert.equal(engine.isDemon, false);
   assert.equal(engine.stageTier, 2, 'stageTier must use conquestTier (2), never numId (301)');
-  assert.equal(engine.typingDmgBonus, 1.07);
+  assert.equal(engine.typingDmgBonus, 1.08);
+  assert.ok(engine.conquestBanner?.title?.includes('據點攻堅'), 'Non-affix conquest node should still show opening banner');
 
   engine.setKbMode('fade');
-  assert.equal(Number(engine.typingDmgBonus.toFixed(4)), 1.17, 'fade +10% + conquest +7%');
+  assert.equal(Number(engine.typingDmgBonus.toFixed(4)), 1.18, 'fade +10% + conquest +8%');
   engine.setKbMode('blind');
-  assert.equal(Number(engine.typingDmgBonus.toFixed(4)), 1.27, 'blind +20% + conquest +7%');
+  assert.equal(Number(engine.typingDmgBonus.toFixed(4)), 1.28, 'blind +20% + conquest +8%');
   engine.setKbMode('guide');
-  assert.equal(Number(engine.typingDmgBonus.toFixed(4)), 1.07, 'returning to guide must keep conquest +7%');
+  assert.equal(Number(engine.typingDmgBonus.toFixed(4)), 1.08, 'returning to guide must keep conquest +8%');
 });
 
 test('all 4 conquest affixes run cleanly in headless BattleEngine and heavy_phalanx grants shields', () => {
@@ -74,10 +75,21 @@ test('all 4 conquest affixes run cleanly in headless BattleEngine and heavy_phal
     if (stage.conquestAffix === 'heavy_phalanx') {
       const tank = engine.spawnEnemy('tank');
       assert.ok(tank.demonShieldHp > 0, 'heavy_phalanx should grant shield to heavy enemies');
+      assert.equal(tank.shieldStyle, 'phalanx', 'heavy_phalanx shield should use amber phalanx style');
+    }
+    if (stage.conquestAffix === 'air_raid') {
+      const beforeCount = engine.enemies.length;
+      engine.conquestAffixTimer = 0.01;
+      engine.update(0.05);
+      assert.ok(engine.enemies.length >= Math.min(15, beforeCount + 2), 'air_raid reinforcement should spawn a 2-unit flight');
     }
     if (stage.conquestAffix === 'swift_ambush') {
       const runner = engine.spawnEnemy('runner');
       assert.ok(runner.speed > 112, 'swift_ambush should speed up enemies');
+      const beforeCount = engine.enemies.length;
+      engine.conquestAffixTimer = 0.01;
+      engine.update(0.05);
+      assert.ok(engine.enemies.length >= Math.min(15, beforeCount + 2), 'swift_ambush reinforcement should spawn a 2-unit squad');
     }
     if (stage.conquestAffix === 'twin_boss') {
       assert.equal(stage.doubleBoss, true);
