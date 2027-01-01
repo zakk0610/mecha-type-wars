@@ -106,11 +106,14 @@ test('Stage 9 assets, metadata, BGM, enemy cannon, and preload keys are complete
     assert.ok(keys.includes(required), `Preload planner missing key: ${required}`);
   }
 
-  // Stage 9 has 7 unique Cosmic enemies (6 mobs + 1 boss) and denser waves (>= 36 total)
+  // Stage 9 has 7 unique Cosmic enemies (6 mobs + 1 boss), air-dominant waves (>= 55%), and flying nova_bomber
   const st9Unique = new Set([...st9.waves.map((w) => w.type), st9.bossType]);
   assert.equal(st9Unique.size, 7, 'Stage 9 must field 6 Cosmic mobs + 1 Cosmic boss (7 total)');
   const st9WaveTotal = st9.waves.reduce((sum, w) => sum + w.count, 0);
   assert.ok(st9WaveTotal >= 36, `Stage 9 wave density should be >= 36, got ${st9WaveTotal}`);
+  assert.equal(ENEMY_TYPES.nova_bomber.flying, true, 'nova_bomber must be a flying orbital dive-bomber');
+  const st9AirTotal = st9.waves.reduce((sum, w) => sum + (ENEMY_TYPES[w.type]?.flying ? w.count : 0), 0);
+  assert.ok(st9AirTotal / st9WaveTotal >= 0.55, `Stage 9 air wave ratio should be >= 55%, got ${st9AirTotal}/${st9WaveTotal}`);
 
   // All 9 normal stages have unique gimmicks and cannons
   assert.equal(new Set(STAGES.map((s) => s.gimmick)).size, 9);
@@ -173,21 +176,98 @@ test('Stage 8 lava_boulder grows rolling left, hits ground allies/base, and spla
   assert.ok(nearbyEnemy.hp < eHpBefore, 'Shooting lava boulder must splash damage nearby enemies');
 });
 
-test('Stage 9 warp_gate spawns ambush on expiry and enables forward ally warp spawn when captured', () => {
+test('Stage 9 dual spawn portals, sky portal shutdown, EMP blast, and forward ally warp', () => {
   const eng = new BattleEngine(STAGES[8], createDefaultSave(), createStubRenderer(), createCallbacks().callbacks);
   eng.running = true;
 
-  const gateExpire = eng.spawnStageGimmickTarget('warp_gate', 520);
+  assert.ok(eng.skyPortal, 'Stage 9 must initialize a permanent skyPortal');
+  assert.equal(eng.skyPortal.state, 'active');
+  assert.equal(eng.skyPortal.x, 760);
+
+  // Flying mobs spawn from upper Sky Portal; ground mobs spawn from right fortress
+  const airMob = eng.spawnEnemy('void_jelly');
+  const groundMob = eng.spawnEnemy('grav_crab');
+  assert.equal(airMob.x, eng.skyPortal.x - 10, 'Flying enemy must warp out of the Sky Portal');
+  assert.equal(airMob.spawnedFromSkyPortal, true);
+  assert.equal(groundMob.x, 940, 'Ground enemy must march out of the right fortress');
+
+  // Expiring charging warp_gate spawns 2 flying ambush enemies near sky portal
+  const gateExpire = eng.spawnStageGimmickTarget('warp_gate');
+  assert.equal(eng.skyPortal.state, 'charging');
   const beforeCount = eng.enemies.length;
   eng.resolveGimmickTargetExpired(gateExpire);
-  assert.equal(eng.enemies.length, beforeCount + 2, 'Expired warp_gate must warp in 2 ambush enemies');
+  assert.equal(eng.enemies.length, beforeCount + 2, 'Expired warp_gate must warp in 2 flying ambush enemies');
+  assert.equal(eng.skyPortal.state, 'active');
+  assert.ok(eng.enemies.slice(beforeCount).every((e) => e.flying), 'Ambush enemies from Sky Portal must be flying');
 
-  const gateCapture = eng.spawnStageGimmickTarget('warp_gate', 520);
+  // Destroying warp_gate disables Sky Portal for 10s, EMP-blasts nearby flyers, and opens mid-field ally warp
+  const nearFlyer = eng.spawnEnemy('nova_bomber');
+  nearFlyer.x = eng.skyPortal.x - 40;
+  const nearFlyerHp = nearFlyer.hp;
+  const gateCapture = eng.spawnStageGimmickTarget('warp_gate');
   eng.resolveGimmickTargetDestroyed(gateCapture);
+  assert.equal(eng.skyPortal.state, 'disabled', 'Capturing warp_gate must disable skyPortal');
+  assert.ok(eng.skyPortal.disabledTimer > 0, 'skyPortal disabledTimer must be active');
+  assert.ok(nearFlyer.hp < nearFlyerHp, 'Closing skyPortal must EMP-damage nearby flying enemies');
   assert.ok(eng.allyWarpGate && eng.allyWarpGate.timer > 0, 'Capturing warp_gate must activate allyWarpGate');
+
+  // While disabled, new flying enemies fall back to the right fortress
+  const fallbackFlyer = eng.spawnEnemy('void_jelly');
+  assert.equal(fallbackFlyer.x, 940, 'Flying enemies must fall back to fortress when skyPortal is disabled');
 
   const warpedAlly = eng.spawnAlly(eng.cards[0]);
   assert.ok(warpedAlly.x > 400, `Ally spawned during allyWarpGate must warp forward, got x=${warpedAlly.x}`);
+});
+
+test('Stage 9 planetary gravity cycles between high-G ground suppression and zero-G levitation anti-air', () => {
+  const save = createDefaultSave();
+  save.unlockedUnits = ['shield', 'falcon'];
+  save.deck = ['shield', 'falcon'];
+  const eng = new BattleEngine(STAGES[8], save, createStubRenderer(), createCallbacks().callbacks);
+  eng.running = true;
+  eng.reactorTimer = 6.0;
+
+  assert.equal(eng.gravityState?.mode, 'high', 'Stage 9 must start in high gravity');
+  const groundAlly = eng.spawnAlly(eng.cards.find((c) => c.def.id === 'shield'));
+  const flyingAlly = eng.spawnAlly(eng.cards.find((c) => c.def.id === 'falcon'));
+  assert.ok(eng.getGravityMoveMult(groundAlly, 'ally') < 0.7, 'High gravity must slow ground allies');
+  assert.ok(eng.getGravityMoveMult(flyingAlly, 'ally') > 1.1, 'High gravity must boost flying allies');
+  assert.ok(eng.getGravityAspdMult(flyingAlly, 'ally') > 1.1, 'Flying allies must get ASPD boost in Stage 9');
+
+  // Knockback strength comparison: high-G pinned vs zero-G high bounce
+  eng.applyKnockback(groundAlly, 'ally', 1.0);
+  const highVx = Math.abs(groundAlly.kbVx);
+  const highH = groundAlly.kbHeight;
+  groundAlly.kbTimer = 0;
+
+  // High-G: melee non-antiAir ground ally cannot hit flying enemy
+  eng.enemies = [];
+  const flyer = eng.spawnEnemy('void_jelly');
+  flyer.x = groundAlly.x + 40;
+  groundAlly.attackCd = 0;
+  const flyerHpHighG = flyer.hp;
+  eng.stepAllies(0.05, 320, 140);
+  assert.equal(flyer.hp, flyerHpHighG, 'Ground melee must not hit flying enemy during high gravity');
+
+  // Advance timer to flip into zero gravity
+  eng.gravityState.timer = 0.02;
+  eng.updateStageGimmick(0.05);
+  assert.equal(eng.gravityState.mode, 'zero', 'Gravity cycle must switch from high to zero');
+  assert.ok(eng.getGravityMoveMult(groundAlly, 'ally') > 1.0, 'Zero gravity must restore ground ally mobility');
+
+  eng.applyKnockback(groundAlly, 'ally', 1.0);
+  assert.ok(Math.abs(groundAlly.kbVx) > highVx * 1.8, 'Zero-G knockback horizontal speed must exceed high-G');
+  assert.ok(groundAlly.kbHeight > highH * 1.8, 'Zero-G knockback arc height must exceed high-G');
+  groundAlly.kbTimer = 0;
+
+  // Zero-G: ground ally levitates, dodges ground fire zones, and temporarily hits flying enemies
+  groundAlly.attackCd = 0;
+  groundAlly.shieldHp = 0;
+  eng.enemyFireZones.push({ x: groundAlly.x, radius: 90, dps: 40, life: 3.0, maxLife: 3.0, tickTimer: 0.01 });
+  const groundHpBeforeFire = groundAlly.hp;
+  eng.update(0.05);
+  assert.equal(groundAlly.hp, groundHpBeforeFire, 'Levitating ground ally must be immune to ground fire zones in zero-G');
+  assert.ok(flyer.hp < flyerHpHighG, 'Levitating ground melee must hit flying enemy during zero-G');
 });
 
 test('All 5 Cosmic enemies (star_mite, star_pylon, grav_crab, void_jelly, astral_sovereign) execute unique skills', () => {

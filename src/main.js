@@ -978,7 +978,7 @@ function renderStagesTab(container) {
       );
       const stageSpecialEnemies = stageEnemyIds
         .map((id) => ENEMY_TYPES[id])
-        .filter((e) => e && (e.isYokai || e.isWordArena) && e.skillName && e.skillDesc);
+        .filter((e) => e && (e.isYokai || e.isWordArena || e.isCosmic) && e.skillName && e.skillDesc);
       const gimmickDef = !isTrainingTab ? getStageGimmickDef(st) : null;
       const bossSkill = !isTrainingTab && st.bossType ? BOSS_SKILLS[st.bossType] : null;
       const isBossDuel = Boolean(st.bossDuel);

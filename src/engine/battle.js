@@ -338,6 +338,19 @@ export class BattleEngine {
                   ? 9.0
                   : 99999;
     this.lanternHealTick = 2.0;
+    this.gravityState = this.stageGimmick === 'warp_gate' && !this.isTraining
+      ? { mode: 'high', timer: 13.0, phaseLen: 13.0, cycleIdx: 0 }
+      : null;
+    this.skyPortal = this.stageGimmick === 'warp_gate' && !this.isTraining
+      ? {
+          x: 760,
+          y: (renderer?.airY || 145) - 14,
+          state: 'active', // 'active' | 'charging' | 'disabled'
+          disabledTimer: 0,
+          disabledMax: 10.0,
+          pulse: 0,
+        }
+      : null;
     this.allyWarpGate = null; // Stage 9 friendly warp gate: { x, timer, maxTimer }
     this.cosmicLinks = []; // Transient visual arcs for star_pylon shield links, grav_crab pulls & void_jelly siphons
     this._mirrorReflecting = false;
@@ -1033,6 +1046,8 @@ export class BattleEngine {
     this.geysers = [];
     this.gimmickTargets = [];
     this.windLightnings = [];
+    this.gravityState = null;
+    this.skyPortal = null;
     this.allyWarpGate = null;
     this.cosmicLinks = [];
     this.duelMeteors = [];
@@ -1253,12 +1268,16 @@ export class BattleEngine {
       color = '#f97316';
       this.spawnText(x - 20, y - 56, '☄️ 熔岩球滾來！', '#fb923c', 18);
     } else if (kind === 'warp_gate') {
-      if (x === null) x = 470 + Math.random() * 100;
-      y = gy - 58;
+      if (x === null) x = this.skyPortal ? this.skyPortal.x : 760;
+      y = (this.renderer?.airY || 145) - 14;
       ttl = 11.5;
-      badge = '🌌 星門';
+      badge = '🌌 高空星門';
       color = '#a855f7';
-      this.spawnText(x, y - 62, '🌌 星門開啟！', '#c084fc', 19);
+      if (this.skyPortal) {
+        this.skyPortal.state = 'charging';
+        this.skyPortal.pulse = 1.0;
+      }
+      this.spawnText(x, y - 48, '🌌 高空星門蓄能！', '#c084fc', 19);
     } else if (kind === 'weakpoint_core') {
       const boss = this.getDuelPrimaryBoss();
       const baseX = boss ? boss.x : 780;
@@ -1376,15 +1395,29 @@ export class BattleEngine {
       }
       this.spawnText(gt.x, gt.y - 52, '💥 擊碎熔岩球！', '#fde047', 21);
     } else if (gt.kind === 'warp_gate') {
-      this.allyWarpGate = { x: gt.x, timer: 7.0, maxTimer: 7.0 };
+      if (this.skyPortal) {
+        this.skyPortal.state = 'disabled';
+        this.skyPortal.disabledTimer = this.skyPortal.disabledMax || 10.0;
+        this.skyPortal.pulse = 1.0;
+      }
+      this.allyWarpGate = { x: Math.min(540, gt.x), timer: 7.5, maxTimer: 7.5 };
       this.addEnergy(80);
       this.spawnEnergyOrbs(gt.x, gt.y, 3);
-      this.spawnShockwave(gt.x, gt.y, '#5ce1e6', 150);
+      this.spawnShockwave(gt.x, gt.y, '#5ce1e6', 180);
       this.spawnExplosion(gt.x, gt.y, '#a855f7', 16);
+      const empDmg = Math.round(135 * this.atkMult);
+      for (const e of this.enemies) {
+        if (e.hp > 0 && e.flying && Math.abs(e.x - gt.x) <= 220) {
+          this.damageEnemy(e, empDmg, '#5ce1e6', true, false, true);
+          if (e.hp > 0 && !e.isBoss && e.kbTimer <= 0) {
+            this.applyKnockback(e, 'enemy', 0.9);
+          }
+        }
+      }
       for (const a of this.allies) {
         if (a.hp > 0) a.overdriveTimer = Math.max(a.overdriveTimer || 0, 4.0);
       }
-      this.spawnText(gt.x, gt.y - 56, '🌌 奪取星門！', '#5ce1e6', 21);
+      this.spawnText(gt.x, gt.y - 46, '🌌 封鎖高空星門！', '#5ce1e6', 21);
     } else if (gt.kind === 'boss_satellite') {
       this.addEnergy(55);
       this.spawnEnergyOrbs(gt.x, gt.y, 2);
@@ -1632,15 +1665,19 @@ export class BattleEngine {
       }
       this.spawnText(gt.x, gt.y - 44, '💢 敵軍奪核！', '#f87171', 19);
     } else if (gt.kind === 'warp_gate') {
-      this.spawnShockwave(gt.x, gt.y, '#f43f5e', 120);
+      if (this.skyPortal && this.skyPortal.state === 'charging') {
+        this.skyPortal.state = 'active';
+        this.skyPortal.pulse = 1.0;
+      }
+      this.spawnShockwave(gt.x, gt.y, '#f43f5e', 130);
       this.spawnExplosion(gt.x, gt.y, '#a855f7', 16);
       if (this.enemies.length < 16) {
-        const m1 = this.spawnEnemy('star_mite');
-        if (m1) m1.x = Math.min(910, gt.x + 25);
-        const m2 = this.spawnEnemy('grav_crab');
-        if (m2) m2.x = Math.min(920, gt.x + 55);
+        const m1 = this.spawnEnemy('nova_bomber');
+        if (m1) m1.x = Math.min(910, gt.x - 10);
+        const m2 = this.spawnEnemy('void_jelly');
+        if (m2) m2.x = Math.min(920, gt.x + 20);
       }
-      this.spawnText(gt.x, gt.y - 48, '🌌 敵軍折躍突襲！', '#f43f5e', 19);
+      this.spawnText(gt.x, gt.y - 46, '🌌 空軍折躍突襲！', '#f43f5e', 19);
     } else if (gt.kind === 'weakpoint_core') {
       const boss = this.getDuelPrimaryBoss();
       if (boss && boss.hp > 0) {
@@ -1784,6 +1821,44 @@ export class BattleEngine {
       this.windLightnings = this.windLightnings.filter((b) => b.phase === 'warn' || b.timer > 0);
     }
 
+    // 2.5 Stage 9 Planetary Gravity Cycle & High-Altitude Sky Portal
+    if (this.stageGimmick === 'warp_gate' && this.gravityState) {
+      this.gravityState.timer -= dt;
+      if (this.gravityState.timer <= 0) {
+        const nextZero = this.gravityState.mode === 'high';
+        this.gravityState.mode = nextZero ? 'zero' : 'high';
+        this.gravityState.phaseLen = nextZero ? 10.0 : 13.0;
+        this.gravityState.timer = this.gravityState.phaseLen;
+        this.gravityState.cycleIdx += 1;
+        this.spawnShockwave(480, gy - 80, nextZero ? '#38e8ff' : '#c084fc', 240);
+        if (nextZero) sound.summon(false);
+        else sound.shieldHit();
+        this.spawnText(
+          480,
+          118,
+          nextZero ? '✨ 零重力浮空！' : '🪐 高重力壓制！',
+          nextZero ? '#38e8ff' : '#c084fc',
+          21
+        );
+      }
+    }
+
+    if (this.skyPortal) {
+      this.skyPortal.y = (this.renderer?.airY || 145) - 14;
+      if (this.skyPortal.pulse > 0) {
+        this.skyPortal.pulse = Math.max(0, this.skyPortal.pulse - dt * 2.5);
+      }
+      if (this.skyPortal.disabledTimer > 0) {
+        this.skyPortal.disabledTimer = Math.max(0, this.skyPortal.disabledTimer - dt);
+        if (this.skyPortal.disabledTimer === 0) {
+          this.skyPortal.state = 'active';
+          this.skyPortal.pulse = 1.0;
+          this.nextGimmickTargetAt = Math.max(this.nextGimmickTargetAt, this.time + 5.0);
+          this.spawnText(this.skyPortal.x, this.skyPortal.y - 38, '🌌 高空星門重啟！', '#c084fc', 16);
+        }
+      }
+    }
+
     // 3. Shootable Gimmick Targets (Stage 4–9 + Boss Satellites)
     if (this.allyWarpGate) {
       this.allyWarpGate.timer -= dt;
@@ -1823,8 +1898,10 @@ export class BattleEngine {
           this.nextGimmickTargetAt = this.time + 14.0;
           this.spawnStageGimmickTarget('lava_boulder');
         } else if (this.stageGimmick === 'warp_gate') {
-          this.nextGimmickTargetAt = this.time + 17.0;
-          this.spawnStageGimmickTarget('warp_gate');
+          if (!this.skyPortal || this.skyPortal.state !== 'disabled') {
+            this.nextGimmickTargetAt = this.time + 17.0;
+            this.spawnStageGimmickTarget('warp_gate');
+          }
         }
       }
 
@@ -1906,6 +1983,36 @@ export class BattleEngine {
     }
   }
 
+  isHighGravity() {
+    return Boolean(this.gravityState && this.gravityState.mode === 'high');
+  }
+
+  isZeroGravity() {
+    return Boolean(this.gravityState && this.gravityState.mode === 'zero');
+  }
+
+  getGravityMoveMult(unit, side = 'ally') {
+    if (!this.gravityState || !unit) return 1.0;
+    if (this.gravityState.mode === 'high') {
+      if (side === 'ally') return unit.flying ? 1.18 : 0.56;
+      return unit.flying ? 1.08 : 0.85;
+    }
+    if (side === 'ally') return 1.12;
+    return unit.flying ? 1.0 : 1.05;
+  }
+
+  getGravityAspdMult(unit, side = 'ally') {
+    if (!this.gravityState || side !== 'ally' || !unit?.flying) return 1.0;
+    return this.gravityState.mode === 'high' ? 1.18 : 1.12;
+  }
+
+  getGravityKbMult(unit) {
+    if (!this.gravityState || !unit) return { vx: 1.0, height: 1.0 };
+    if (this.gravityState.mode === 'zero') return { vx: 1.45, height: 1.55 };
+    if (this.gravityState.mode === 'high' && !unit.flying) return { vx: 0.65, height: 0.62 };
+    return { vx: 1.0, height: 1.0 };
+  }
+
   // ============================================================
   // Battle Cats Knockback (KB) Parabolic Bounce Physics
   // ============================================================
@@ -1918,10 +2025,11 @@ export class BattleEngine {
       this.spawnImmuneFloatText(unit, '🗿 霸體', '#e2e8f0');
       return;
     }
+    const gravKb = this.getGravityKbMult(unit);
     unit.kbDuration = 0.42;
     unit.kbTimer = 0.42;
-    unit.kbVx = (side === 'enemy' ? 195 : -170) * strength;
-    unit.kbHeight = 38 * strength;
+    unit.kbVx = (side === 'enemy' ? 195 : -170) * strength * gravKb.vx;
+    unit.kbHeight = 38 * strength * gravKb.height;
     unit.kbZ = 0;
     unit.kbRot = 0;
     unit.attackAnim = 0;
@@ -2939,6 +3047,15 @@ export class BattleEngine {
     if (shieldIdx >= 0) {
       const shieldCount = this.allies.filter((a) => a.typeId === 'shield').length;
       if (shieldCount === 0 && this.deployCard(shieldIdx, false)) return;
+    }
+
+    // 1.5 Stage 9 air-dominant zone: prefer flying mechas when affordable
+    if (this.stageGimmick === 'warp_gate') {
+      for (let i = 0; i < this.cards.length; i++) {
+        const c = this.cards[i];
+        if (!c.def.flying) continue;
+        if (this.deployCard(i, false)) return;
+      }
     }
 
     // 2. If flying enemies are present, prioritize anti-air mechas
@@ -4133,10 +4250,13 @@ export class BattleEngine {
     const endlessSpeedMult = isEndless && w > 10 ? 1 + Math.min(0.45, (w - 10) * 0.018) : 1;
     const endlessAtkIntMult = isEndless && w > 10 ? Math.max(0.65, 1 - (w - 10) * 0.014) : 1;
 
+    const fromSkyPortal = Boolean(def.flying && !isStageBoss && this.skyPortal && this.skyPortal.state !== 'disabled');
+    const spawnX = fromSkyPortal ? this.skyPortal.x - 10 : 940;
     const e = {
       uid: this.uidCounter++,
       typeId: def.id,
-      x: 940,
+      x: spawnX,
+      spawnedFromSkyPortal: fromSkyPortal,
       yJitter: (Math.random() - 0.5) * 14,
       hp: maxHp,
       maxHp,
@@ -4266,6 +4386,10 @@ export class BattleEngine {
       kbRot: 0,
     };
     this.enemies.push(e);
+    if (fromSkyPortal && this.skyPortal) {
+      this.skyPortal.pulse = 1.0;
+      this.spawnShockwave(this.skyPortal.x, this.skyPortal.y, '#a855f7', 58);
+    }
     if (e.orbitalSatellites > 0) {
       this.spawnBossSatellites(e);
     }
@@ -4798,11 +4922,12 @@ export class BattleEngine {
       const unitAspdMult =
         aspdMult *
         windAllyAspd *
+        this.getGravityAspdMult(a, 'ally') *
         frenzyAspd *
         linkAspd *
         rallyAspd *
         (a.shockTimer > 0 ? 0.55 : 1.0);
-      const shockMoveMult = (a.shockTimer > 0 ? 0.7 : 1.0) * windAllyMove * linkMove;
+      const shockMoveMult = (a.shockTimer > 0 ? 0.7 : 1.0) * windAllyMove * this.getGravityMoveMult(a, 'ally') * linkMove;
       if (a.attackCd > 0) a.attackCd -= dt * unitAspdMult * allyPowerMult;
       if (a.diveCd > 0) a.diveCd = Math.max(0, a.diveCd - dt * allyPowerMult);
       if (a.diveAnim > 0) a.diveAnim = Math.max(0, a.diveAnim - dt * 2.8);
@@ -4899,21 +5024,25 @@ export class BattleEngine {
       }
 
       // Anti-air snipers prioritize flying targets (Jadewyvern checks close ground <=78px first for tail sweep!)
+      // During Stage 9 Zero-G, ground mechas float and can temporarily hit flying enemies!
+      const zeroG = this.isZeroGravity();
+      const effectiveAntiAir = a.antiAir || zeroG;
+      const effectiveRange = zeroG && !a.flying && !a.antiAir ? a.range + 45 : a.range;
       let target = null;
       if (a.typeId === 'combine_jadewyvern') {
         target =
           this.findNearestEnemy(a.x, 78, false, false) ||
-          this.findNearestEnemy(a.x, a.range, true, true) ||
-          this.findNearestEnemy(a.x, a.range, true, false);
+          this.findNearestEnemy(a.x, effectiveRange, true, true) ||
+          this.findNearestEnemy(a.x, effectiveRange, true, false);
       } else if (
         a.typeId === 'beam' ||
         a.typeId === 'combine_railcannon' ||
         a.typeId === 'combine_rexarmor' ||
         a.typeId === 'combine_skyphoenix'
       ) {
-        target = this.findNearestEnemy(a.x, a.range, true, true) || this.findNearestEnemy(a.x, a.range, true, false);
+        target = this.findNearestEnemy(a.x, effectiveRange, true, true) || this.findNearestEnemy(a.x, effectiveRange, true, false);
       } else {
-        target = this.findNearestEnemy(a.x, a.range, a.antiAir, false);
+        target = this.findNearestEnemy(a.x, effectiveRange, effectiveAntiAir, false);
       }
       const canHitEnemyBase = !this.isBossDuel && (955 - a.x <= a.range);
 
@@ -5315,7 +5444,7 @@ export class BattleEngine {
             : 1.0;
       const lanternMoveMult = lanternCount > 0 && e.isYokai ? (1 + Math.min(2, lanternCount) * 0.14) : 1.0;
       const lanternAspdMult = lanternCount > 0 && e.isYokai ? (1 + Math.min(2, lanternCount) * 0.12) : 1.0;
-      const speedMult = (e.slowTimer > 0 ? 0.52 : 1.0) * windEnemyMove * lanternMoveMult * cosmicHasteMult;
+      const speedMult = (e.slowTimer > 0 ? 0.52 : 1.0) * windEnemyMove * this.getGravityMoveMult(e, 'enemy') * lanternMoveMult * cosmicHasteMult;
       if (e.attackCd > 0) e.attackCd -= dt * (e.slowTimer > 0 ? 0.52 : 1.0) * lanternAspdMult * cosmicHasteMult;
       if (e.blinkCd > 0) e.blinkCd = Math.max(0, e.blinkCd - dt * speedMult);
       if (e.possessCd > 0) e.possessCd = Math.max(0, e.possessCd - dt);
@@ -5950,7 +6079,7 @@ export class BattleEngine {
         ez.tickTimer = 0.45;
         const trueFireDmg = Math.max(2, Math.round((ez.dps || 12) * ENEMY_BURN_TRUE_SCALE));
         for (const a of this.allies) {
-          if (a.hp > 0 && !a.flying && Math.abs(a.x - ez.x) <= ez.radius) {
+          if (a.hp > 0 && !a.flying && !this.isZeroGravity() && Math.abs(a.x - ez.x) <= ez.radius) {
             this.damageAlly(a, trueFireDmg, null, 1, { ignoreDefense: true });
           }
         }
@@ -7062,8 +7191,9 @@ export class BattleEngine {
     const ay = this.renderer?.airY || 145;
     const vs = this.getAllyVisualScale(a);
     const mx = a.x + Math.round(16 * vs);
+    const zeroGLift = !a.flying && this.isZeroGravity() ? 36 : 0;
     const hoverLift = !a.flying ? (a.typeId === 'ace' ? 16 : a.typeId === 'combine_jadewyvern' ? 14 : 0) : 0;
-    const uy = a.flying ? ay - 12 : gy - Math.round(42 * vs) - hoverLift;
+    const uy = a.flying ? ay - 12 : gy - Math.round(42 * vs) - hoverLift - zeroGLift;
     const ty = (target.flying ? ay - 12 : gy - 36) - (target.kbZ || 0);
     const auraMult = this.getAceAuraMult(a);
     const isCrit = this.reactorTimer > 0 && this.rollCrit();
@@ -7984,8 +8114,9 @@ export class BattleEngine {
     const ay = this.renderer?.airY || 145;
     const vs = this.getAllyVisualScale(a);
     const mx = a.x + Math.round(16 * vs);
+    const zeroGLift = !a.flying && this.isZeroGravity() ? 36 : 0;
     const hoverLift = !a.flying ? (a.typeId === 'ace' ? 16 : a.typeId === 'combine_jadewyvern' ? 14 : 0) : 0;
-    const uy = a.flying ? ay - 12 : gy - Math.round(42 * vs) - hoverLift;
+    const uy = a.flying ? ay - 12 : gy - Math.round(42 * vs) - hoverLift - zeroGLift;
     const auraMult = this.getAceAuraMult(a);
     const a3bMult = 1 + this.talentRank('a3b') * 0.2;
     const frenzyMult = this.reactorTimer > 0 && a.beastFrenzyTimer > 0 ? (a.isCombiner ? 1.25 : 1.3) : 1.0;
@@ -8143,12 +8274,13 @@ export class BattleEngine {
       e.selfDestructed = true;
       e.hp = 0;
       const blastX = target ? target.x : 60;
+      const blastY = (e.flying ? ay : gy) - 32;
       const rad = e.aoeRadius || 112;
       sound.explosion();
       this.triggerShake(11, 0.25);
-      this.spawnShockwave(blastX, gy - 32, '#b91c48', rad);
-      this.spawnShockwave(blastX, gy - 32, '#ffe14d', rad * 0.65);
-      this.spawnExplosion(blastX, gy - 32, '#ffe14d', 16);
+      this.spawnShockwave(blastX, blastY, '#b91c48', rad);
+      this.spawnShockwave(blastX, blastY, '#ffe14d', rad * 0.65);
+      this.spawnExplosion(blastX, blastY, '#ffe14d', 16);
       this.allies.forEach((a) => {
         if (a.hp > 0 && Math.abs(a.x - blastX) <= rad) {
           this.damageAlly(a, e.atk, e);
@@ -8158,7 +8290,7 @@ export class BattleEngine {
       if (!target || blastX <= 110) {
         this.damagePlayerBase(e.atk, { armorPierce: e.armorPierce || 0 });
       }
-      this.spawnText(blastX, gy - 72, '💥 超新星自爆！', '#ffe14d', 18);
+      this.spawnText(blastX, blastY - 40, '💥 超新星自爆！', '#ffe14d', 18);
       return;
     }
 
@@ -9235,11 +9367,12 @@ export class BattleEngine {
       if (e.selfDestruct && !e.selfDestructed && (fromTyping || fromCannon) && !this._novaBackfiring) {
         this._novaBackfiring = true;
         const rad = e.backfireRadius || 155;
+        const backY = (e.flying ? ay : gy) - 32;
         const backDmg = Math.round(135 * this.atkMult);
         sound.explosion();
-        this.spawnShockwave(e.x, gy - 32, '#ffe14d', rad);
-        this.spawnShockwave(e.x, gy - 32, '#b91c48', rad * 0.7);
-        this.spawnExplosion(e.x, gy - 32, '#ffe14d', 16);
+        this.spawnShockwave(e.x, backY, '#ffe14d', rad);
+        this.spawnShockwave(e.x, backY, '#b91c48', rad * 0.7);
+        this.spawnExplosion(e.x, backY, '#ffe14d', 16);
         for (const other of this.enemies) {
           if (other.uid !== e.uid && other.hp > 0 && Math.abs(other.x - e.x) <= rad) {
             this.damageEnemy(other, backDmg, '#ffe14d', true, false, true);
@@ -9249,7 +9382,7 @@ export class BattleEngine {
           }
         }
         this._novaBackfiring = false;
-        this.spawnText(e.x, gy - 74, '💥 反炸敵群！', '#ffe14d', 18);
+        this.spawnText(e.x, backY - 42, '💥 反炸敵群！', '#ffe14d', 18);
       }
       // void_jelly returns stolen energy (x1.5) + bonus when defeated!
       if (e.energyDrain > 0) {

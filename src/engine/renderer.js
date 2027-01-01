@@ -1298,9 +1298,12 @@ export class BattleRenderer {
 
     // 5. Units
     const dominantBranch = state.dominantTalentBranch || 'default';
+    const gravityMode = state.gravityState?.mode || null;
+    const isZeroG = Boolean(state.isZeroGravity?.());
     for (const u of state.allies) {
       const sx = toX(u.x);
       const sy = (u.flying ? this.airY : this.groundY) + (u.yJitter || 0);
+      const zeroGLift = !u.flying && isZeroG ? 36 + Math.sin(state.time * 4.2 + u.uid) * 6 : 0;
       this.drawQMecha(
         ctx,
         sx,
@@ -1308,7 +1311,9 @@ export class BattleRenderer {
         u,
         state.time,
         state.redOverdriveTimer > 0 || state.cannonFrenzyTimer > 0,
-        dominantBranch
+        dominantBranch,
+        zeroGLift,
+        gravityMode
       );
     }
 
@@ -1318,20 +1323,21 @@ export class BattleRenderer {
     for (const e of state.enemies) {
       const sx = toX(e.x);
       const sy = (e.flying ? this.airY : this.groundY) + (e.yJitter || 0);
+      const enemyZeroGLift = !e.flying && isZeroG ? 14 + Math.sin(state.time * 3.8 + e.uid) * 4 : 0;
       if (shadowBarrierActive) {
         ctx.save();
         ctx.strokeStyle = 'rgba(192, 132, 252, 0.72)';
         ctx.fillStyle = 'rgba(168, 85, 247, 0.14)';
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.ellipse(sx, sy - 24, 34, 24, 0, 0, Math.PI * 2);
+        ctx.ellipse(sx, sy - 24 - enemyZeroGLift, 34, 24, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
       }
       const isLocked = state.lockedTarget?.kind === 'enemy' && state.lockedTarget.uid === e.uid;
       const hasSat = Boolean(e.orbitalSatellites > 0 && state.hasActiveBossSatellite?.(e.uid));
-      const topY = this.drawEnemy(ctx, sx, sy, e, state.time, isLocked, hasSat);
+      const topY = this.drawEnemy(ctx, sx, sy, e, state.time, isLocked, hasSat, enemyZeroGLift);
       if (e.prompt) {
         const isPossessing = Boolean(e.possessing);
         promptDraws.push({
@@ -1359,6 +1365,9 @@ export class BattleRenderer {
     }
 
     // 5.6 Shootable Stage Gimmick Targets (Naval Core / Shadow Crystal / Yokai Lantern / Rune Wall / Lava Boulder / Warp Gate / Boss Satellite)
+    if (state.skyPortal) {
+      this.drawSkyPortal(ctx, toX, state);
+    }
     if (state.allyWarpGate && state.allyWarpGate.timer > 0) {
       this.drawAllyWarpGate(ctx, toX(state.allyWarpGate.x), this.groundY - 56, state.allyWarpGate, state.time);
     }
@@ -1713,6 +1722,50 @@ export class BattleRenderer {
       ctx.restore();
     }
 
+    // Stage 9: Planetary High-Gravity / Zero-Gravity Visual Field
+    if (state.gravityState) {
+      ctx.save();
+      if (state.gravityState.mode === 'high') {
+        // Subtle violet compression glow strip along ground deck
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.16)';
+        ctx.fillRect(0, this.groundY - 12, W, 16);
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.42)';
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 6; i++) {
+          const x = 110 + i * ((W - 220) / 5);
+          const span = Math.max(120, this.groundY - 40);
+          const y = 32 + ((state.time * (190 + (i % 3) * 32) + i * 73) % span);
+          const len = 34 + (i % 2) * 14;
+          const yEnd = Math.min(this.groundY - 4, y + len);
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x, yEnd);
+          ctx.moveTo(x - 5, yEnd - 7);
+          ctx.lineTo(x, yEnd);
+          ctx.lineTo(x + 5, yEnd - 7);
+          ctx.stroke();
+        }
+      } else {
+        // Rising cyan anti-gravity rings & motes across battlefield
+        ctx.strokeStyle = 'rgba(56, 232, 255, 0.45)';
+        ctx.fillStyle = 'rgba(165, 243, 252, 0.25)';
+        ctx.lineWidth = 1.8;
+        const span = Math.max(140, this.groundY - 30);
+        for (let i = 0; i < 12; i++) {
+          const bx = 56 + i * ((W - 112) / 11);
+          const drift = Math.sin(state.time * 2.2 + i * 1.4) * 10;
+          const y = this.groundY - ((state.time * (52 + (i % 3) * 18) + i * 47) % span);
+          const r = 3.5 + (i % 3) * 2.2;
+          ctx.beginPath();
+          ctx.arc(bx + drift, y, r, 0, Math.PI * 2);
+          if (i % 2 === 0) ctx.stroke();
+          else ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
     // Boss Duel telegraphed sky meteor warnings & falling streaks
     if (state.duelMeteors?.length > 0) {
       ctx.save();
@@ -1970,40 +2023,55 @@ export class BattleRenderer {
         ctx.stroke();
         ctx.restore();
       } else if (gt.kind === 'warp_gate') {
-        // Enemy Cosmic Warp Gate
-        const rot = state.time * 2.4;
-        ctx.fillStyle = 'rgba(168, 85, 247, 0.28)';
-        ctx.beginPath();
-        ctx.ellipse(0, 48, 34, 9, 0, 0, Math.PI * 2);
-        ctx.fill();
+        if (state.skyPortal) {
+          // Permanent skyPortal renders the gate underneath; draw charging warning ring & hit flash only
+          if (gt.hitFlash > 0) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 32, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.strokeStyle = ttlRatio < 0.35 ? '#f43f5e' : '#ffd166';
+          ctx.lineWidth = 4.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 42, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ttlRatio);
+          ctx.stroke();
+        } else {
+          // Fallback standalone Enemy Cosmic Warp Gate
+          const rot = state.time * 2.4;
+          ctx.fillStyle = 'rgba(168, 85, 247, 0.28)';
+          ctx.beginPath();
+          ctx.ellipse(0, 48, 34, 9, 0, 0, Math.PI * 2);
+          ctx.fill();
 
-        ctx.fillStyle = gt.hitFlash > 0 ? '#ffffff' : '#3b0764';
-        ctx.strokeStyle = '#090514';
-        ctx.lineWidth = 3.2;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 26, 44, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+          ctx.fillStyle = gt.hitFlash > 0 ? '#ffffff' : '#3b0764';
+          ctx.strokeStyle = '#090514';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 26, 44, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
 
-        ctx.fillStyle = '#a855f7';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 17, 33, 0, 0, Math.PI * 2);
-        ctx.fill();
+          ctx.fillStyle = '#a855f7';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 17, 33, 0, 0, Math.PI * 2);
+          ctx.fill();
 
-        ctx.save();
-        ctx.rotate(rot);
-        ctx.strokeStyle = '#f43f5e';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, 11, 0, Math.PI * 1.4);
-        ctx.stroke();
-        ctx.restore();
+          ctx.save();
+          ctx.rotate(rot);
+          ctx.strokeStyle = '#f43f5e';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, 11, 0, Math.PI * 1.4);
+          ctx.stroke();
+          ctx.restore();
 
-        ctx.strokeStyle = ttlRatio < 0.35 ? '#f43f5e' : '#ffd166';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(0, 0, 36, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ttlRatio);
-        ctx.stroke();
+          ctx.strokeStyle = ttlRatio < 0.35 ? '#f43f5e' : '#ffd166';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 36, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ttlRatio);
+          ctx.stroke();
+        }
       } else if (gt.kind === 'boss_satellite') {
         // Tether beam back to Astral Sovereign boss
         const boss = state.enemies?.find((e) => e.uid === gt.bossUid && e.hp > 0);
@@ -2100,7 +2168,7 @@ export class BattleRenderer {
                 : gt.kind === 'lava_boulder'
                   ? '☄️ 熔岩球'
                   : gt.kind === 'warp_gate'
-                    ? `🌌 星門 ${secLeft}秒`
+                    ? `🌌 空門 ${secLeft}秒`
                     : gt.kind === 'boss_satellite'
                       ? '⚡ 護盾衛星'
                       : gt.kind === 'weakpoint_core'
@@ -2118,6 +2186,98 @@ export class BattleRenderer {
         });
       }
     }
+  }
+
+  drawSkyPortal(ctx, toX, state) {
+    const portal = state.skyPortal;
+    if (!portal) return;
+    const px = toX(portal.x);
+    const py = this.airY - 14;
+    const baseRoofX = toX(930);
+    const baseRoofY = this.groundY - 120;
+    const pulseScale = 1 + (portal.pulse || 0) * 0.2;
+    const isDisabled = portal.state === 'disabled';
+    const isCharging = portal.state === 'charging';
+
+    ctx.save();
+    // Subtle energy tether linking the upper Sky Portal to the right enemy fortress
+    ctx.strokeStyle = isDisabled
+      ? 'rgba(100, 116, 139, 0.32)'
+      : isCharging
+        ? 'rgba(244, 63, 94, 0.65)'
+        : 'rgba(168, 85, 247, 0.48)';
+    ctx.lineWidth = isCharging ? 3 : 2.2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(px + 22, py + 6);
+    ctx.lineTo(baseRoofX, baseRoofY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.translate(px, py);
+    ctx.scale(pulseScale, pulseScale);
+
+    // Outer ambient ring
+    ctx.fillStyle = isDisabled
+      ? 'rgba(30, 41, 59, 0.36)'
+      : isCharging
+        ? 'rgba(244, 63, 94, 0.26)'
+        : 'rgba(168, 85, 247, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 38, 46, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Gate body
+    ctx.fillStyle = isDisabled ? '#1e293b' : '#2e1065';
+    ctx.strokeStyle = isDisabled ? '#64748b' : isCharging ? '#ffd166' : '#5ce1e6';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 26, 38, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rotating vortex core
+    if (isDisabled) {
+      const remRatio = Math.max(0, Math.min(1, portal.disabledTimer / (portal.disabledMax || 10)));
+      ctx.strokeStyle = '#5ce1e6';
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remRatio);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-10, -14);
+      ctx.lineTo(10, 14);
+      ctx.moveTo(10, -14);
+      ctx.lineTo(-10, 14);
+      ctx.stroke();
+
+      ctx.font = '700 18px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🔒', 0, 0);
+    } else {
+      ctx.fillStyle = isCharging ? '#db2777' : '#7e22ce';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 17, 27, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.rotate(state.time * (isCharging ? 4.4 : 2.2));
+      ctx.strokeStyle = isCharging ? '#fde047' : '#5ce1e6';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 1.35);
+      ctx.stroke();
+      ctx.strokeStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, Math.PI * 0.4, Math.PI * 1.25);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   drawAllyWarpGate(ctx, sx, sy, gate, time) {
@@ -2220,6 +2380,16 @@ export class BattleRenderer {
     }
     if (state.stageGimmick === 'geothermal' && state.gimmickLevel >= 3 && state.geysers?.some((g) => g.phase === 'erupt')) {
       pills.push({ label: '🌋 烈焰大噴發', border: '#f97316' });
+    }
+    if (state.gravityState) {
+      if (state.gravityState.mode === 'high') {
+        pills.push({ label: `🪐 高重力 ${Math.ceil(state.gravityState.timer)}秒`, border: '#c084fc' });
+      } else {
+        pills.push({ label: `✨ 零重力 ${Math.ceil(state.gravityState.timer)}秒`, border: '#38e8ff' });
+      }
+    }
+    if (state.skyPortal?.state === 'disabled') {
+      pills.push({ label: `🔒 空門封鎖 ${Math.ceil(state.skyPortal.disabledTimer)}秒`, border: '#5ce1e6' });
     }
     if (state.allyWarpGate && state.allyWarpGate.timer > 0) {
       pills.push({ label: `🌌 我方星門 ${Math.ceil(state.allyWarpGate.timer)}秒`, border: '#5ce1e6' });
@@ -3549,7 +3719,7 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawQMecha(ctx, x, y, u, time, globalOverdrive, dominantBranch = 'default') {
+  drawQMecha(ctx, x, y, u, time, globalOverdrive, dominantBranch = 'default', zeroGLift = 0, gravityMode = null) {
     ctx.save();
     const kbZ = u.kbZ || 0;
     const kbRot = u.kbRot || 0;
@@ -3560,8 +3730,8 @@ export class BattleRenderer {
 
     const isLowHover = !u.flying && u.typeId === 'ace';
     const isWyvernSkim = !u.flying && u.typeId === 'combine_jadewyvern';
-    const hasLowLift = isLowHover || isWyvernSkim;
-    const hoverLift = kbZ <= 0 ? (isLowHover ? ACE_HOVER_LIFT_PX : isWyvernSkim ? WYVERN_SKIM_LIFT_PX : 0) : 0;
+    const hasLowLift = isLowHover || isWyvernSkim || zeroGLift > 0;
+    const hoverLift = kbZ <= 0 ? (isLowHover ? ACE_HOVER_LIFT_PX : isWyvernSkim ? WYVERN_SKIM_LIFT_PX : 0) + zeroGLift : 0;
     const bob = kbZ > 0
       ? 0
       : u.flying
@@ -3573,11 +3743,11 @@ export class BattleRenderer {
             : Math.sin(time * 9 + u.uid) * 2.5;
     const hoverHeight = hasLowLift ? Math.max(0, hoverLift - bob + kbZ) : kbZ;
 
-    // Ground contact shadow (flying & low-hover/skimming mechas cast a softer, smaller shadow on groundY!)
+    // Ground contact shadow (flying & low-hover/skimming/zero-G mechas cast a softer, smaller shadow on groundY!)
     const shadowScale = u.flying
       ? 0.58
       : hasLowLift
-        ? Math.max(0.42, 0.82 - hoverHeight / 96)
+        ? Math.max(0.38, 0.82 - hoverHeight / 96)
         : Math.max(0.35, 1 - kbZ / 72);
     const shadowY = u.flying ? this.groundY + 2 : y + 2;
     ctx.fillStyle = u.flying
@@ -3588,6 +3758,23 @@ export class BattleRenderer {
     ctx.beginPath();
     ctx.ellipse(x, shadowY, 26 * s * shadowScale, 7 * s * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Stage 9 Gravity Field Rings on ground units
+    if (!u.flying && gravityMode === 'high' && kbZ <= 0) {
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.68)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 2, 30 * s, 8.2 * s, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (!u.flying && zeroGLift > 0 && kbZ <= 0) {
+      ctx.fillStyle = 'rgba(56, 232, 255, 0.18)';
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.78)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(x, y + bob - hoverLift + 2, 20 * s, 6 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
     // Ace Golden Command Aura & low-altitude levitation field on ground
     if (isLowHover && kbZ <= 0) {
@@ -4036,7 +4223,7 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawEnemy(ctx, x, y, e, time, isLocked, hasSat = false) {
+  drawEnemy(ctx, x, y, e, time, isLocked, hasSat = false, zeroGLift = 0) {
     ctx.save();
     const kbZ = e.kbZ || 0;
     const kbRot = e.kbRot || 0;
@@ -4163,7 +4350,7 @@ export class BattleRenderer {
     const atkTilt = isArtillery ? atkP * 0.13 : -atkP * 0.14;
     const hitJitter = e.hitFlash > 0 ? (Math.random() - 0.5) * 6 : 0;
     const drawX = x + kick + hitJitter;
-    const drawY = y + bob - kbZ;
+    const drawY = y + bob - zeroGLift - kbZ;
     ctx.translate(drawX, drawY);
     if (kbRot) ctx.rotate(kbRot);
     else if (atkTilt !== 0) ctx.rotate(atkTilt);
