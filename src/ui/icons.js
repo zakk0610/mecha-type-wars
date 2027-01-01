@@ -519,6 +519,24 @@ const ICON_BODY = {
     <path d="M12 2.4c1.6 2.1 2.8 3.7 2.4 5.8-.3 1.4-1.3 2.1-2.4 2.1s-2.1-.7-2.4-2.1c-.4-2.1.8-3.7 2.4-5.8z" fill="#f43f5e" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/>
     <path d="M12 5.2c.8 1.2 1.2 2.1 1 3-.2.7-.6 1.1-1 1.1s-.8-.4-1-1.1c-.2-.9.2-1.8 1-3z" fill="#fde047"/>
   `,
+
+  cloud: `
+    <path d="M6.8 18.8h10.8a4.2 4.2 0 0 0 .6-8.35A5.6 5.6 0 0 0 7.4 9.2a4.6 4.6 0 0 0-.6 9.6z" fill="#38bdf8" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M7.6 12.6a4.4 4.4 0 0 1 8.1-2.1l-1.5 1.8H8.4l-.8.3z" fill="#bae6fd"/>
+    <path d="M12 16.8v-4.2m-2.1 2 2.1-2.1 2.1 2.1" stroke="#fffbeb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  `,
+
+  logout: `
+    <path d="M4.2 4.2h8.2v3.1h-2.1V6.3H6.3v11.4h4v-1h2.1v3.1H4.2z" fill="#94a3b8" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M9.8 12h9.2m-3.4-3.6L19.8 12l-4.2 3.6" fill="none" stroke="#facc15" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M9.8 12h9.2m-3.4-3.6L19.8 12l-4.2 3.6" fill="none" stroke="${INK}" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/>
+  `,
+
+  ticket: `
+    <path d="M3.2 7.2a1.4 1.4 0 0 1 1.4-1.4h14.8a1.4 1.4 0 0 1 1.4 1.4v2.6a2.2 2.2 0 0 0 0 4.4v2.6a1.4 1.4 0 0 1-1.4 1.4H4.6a1.4 1.4 0 0 1-1.4-1.4v-2.6a2.2 2.2 0 0 0 0-4.4V7.2z" fill="#facc15" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M9.2 6.8v10.4" stroke="#b45309" stroke-width="1.5" stroke-dasharray="2.1 2"/>
+    <circle cx="14.9" cy="12" r="2.2" fill="#fffbeb" stroke="#b45309" stroke-width="1.2"/>
+  `,
 };
 
 export const EMOJI_TO_ICON_NAME = {
@@ -598,6 +616,9 @@ export const EMOJI_TO_ICON_NAME = {
   '⚓': 'anchor',
   '🏮': 'torii',
   '🌋': 'volcano',
+  '☁️': 'cloud',
+  '🚪': 'logout',
+  '🎟️': 'ticket',
 };
 
 export const ICON_NAMES = Object.freeze(Object.keys(ICON_BODY));

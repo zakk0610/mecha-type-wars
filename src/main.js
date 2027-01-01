@@ -49,6 +49,7 @@ import {
   resetSave,
   exportSaveCode,
   importSaveCode,
+  importSaveObject,
   expForNextLevel,
   addPilotExp,
   getAvailableStatPoints,
@@ -145,7 +146,13 @@ import {
   closeMechaPreviewModal,
 } from './ui/mechaPreviewModal.js';
 import { openStarHelpModal, closeStarHelpModal } from './ui/starHelpModal.js';
-import { renderSaveTab as renderSharedSaveTab, bindFirstGestureAudioUnlock } from './ui/sharedSaveTab.js';
+import {
+  renderSaveTab as renderSharedSaveTab,
+  bindFirstGestureAudioUnlock,
+  updateCloudStatusPill,
+} from './ui/sharedSaveTab.js';
+import { showCloudConflictModal, closeCloudConflictModal } from './ui/cloudConflictModal.js';
+import { createCloudSyncController } from './engine/cloudSave.js';
 import { createClassicBattleHud, createIconSwitcher } from './ui/battleHud.js';
 import { uiIcon, uiStars, splitLeadingIcon } from './ui/icons.js';
 import { CONQUEST_STRONGHOLDS, CONQUEST_CACHES } from './data/conquestData.js';
@@ -261,8 +268,72 @@ bindFirstGestureAudioUnlock({
   isInBattle: () => Boolean(activeBattle),
 });
 
+function applyImportedSave(nextSave) {
+  save = nextSave;
+  ensureDailyState(save);
+  ensureConquestState(save, getLocalDateString());
+  sound.setMuted(save.settings.muted);
+  sound.setBgmEnabled(save.settings.bgm);
+  sound.ttsEnabled = save.settings.tts;
+  if (save.settings.bgm && !save.settings.muted && !activeBattle) {
+    sound.startBgm('lobby', 'lobby');
+  }
+}
+
+let cloudSync = null;
+
+function openCloudConflict(conflictRes) {
+  if (activeBattle) return;
+  showCloudConflictModal({
+    localSave: save,
+    remoteSave: conflictRes.remoteSave,
+    remoteUpdatedAt: conflictRes.remoteUpdatedAt,
+    onChooseCloud: () => {
+      try {
+        const nextSave = importSaveObject(conflictRes.remoteSave);
+        applyImportedSave(nextSave);
+        cloudSync.setStatus('synced');
+        saveNotice = '☁️ 已載入雲端進度';
+        renderHome();
+      } catch (err) {
+        saveNotice = '⚠️ 載入雲端進度失敗：' + err.message;
+        renderHome();
+      }
+    },
+    onChooseLocal: async () => {
+      await cloudSync.syncNow(save, { force: true, knownRemoteRev: conflictRes.remoteRev });
+      saveNotice = '☁️ 已用這台電腦的進度覆蓋雲端';
+      if (!activeBattle) renderHome();
+    },
+  });
+}
+
+cloudSync = createCloudSyncController({
+  mode: 'classic',
+  getSave: () => save,
+  onAutoPull: (res) => {
+    try {
+      const nextSave = importSaveObject(res.remoteSave);
+      applyImportedSave(nextSave);
+      saveNotice = '☁️ 已自動同步雲端最新進度';
+      if (!activeBattle) renderHome();
+    } catch {
+      // Ignore malformed cloud snapshot on boot
+    }
+  },
+  onConflict: openCloudConflict,
+  onStatusChange: (status) => {
+    if (!activeBattle && activeTab === 'save') {
+      updateCloudStatusPill(status);
+    }
+  },
+});
+
+void cloudSync.checkOnBoot();
+
 function saveAndRender() {
   persistSave(save);
+  cloudSync.markDirtyAndSchedule(save, { immediate: false });
   if (!activeBattle) renderHome();
 }
 
@@ -272,6 +343,7 @@ function saveAndRender() {
 function renderHome() {
   closeInfoModal();
   closeMechaPreviewModal();
+  closeCloudConflictModal();
   document.body.classList.remove('in-battle');
   document.body.dataset.lobbyTab = activeTab;
   const availStat = getAvailableStatPoints(save);
@@ -373,7 +445,17 @@ function renderHome() {
     sound,
     onSaveChange: (nextSave) => { save = nextSave; },
     onNoticeChange: (notice) => { saveNotice = notice; },
-    onAfterReset: () => { clearAchievementToasts(); },
+    onAfterReset: () => {
+      clearAchievementToasts();
+      cloudSync.cancelPending();
+    },
+    cloud: {
+      mode: 'classic',
+      cloudSync,
+      importSaveObject,
+      onCloudConflict: openCloudConflict,
+      applySave: applyImportedSave,
+    },
     renderHome,
   });
 }
@@ -2591,6 +2673,7 @@ function goLobby(tab = 'stages', { nextStageMode } = {}) {
 function startBattle(stage) {
   closeInfoModal();
   closeMechaPreviewModal();
+  closeCloudConflictModal();
   closeStarHelpModal();
   teardownBattle();
   clearAchievementToasts();
@@ -2779,6 +2862,7 @@ function startBattle(stage) {
       const conquestJustUnlocked = !wasConquestUnlocked && isConquestUnlocked(save);
       const newAchievements = checkAndNotifyAchievements(res);
       persistSave(save);
+      cloudSync.markDirtyAndSchedule(save, { immediate: true });
       showResultModal(stage, res, leveledUp, unlocks, newAchievements, demonJustUnlocked, isNewRecord, {
         conquestOutcome,
         conquestJustUnlocked,
@@ -3024,6 +3108,7 @@ function showResultModal(
         if (prize.gold > 0) save.gold += prize.gold;
         if (prize.exp > 0) addPilotExp(save, prize.exp);
         persistSave(save);
+        cloudSync.markDirtyAndSchedule(save, { immediate: true });
         if (prize.isEmpty) sound.keyMiss();
         else sound.summon(true);
         crateBtns.forEach((b, i) => {

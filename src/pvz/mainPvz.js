@@ -12,6 +12,7 @@ import {
   resetSave,
   exportSaveCode,
   importSaveCode,
+  importSaveObject,
   expForNextLevel,
   addPilotExp,
   getAvailableStatPoints,
@@ -50,7 +51,13 @@ import { showInfoModal, closeInfoModal } from '../ui/infoModal.js';
 import { showMechaPreviewModal, showTurretPreviewModal, closeMechaPreviewModal } from '../ui/mechaPreviewModal.js';
 import { openStarHelpModal, closeStarHelpModal } from '../ui/starHelpModal.js';
 import { escapeHtml } from '../ui/sharedModal.js';
-import { renderSaveTab as renderSharedSaveTab, bindFirstGestureAudioUnlock } from '../ui/sharedSaveTab.js';
+import {
+  renderSaveTab as renderSharedSaveTab,
+  bindFirstGestureAudioUnlock,
+  updateCloudStatusPill,
+} from '../ui/sharedSaveTab.js';
+import { showCloudConflictModal, closeCloudConflictModal } from '../ui/cloudConflictModal.js';
+import { createCloudSyncController } from '../engine/cloudSave.js';
 import { createPvzBattleHud } from '../ui/battleHud.js';
 import { uiIcon, uiStars, splitLeadingIcon } from '../ui/icons.js';
 
@@ -77,8 +84,70 @@ bindFirstGestureAudioUnlock({
   isInBattle: () => Boolean(activeBattle),
 });
 
+function applyImportedSave(nextSave) {
+  save = nextSave;
+  sound.setMuted(save.settings.muted);
+  sound.setBgmEnabled(save.settings.bgm);
+  sound.ttsEnabled = save.settings.tts;
+  if (save.settings.bgm && !save.settings.muted && !activeBattle) {
+    sound.startBgm('lobby', 'lobby');
+  }
+}
+
+let cloudSync = null;
+
+function openCloudConflict(conflictRes) {
+  if (activeBattle) return;
+  showCloudConflictModal({
+    localSave: save,
+    remoteSave: conflictRes.remoteSave,
+    remoteUpdatedAt: conflictRes.remoteUpdatedAt,
+    onChooseCloud: () => {
+      try {
+        const nextSave = importSaveObject(conflictRes.remoteSave);
+        applyImportedSave(nextSave);
+        cloudSync.setStatus('synced');
+        saveNotice = '☁️ 已載入雲端進度';
+        renderHome();
+      } catch (err) {
+        saveNotice = '⚠️ 載入雲端進度失敗：' + err.message;
+        renderHome();
+      }
+    },
+    onChooseLocal: async () => {
+      await cloudSync.syncNow(save, { force: true, knownRemoteRev: conflictRes.remoteRev });
+      saveNotice = '☁️ 已用這台電腦的進度覆蓋雲端';
+      if (!activeBattle) renderHome();
+    },
+  });
+}
+
+cloudSync = createCloudSyncController({
+  mode: 'pvz',
+  getSave: () => save,
+  onAutoPull: (res) => {
+    try {
+      const nextSave = importSaveObject(res.remoteSave);
+      applyImportedSave(nextSave);
+      saveNotice = '☁️ 已自動同步雲端最新進度';
+      if (!activeBattle) renderHome();
+    } catch {
+      // Ignore malformed cloud snapshot on boot
+    }
+  },
+  onConflict: openCloudConflict,
+  onStatusChange: (status) => {
+    if (!activeBattle && activeTab === 'save') {
+      updateCloudStatusPill(status);
+    }
+  },
+});
+
+void cloudSync.checkOnBoot();
+
 function saveAndRender() {
   persistSave(save);
+  cloudSync.markDirtyAndSchedule(save, { immediate: false });
   if (!activeBattle) renderHome();
 }
 
@@ -88,6 +157,7 @@ function saveAndRender() {
 function renderHome() {
   closeInfoModal();
   closeMechaPreviewModal();
+  closeCloudConflictModal();
   document.body.classList.remove('in-battle');
   document.body.dataset.lobbyTab = activeTab;
   const availStat = getAvailableStatPoints(save);
@@ -177,6 +247,14 @@ function renderHome() {
     sound,
     onSaveChange: (nextSave) => { save = nextSave; },
     onNoticeChange: (notice) => { saveNotice = notice; },
+    onAfterReset: () => { cloudSync.cancelPending(); },
+    cloud: {
+      mode: 'pvz',
+      cloudSync,
+      importSaveObject,
+      onCloudConflict: openCloudConflict,
+      applySave: applyImportedSave,
+    },
     renderHome,
   });
 }
@@ -913,6 +991,7 @@ function goLobby(tab = 'stages') {
 function startBattle(stage) {
   closeInfoModal();
   closeMechaPreviewModal();
+  closeCloudConflictModal();
   closeStarHelpModal();
   teardownBattle();
   preloadBattleSprites(stage, save);
@@ -1041,6 +1120,7 @@ function startBattle(stage) {
         unlocks = syncStageUnlocks(save, stage.id);
       }
       persistSave(save);
+      cloudSync.markDirtyAndSchedule(save, { immediate: true });
       showResultModal(stage, res, leveledUp, unlocks);
     },
   });

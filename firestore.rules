@@ -1,0 +1,158 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidPayload(val) {
+      return val == null || (val is string && val.size() <= 32768);
+    }
+
+    function isValidRev(val) {
+      return val is int && val >= 0;
+    }
+
+    function isValidTime(val) {
+      return val == null || (val is string && val.size() <= 40);
+    }
+
+    function classicUnchanged() {
+      return request.resource.data.classicJson == resource.data.classicJson
+        && request.resource.data.classicRev == resource.data.classicRev
+        && request.resource.data.classicUpdatedAt == resource.data.classicUpdatedAt;
+    }
+
+    function pvzUnchanged() {
+      return request.resource.data.pvzJson == resource.data.pvzJson
+        && request.resource.data.pvzRev == resource.data.pvzRev
+        && request.resource.data.pvzUpdatedAt == resource.data.pvzUpdatedAt;
+    }
+
+    function isSaveSyncUpdate() {
+      let classicBumped = request.resource.data.classicRev == resource.data.classicRev + 1
+        && pvzUnchanged();
+      let pvzBumped = request.resource.data.pvzRev == resource.data.pvzRev + 1
+        && classicUnchanged();
+      return request.resource.data.invitesCreated == resource.data.invitesCreated
+        && request.resource.data.maxLevel is int
+        && request.resource.data.maxLevel >= resource.data.maxLevel
+        && request.resource.data.maxLevel <= 999
+        && isValidPayload(request.resource.data.classicJson)
+        && isValidPayload(request.resource.data.pvzJson)
+        && isValidTime(request.resource.data.classicUpdatedAt)
+        && isValidTime(request.resource.data.pvzUpdatedAt)
+        && (classicBumped || pvzBumped);
+    }
+
+    function isInviteCounterUpdate() {
+      return request.resource.data.invitesCreated == resource.data.invitesCreated + 1
+        && resource.data.invitesCreated < resource.data.inviteQuota
+        && (resource.data.maxLevel >= 3 || resource.data.isAdmin == true)
+        && request.resource.data.maxLevel == resource.data.maxLevel
+        && classicUnchanged()
+        && pvzUnchanged();
+    }
+
+    match /saves/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list, delete: if false;
+
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'handle',
+          'invitedBy',
+          'inviteQuota',
+          'invitesCreated',
+          'isAdmin',
+          'maxLevel',
+          'classicJson',
+          'classicRev',
+          'classicUpdatedAt',
+          'pvzJson',
+          'pvzRev',
+          'pvzUpdatedAt',
+          'createdAt',
+        ])
+        && request.resource.data.handle is string
+        && request.resource.data.handle.size() >= 2
+        && request.resource.data.handle.size() <= 48
+        && request.resource.data.invitedBy is string
+        && request.resource.data.invitedBy.matches('^[A-Z0-9]{4,12}$')
+        && request.resource.data.inviteQuota == 100
+        && request.resource.data.invitesCreated == 0
+        && request.resource.data.isAdmin == false
+        && request.resource.data.maxLevel is int
+        && request.resource.data.maxLevel >= 1
+        && request.resource.data.maxLevel <= 999
+        && isValidPayload(request.resource.data.classicJson)
+        && isValidPayload(request.resource.data.pvzJson)
+        && isValidRev(request.resource.data.classicRev)
+        && request.resource.data.classicRev <= 1
+        && isValidRev(request.resource.data.pvzRev)
+        && request.resource.data.pvzRev <= 1
+        && isValidTime(request.resource.data.classicUpdatedAt)
+        && isValidTime(request.resource.data.pvzUpdatedAt)
+        && isValidTime(request.resource.data.createdAt)
+        && exists(/databases/$(database)/documents/invites/$(request.resource.data.invitedBy))
+        && get(/databases/$(database)/documents/invites/$(request.resource.data.invitedBy)).data.usedBy == null
+        && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.invitedBy)).data.usedBy == uid;
+
+      allow update: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'handle',
+          'invitedBy',
+          'inviteQuota',
+          'invitesCreated',
+          'isAdmin',
+          'maxLevel',
+          'classicJson',
+          'classicRev',
+          'classicUpdatedAt',
+          'pvzJson',
+          'pvzRev',
+          'pvzUpdatedAt',
+          'createdAt',
+        ])
+        && request.resource.data.handle == resource.data.handle
+        && request.resource.data.invitedBy == resource.data.invitedBy
+        && request.resource.data.inviteQuota == resource.data.inviteQuota
+        && request.resource.data.isAdmin == resource.data.isAdmin
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (isSaveSyncUpdate() || isInviteCounterUpdate());
+    }
+
+    match /invites/{code} {
+      allow read: if isSignedIn() && resource.data.createdBy == request.auth.uid;
+      allow delete: if false;
+
+      allow create: if isSignedIn()
+        && code.matches('^[A-Z2-9]{6}$')
+        && request.resource.data.keys().hasOnly(['createdBy', 'createdAt', 'usedBy', 'usedAt'])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.usedBy == null
+        && request.resource.data.usedAt == null
+        && isValidTime(request.resource.data.createdAt)
+        && exists(/databases/$(database)/documents/saves/$(request.auth.uid))
+        && (
+          get(/databases/$(database)/documents/saves/$(request.auth.uid)).data.maxLevel >= 3
+          || get(/databases/$(database)/documents/saves/$(request.auth.uid)).data.isAdmin == true
+        )
+        && get(/databases/$(database)/documents/saves/$(request.auth.uid)).data.invitesCreated
+          < get(/databases/$(database)/documents/saves/$(request.auth.uid)).data.inviteQuota
+        && getAfter(/databases/$(database)/documents/saves/$(request.auth.uid)).data.invitesCreated
+          == get(/databases/$(database)/documents/saves/$(request.auth.uid)).data.invitesCreated + 1;
+
+      allow update: if isSignedIn()
+        && resource.data.usedBy == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy', 'usedAt'])
+        && request.resource.data.usedBy == request.auth.uid
+        && isValidTime(request.resource.data.usedAt)
+        && !exists(/databases/$(database)/documents/saves/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/saves/$(request.auth.uid));
+    }
+  }
+}

@@ -564,11 +564,18 @@ export function exportSaveCode(save) {
   return encodeSaveCode(save);
 }
 
-export function importSaveCode(code) {
-  const parsed = decodeSaveCode(code);
+export function importSaveObject(parsed) {
+  if (!parsed || typeof parsed !== 'object' || typeof parsed.level !== 'number') {
+    throw new Error('存檔資料損毀');
+  }
   const merged = normalizeSave(parsed);
   persistSave(merged);
   return merged;
+}
+
+export function importSaveCode(code) {
+  const parsed = decodeSaveCode(code);
+  return importSaveObject(parsed);
 }
 
 // ============================================================
