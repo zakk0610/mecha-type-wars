@@ -6,7 +6,7 @@
 - **直接開發於 `main`**，不開 PR、不留未清理的臨時分支。
 - **開工前先同步規範**：開始寫程式或生圖前，先執行 `git pull --rebase`，確認最新版 `AGENTS.md`、`docs/DEVLOG.md` 與 `docs/skills/`。
 - **推上前必先取得使用者明確同意**：先在本機完成 commit 與全部驗證，列出摘要與測試結果後再推送。
-- **Rebase 後必重測**：取得同意後，若 `git rebase origin/main` 拉入遠端新 commit，不可沿用舊測試結果，須重跑驗證再 push。
+- **Rebase 後必重測與語意核對**：取得同意後，若 `git rebase origin/main` 拉入遠端新 commit（特別是新增關卡、調整解鎖門檻或模式結構），除解文字衝突外，須主動核對未衝突但可能語意偏移的項目（如成就說明裡的關卡總數、測試模擬的解鎖星數、`DEVLOG.md` 數字），再重跑完整驗證並 push。
 - **推上後確認 CI 綠燈**：使用 `gh run list --limit 3` 並將 `gh run watch <run-id> --exit-status` 導向暫存檔（失敗時再印尾段），確認 `CI` 與 `Deploy to GitHub Pages` 皆通過才回報結案。
 - **連動文件主動同步（`docs/DEVLOG.md` 只增不刪、白話紀錄）**：為保留完整歷程供日後審視，每次企劃更改、玩法／數值／美術方向調整、架構決策、審閱結論或版本演進，皆於同一波改動主動**追加**記錄至 `docs/DEVLOG.md`（嚴禁覆寫或刪除歷史段落），並同步相關 `README.md`、`AGENTS.md`、`docs/skills/`，不反問使用者。寫 `docs/DEVLOG.md` 一律遵循全域 Skill `devlog-writer`：只寫白話的原因、玩家有感的改動與取捨，每版控制在 5～10 行；不列檔名、函式名、變數名或 lint/test 通過流水帳（細節看 Git diff），並避開 AI 腔。對話收尾若有新雷點或可重用流程，主動摘要提醒可輸入 `/learn` 持久化。
 - **禁止提交垃圾檔**：絕不提交 `node_modules/`、`dist/`、`dist-single/`。
@@ -16,6 +16,7 @@
 ```bash
 npm run lint && npm run test:unit:dot && npm run build && npm run build:single
 ```
+- **Worktree 缺 `node_modules` 時**：勿安裝或提交至主 repo；可暫時建立 symlink 指向同 repo 鄰近已安裝的 worktree（例：`ln -s <sibling>/node_modules node_modules`），於同一指令結束後立即 `rm -f node_modules`，再確認 `git status` 無殘留。
 - 修復 Bug 或新增執行期規則時，須於同 commit 補齊 `tests/unit/*.test.mjs` 回歸測試。
 - **Subagent 模型分流**：規則核對／檢索型（`professional-copy-reader`、`research`）優先用 `Model: "flash"`；深層架構推理、視覺或實機效能診斷（`web-perf-expert`、`game-studio-subagents`）維持 `Model: "inherit"`。
 
