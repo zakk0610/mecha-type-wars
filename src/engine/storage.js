@@ -75,7 +75,7 @@ import {
   getCapturedCount,
   getClearedRegions,
 } from './conquest.js';
-import { CONQUEST_STRONGHOLDS } from '../data/conquestData.js';
+import { CONQUEST_STRONGHOLDS, CONQUEST_CACHES } from '../data/conquestData.js';
 
 export {
   MECHA_PRICE_STEP_RATE,
@@ -1637,6 +1637,15 @@ export function evaluateAchievements(save, ctx = null) {
   if (totalChests >= 3) grant('conquest_treasure_3');
   if ((save.conquest?.totalDefenses || 0) >= 5) grant('conquest_defense_5');
   if (capturedCount >= CONQUEST_STRONGHOLDS.length) grant('conquest_all');
+  if ((save.conquest?.openedCaches?.length || 0) >= CONQUEST_CACHES.length) {
+    grant('conquest_all_caches');
+  }
+  if ((save.conquest?.totalWeeklyClearClaims || 0) >= 3) {
+    grant('conquest_weekly_clear_3');
+  }
+  if (CONQUEST_STRONGHOLDS.every((n) => (save.conquest?.captured?.[n.id]?.stars || 0) >= 3)) {
+    grant('conquest_all_stars');
+  }
 
   return newlyUnlocked;
 }

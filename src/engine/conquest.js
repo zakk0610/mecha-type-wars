@@ -88,6 +88,7 @@ export function createDefaultConquestSave() {
     alertWeekKey: '',
     activeAlerts: [], // [{ id, affix, cleared }]
     weeklyAlertClearClaimedWeek: '',
+    totalWeeklyClearClaims: 0,
     weeklyDefenses: 0,
     totalDefenses: 0,
     randomChest: null, // { nodeId, regionId, gold } | null
@@ -143,6 +144,10 @@ export function normalizeConquestSave(raw) {
     typeof raw.weeklyAlertClearClaimedWeek === 'string' && WEEK_RE.test(raw.weeklyAlertClearClaimedWeek)
       ? raw.weeklyAlertClearClaimedWeek
       : '';
+  const totalWeeklyClearClaims = Math.max(
+    weeklyAlertClearClaimedWeek ? 1 : 0,
+    clampInt(raw.totalWeeklyClearClaims, 0, 99999, 0)
+  );
 
   const seenAlertIds = new Set();
   const activeAlerts = [];
@@ -197,6 +202,7 @@ export function normalizeConquestSave(raw) {
     alertWeekKey,
     activeAlerts,
     weeklyAlertClearClaimedWeek,
+    totalWeeklyClearClaims,
     weeklyDefenses,
     totalDefenses,
     randomChest,
@@ -417,6 +423,7 @@ export function claimWeeklyAlertClearBonus(save, todayStr) {
   const info = getWeeklyAlertClearInfo(save, todayStr);
   if (!info.canClaim || info.gold <= 0) return null;
   cq.weeklyAlertClearClaimedWeek = getIsoWeekKey(todayStr);
+  cq.totalWeeklyClearClaims = (cq.totalWeeklyClearClaims || 0) + 1;
   cq.totalChestsOpened = (cq.totalChestsOpened || 0) + 1;
   save.gold += info.gold;
   return { gold: info.gold };

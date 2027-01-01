@@ -3390,6 +3390,32 @@ export const ACHIEVEMENTS = [
     rewardGold: 680,
     titleBadge: '🗺️',
   },
+  {
+    id: 'conquest_all_caches',
+    category: '大陸',
+    icon: '✨',
+    name: '秘寶收藏家',
+    desc: '開齊機甲大陸全部 6 個隱藏寶箱',
+    rewardGold: 360,
+    titleBadge: '✨',
+  },
+  {
+    id: 'conquest_weekly_clear_3',
+    category: '大陸',
+    icon: '🏆',
+    name: '週戰常勝軍',
+    desc: '累計領取 3 次每週守衛箱',
+    rewardGold: 420,
+  },
+  {
+    id: 'conquest_all_stars',
+    category: '大陸',
+    icon: '⭐',
+    name: '大陸滿星傳奇',
+    desc: '機甲大陸全部 18 座據點皆獲得 3 顆星',
+    rewardGold: 950,
+    titleBadge: '⭐',
+  },
 ];
 
 

@@ -419,3 +419,42 @@ test('conquest v2 fixes: no same-second alert on just-captured 2nd node, first-v
     }
   }
 });
+
+test('long-term conquest achievements unlock for all 6 caches, 3 weekly clear chests, and 18 three-star strongholds', () => {
+  const save = createUnlockedSave();
+  for (const n of CONQUEST_STRONGHOLDS) {
+    save.conquest.captured[n.id] = { stars: 3, leader: 'shield' };
+  }
+  save.conquest.captured.c4_crown.stars = 2;
+  save.conquest.openedCaches = CONQUEST_CACHES.map((c) => c.id);
+  evaluateAchievements(save);
+
+  assert.ok(save.achievements.includes('conquest_all_caches'), 'All 6 opened caches must unlock conquest_all_caches');
+  assert.equal(save.achievements.includes('conquest_all_stars'), false, '17 three-star + 1 two-star must not unlock conquest_all_stars');
+  assert.equal(save.achievements.includes('conquest_weekly_clear_3'), false);
+
+  save.conquest.captured.c4_crown.stars = 3;
+  // Claim weekly guard clear bonus across 3 distinct ISO weeks
+  const weeks = ['2027-03-01', '2027-03-08', '2027-03-15'];
+  for (const day of weeks) {
+    ensureConquestState(save, day);
+    save.conquest.activeAlerts = [{ id: 'c1_outpost', affix: 'air_raid', cleared: true }];
+    assert.ok(claimWeeklyAlertClearBonus(save, day));
+  }
+  assert.equal(save.conquest.totalWeeklyClearClaims, 3);
+  evaluateAchievements(save);
+  assert.ok(save.achievements.includes('conquest_all_stars'));
+  assert.ok(save.achievements.includes('conquest_weekly_clear_3'));
+
+  // normalizeConquestSave clamps & backfills totalWeeklyClearClaims when weeklyAlertClearClaimedWeek exists
+  const backfilled = normalizeConquestSave({
+    weeklyAlertClearClaimedWeek: '2027-W10',
+    totalWeeklyClearClaims: 0,
+  });
+  assert.equal(backfilled.totalWeeklyClearClaims, 1);
+
+  const clamped = normalizeConquestSave({
+    totalWeeklyClearClaims: -5,
+  });
+  assert.equal(clamped.totalWeeklyClearClaims, 0);
+});

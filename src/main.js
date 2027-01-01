@@ -148,7 +148,7 @@ import { openStarHelpModal, closeStarHelpModal } from './ui/starHelpModal.js';
 import { renderSaveTab as renderSharedSaveTab, bindFirstGestureAudioUnlock } from './ui/sharedSaveTab.js';
 import { createClassicBattleHud, createIconSwitcher } from './ui/battleHud.js';
 import { uiIcon, uiStars, splitLeadingIcon } from './ui/icons.js';
-import { CONQUEST_STRONGHOLDS } from './data/conquestData.js';
+import { CONQUEST_STRONGHOLDS, CONQUEST_CACHES } from './data/conquestData.js';
 import {
   isConquestUnlocked,
   ensureConquestState,
@@ -930,6 +930,18 @@ function getAchievementProgressHint(ach) {
   }
   if (ach.id === 'conquest_all') {
     return `${uiIcon('map', { size: 14 })}<span>${getCapturedCount(save)}/${CONQUEST_STRONGHOLDS.length} 座</span>`;
+  }
+  if (ach.id === 'conquest_all_caches') {
+    return `${uiIcon('sparkle', { size: 14 })}<span>${save.conquest?.openedCaches?.length || 0}/${CONQUEST_CACHES.length} 個</span>`;
+  }
+  if (ach.id === 'conquest_weekly_clear_3') {
+    return `${uiIcon('trophy', { size: 14 })}<span>${save.conquest?.totalWeeklyClearClaims || 0}/3 次</span>`;
+  }
+  if (ach.id === 'conquest_all_stars') {
+    const threeStarCount = CONQUEST_STRONGHOLDS.filter(
+      (n) => (save.conquest?.captured?.[n.id]?.stars || 0) >= 3
+    ).length;
+    return `${uiIcon('star', { size: 14 })}<span>${threeStarCount}/${CONQUEST_STRONGHOLDS.length} 座</span>`;
   }
   const lang = save.settings?.lang || 'zh';
   const mastery = getKeyboardMasterySummary(save.keyStats, lang);
