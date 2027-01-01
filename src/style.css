@@ -1982,8 +1982,11 @@ textarea.save-box {
 }
 
 .stage-card.locked-card {
-  opacity: 0.76;
-  filter: saturate(0.45);
+  opacity: 0.78;
+}
+
+.stage-card.locked-card .stage-card-bg {
+  filter: saturate(0.35) brightness(0.75);
 }
 
 .turret-card.locked-card,
@@ -5491,6 +5494,32 @@ body:not(.in-battle) textarea {
 
 .ui-hover-tooltip.is-below::before {
   top: -5px;
+}
+
+/* ==================== Daily Bounty Stage ==================== */
+.stage-card.stage-card-bounty {
+  border-color: #facc15;
+  box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.35), 0 6px 18px rgba(234, 179, 8, 0.24);
+}
+
+.stage-bounty-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #422006;
+  background: linear-gradient(135deg, #fde047, #f59e0b);
+  border: 1.5px solid #fef08a;
+  letter-spacing: 0.02em;
+}
+
+.stage-bounty-pill.is-claimed {
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.78);
+  border-color: #64748b;
 }
 
 

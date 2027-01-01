@@ -1,6 +1,6 @@
 // LocalStorage Persistence + Save Transfer Code + Pilot RPG & Progressive Unlock Helpers (PvZ Mode)
 
-import { MECHA_UNITS, BASE_TURRETS, TALENT_TREES } from './gameDataPvz.js';
+import { MECHA_UNITS, BASE_TURRETS, TALENT_TREES, STAGES } from './gameDataPvz.js';
 import { DIFFICULTY_REWARD_MULT } from '../data/gameData.js';
 import {
   isSwitchableMecha,
@@ -312,6 +312,22 @@ export function getPvzRewardMultiplier(save) {
   const kbBonus = save?.settings?.blindMode ? 0.25 : 0;
   const totalMult = Number((1 + diffBonus + kbBonus).toFixed(2));
   return { diffMult, diffBonus, kbBonus, totalMult };
+}
+
+export function getMaxClearedPvzStage(save) {
+  let max = 0;
+  for (const st of STAGES) {
+    if ((save?.stageStars?.[st.id] || 0) > 0 && st.id > max) {
+      max = st.id;
+    }
+  }
+  return max;
+}
+
+export function isPvzStageUnlocked(save, stageId) {
+  const id = Number(stageId) || 1;
+  if (id <= 1) return true;
+  return id <= getMaxClearedPvzStage(save) + 1;
 }
 
 export function getPvzStagePreviewGold(save, stage) {

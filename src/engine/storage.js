@@ -238,6 +238,8 @@ export function createDefaultSave() {
       shieldAvailable: true,
       missions: [],
       bonusClaimed: false,
+      bountyStageId: null,
+      bountyClaimed: false,
     },
     conquest: createDefaultConquestSave(),
     settings: {
@@ -298,6 +300,10 @@ function normalizeDaily(rawDaily) {
   const streak = clampInt(rawDaily.streak, 0, 9999, 0);
   const shieldAvailable = rawDaily.shieldAvailable === undefined ? true : Boolean(rawDaily.shieldAvailable);
   const bonusClaimed = Boolean(rawDaily.bonusClaimed);
+  const validNormalIds = new Set(STAGES.map((s) => s.id));
+  const parsedBountyId = clampInt(rawDaily.bountyStageId, 1, 99, 0);
+  const bountyStageId = date && validNormalIds.has(parsedBountyId) ? parsedBountyId : null;
+  const bountyClaimed = bountyStageId !== null ? Boolean(rawDaily.bountyClaimed) : false;
   let missions = [];
   if (date && Array.isArray(rawDaily.missions) && rawDaily.missions.length > 0) {
     const templateMap = new Map(buildDailyMissions(date).map((m) => [m.id, m]));
@@ -312,7 +318,7 @@ function normalizeDaily(rawDaily) {
     });
     if (missions.length !== templateMap.size) missions = buildDailyMissions(date);
   }
-  return { date, streak, lastActiveDate, shieldAvailable, missions, bonusClaimed };
+  return { date, streak, lastActiveDate, shieldAvailable, missions, bonusClaimed, bountyStageId, bountyClaimed };
 }
 
 function normalizeSave(parsed) {
@@ -612,8 +618,12 @@ export function getRewardMultiplier(save, kbModeOverride = null) {
   };
 }
 
-export function getStagePreviewGold(save, stage) {
+export function getStagePreviewGold(save, stage, todayStr = getLocalDateString()) {
   if (!stage || stage.isTraining) return null;
+  if (!stage.isDemon && !stage.isConquest && isDailyBountyActive(save, stage, todayStr)) {
+    const multInfo = getRewardMultiplier(save);
+    return Math.round(getDailyBountyBaseGold(save, stage) * multInfo.totalMult);
+  }
   const prevStars = stage.isDemon
     ? (save?.demonStageStars?.[stage.demonStageNum] || 0)
     : (save?.stageStars?.[stage.id] || 0);
@@ -733,6 +743,51 @@ export function recordKeyStat(save, code, isHit, { isBlindMode = false, fromVirt
   };
 }
 
+function pickDailyBountyStageId(save, todayStr) {
+  const maxCleared = getMaxClearedNormalStage(save);
+  if (maxCleared < 2) return null;
+  const eligible = STAGES.filter((st) => st.id <= maxCleared).map((st) => st.id);
+  if (eligible.length === 0) return null;
+  const seed = `bounty:${todayStr}`;
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return eligible[(h >>> 0) % eligible.length];
+}
+
+export function isDailyBountyStage(save, stage, todayStr = getLocalDateString()) {
+  if (!save || !stage || stage.isDemon || stage.isTraining || stage.isConquest) return false;
+  return Boolean(
+    save.daily?.date === todayStr &&
+    save.daily?.bountyStageId != null &&
+    save.daily.bountyStageId === stage.id
+  );
+}
+
+export function isDailyBountyActive(save, stage, todayStr = getLocalDateString()) {
+  return isDailyBountyStage(save, stage, todayStr) && !save?.daily?.bountyClaimed;
+}
+
+export function getDailyBountyBaseGold(save, stage) {
+  const stageGold = Number(stage?.rewardGold) || 0;
+  const maxCleared = getMaxClearedNormalStage(save);
+  const highest = STAGES.find((s) => s.id === maxCleared);
+  const refGold = Number(highest?.rewardGold) || stageGold;
+  const benchmark = Math.round((refGold * 0.85) / 10) * 10;
+  return Math.max(stageGold, benchmark);
+}
+
+export function claimDailyBounty(save, stageId, todayStr = getLocalDateString()) {
+  if (!save?.daily) return false;
+  if (save.daily.date !== todayStr) return false;
+  if (save.daily.bountyStageId !== stageId) return false;
+  if (save.daily.bountyClaimed) return false;
+  save.daily.bountyClaimed = true;
+  return true;
+}
+
 export function ensureDailyState(save, todayStr = getLocalDateString()) {
   if (!save) return null;
   if (!save.daily || typeof save.daily !== 'object') {
@@ -752,6 +807,14 @@ export function ensureDailyState(save, todayStr = getLocalDateString()) {
     save.daily.date = todayStr;
     save.daily.missions = buildDailyMissions(todayStr);
     save.daily.bonusClaimed = false;
+    save.daily.bountyStageId = pickDailyBountyStageId(save, todayStr);
+    save.daily.bountyClaimed = false;
+  } else if (save.daily.bountyStageId == null) {
+    const picked = pickDailyBountyStageId(save, todayStr);
+    if (picked !== null) {
+      save.daily.bountyStageId = picked;
+      save.daily.bountyClaimed = false;
+    }
   }
   return save.daily;
 }
@@ -1208,11 +1271,55 @@ export function upgradeBaseSkillLevel(save, skillId) {
   return true;
 }
 
+export function getMaxClearedNormalStage(save) {
+  if (Object.values(save?.demonStageStars || {}).some((v) => v > 0)) {
+    return STAGES.length;
+  }
+  let max = 0;
+  for (const st of STAGES) {
+    if ((save?.stageStars?.[st.id] || 0) > 0 && st.id > max) {
+      max = st.id;
+    }
+  }
+  return max;
+}
+
+export function isNormalStageUnlocked(save, stageId) {
+  const id = Number(stageId) || 1;
+  if (id <= 1) return true;
+  return id <= getMaxClearedNormalStage(save) + 1;
+}
+
+export function getMaxClearedDemonStage(save) {
+  let max = 0;
+  for (const [k, v] of Object.entries(save?.demonStageStars || {})) {
+    const num = Number(k);
+    if (Number.isFinite(num) && (Number(v) || 0) > 0 && num > max) {
+      max = num;
+    }
+  }
+  return max;
+}
+
 export function isDemonModeUnlocked(save) {
   return Boolean(
     (save?.stageStars?.[9] || 0) > 0 ||
     Object.values(save?.demonStageStars || {}).some((v) => v > 0)
   );
+}
+
+export function isDemonStageUnlocked(save, demonStageNum) {
+  if (!isDemonModeUnlocked(save)) return false;
+  const num = Number(demonStageNum) || 1;
+  if (num <= 1) return true;
+  return num <= getMaxClearedDemonStage(save) + 1;
+}
+
+export function isStageUnlocked(save, stage) {
+  if (!stage) return false;
+  if (stage.isTraining || stage.isConquest) return true;
+  if (stage.isDemon) return isDemonStageUnlocked(save, stage.demonStageNum || 1);
+  return isNormalStageUnlocked(save, stage.id);
 }
 
 export function getTotalDemonStars(save) {

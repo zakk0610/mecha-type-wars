@@ -71,6 +71,7 @@ import {
   getTotalStars,
   getTotalDemonStars,
   isDemonModeUnlocked,
+  isStageUnlocked,
   getTotalKeyHits,
   getUnclaimedAchievementCount,
   getUnclaimedAchievementGold,
@@ -107,6 +108,9 @@ import {
   getRewardMultiplier,
   getStagePreviewGold,
   ensureDailyState,
+  isDailyBountyStage,
+  isDailyBountyActive,
+  claimDailyBounty,
   recordBattleDailyProgress,
   getDailyMissionRewardGold,
   claimDailyMission,
@@ -604,7 +608,12 @@ function renderStagesTab(container) {
             ? (save.demonStageStars?.[st.demonStageNum] || 0)
             : (save.stageStars[st.id] || 0);
           const pendingRewards = isDemonTab || isTrainingTab ? [] : getStageUnlocks(st.id).filter((r) => !r.unlocked);
-          const locked = isDemonTab && !demonUnlocked;
+          const locked = !isStageUnlocked(save, st);
+          const lockTip = isDemonTab
+            ? (!demonUnlocked ? '過普通第 9 關解鎖' : `過魔王第 ${(st.demonStageNum || 1) - 1} 關解鎖`)
+            : `過普通第 ${st.id - 1} 關解鎖`;
+          const bountyHere = !isDemonTab && !isTrainingTab && isDailyBountyStage(save, st, todayStr);
+          const bountyActive = bountyHere && !daily.bountyClaimed;
           const blindCleared = Boolean(save.blindClearedStages?.[st.id]);
           const bgUrl = getStageBgUrl(st.theme);
           const gimmickDef = !isTrainingTab ? getStageGimmickDef(st) : null;
@@ -624,7 +633,7 @@ function renderStagesTab(container) {
           }
 
           return `
-            <div class="stage-card stage-card-has-bg ${isDemonTab ? 'stage-card-demon' : ''} ${locked ? 'locked-card' : ''}">
+            <div class="stage-card stage-card-has-bg ${isDemonTab ? 'stage-card-demon' : ''} ${bountyActive ? 'stage-card-bounty' : ''} ${locked ? 'locked-card' : ''}">
               <div class="stage-card-bg" style="background-image:url('${bgUrl}')"></div>
               <div class="stage-card-body">
                 <div>
@@ -638,17 +647,23 @@ function renderStagesTab(container) {
                       <button type="button" class="help-btn help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
                     </span>
                   </div>
-                  ${gimmickDef ? `
+                  ${gimmickDef || bountyHere ? `
                     <div class="stage-tag-row">
-                      <span class="stage-gimmick-pill" style="--gimmick-color:${gimmickDef.color};">${gimmickDef.icon} ${gimmickDef.badge}</span>
+                      ${gimmickDef ? `<span class="stage-gimmick-pill" style="--gimmick-color:${gimmickDef.color};">${gimmickDef.icon} ${gimmickDef.badge}</span>` : ''}
+                      ${bountyHere
+                        ? (bountyActive
+                          ? `<span class="stage-bounty-pill" title="今日賞金關：今天第一次過關可拿高額金幣">${uiIcon('trophy', { size: 13 })}<span>今日賞金</span></span>`
+                          : `<span class="stage-bounty-pill is-claimed" title="今日賞金已領取，明天會換新關卡">${uiIcon('check', { size: 13 })}<span>今日賞金已領</span></span>`)
+                        : ''
+                      }
                     </div>
                   ` : ''}
                   ${pendingRewards.length > 0 ? `<div class="stage-gift-pill ui-inline">${uiIcon('gift', { size: 14 })}<span>解鎖：${pendingRewards.map((r) => r.name).join('・')}</span></div>` : ''}
                 </div>
                 <div class="stage-card-foot">
-                  <span class="stage-reward-gold ui-inline">${uiIcon('gold', { size: 15 })}<span>${isTrainingTab ? (st.trainingKind === 'sprint' ? '依鍵數計獎' : '依波數計獎') : `${getStagePreviewGold(save, st)}${multInfo.totalMult > 1 ? '+' : ''}`}</span></span>
+                  <span class="stage-reward-gold ui-inline">${uiIcon('gold', { size: 15 })}<span>${isTrainingTab ? (st.trainingKind === 'sprint' ? '依鍵數計獎' : '依波數計獎') : `${getStagePreviewGold(save, st, todayStr)}${multInfo.totalMult > 1 ? '+' : ''}`}</span></span>
                   ${locked
-                    ? `<button class="btn-ghost ui-inline" disabled style="opacity:0.55;cursor:not-allowed;" title="過普通第 9 關解鎖">${uiIcon('lock', { size: 15 })}<span>未解鎖</span></button>`
+                    ? `<button class="btn-ghost ui-inline" disabled style="opacity:0.55;cursor:not-allowed;" title="${lockTip}">${uiIcon('lock', { size: 15 })}<span>未解鎖</span></button>`
                     : `<button class="${isDemonTab ? 'btn-demon' : 'btn-primary'} ui-inline" data-start-stage="${st.id}">${uiIcon(isDemonTab ? 'flame' : isTrainingTab ? 'bolt' : 'rocket', { size: 16 })}<span>${isDemonTab ? '挑戰' : isTrainingTab ? '開打' : '出擊'}</span></button>`
                   }
                 </div>
@@ -857,7 +872,25 @@ function renderStagesTab(container) {
           .map((s) => `${s.name}（${enemyBaseBriefMap[s.id] || ''}）`)
         : [];
       const hasEnemyBaseArmor = !isTrainingTab && Number(st.enemyBaseDef) > 0;
+      const stageLocked = !isStageUnlocked(save, st);
+      const bountyHere = !isDemonTab && !isTrainingTab && isDailyBountyStage(save, st, todayStr);
+      const bountyActive = bountyHere && isDailyBountyActive(save, st, todayStr);
+      const stageLockText = isDemonTab
+        ? (!demonUnlocked ? '過普通第 9 關「星穹星門站」後解鎖' : `過魔王第 ${(st.demonStageNum || 1) - 1} 關後解鎖`)
+        : `過普通第 ${st.id - 1} 關後解鎖`;
       const items = [
+        ...(stageLocked
+          ? [{ label: '🔒 解鎖條件', text: stageLockText, state: 'locked' }]
+          : []),
+        ...(bountyHere
+          ? [{
+            label: bountyActive ? '🏆 今日賞金關' : '✅ 今日賞金已領',
+            text: bountyActive
+              ? '今天第一次過關可拿高額金幣，明天會換新關卡！'
+              : '今天的賞金已經領過囉，明天會換新關卡。',
+            state: bountyActive ? 'active' : 'accent',
+          }]
+          : []),
         ...(gimmickDef
           ? [{
             label: `${gimmickDef.icon} 場地特色・${gimmickDef.badge}`,
@@ -903,7 +936,7 @@ function renderStagesTab(container) {
           }
           : {
             label: '💰 預估獎勵',
-            text: `${getStagePreviewGold(save, st)} 金幣（難度越高、開盲打或準度達標獎越多）`,
+            text: `${getStagePreviewGold(save, st, todayStr)} 金幣（難度越高、開盲打或準度達標獎越多）`,
             state: 'accent',
           },
         ...(st.trainingKind === 'sprint'
@@ -971,7 +1004,7 @@ function renderStagesTab(container) {
     b.onclick = () => {
       const stageId = Number(b.dataset.startStage);
       const st = stageList.find((s) => s.id === stageId);
-      if (st) startBattle(st);
+      if (st && isStageUnlocked(save, st)) startBattle(st);
     };
   });
 }
@@ -2886,6 +2919,9 @@ function startBattle(stage) {
         } else {
           save.stageStars[stage.id] = Math.max(save.stageStars[stage.id] || 0, res.stars);
           unlocks = syncStageUnlocks(save, stage.id);
+          if (res.isDailyBounty) {
+            claimDailyBounty(save, stage.id, res.battleDateStr || todayStr);
+          }
         }
       }
 
@@ -3053,7 +3089,9 @@ function showResultModal(
   } else if (accMultVal < 1) {
     multParts.push(`${uiIcon('target', { size: 14 })}<span>準度 ×${accMultVal.toFixed(2)}（放慢打更賺）</span>`);
   }
-  if (res.isRepeat && res.victory) {
+  if (res.victory && res.isDailyBounty) {
+    multParts.push(`${uiIcon('trophy', { size: 14 })}<span>今日賞金</span>`);
+  } else if (res.isRepeat && res.victory) {
     multParts.push(`<span>重刷 ×0.55</span>`);
   }
   if ((res.extraStarGold || 0) > 0) {

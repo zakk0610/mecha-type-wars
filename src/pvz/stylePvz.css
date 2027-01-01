@@ -470,3 +470,7 @@ body.in-battle #app {
   .target-word { font-size: 23px; letter-spacing: 1px; }
   .typing-next { display: none; }
 }
+
+.stage-card.locked-card {
+  opacity: 0.78;
+}

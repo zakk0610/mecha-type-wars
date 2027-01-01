@@ -43,6 +43,9 @@ import {
   getEffectiveKbMode,
   getProgressRewardScale,
   getRewardMultiplier,
+  getLocalDateString,
+  isDailyBountyActive,
+  getDailyBountyBaseGold,
   getCombinerReadiness,
   recordKeyStat,
   MYSTERY_CHEST_SPRINT_MIN_HITS,
@@ -171,11 +174,12 @@ function decTimers(obj, keys, dt) {
 }
 
 export class BattleEngine {
-  constructor(stage, save, renderer, callbacks) {
+  constructor(stage, save, renderer, callbacks, options = {}) {
     this.stage = stage;
     this.save = save;
     this.renderer = renderer;
     this.callbacks = callbacks; // { onHudUpdate, onBattleEnd, onKeyFeedback, onExpGain }
+    this.battleDateStr = options?.todayStr || getLocalDateString();
 
     this.uidCounter = 1;
     this.running = false;
@@ -9449,6 +9453,14 @@ export class BattleEngine {
       Boolean(this.stage.conquestDefenseRewardEligible);
     const isRepeat = !this.isTraining && prevStars > 0 && !isConquestDefense;
     const repeatMult = isConquestDefense ? CONQUEST_DEFENSE_REWARD_MULT : isRepeat ? 0.55 : 1.0;
+    const isDailyBounty = Boolean(
+      victory &&
+      !this.isDemon &&
+      !this.isTraining &&
+      !this.isConquest &&
+      isDailyBountyActive(this.save, this.stage, this.battleDateStr)
+    );
+    let effectiveRepeatMult = repeatMult;
     const fortuneMult = this.paragonFortuneMult || 1.0;
 
     let rawBaseGold;
@@ -9511,7 +9523,12 @@ export class BattleEngine {
           extraStarGold;
       } else {
         const participation = Math.min(1, this.hits / 25);
-        goldReward = Math.round(rawBaseGold * 0.2 * participation * accMult * (prevStars > 0 ? 0.55 : 1.0));
+        const baseDamageRatio = this.enemyBaseMaxHp > 0
+          ? Math.max(0, Math.min(1, 1 - this.enemyBaseHp / this.enemyBaseMaxHp))
+          : 0;
+        const killRatio = Math.min(1, (this.kills || 0) / 10);
+        const progressFactor = Math.min(1, 0.2 + 0.3 * killRatio + 0.5 * baseDamageRatio);
+        goldReward = Math.round(rawBaseGold * 0.18 * participation * progressFactor * accMult * (prevStars > 0 ? 0.55 : 1.0));
       }
     } else {
       rawBaseGold = this.stage.rewardGold;
@@ -9522,16 +9539,25 @@ export class BattleEngine {
           : 20 + this.stageTier * 8)
         : 5;
       if (victory) {
+        if (isDailyBounty) {
+          rawBaseGold = getDailyBountyBaseGold(this.save, this.stage);
+          effectiveRepeatMult = 1.0;
+        }
         const starMult = stars === 3 ? 1.05 : 1.0;
         feverGold = Math.round(Math.min(60, this.feverHits) * accMult);
         if (isRepeat && stars > prevStars) {
-          extraStarGold = Math.round(rawBaseGold * 0.25 * (stars - prevStars));
+          extraStarGold = Math.round(this.stage.rewardGold * 0.25 * (stars - prevStars));
         }
-        goldReward = Math.round(rawBaseGold * repeatMult * multInfo.totalMult * accMult * starMult * fortuneMult) + feverGold + extraStarGold;
+        goldReward = Math.round(rawBaseGold * effectiveRepeatMult * multInfo.totalMult * accMult * starMult * fortuneMult) + feverGold + extraStarGold;
       } else {
-        // Defeat consolation scales with typing participation (0 hits = 0 gold) and never multiplies by skillMult
+        // Defeat consolation scales with typing participation AND actual battle progress (0 hits = 0 gold)
         const participation = Math.min(1, this.hits / 25);
-        goldReward = Math.round(rawBaseGold * 0.2 * participation * accMult * repeatMult);
+        const baseDamageRatio = this.enemyBaseMaxHp > 0
+          ? Math.max(0, Math.min(1, 1 - this.enemyBaseHp / this.enemyBaseMaxHp))
+          : 0;
+        const killRatio = Math.min(1, (this.kills || 0) / 10);
+        const progressFactor = Math.min(1, 0.2 + 0.3 * killRatio + 0.5 * baseDamageRatio);
+        goldReward = Math.round(rawBaseGold * 0.18 * participation * progressFactor * accMult * effectiveRepeatMult);
       }
     }
 
@@ -9553,8 +9579,10 @@ export class BattleEngine {
       diffBonus: multInfo.diffBonus,
       kbBonus: multInfo.kbBonus,
       accMult,
-      repeatMult,
+      repeatMult: effectiveRepeatMult,
       isRepeat,
+      isDailyBounty,
+      battleDateStr: this.battleDateStr,
       kbMode: this.worstKbModeUsed,
       earnedExp: this.earnedExp + bonusExp,
       crateBaseExp: this.earnedExp + baseBonusExpScaled,

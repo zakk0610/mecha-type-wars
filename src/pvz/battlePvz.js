@@ -3088,7 +3088,12 @@ export class BattleEngine {
     } else {
       rawBaseGold = this.stage.rewardGold;
       const participation = Math.min(1, this.hits / 25);
-      goldReward = Math.round(rawBaseGold * 0.2 * participation * accMult * repeatMult);
+      const waveRatio = this.waves?.length > 0
+        ? Math.max(0, Math.min(1, this.waveIndex / this.waves.length))
+        : 0;
+      const killRatio = Math.min(1, (this.kills || 0) / 10);
+      const progressFactor = Math.min(1, 0.2 + 0.3 * killRatio + 0.5 * waveRatio);
+      goldReward = Math.round(rawBaseGold * 0.18 * participation * progressFactor * accMult * repeatMult);
     }
 
     const baseBonusExp = victory ? 35 + this.stage.id * 15 : 10;

@@ -18,6 +18,7 @@ import {
   getAvailableStatPoints,
   getAvailableTalentPoints,
   getTotalStars,
+  isPvzStageUnlocked,
   getUnitUpgradeCost,
   getEvolutionStage,
   isUnitUnlocked,
@@ -303,10 +304,11 @@ function renderStagesTab(container) {
         const multInfo = getPvzRewardMultiplier(save);
         return STAGES.map((st) => {
           const stars = save.stageStars[st.id] || 0;
+          const locked = !isPvzStageUnlocked(save, st.id);
           const pendingRewards = getStageUnlocks(st.id).filter((r) => !r.unlocked);
           const previewGold = getPvzStagePreviewGold(save, st);
           return `
-            <div class="stage-card">
+            <div class="stage-card ${locked ? 'locked-card' : ''}">
               <div>
                 <div class="stage-head">
                   <span class="stage-title">${st.name}<span class="stage-lane-pill">${st.lanes} 路</span></span>
@@ -319,7 +321,10 @@ function renderStagesTab(container) {
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;">
                 <span class="ui-inline" style="font-size:14px;font-weight:900;color:#b45309;">${uiIcon('gold', { size: 15 })}<span>${previewGold}${multInfo.totalMult > 1 ? '+' : ''}</span></span>
-                <button class="btn-primary ui-inline" data-start-stage="${st.id}">${uiIcon('rocket', { size: 16 })}<span>出擊</span></button>
+                ${locked
+                  ? `<button class="btn-ghost ui-inline" disabled style="opacity:0.55;cursor:not-allowed;" title="過第 ${st.id - 1} 關解鎖">${uiIcon('lock', { size: 15 })}<span>未解鎖</span></button>`
+                  : `<button class="btn-primary ui-inline" data-start-stage="${st.id}">${uiIcon('rocket', { size: 16 })}<span>出擊</span></button>`
+                }
               </div>
             </div>
           `;
@@ -373,7 +378,11 @@ function renderStagesTab(container) {
       const stageYokais = stageEnemyIds
         .map((id) => ENEMY_TYPES[id])
         .filter((e) => e && e.isYokai);
+      const stageLocked = !isPvzStageUnlocked(save, st.id);
       const items = [
+        ...(stageLocked
+          ? [{ label: '🔒 解鎖條件', text: `過第 ${st.id - 1} 關後解鎖`, state: 'locked' }]
+          : []),
         { label: '🌊 敵軍波次', text: `共 ${st.waves.length} 波敵軍`, state: 'accent' },
         { label: '💰 預估獎勵', text: `${getPvzStagePreviewGold(save, st)} 金幣`, state: 'accent' },
         ...unlocks.map((r) => ({
@@ -420,7 +429,7 @@ function renderStagesTab(container) {
     b.onclick = () => {
       const stageId = Number(b.dataset.startStage);
       const st = STAGES.find((s) => s.id === stageId);
-      if (st) startBattle(st);
+      if (st && isPvzStageUnlocked(save, st.id)) startBattle(st);
     };
   });
 }
