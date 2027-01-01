@@ -273,7 +273,7 @@ test('recentKeys cooldown prevents back-to-back repeats and stageTheme boosts ma
 test('expanded word banks reach 1,000+ ZH and 1,400+ EN unique words across all 8 stage themes with zero cross-tier duplicates', () => {
   const { ZH_COMBO, ZH_WORDS_3, ZH_BOSS_WORDS, ZH_ELITE_WORDS, EN_SHORT, EN_MEDIUM, EN_BOSS, EN_ELITE, STAGE_THEMES, EN_WORD_TAGS } = WORD_BANKS_FOR_TEST;
 
-  assert.equal(STAGE_THEMES.length, 8);
+  assert.equal(STAGE_THEMES.length, 9);
   const allZh = [...ZH_COMBO, ...ZH_WORDS_3, ...ZH_BOSS_WORDS, ...ZH_ELITE_WORDS];
   const allEn = [...EN_SHORT, ...EN_MEDIUM, ...EN_BOSS, ...EN_ELITE];
 

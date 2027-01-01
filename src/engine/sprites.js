@@ -76,6 +76,11 @@ import enemyStoneGolemUrl from '../assets/sprites/enemy_stone_golem.webp';
 import enemyImpLancerUrl from '../assets/sprites/enemy_imp_lancer.webp';
 import enemyShuraOniUrl from '../assets/sprites/enemy_shura_oni.webp';
 import enemyOmegaMechaUrl from '../assets/sprites/enemy_omega_mecha.webp';
+import enemyStarMiteUrl from '../assets/sprites/enemy_star_mite.webp';
+import enemyStarPylonUrl from '../assets/sprites/enemy_star_pylon.webp';
+import enemyGravCrabUrl from '../assets/sprites/enemy_grav_crab.webp';
+import enemyVoidJellyUrl from '../assets/sprites/enemy_void_jelly.webp';
+import enemyAstralSovereignUrl from '../assets/sprites/enemy_astral_sovereign.webp';
 
 import basePlayerUrl from '../assets/sprites/base_player.webp';
 import basePlayerEvo1Url from '../assets/sprites/base_player_evo1.webp';
@@ -86,6 +91,7 @@ import baseEnemySkybridgeUrl from '../assets/sprites/base_enemy_skybridge.webp';
 import baseEnemyPortUrl from '../assets/sprites/base_enemy_port.webp';
 import baseEnemyFortressUrl from '../assets/sprites/base_enemy_fortress.webp';
 import baseEnemyDemonUrl from '../assets/sprites/base_enemy_demon.webp';
+import baseEnemyStargateUrl from '../assets/sprites/base_enemy_stargate.webp';
 
 import turretKnockbackUrl from '../assets/sprites/turret_knockback.webp';
 import turretFreezeUrl from '../assets/sprites/turret_freeze.webp';
@@ -100,6 +106,7 @@ import bgFortressUrl from '../assets/backgrounds/bg_fortress.webp';
 import bgShrineUrl from '../assets/backgrounds/bg_shrine.webp';
 import bgSanctuaryUrl from '../assets/backgrounds/bg_sanctuary.webp';
 import bgVolcanoUrl from '../assets/backgrounds/bg_volcano.webp';
+import bgStargateUrl from '../assets/backgrounds/bg_stargate.webp';
 import bgTalentAssaultUrl from '../assets/backgrounds/bg_talent_assault.webp';
 import bgTalentIronwallUrl from '../assets/backgrounds/bg_talent_ironwall.webp';
 import bgTalentNavigatorUrl from '../assets/backgrounds/bg_talent_navigator.webp';
@@ -122,6 +129,7 @@ import cutinEnemyPortUrl from '../assets/cutins/cutin_enemy_port.webp';
 import cutinEnemyShrineUrl from '../assets/cutins/cutin_enemy_shrine.webp';
 import cutinEnemyShuraUrl from '../assets/cutins/cutin_enemy_shura.webp';
 import cutinEnemyOmegaUrl from '../assets/cutins/cutin_enemy_omega.webp';
+import cutinEnemyStargateUrl from '../assets/cutins/cutin_enemy_stargate.webp';
 
 export const MECHA_SPRITE_URLS = {
   shield: mechaShieldUrl,
@@ -277,6 +285,11 @@ export const ENEMY_SPRITE_URLS = {
   imp_lancer: enemyImpLancerUrl,
   shura_oni: enemyShuraOniUrl,
   omega_mecha: enemyOmegaMechaUrl,
+  star_mite: enemyStarMiteUrl,
+  star_pylon: enemyStarPylonUrl,
+  grav_crab: enemyGravCrabUrl,
+  void_jelly: enemyVoidJellyUrl,
+  astral_sovereign: enemyAstralSovereignUrl,
 };
 
 export const BASE_SPRITE_URLS = {
@@ -289,6 +302,7 @@ export const BASE_SPRITE_URLS = {
   enemy_port: baseEnemyPortUrl,
   enemy_fortress: baseEnemyFortressUrl,
   enemy_demon: baseEnemyDemonUrl,
+  enemy_stargate: baseEnemyStargateUrl,
 };
 
 export const TURRET_SPRITE_URLS = {
@@ -311,6 +325,7 @@ export const STAGE_BG_URLS = {
   shrine: bgShrineUrl,
   sanctuary: bgSanctuaryUrl,
   volcano: bgVolcanoUrl,
+  stargate: bgStargateUrl,
 };
 
 export const TALENT_BG_URLS = {
@@ -344,6 +359,7 @@ export const CUTIN_SPRITE_URLS = {
   enemy_shrine: cutinEnemyShrineUrl,
   enemy_shura: cutinEnemyShuraUrl,
   enemy_omega: cutinEnemyOmegaUrl,
+  enemy_stargate: cutinEnemyStargateUrl,
 };
 
 export function getPlayerBaseSpriteUrl(evoStage = 0) {

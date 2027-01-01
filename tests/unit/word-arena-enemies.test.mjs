@@ -76,7 +76,7 @@ test('all 8 Word Arena enemies have 256x256 RGBA WebP sprites and stay Classic-o
 });
 
 test('Classic Stages 7 (Sanctuary) and 8 (Volcano) cover all 8 Word Arena enemies with dedicated BGM and cut-ins', () => {
-  assert.equal(STAGES.length, 8);
+  assert.equal(STAGES.length, 9);
   const st7 = STAGES[6];
   const st8 = STAGES[7];
 

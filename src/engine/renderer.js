@@ -888,6 +888,45 @@ const PROJECTILE_DRAWERS = {
     ctx.fill();
   },
 
+  siphon_orb(ctx, p, r, time) {
+    ctx.rotate(time * -9);
+    ctx.fillStyle = '#6d28d9';
+    ctx.strokeStyle = '#181414';
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#ff70a6';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.45, r * 0.62, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#fbcfe8';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  },
+
+  cosmic_bolt(ctx, p, r) {
+    ctx.rotate(p.angle || 0);
+    ctx.fillStyle = '#4338ca';
+    ctx.strokeStyle = '#181414';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(r * 1.5, 0);
+    ctx.lineTo(-r * 0.4, -r * 0.9);
+    ctx.lineTo(-r * 1.5, 0);
+    ctx.lineTo(-r * 0.4, r * 0.9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.44, 0, Math.PI * 2);
+    ctx.fill();
+  },
+
   kappa_water(ctx, p, r) {
     ctx.rotate(p.angle || 0);
     ctx.fillStyle = '#38bdf8';
@@ -1059,6 +1098,7 @@ const STAGE_THEMES = {
   shrine: { skyTop: '#1e1b4b', skyBot: '#4338ca', hill: '#312e81', ground: '#475569', lane: '#94a3b8', border: '#dc2626' },
   sanctuary: { skyTop: '#2563eb', skyBot: '#fef3c7', hill: '#d6d3d1', ground: '#d97706', lane: '#fef9c3', border: '#f59e0b' },
   volcano: { skyTop: '#b91c1c', skyBot: '#fdba74', hill: '#7c2d12', ground: '#78350f', lane: '#fed7aa', border: '#f97316' },
+  stargate: { skyTop: '#1b2a5c', skyBot: '#4338ca', hill: '#312e81', ground: '#64748b', lane: '#cbd5e1', border: '#5ce1e6' },
   demon_meadow: { skyTop: '#1e1b4b', skyBot: '#581c87', hill: '#312e81', ground: '#3b2f5c', lane: '#433863', border: '#c026d3' },
   demon_canyon: { skyTop: '#450a0a', skyBot: '#9a3412', hill: '#7c2d12', ground: '#451a1a', lane: '#522222', border: '#f97316' },
   demon_skybridge: { skyTop: '#0f172a', skyBot: '#3b0764', hill: '#312e81', ground: '#1e293b', lane: '#334155', border: '#e879f9' },
@@ -1290,7 +1330,8 @@ export class BattleRenderer {
         ctx.restore();
       }
       const isLocked = state.lockedTarget?.kind === 'enemy' && state.lockedTarget.uid === e.uid;
-      const topY = this.drawEnemy(ctx, sx, sy, e, state.time, isLocked);
+      const hasSat = Boolean(e.orbitalSatellites > 0 && state.hasActiveBossSatellite?.(e.uid));
+      const topY = this.drawEnemy(ctx, sx, sy, e, state.time, isLocked, hasSat);
       if (e.prompt) {
         const isPossessing = Boolean(e.possessing);
         promptDraws.push({
@@ -1314,7 +1355,10 @@ export class BattleRenderer {
       this.drawPossessionTethers(ctx, toX, state.enemies, state.allies, state.time);
     }
 
-    // 5.6 Shootable Stage Gimmick Targets (Naval Core / Shadow Crystal / Yokai Lantern)
+    // 5.6 Shootable Stage Gimmick Targets (Naval Core / Shadow Crystal / Yokai Lantern / Rune Wall / Lava Boulder / Warp Gate / Boss Satellite)
+    if (state.allyWarpGate && state.allyWarpGate.timer > 0) {
+      this.drawAllyWarpGate(ctx, toX(state.allyWarpGate.x), this.groundY - 56, state.allyWarpGate, state.time);
+    }
     if (state.gimmickTargets?.length > 0) {
       this.drawGimmickTargets(ctx, toX, state, promptDraws);
     }
@@ -1385,6 +1429,9 @@ export class BattleRenderer {
     }
     if (state.chainArcs?.length > 0) {
       drawChainArcs(ctx, state.chainArcs, toX, null, 'chain');
+    }
+    if (state.cosmicLinks?.length > 0) {
+      this.drawCosmicLinks(ctx, state.cosmicLinks, toX);
     }
     for (const b of state.beams || []) {
       if (isMegaCannonBeam(b)) {
@@ -1749,6 +1796,160 @@ export class BattleRenderer {
         ctx.moveTo(-16, 7);
         ctx.lineTo(16, 7);
         ctx.stroke();
+      } else if (gt.kind === 'rune_wall') {
+        // Ancient Sanctuary Rune Barrier Wall (blocks ground enemies, detonates when shot)
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+        ctx.beginPath();
+        ctx.ellipse(0, 48, 30, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = gt.hitFlash > 0 ? '#ffffff' : '#0ea5e9';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3;
+        this.roundRect(ctx, -15, -48, 30, 96, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.moveTo(0, -32);
+        ctx.lineTo(8, -10);
+        ctx.lineTo(0, 12);
+        ctx.lineTo(-8, -10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-9, 22);
+        ctx.lineTo(9, 22);
+        ctx.moveTo(-6, 32);
+        ctx.lineTo(6, 32);
+        ctx.stroke();
+
+        ctx.strokeStyle = ttlRatio < 0.35 ? '#f43f5e' : '#facc15';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(-22, 54);
+        ctx.lineTo(-22 + 44 * ttlRatio, 54);
+        ctx.stroke();
+      } else if (gt.kind === 'lava_boulder') {
+        // Growing Rolling Lava Boulder
+        const br = gt.radius || 22;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(0, br * 0.85, br * 1.15, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Trailing flame wedge to the right
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(br * 0.3, -br * 0.65);
+        ctx.lineTo(br * 1.85 + Math.sin(state.time * 18) * 6, 0);
+        ctx.lineTo(br * 0.3, br * 0.65);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.save();
+        ctx.rotate(gt.angle || 0);
+        ctx.fillStyle = gt.hitFlash > 0 ? '#ffffff' : '#7c2d12';
+        ctx.strokeStyle = '#1c1917';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, br, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Glowing magma cracks
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = Math.max(2, br * 0.14);
+        ctx.beginPath();
+        ctx.moveTo(-br * 0.65, -br * 0.2);
+        ctx.lineTo(-br * 0.1, br * 0.15);
+        ctx.lineTo(br * 0.55, -br * 0.35);
+        ctx.moveTo(0, -br * 0.72);
+        ctx.lineTo(-br * 0.1, br * 0.15);
+        ctx.lineTo(br * 0.35, br * 0.62);
+        ctx.stroke();
+        ctx.restore();
+      } else if (gt.kind === 'warp_gate') {
+        // Enemy Cosmic Warp Gate
+        const rot = state.time * 2.4;
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(0, 48, 34, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = gt.hitFlash > 0 ? '#ffffff' : '#3b0764';
+        ctx.strokeStyle = '#090514';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 26, 44, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#a855f7';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 17, 33, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.rotate(rot);
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 11, 0, Math.PI * 1.4);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.strokeStyle = ttlRatio < 0.35 ? '#f43f5e' : '#ffd166';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 36, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ttlRatio);
+        ctx.stroke();
+      } else if (gt.kind === 'boss_satellite') {
+        // Tether beam back to Astral Sovereign boss
+        const boss = state.enemies?.find((e) => e.uid === gt.bossUid && e.hp > 0);
+        if (boss) {
+          ctx.restore();
+          ctx.save();
+          ctx.strokeStyle = 'rgba(92, 225, 230, 0.72)';
+          ctx.lineWidth = 2.6;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(toX(boss.x), (boss.flying ? this.airY : this.groundY) - 52);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+          ctx.save();
+          ctx.translate(sx, sy);
+        }
+
+        ctx.fillStyle = gt.hitFlash > 0 ? '#ffffff' : '#1e3a5f';
+        ctx.strokeStyle = '#090514';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const ang = (i * Math.PI) / 4 + state.time * 1.4;
+          const px = Math.cos(ang) * 19;
+          const py = Math.sin(ang) * 19;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#5ce1e6';
+        ctx.beginPath();
+        ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 24, 0, Math.PI * 2);
+        ctx.stroke();
       }
       ctx.restore();
 
@@ -1758,7 +1959,15 @@ export class BattleRenderer {
             ? `⚓ 艦核 ${secLeft}秒`
             : gt.kind === 'shadow_crystal'
               ? '🔮 魔晶柱'
-              : '🏮 妖火燈籠';
+              : gt.kind === 'rune_wall'
+                ? '💎 符文壁'
+                : gt.kind === 'lava_boulder'
+                  ? '☄️ 熔岩球'
+                  : gt.kind === 'warp_gate'
+                    ? `🌌 星門 ${secLeft}秒`
+                    : gt.kind === 'boss_satellite'
+                      ? '⚡ 護盾衛星'
+                      : '🏮 妖火燈籠';
         promptDraws.push({
           x: sx,
           y: sy < 110 ? sy + 78 : sy - 46,
@@ -1773,6 +1982,58 @@ export class BattleRenderer {
     }
   }
 
+  drawAllyWarpGate(ctx, sx, sy, gate, time) {
+    const ratio = Math.max(0, Math.min(1, gate.timer / (gate.maxTimer || 1)));
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.fillStyle = 'rgba(92, 225, 230, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(0, 48, 34, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#0c4a6e';
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 24, 42, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#5ce1e6';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 14 + Math.sin(time * 8) * 2, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawCosmicLinks(ctx, links, toX) {
+    ctx.save();
+    for (const l of links) {
+      const alpha = Math.max(0, Math.min(1, l.life / (l.maxLife || 1)));
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.strokeStyle = l.color || '#ffd166';
+      ctx.lineWidth = l.kind === 'pull' ? 4 : 3.2;
+      if (l.kind === 'shield') ctx.setLineDash([8, 6]);
+      else ctx.setLineDash([]);
+      ctx.beginPath();
+      const x1 = toX(l.x1);
+      const x2 = toX(l.x2);
+      const mx = (x1 + x2) * 0.5;
+      const my = Math.min(l.y1, l.y2) - 24;
+      ctx.moveTo(x1, l.y1);
+      ctx.quadraticCurveTo(mx, my, x2, l.y2);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
   drawStageGimmickStatusPill(ctx, W, state) {
     const pills = [];
     if (state.windState && state.windState.dir === 1) {
@@ -1783,6 +2044,9 @@ export class BattleRenderer {
       pills.push({ label: '🔮 敵軍結界減傷', border: '#c084fc' });
     } else if ((state.getActiveLanternCount?.() || 0) > 0) {
       pills.push({ label: '🏮 妖怪加速回血', border: '#fb923c' });
+    }
+    if (state.allyWarpGate && state.allyWarpGate.timer > 0) {
+      pills.push({ label: `🌌 我方星門 ${Math.ceil(state.allyWarpGate.timer)}秒`, border: '#5ce1e6' });
     }
     if (state.isConquest && state.conquestAffixDef) {
       pills.push({
@@ -2497,13 +2761,16 @@ export class BattleRenderer {
   drawHexBarrier(ctx, cx, cy, r, time, enraged = false, style = 'demon') {
     const rot = time * (enraged ? 1.4 : 0.7);
     const isPhalanx = style === 'phalanx';
+    const isCosmic = style === 'cosmic';
     ctx.fillStyle = enraged
       ? 'rgba(220, 38, 38, 0.16)'
       : isPhalanx
         ? 'rgba(245, 158, 11, 0.2)'
-        : 'rgba(168, 85, 247, 0.18)';
-    ctx.strokeStyle = enraged ? '#f43f5e' : isPhalanx ? '#f59e0b' : '#c084fc';
-    ctx.lineWidth = isPhalanx ? 3.2 : 3;
+        : isCosmic
+          ? 'rgba(92, 225, 230, 0.18)'
+          : 'rgba(168, 85, 247, 0.18)';
+    ctx.strokeStyle = enraged ? '#f43f5e' : isPhalanx ? '#f59e0b' : isCosmic ? '#5ce1e6' : '#c084fc';
+    ctx.lineWidth = isPhalanx || isCosmic ? 3.2 : 3;
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
       const a = rot + (i * Math.PI) / 3;
@@ -3416,7 +3683,7 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawEnemy(ctx, x, y, e, time, isLocked) {
+  drawEnemy(ctx, x, y, e, time, isLocked, hasSat = false) {
     ctx.save();
     const kbZ = e.kbZ || 0;
     const kbRot = e.kbRot || 0;
@@ -3715,7 +3982,7 @@ export class BattleRenderer {
       }
     }
 
-    // Hexagonal Shield Dome (amber gold for phalanx armor, violet for demon hex shield)
+    // Hexagonal Shield Dome (amber gold for phalanx armor, cyan for cosmic link, violet for demon hex shield)
     if ((e.demonShieldHp || 0) > 0) {
       this.drawHexBarrier(
         ctx,
@@ -3724,8 +3991,37 @@ export class BattleRenderer {
         drawSize * 0.48,
         time + e.uid * 0.3,
         Boolean(e.enraged),
-        e.shieldStyle === 'phalanx' ? 'phalanx' : 'demon'
+        e.shieldStyle === 'phalanx' ? 'phalanx' : e.shieldStyle === 'cosmic' ? 'cosmic' : 'demon'
       );
+    }
+
+    // grav_crab active reflective mirror shield arc
+    if (e.mirrorActive) {
+      ctx.save();
+      ctx.strokeStyle = '#f8fafc';
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.26)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(-drawSize * 0.12, centerY, drawSize * 0.44, Math.PI * 0.58, Math.PI * 1.42);
+      ctx.stroke();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // astral_sovereign double cosmic ring shield while orbital satellites survive
+    if (hasSat) {
+      ctx.save();
+      ctx.strokeStyle = '#5ce1e6';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.ellipse(0, centerY, drawSize * 0.56, drawSize * 0.44, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, centerY, drawSize * 0.46, drawSize * 0.52, Math.sin(time * 2) * 0.12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Rising deterministic crimson/violet diamond flecks on Demon bosses & affixed elites
@@ -3827,7 +4123,7 @@ export class BattleRenderer {
         4.5,
         e.demonShieldHp,
         e.demonShieldMaxHp,
-        e.shieldStyle === 'phalanx' ? '#f59e0b' : '#c084fc'
+        e.shieldStyle === 'phalanx' ? '#f59e0b' : e.shieldStyle === 'cosmic' ? '#5ce1e6' : '#c084fc'
       );
     }
     if (isDemon && e.demonAffix) {

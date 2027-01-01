@@ -513,7 +513,7 @@ function renderStagesTab(container) {
       <button type="button" role="tab" aria-selected="${isTrainingTab ? 'true' : 'false'}" class="sortie-mode-btn mode-training ui-inline ui-inline-center ${isTrainingTab ? 'active' : ''}" data-stage-mode="training" title="限時衝刺與無盡守城">
         ${uiIcon('flame', { size: 18 })}<span>特訓</span>
       </button>
-      <button type="button" role="tab" aria-selected="${isDemonTab ? 'true' : 'false'}" class="sortie-mode-btn mode-demon ui-inline ui-inline-center ${isDemonTab ? 'active' : ''} ${demonUnlocked ? '' : 'is-locked'}" data-stage-mode="demon" title="${demonUnlocked ? '高難度關卡，金幣更多' : '過普通第 8 關解鎖'}">
+      <button type="button" role="tab" aria-selected="${isDemonTab ? 'true' : 'false'}" class="sortie-mode-btn mode-demon ui-inline ui-inline-center ${isDemonTab ? 'active' : ''} ${demonUnlocked ? '' : 'is-locked'}" data-stage-mode="demon" title="${demonUnlocked ? '高難度關卡，金幣更多' : '過普通第 9 關解鎖'}">
         ${uiIcon(demonUnlocked ? 'crown' : 'lock', { size: 18 })}<span>魔王級</span>
       </button>
     </div>
@@ -593,7 +593,7 @@ function renderStagesTab(container) {
     ) : `
       ${isDemonTab && !demonUnlocked ? `
         <div class="demon-lock-banner ui-inline ui-inline-center">
-          ${uiIcon('lock', { size: 16 })}<span>過普通第 8 關「炎獄火山」就能解鎖魔王級！</span>
+          ${uiIcon('lock', { size: 16 })}<span>過普通第 9 關「星穹星門站」就能解鎖魔王級！</span>
         </div>
       ` : ''}
 
@@ -647,7 +647,7 @@ function renderStagesTab(container) {
                 <div class="stage-card-foot">
                   <span class="stage-reward-gold ui-inline">${uiIcon('gold', { size: 15 })}<span>${isTrainingTab ? (st.trainingKind === 'sprint' ? '依鍵數計獎' : '依波數計獎') : `${getStagePreviewGold(save, st)}${multInfo.totalMult > 1 ? '+' : ''}`}</span></span>
                   ${locked
-                    ? `<button class="btn-ghost ui-inline" disabled style="opacity:0.55;cursor:not-allowed;" title="過普通第 8 關解鎖">${uiIcon('lock', { size: 15 })}<span>未解鎖</span></button>`
+                    ? `<button class="btn-ghost ui-inline" disabled style="opacity:0.55;cursor:not-allowed;" title="過普通第 9 關解鎖">${uiIcon('lock', { size: 15 })}<span>未解鎖</span></button>`
                     : `<button class="${isDemonTab ? 'btn-demon' : 'btn-primary'} ui-inline" data-start-stage="${st.id}">${uiIcon(isDemonTab ? 'flame' : isTrainingTab ? 'bolt' : 'rocket', { size: 16 })}<span>${isDemonTab ? '挑戰' : isTrainingTab ? '開打' : '出擊'}</span></button>`
                   }
                 </div>

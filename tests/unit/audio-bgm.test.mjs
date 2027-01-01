@@ -29,8 +29,8 @@ function createStubCallbacks() {
   };
 }
 
-test('all 9 FM orchestral BGM tracks have valid 256-step (16-bar) patterns and every stage maps to a unique track', () => {
-  assert.equal(BGM_TRACK_LIST.length, 9);
+test('all 10 FM orchestral BGM tracks have valid 256-step (16-bar) patterns and every stage maps to a unique track', () => {
+  assert.equal(BGM_TRACK_LIST.length, 10);
   assert.equal(BGM_STEPS, 256);
   for (const track of BGM_TRACK_LIST) {
     assert.equal(track.lead.length, 256, `${track.id}.lead must be 256 steps`);

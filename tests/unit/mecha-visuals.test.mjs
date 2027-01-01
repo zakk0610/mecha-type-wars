@@ -392,6 +392,7 @@ describe('Stage-Exclusive Enemy Fortress Sprites & Progressive Sizing', () => {
       'base_enemy_port.webp',
       'base_enemy_fortress.webp',
       'base_enemy_demon.webp',
+      'base_enemy_stargate.webp',
     ];
     const spritesSrc = fs.readFileSync(path.join(ROOT, 'src/engine/sprites.js'), 'utf8');
     const renClassic = fs.readFileSync(path.join(ROOT, 'src/engine/renderer.js'), 'utf8');
@@ -406,8 +407,9 @@ describe('Stage-Exclusive Enemy Fortress Sprites & Progressive Sizing', () => {
       assert.ok(spritesSrc.includes(name), `sprites.js must import ${name}`);
     }
 
-    const themeKeys = new Set(['meadow', 'canyon', 'skybridge', 'port', 'fortress', 'shrine'].map((t) => getEnemyBaseSpriteKey(t, false)));
-    assert.equal(themeKeys.size, 6, 'Stages 1..6 must each map to a distinct enemy fortress sprite');
+    const themeKeys = new Set(['meadow', 'canyon', 'skybridge', 'port', 'fortress', 'shrine', 'stargate'].map((t) => getEnemyBaseSpriteKey(t, false)));
+    assert.equal(themeKeys.size, 7, 'Themes including Stage 9 Stargate must map to 7 distinct enemy fortress sprites');
+    assert.equal(getEnemyBaseSpriteKey('stargate', false), 'base:enemy_stargate', 'Stage 9 Stargate must use Star-Ring Stargate Fortress');
     assert.equal(getEnemyBaseSpriteKey('fortress', false), 'base:enemy_demon', 'Stage 5 Fortress must use Dragon Crystal Spire');
     assert.equal(getEnemyBaseSpriteKey('shrine', false), 'base:enemy_fortress', 'Stage 6 Shrine must use Yokai Pagoda Keep');
     assert.ok(renClassic.includes('getEnemyBaseSprite('), 'Classic BattleRenderer must use getEnemyBaseSprite()');

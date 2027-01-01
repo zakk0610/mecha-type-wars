@@ -79,25 +79,25 @@ test('all mecha units have 3 evolution tiers with perks, signature skills, posit
   );
 
   const classicEnemies = Object.values(ENEMY_TYPES);
-  assert.equal(classicEnemies.length, 27, 'Classic roster must define 7 mechanical beasts + 11 Japanese yokai + 1 combiner boss + 8 Word Arena enemies (27 total)');
-  const all68RosterHexes = new Set([
+  assert.equal(classicEnemies.length, 32, 'Classic roster must define 7 mechanical beasts + 11 Japanese yokai + 1 combiner boss + 8 Word Arena enemies + 5 Cosmic enemies (32 total)');
+  const all78RosterHexes = new Set([
     ...MECHA_UNITS.flatMap((u) => [u.color.toLowerCase(), u.accent.toLowerCase()]),
     ...classicEnemies.flatMap((e) => [e.color.toLowerCase(), e.accent.toLowerCase()]),
   ]);
   assert.equal(
-    all68RosterHexes.size,
-    68,
-    'All 68 color + accent hex codes across classic MECHA_UNITS (7x2) and ENEMY_TYPES (27x2) must be 100% unique'
+    all78RosterHexes.size,
+    78,
+    'All 78 color + accent hex codes across classic MECHA_UNITS (7x2) and ENEMY_TYPES (32x2) must be 100% unique'
   );
   assert.equal(MECHA_COMBINERS.length, 9, 'Classic roster must define 9 form-locked tri-class dual-mecha combiners (3+3+3)');
-  const all86RosterHexes = new Set([
-    ...all68RosterHexes,
+  const all96RosterHexes = new Set([
+    ...all78RosterHexes,
     ...MECHA_COMBINERS.flatMap((c) => [c.color.toLowerCase(), c.accent.toLowerCase()]),
   ]);
   assert.equal(
-    all86RosterHexes.size,
-    86,
-    'All 86 color + accent hex codes across MECHA_UNITS (7x2), ENEMY_TYPES (27x2), and MECHA_COMBINERS (9x2) must be 100% unique'
+    all96RosterHexes.size,
+    96,
+    'All 96 color + accent hex codes across MECHA_UNITS (7x2), ENEMY_TYPES (32x2), and MECHA_COMBINERS (9x2) must be 100% unique'
   );
   const classCounts = { human_human: 0, beast_beast: 0, beast_human: 0 };
   const beastRosterCovered = new Set();
@@ -181,7 +181,7 @@ test('all stages reference valid enemy types, boss types, and monotonic scaling'
     }
   }
   const stageCannonIds = STAGES.map((st) => getEnemyCannonDef(st, false, false).id);
-  assert.equal(new Set(stageCannonIds).size, STAGES.length, 'Every normal stage (1-8) must map to its own distinct enemy fortress cannon');
+  assert.equal(new Set(stageCannonIds).size, STAGES.length, 'Every normal stage (1-9) must map to its own distinct enemy fortress cannon');
   for (const c of Object.values(ENEMY_CANNONS)) {
     assert.ok(c.name && c.title && c.desc && c.icon && c.effectKind && c.cutinKey, `Enemy cannon ${c.id} missing required metadata`);
   }

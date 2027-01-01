@@ -303,7 +303,7 @@ export class BattleEngine {
       ? { dir: 1, timer: 6.5, phaseLen: 7.5, cycleIdx: 0, lightningTimer: 3.0 }
       : null;
     this.windLightnings = []; // Demon 3 thunderstorm bolts: { x, phase:'warn'|'strike', timer, maxTimer }
-    this.gimmickTargets = []; // Stage 4/5/6 shootable objects: naval_core | shadow_crystal | yokai_lantern
+    this.gimmickTargets = []; // Stage 4/5/6/7/8/9 shootable objects: naval_core | shadow_crystal | yokai_lantern | rune_wall | lava_boulder | warp_gate | boss_satellite
     this.nextGimmickTargetAt =
       this.stageGimmick === 'naval_core'
         ? (this.isDemon ? 8.5 : 10.0)
@@ -311,8 +311,17 @@ export class BattleEngine {
           ? (this.isDemon ? 9.5 : 11.0)
           : this.stageGimmick === 'yokai_lantern'
             ? (this.isDemon ? 7.5 : 8.5)
-            : 99999;
+            : this.stageGimmick === 'rune_wall'
+              ? 8.5
+              : this.stageGimmick === 'lava_boulder'
+                ? 9.5
+                : this.stageGimmick === 'warp_gate'
+                  ? 9.0
+                  : 99999;
     this.lanternHealTick = 2.0;
+    this.allyWarpGate = null; // Stage 9 friendly warp gate: { x, timer, maxTimer }
+    this.cosmicLinks = []; // Transient visual arcs for star_pylon shield links & grav_crab pulls
+    this._mirrorReflecting = false;
 
     // Shootable parachute airdrop (no modal interruption!)
     this.airdrop = null; // { uid, x, y, targetY, sway, prompt, chip }
@@ -781,6 +790,8 @@ export class BattleEngine {
     this.geysers = [];
     this.gimmickTargets = [];
     this.windLightnings = [];
+    this.allyWarpGate = null;
+    this.cosmicLinks = [];
     sound.setBgmCombo(0);
     if (this.rafId) cancelAnimationFrame(this.rafId);
   }
@@ -881,6 +892,62 @@ export class BattleEngine {
     return this.gimmickTargets.some((g) => g.kind === 'shadow_crystal');
   }
 
+  getActiveRuneWall() {
+    return this.gimmickTargets.find((g) => g.kind === 'rune_wall') || null;
+  }
+
+  hasActiveBossSatellite(bossUid) {
+    return this.gimmickTargets.some((g) => g.kind === 'boss_satellite' && g.bossUid === bossUid);
+  }
+
+  spawnBossSatellites(boss) {
+    if (!boss || boss.hp <= 0) return;
+    const existing = this.gimmickTargets.filter((g) => g.kind === 'boss_satellite' && g.bossUid === boss.uid).length;
+    const need = Math.max(0, (boss.orbitalSatellites || 2) - existing);
+    if (need <= 0) return;
+    const gy = this.renderer?.groundY || 320;
+    const ay = this.renderer?.airY || 145;
+    const { lang, difficulty } = this.save.settings;
+    for (let i = 0; i < need; i++) {
+      const used = this.getUsedFirstCodes();
+      const prompt = generateUniquePrompt(lang, difficulty, 1, used, false, this.getPromptOptions());
+      recordRecentPromptKey(this.recentPromptKeys, prompt);
+      const orbitPhase = (existing + i) * Math.PI;
+      const sx = Math.max(180, Math.min(910, boss.x + Math.cos(orbitPhase) * 86));
+      const sy = Math.max(96, Math.min(gy - 70, ay + 24 + Math.sin(orbitPhase) * 28));
+      this.gimmickTargets.push({
+        uid: this.uidCounter++,
+        kind: 'boss_satellite',
+        bossUid: boss.uid,
+        orbitPhase,
+        x: sx,
+        y: sy,
+        baseY: sy,
+        ttl: 28.0,
+        maxTtl: 28.0,
+        sway: orbitPhase,
+        hitFlash: 0,
+        badge: '⚡ 護盾衛星',
+        color: '#5ce1e6',
+        prompt,
+      });
+    }
+    this.spawnText(boss.x, Math.max(82, ay - 22), '🛰️ 軌道衛星展開！', '#5ce1e6', 18);
+    this.syncTargetPrompts();
+  }
+
+  cleanupBossSatellites(bossUid) {
+    const hadAny = this.gimmickTargets.some((g) => g.kind === 'boss_satellite' && g.bossUid === bossUid);
+    if (!hadAny) return;
+    const removedIds = new Set(
+      this.gimmickTargets.filter((g) => g.kind === 'boss_satellite' && g.bossUid === bossUid).map((g) => g.uid)
+    );
+    this.gimmickTargets = this.gimmickTargets.filter((g) => !removedIds.has(g.uid));
+    if (this.lockedTarget?.kind === 'gimmick' && removedIds.has(this.lockedTarget.uid)) {
+      this.lockedTarget = null;
+    }
+  }
+
   getActiveLanternCount() {
     let count = 0;
     for (const g of this.gimmickTargets) {
@@ -925,6 +992,27 @@ export class BattleEngine {
       badge = '🏮 妖火燈籠';
       color = '#f97316';
       this.spawnText(x, y - 42, '🏮 妖火燈籠！', '#fb923c', 18);
+    } else if (kind === 'rune_wall') {
+      if (x === null) x = 460 + Math.random() * 120;
+      y = gy - 50;
+      ttl = 15.0;
+      badge = '💎 符文壁';
+      color = '#38bdf8';
+      this.spawnText(x, y - 58, '💎 符文壁升起！', '#38bdf8', 18);
+    } else if (kind === 'lava_boulder') {
+      if (x === null) x = 890;
+      y = gy - 22;
+      ttl = 16.0;
+      badge = '☄️ 熔岩球';
+      color = '#f97316';
+      this.spawnText(x - 20, y - 56, '☄️ 熔岩球滾來！', '#fb923c', 18);
+    } else if (kind === 'warp_gate') {
+      if (x === null) x = 470 + Math.random() * 100;
+      y = gy - 58;
+      ttl = 11.5;
+      badge = '🌌 星門';
+      color = '#a855f7';
+      this.spawnText(x, y - 62, '🌌 星門開啟！', '#c084fc', 19);
     }
 
     const gt = {
@@ -940,6 +1028,10 @@ export class BattleEngine {
       badge,
       color,
       prompt,
+      radius: kind === 'lava_boulder' ? 18 : 26,
+      growth: 0,
+      angle: 0,
+      hitUids: kind === 'lava_boulder' ? new Set() : null,
     };
     this.gimmickTargets.push(gt);
     sound.airdrop();
@@ -993,6 +1085,67 @@ export class BattleEngine {
         }
       }
       this.spawnText(gt.x, gt.y - 44, '🏮 妖火反噬！', '#fde047', 21);
+    } else if (gt.kind === 'rune_wall') {
+      const packed = this.enemies.filter((e) => e.hp > 0 && e.x >= gt.x - 10 && e.x <= gt.x + 220).length;
+      const blastDmg = Math.round((130 + packed * 35) * this.atkMult);
+      this.addEnergy(60);
+      this.spawnEnergyOrbs(gt.x, gt.y, 2);
+      this.spawnShockwave(gt.x, gt.y, '#38bdf8', 170);
+      this.spawnExplosion(gt.x, gt.y, '#e0f2fe', 18);
+      for (const e of this.enemies) {
+        if (e.hp > 0 && Math.abs(e.x - gt.x) <= 210) {
+          this.damageEnemy(e, blastDmg, '#38bdf8', true, false, true);
+          if (e.hp > 0) {
+            e.freezeTimer = Math.max(e.freezeTimer || 0, 2.6);
+            if (!e.isBoss && e.kbTimer <= 0) {
+              this.applyKnockback(e, 'enemy', 1.1);
+            }
+          }
+        }
+      }
+      this.spawnText(gt.x, gt.y - 54, packed >= 3 ? '💎 連環破壁！' : '💎 符文引爆！', '#7dd3fc', 21);
+    } else if (gt.kind === 'lava_boulder') {
+      const growth = gt.growth || 0;
+      const blastDmg = Math.round((95 + growth * 45) * this.atkMult);
+      this.addEnergy(70);
+      this.spawnEnergyOrbs(gt.x, gt.y, 2);
+      this.spawnShockwave(gt.x, gt.y, '#f97316', 145);
+      this.spawnExplosion(gt.x, gt.y, '#fbbf24', 18);
+      for (const e of this.enemies) {
+        if (e.hp > 0 && Math.abs(e.x - gt.x) <= 165) {
+          this.damageEnemy(e, blastDmg, '#fb923c', true, false, true);
+          if (e.hp > 0 && !e.isBoss && e.kbTimer <= 0) {
+            this.applyKnockback(e, 'enemy', 0.85);
+          }
+        }
+      }
+      this.spawnText(gt.x, gt.y - 52, '💥 擊碎熔岩球！', '#fde047', 21);
+    } else if (gt.kind === 'warp_gate') {
+      this.allyWarpGate = { x: gt.x, timer: 7.0, maxTimer: 7.0 };
+      this.addEnergy(80);
+      this.spawnEnergyOrbs(gt.x, gt.y, 3);
+      this.spawnShockwave(gt.x, gt.y, '#5ce1e6', 150);
+      this.spawnExplosion(gt.x, gt.y, '#a855f7', 16);
+      for (const a of this.allies) {
+        if (a.hp > 0) a.overdriveTimer = Math.max(a.overdriveTimer || 0, 4.0);
+      }
+      this.spawnText(gt.x, gt.y - 56, '🌌 奪取星門！', '#5ce1e6', 21);
+    } else if (gt.kind === 'boss_satellite') {
+      this.addEnergy(55);
+      this.spawnEnergyOrbs(gt.x, gt.y, 2);
+      this.spawnShockwave(gt.x, gt.y, '#5ce1e6', 110);
+      this.spawnExplosion(gt.x, gt.y, '#ffd166', 14);
+      const boss = this.enemies.find((e) => e.uid === gt.bossUid && e.hp > 0);
+      if (boss) {
+        const feedbackDmg = Math.max(50, Math.round(boss.maxHp * 0.06));
+        this.damageEnemy(boss, feedbackDmg, '#5ce1e6', true, true, true, true, false, false, { bypassSatellite: true });
+        if (!this.hasActiveBossSatellite(boss.uid) && boss.hp > 0) {
+          boss.armorBreakTimer = Math.max(boss.armorBreakTimer || 0, 2.5);
+          this.spawnText(boss.x, (this.renderer?.groundY || 320) - 108, '💥 衛星全毀！', '#fde047', 21);
+        } else {
+          this.spawnText(gt.x, gt.y - 42, '⚡ 擊毀衛星！', '#5ce1e6', 18);
+        }
+      }
     }
   }
 
@@ -1011,6 +1164,16 @@ export class BattleEngine {
         if (mob) mob.x = Math.min(920, gt.x + 120);
       }
       this.spawnText(gt.x, gt.y - 44, '💢 敵軍奪核！', '#f87171', 19);
+    } else if (gt.kind === 'warp_gate') {
+      this.spawnShockwave(gt.x, gt.y, '#f43f5e', 120);
+      this.spawnExplosion(gt.x, gt.y, '#a855f7', 16);
+      if (this.enemies.length < 16) {
+        const m1 = this.spawnEnemy('star_mite');
+        if (m1) m1.x = Math.min(910, gt.x + 25);
+        const m2 = this.spawnEnemy('grav_crab');
+        if (m2) m2.x = Math.min(920, gt.x + 55);
+      }
+      this.spawnText(gt.x, gt.y - 48, '🌌 敵軍折躍突襲！', '#f43f5e', 19);
     }
   }
 
@@ -1122,14 +1285,24 @@ export class BattleEngine {
       this.windLightnings = this.windLightnings.filter((b) => b.phase === 'warn' || b.timer > 0);
     }
 
-    // 3. Shootable Gimmick Targets (Stage 4 Naval Core / Stage 5 Shadow Crystal / Stage 6 Yokai Lantern)
+    // 3. Shootable Gimmick Targets (Stage 4–9 + Boss Satellites)
+    if (this.allyWarpGate) {
+      this.allyWarpGate.timer -= dt;
+      if (this.allyWarpGate.timer <= 0) this.allyWarpGate = null;
+    }
+
     if (
       this.stageGimmick === 'naval_core' ||
       this.stageGimmick === 'shadow_crystal' ||
-      this.stageGimmick === 'yokai_lantern'
+      this.stageGimmick === 'yokai_lantern' ||
+      this.stageGimmick === 'rune_wall' ||
+      this.stageGimmick === 'lava_boulder' ||
+      this.stageGimmick === 'warp_gate' ||
+      this.gimmickTargets.some((g) => g.kind === 'boss_satellite')
     ) {
+      const stageTargetCount = this.gimmickTargets.filter((g) => g.kind !== 'boss_satellite').length;
       const maxActive = this.stageGimmick === 'yokai_lantern' && this.isDemon ? 2 : 1;
-      if (this.time >= this.nextGimmickTargetAt && this.gimmickTargets.length < maxActive) {
+      if (this.time >= this.nextGimmickTargetAt && stageTargetCount < maxActive) {
         if (this.stageGimmick === 'naval_core') {
           this.nextGimmickTargetAt = this.time + (this.isDemon ? 15.0 : 18.0);
           this.spawnStageGimmickTarget('naval_core');
@@ -1144,6 +1317,15 @@ export class BattleEngine {
           } else {
             this.spawnStageGimmickTarget('yokai_lantern');
           }
+        } else if (this.stageGimmick === 'rune_wall') {
+          this.nextGimmickTargetAt = this.time + 18.0;
+          this.spawnStageGimmickTarget('rune_wall');
+        } else if (this.stageGimmick === 'lava_boulder') {
+          this.nextGimmickTargetAt = this.time + 14.0;
+          this.spawnStageGimmickTarget('lava_boulder');
+        } else if (this.stageGimmick === 'warp_gate') {
+          this.nextGimmickTargetAt = this.time + 17.0;
+          this.spawnStageGimmickTarget('warp_gate');
         }
       }
 
@@ -1154,6 +1336,44 @@ export class BattleEngine {
         if (gt.hitFlash > 0) gt.hitFlash = Math.max(0, gt.hitFlash - dt);
         if (gt.kind === 'yokai_lantern') {
           gt.y = gt.baseY + Math.sin(gt.sway) * 8;
+        } else if (gt.kind === 'lava_boulder') {
+          gt.x -= 56 * dt;
+          gt.growth = Math.max(0, Math.min(1, (890 - gt.x) / 770));
+          gt.radius = 18 + gt.growth * 24;
+          gt.y = gy - gt.radius * 0.9;
+          gt.angle -= dt * (3.2 + gt.growth * 2.4);
+          if (gt.hitUids) {
+            for (const a of this.allies) {
+              if (a.hp > 0 && !a.flying && !gt.hitUids.has(a.uid) && Math.abs(a.x - gt.x) <= gt.radius + 18) {
+                gt.hitUids.add(a.uid);
+                const hitDmg = Math.round(48 + gt.growth * 115);
+                this.damageAlly(a, hitDmg);
+                if (a.hp > 0) {
+                  this.applyKnockback(a, 'ally', 0.7 + gt.growth * 0.6);
+                  a.burnTimer = Math.max(a.burnTimer || 0, 2.5);
+                  a.burnDps = Math.max(a.burnDps || 0, 14);
+                }
+                this.spawnExplosion(a.x, gy - 26, '#f97316', 6);
+              }
+            }
+          }
+          if (gt.x <= 82) {
+            const baseDmg = Math.round(70 + gt.growth * 140);
+            this.damagePlayerBase(baseDmg);
+            this.spawnShockwave(82, gy - 42, '#f97316', 110);
+            this.spawnExplosion(82, gy - 42, '#ef4444', 16);
+            this.spawnText(130, gy - 88, `☄️ -${baseDmg}`, '#fb923c', 19);
+            gt.ttl = 0;
+          }
+        } else if (gt.kind === 'boss_satellite') {
+          const boss = this.enemies.find((e) => e.uid === gt.bossUid && e.hp > 0);
+          if (!boss) {
+            gt.ttl = 0;
+          } else {
+            gt.orbitPhase += dt * 1.45;
+            gt.x = Math.max(150, Math.min(925, boss.x + Math.cos(gt.orbitPhase) * 86));
+            gt.y = Math.max(88, Math.min(gy - 72, (this.renderer?.airY || 145) + 22 + Math.sin(gt.orbitPhase) * 28));
+          }
         }
         if (gt.ttl <= 0) {
           expired.push(gt);
@@ -3069,6 +3289,51 @@ export class BattleEngine {
           if (a.kbTimer <= 0) this.applyKnockback(a, 'ally', 0.72);
         }
       }
+    } else if (normalDef.id === 'gravity') {
+      // Stage 9 Stargate: Gravity Collapse pulls allies toward center, hits with massive cosmic beam, shocks & drains energy
+      const enemyRatio = 0.82;
+      this.beams.push({
+        x1: 955,
+        y1: beamCenterY,
+        x2: -20,
+        y2: beamCenterY,
+        color: normalDef.color,
+        width: Math.round(canvasH * enemyRatio),
+        heightRatio: enemyRatio,
+        fullScreenBeam: true,
+        centerY: beamCenterY,
+        muzzleY: gy - 66,
+        life: 0.9,
+        maxLife: 0.9,
+        kind: normalDef.beamKind || 'enemy_gravity_cannon',
+      });
+      this.enemyCannonEffects.push({
+        kind: 'gravity_collapse',
+        elapsed: 0,
+        duration: 1.05,
+        color: normalDef.color,
+        accentColor: normalDef.accentColor,
+        centerX: 520,
+        centerY: gy - 54,
+      });
+      this.spawnShockwave(520, gy - 54, '#4f46e5', 175);
+      this.spawnShockwave(520, gy - 54, '#5ce1e6', 120);
+      const shockSec = normalDef.shockDuration || 2.4;
+      const drainAmt = normalDef.energyDrain || 25;
+      this.energy = Math.max(0, this.energy - drainAmt);
+      for (const a of aliveAllies) {
+        if (this.rollAllyCannonDodge(a)) continue;
+        const delta = 520 - a.x;
+        const pull = Math.sign(delta) * Math.min(70, Math.abs(delta));
+        a.x = Math.max(46, Math.min(910, a.x + pull));
+        const rawHit = Math.max(Math.round(baseDmg * 1.18), Math.round(a.maxHp * 0.25));
+        const hitDmg = Math.max(16, Math.round(rawHit * (1 - this.ultDmgReduce)));
+        this.damageAlly(a, hitDmg);
+        if (a.hp > 0) {
+          a.shockTimer = Math.max(a.shockTimer || 0, shockSec);
+          if (a.kbTimer <= 0) this.applyKnockback(a, 'ally', 0.65);
+        }
+      }
     } else {
       // Stage 1 Meadow (gale): Wolf mouth turbine wind-stream + 4 expanding emerald hurricane rings + flying leaves
       this.enemyCannonEffects.push({
@@ -3122,6 +3387,8 @@ export class BattleEngine {
       startShield += Math.round(maxHp * 0.2);
     }
 
+    const warpedSpawn = Boolean(this.allyWarpGate && this.allyWarpGate.timer > 0);
+    const spawnX = warpedSpawn ? Math.min(this.allyWarpGate.x - 16, 560) : 52;
     const ally = {
       uid: this.uidCounter++,
       typeId: def.id,
@@ -3135,7 +3402,7 @@ export class BattleEngine {
       beastFrenzyTimer: 0,
       linkHasteTimer: 0,
       aceResonanceTick: 2.5,
-      x: 52,
+      x: spawnX,
       yJitter: (Math.random() - 0.5) * 14,
       hp: maxHp,
       maxHp,
@@ -3193,6 +3460,11 @@ export class BattleEngine {
       kbRot: 0,
     };
     this.allies.push(ally);
+    if (warpedSpawn) {
+      const gyWarp = ally.flying ? (this.renderer?.airY || 145) : (this.renderer?.groundY || 320);
+      this.spawnShockwave(spawnX, gyWarp - 32, '#5ce1e6', 58);
+      this.spawnText(spawnX, gyWarp - 64, '🌌 折躍出擊！', '#5ce1e6', 15);
+    }
 
     // Shield Conduit (b3b): grant energy shield to nearest 2 / 4 allies on summon
     const b3bRank = this.talentRank('b3b');
@@ -3335,7 +3607,27 @@ export class BattleEngine {
       armorPierce: def.armorPierce || 0,
       isYokai: Boolean(def.isYokai),
       isWordArena: Boolean(def.isWordArena),
+      isCosmic: Boolean(def.isCosmic),
       isGattai: Boolean(def.isGattai),
+      splitCount: def.splitCount || 0,
+      isSplitChild: false,
+      shieldLinkInterval: def.shieldLinkInterval || 0,
+      shieldLinkRange: def.shieldLinkRange || 320,
+      shieldLinkRatio: def.shieldLinkRatio || 0.22,
+      shieldLinkCd: def.shieldLinkInterval ? 2.2 : 0,
+      pullCooldown: def.pullCooldown || 0,
+      pullRange: def.pullRange || 340,
+      pullDist: def.pullDist || 85,
+      pullCd: def.pullCooldown ? 2.5 : 0,
+      mirrorCycle: def.mirrorCycle || 0,
+      mirrorDuration: def.mirrorDuration || 2.6,
+      mirrorTimer: def.mirrorCycle ? def.mirrorCycle * 0.6 : 0,
+      mirrorActive: false,
+      energyDrain: def.energyDrain || 0,
+      energyDrainCap: def.energyDrainCap || 90,
+      stolenEnergy: 0,
+      orbitalSatellites: def.orbitalSatellites || 0,
+      satellitesPhase2Spawned: false,
       pctHpDmg: def.pctHpDmg || 0,
       burnDuration: def.burnDuration || 0,
       inflictBurnDps: def.burnDps || 0,
@@ -3378,6 +3670,9 @@ export class BattleEngine {
       kbRot: 0,
     };
     this.enemies.push(e);
+    if (e.orbitalSatellites > 0) {
+      this.spawnBossSatellites(e);
+    }
     this.syncTargetPrompts();
     return e;
   }
@@ -4266,6 +4561,24 @@ export class BattleEngine {
       return;
     }
 
+    if (e.typeId === 'astral_sovereign') {
+      this.spawnShockwave(e.x, gy - 58, '#5ce1e6', 210);
+      this.spawnShockwave(e.x, gy - 58, '#ffd166', 145);
+      this.allies.forEach((a) => {
+        if (a.hp > 0) {
+          a.x = Math.min(905, Math.min(e.x - 42, a.x + 75));
+          this.damageAlly(a, Math.round(e.atk * 1.38), e);
+          if (a.hp > 0) this.applyKnockback(a, 'ally', 1.2);
+        }
+      });
+      const m1 = this.spawnEnemy('star_mite');
+      if (m1) m1.x = Math.min(935, e.x + 32);
+      const m2 = this.spawnEnemy('void_jelly');
+      if (m2) m2.x = Math.min(935, e.x + 56);
+      this.spawnText(e.x, gy - 124, '🌠 星環崩星擊！', '#5ce1e6', 22);
+      return;
+    }
+
     // Stage 5 / Demon 5 (Obsidian Dragon King) & fallback: Full-lane Shadow Dragon Breath + Molten Lava Zones!
     const reachX = Math.max(48, e.x - 540);
     pushCapped(this.beams, {
@@ -4398,6 +4711,87 @@ export class BattleEngine {
       if (e.attackCd > 0) e.attackCd -= dt * (e.slowTimer > 0 ? 0.52 : 1.0) * lanternAspdMult;
       if (e.blinkCd > 0) e.blinkCd = Math.max(0, e.blinkCd - dt * speedMult);
       if (e.possessCd > 0) e.possessCd = Math.max(0, e.possessCd - dt);
+      if (e.pullCd > 0) e.pullCd = Math.max(0, e.pullCd - dt);
+
+      // grav_crab mirror shell cycle (periodic reflective shell shattered by typing/cannon)
+      if (e.mirrorCycle > 0) {
+        e.mirrorTimer -= dt;
+        if (e.mirrorTimer <= 0) {
+          if (e.mirrorActive) {
+            e.mirrorActive = false;
+            e.mirrorTimer = e.mirrorCycle;
+          } else {
+            e.mirrorActive = true;
+            e.mirrorTimer = e.mirrorDuration || 2.6;
+            this.spawnText(e.x, gy - 72, '🪞 反光硬殼！', '#e2e8f0', 14);
+          }
+        }
+      }
+
+      // star_pylon shield link: periodically shields up to 2 frontline allies
+      if (e.shieldLinkInterval > 0) {
+        e.shieldLinkCd -= dt;
+        if (e.shieldLinkCd <= 0) {
+          e.shieldLinkCd = e.shieldLinkInterval;
+          const candidates = this.enemies
+            .filter((t) => t.hp > 0 && t.uid !== e.uid && t.typeId !== 'star_pylon' && !t.reviving && Math.abs(t.x - e.x) <= (e.shieldLinkRange || 320))
+            .filter((t) => !(t.isBoss && (t.demonShieldHp || 0) > 0))
+            .sort((x, y) => x.x - y.x)
+            .slice(0, 2);
+          for (const t of candidates) {
+            const shieldCap = Math.max(30, Math.round(t.maxHp * (e.shieldLinkRatio || 0.22)));
+            t.demonShieldHp = Math.max(t.demonShieldHp || 0, shieldCap);
+            t.demonShieldMaxHp = Math.max(t.demonShieldMaxHp || 1, shieldCap);
+            t.shieldStyle = 'cosmic';
+            pushCapped(this.cosmicLinks, {
+              kind: 'shield',
+              x1: e.x,
+              y1: (e.flying ? ay : gy) - 34,
+              x2: t.x,
+              y2: (t.flying ? ay : gy) - 34,
+              color: '#ffd166',
+              life: 0.75,
+              maxLife: 0.75,
+            }, 16);
+          }
+          if (candidates.length > 0) {
+            this.spawnText(e.x, (e.flying ? ay : gy) - 66, '🛡️ 星盾連線！', '#ffd166', 14);
+          }
+        }
+      }
+
+      // grav_crab periodic magnetic pull on backline ally
+      if (e.pullCooldown > 0 && e.pullCd <= 0) {
+        const backTarget = this.allies
+          .filter((a) => a.hp > 0 && a.x < e.x - 55 && e.x - a.x <= (e.pullRange || 340))
+          .sort((x, y) => x.x - y.x)[0];
+        if (backTarget) {
+          e.pullCd = e.pullCooldown;
+          const pullAmt = Math.min(e.pullDist || 85, Math.max(0, e.x - 45 - backTarget.x));
+          if (pullAmt > 8) {
+            const oldX = backTarget.x;
+            backTarget.x += pullAmt;
+            pushCapped(this.cosmicLinks, {
+              kind: 'pull',
+              x1: e.x - 16,
+              y1: gy - 32,
+              x2: backTarget.x,
+              y2: (backTarget.flying ? ay : gy) - 32,
+              color: '#ff4d94',
+              life: 0.45,
+              maxLife: 0.45,
+            }, 16);
+            this.spawnShockwave(oldX, gy - 32, '#ff4d94', 32);
+            this.spawnText(backTarget.x, (backTarget.flying ? ay : gy) - 68, '🌠 引力拉扯！', '#ff4d94', 15);
+          }
+        }
+      }
+
+      // astral_sovereign phase-2 orbital satellites refresh at <= 50% HP
+      if (e.orbitalSatellites > 0 && !e.satellitesPhase2Spawned && e.hp > 0 && e.hp <= e.maxHp * 0.5) {
+        e.satellitesPhase2Spawned = true;
+        this.spawnBossSatellites(e);
+      }
 
       // Menreiki 3-second Possession Chant: hold position & channel until complete or interrupted!
       if (e.possessing) {
@@ -4466,7 +4860,14 @@ export class BattleEngine {
           this.performEnemyAttack(e, rangedTarget, gy, ay);
         }
       } else {
-        e.x = Math.max(42, e.x - e.speed * speedMult * dt);
+        let nextX = Math.max(42, e.x - e.speed * speedMult * dt);
+        if (!e.flying) {
+          const wall = this.getActiveRuneWall();
+          if (wall && e.x >= wall.x + 24) {
+            nextX = Math.max(wall.x + 30, nextX);
+          }
+        }
+        e.x = nextX;
         if (this.conquestAffix === 'swift_ambush' && (e.isSwiftAmbush || e.speed >= 100)) {
           e.swiftTrailCd = (e.swiftTrailCd || 0) - dt;
           if (e.swiftTrailCd <= 0) {
@@ -4510,6 +4911,9 @@ export class BattleEngine {
 
     for (let i = 0; i < this.chainArcs.length; i++) this.chainArcs[i].life -= dt;
     compactInPlace(this.chainArcs, (ca) => ca.life > 0);
+
+    for (let i = 0; i < this.cosmicLinks.length; i++) this.cosmicLinks[i].life -= dt;
+    compactInPlace(this.cosmicLinks, (cl) => cl.life > 0);
 
     for (let i = 0; i < this.afterimages.length; i++) this.afterimages[i].life -= dt;
     compactInPlace(this.afterimages, (ai) => ai.life > 0);
@@ -4779,8 +5183,8 @@ export class BattleEngine {
               : w < 10
                 ? ['cube', 'runner', 'ufo', 'tank', 'bat', 'artillery', 'karakasa', 'chochin', 'oni', 'yukionna', 'raijin', 'kitsune', 'gashadokuro', 'menreiki']
                 : w < 20
-                  ? ['runner', 'ufo', 'tank', 'bat', 'artillery', 'karakasa', 'chochin', 'kamaitachi', 'wanyudo', 'oni', 'yukionna', 'raijin', 'kitsune', 'gashadokuro', 'menreiki']
-                  : ['tank', 'bat', 'artillery', 'karakasa', 'chochin', 'kamaitachi', 'wanyudo', 'oni', 'yukionna', 'raijin', 'kitsune', 'gashadokuro', 'menreiki'];
+                  ? ['runner', 'ufo', 'tank', 'bat', 'artillery', 'karakasa', 'chochin', 'kamaitachi', 'wanyudo', 'oni', 'yukionna', 'raijin', 'kitsune', 'gashadokuro', 'menreiki', 'star_mite', 'star_pylon', 'grav_crab', 'void_jelly']
+                  : ['tank', 'bat', 'artillery', 'karakasa', 'chochin', 'kamaitachi', 'wanyudo', 'oni', 'yukionna', 'raijin', 'kitsune', 'gashadokuro', 'menreiki', 'star_mite', 'star_pylon', 'grav_crab', 'void_jelly'];
           this.spawnEnemy(pool[Math.floor(Math.random() * pool.length)]);
           this.endlessSpawnCount += 1;
           if (w >= 15 && this.endlessSpawnCount % 3 === 0 && this.enemies.length < maxFieldEnemies) {
@@ -5911,8 +6315,26 @@ export class BattleEngine {
         if (target) {
           this.damageAlly(target, p.dmg, attackerRef);
           this.applyYokaiDebuffs(target, p, gy, ay);
+          if (p.kind === 'siphon_orb' && p.attacker && p.attacker.hp > 0 && (p.energyDrain || 0) > 0) {
+            const capLeft = Math.max(0, (p.attacker.energyDrainCap || 90) - (p.attacker.stolenEnergy || 0));
+            const drained = Math.min(p.energyDrain, Math.floor(this.energy), capLeft);
+            if (drained > 0) {
+              this.energy = Math.max(0, this.energy - drained);
+              p.attacker.stolenEnergy = (p.attacker.stolenEnergy || 0) + drained;
+              this.spawnText(target.x, (target.flying ? ay : gy) - 58, `-${drained}⚡`, '#ff70a6', 14);
+            }
+          }
         } else if (p.hitBase) {
           this.damagePlayerBase(p.dmg, { armorPierce: p.armorPierce || 0 });
+          if (p.kind === 'siphon_orb' && p.attacker && p.attacker.hp > 0 && (p.energyDrain || 0) > 0) {
+            const capLeft = Math.max(0, (p.attacker.energyDrainCap || 90) - (p.attacker.stolenEnergy || 0));
+            const drained = Math.min(p.energyDrain, Math.floor(this.energy), capLeft);
+            if (drained > 0) {
+              this.energy = Math.max(0, this.energy - drained);
+              p.attacker.stolenEnergy = (p.attacker.stolenEnergy || 0) + drained;
+              this.spawnText(78, gy - 84, `-${drained}⚡`, '#ff70a6', 14);
+            }
+          }
         }
         this.spawnExplosion(p.x1, p.y1, p.accent || p.color, 6);
       }
@@ -7103,6 +7525,68 @@ export class BattleEngine {
       return;
     }
 
+    // 🔮 吸能光母 (Void Jelly): Rose-pink siphon orb that steals player energy!
+    if (e.typeId === 'void_jelly') {
+      sound.laser();
+      this.spawnMuzzleFlash(e.x - 14, ey + 4, '#ff70a6', 18, 0.18);
+      this.projectiles.push({
+        side: 'enemy',
+        kind: 'siphon_orb',
+        x0: e.x - 14,
+        y0: ey + 4,
+        x1: tx,
+        y1: ty,
+        x: e.x - 14,
+        y: ey + 4,
+        angle: Math.atan2(ty - (ey + 4), tx - (e.x - 14)),
+        arcHeight: 20,
+        elapsed: 0,
+        duration: 0.28,
+        radius: 7.2,
+        color: '#6d28d9',
+        accent: '#ff70a6',
+        smoke: false,
+        dmg: e.atk,
+        energyDrain: e.energyDrain || 18,
+        attacker: e,
+        aoe: false,
+        aoeRadius: 0,
+        targetUid: target?.uid || null,
+        hitBase: !target,
+      });
+      return;
+    }
+
+    // 🛰️ 護盾浮游塔 (Star Pylon): Crisp indigo-gold bolt
+    if (e.typeId === 'star_pylon') {
+      sound.laser();
+      this.spawnMuzzleFlash(e.x - 12, ey, '#ffd166', 16, 0.16);
+      this.projectiles.push({
+        side: 'enemy',
+        kind: 'cosmic_bolt',
+        x0: e.x - 12,
+        y0: ey,
+        x1: tx,
+        y1: ty,
+        x: e.x - 12,
+        y: ey,
+        angle: Math.atan2(ty - ey, tx - (e.x - 12)),
+        arcHeight: 12,
+        elapsed: 0,
+        duration: 0.26,
+        radius: 6.5,
+        color: '#4338ca',
+        accent: '#ffd166',
+        smoke: false,
+        dmg: e.atk,
+        aoe: false,
+        aoeRadius: 0,
+        targetUid: target?.uid || null,
+        hitBase: !target,
+      });
+      return;
+    }
+
     // 🔮 附身面靈機 (Menreiki) fallback spectral orb when no ally is in possession range
     if (e.typeId === 'menreiki') {
       sound.laser();
@@ -7696,8 +8180,35 @@ export class BattleEngine {
 
   damageEnemy(e, rawDmg, color = '#ffffff', showNumber = false, isCrit = false, fromTyping = false, bypassBossCap = false, fromCombiner = false, fromCannon = false, ignoreDefense = false) {
     if (e.hp <= 0 || e.reviving) return;
-    const trueDmg = Boolean(typeof ignoreDefense === 'object' ? ignoreDefense?.ignoreDefense : ignoreDefense);
+    const optObj = typeof ignoreDefense === 'object' && ignoreDefense ? ignoreDefense : {};
+    const trueDmg = Boolean(typeof ignoreDefense === 'object' ? optObj.ignoreDefense : ignoreDefense);
     let dmg = rawDmg;
+
+    // grav_crab mirror shell: typing/cannon shatters it cleanly; normal mecha attacks take -45% and reflect!
+    if (e.mirrorActive && !trueDmg) {
+      if (fromTyping || fromCannon) {
+        e.mirrorActive = false;
+        e.mirrorTimer = e.mirrorCycle || 7.0;
+        e.freezeTimer = Math.max(e.freezeTimer || 0, 1.5);
+        this.spawnShockwave(e.x, (e.flying ? (this.renderer?.airY || 145) : (this.renderer?.groundY || 320)) - 34, '#e2e8f0', 76);
+        this.spawnText(e.x, (e.flying ? (this.renderer?.airY || 145) : (this.renderer?.groundY || 320)) - 76, '💥 擊碎反光殼！', '#fde047', 17);
+      } else {
+        dmg = Math.max(1, Math.round(dmg * 0.55));
+        if (!this._mirrorReflecting) {
+          this._mirrorReflecting = true;
+          const reflectTarget = optObj.attacker || this.findNearestAlly(e.x, Math.max(90, e.range + 60), true);
+          if (reflectTarget && reflectTarget.hp > 0) {
+            this.damageAlly(reflectTarget, Math.max(6, Math.round(dmg * 0.22)), e);
+          }
+          this._mirrorReflecting = false;
+        }
+      }
+    }
+
+    // Astral Sovereign orbital satellites reduce incoming damage by 55% until destroyed!
+    if (!optObj.bypassSatellite && e.orbitalSatellites > 0 && this.hasActiveBossSatellite(e.uid)) {
+      dmg = Math.max(1, Math.round(dmg * 0.45));
+    }
 
     // Armored mitigation reduced by Strength Armor Pen or melted by Armor Break; bypassed by True DoT (burn/fire)
     if (!trueDmg && e.armored && !(e.armorBreakTimer > 0)) {
@@ -7905,6 +8416,38 @@ export class BattleEngine {
         this.spawnText(e.x, (e.flying ? ay : gy) - 62, '💀 化為白骨！', '#e4e0d5', 16);
         this.syncTargetPrompts();
         return;
+      }
+      if (e.orbitalSatellites > 0) {
+        this.cleanupBossSatellites(e.uid);
+      }
+      // star_mite splits into 2 fast mini mites on non-cannon death!
+      if (e.splitCount > 0 && !e.isSplitChild && !fromCannon && this.enemies.length < 18) {
+        for (let i = 0; i < e.splitCount; i++) {
+          const child = this.spawnEnemy('star_mite');
+          if (child) {
+            child.isSplitChild = true;
+            child.splitCount = 0;
+            child.scale = Number((e.scale * 0.68).toFixed(2));
+            child.maxHp = Math.max(35, Math.round(e.maxHp * 0.36));
+            child.hp = child.maxHp;
+            child.atk = Math.max(8, Math.round(e.atk * 0.65));
+            child.speed = Math.round(e.speed * 1.32);
+            child.reward = 12;
+            child.kbCount = 1;
+            child.kbRemaining = 0;
+            child.x = Math.max(55, Math.min(935, e.x + (i === 0 ? -18 : 18)));
+          }
+        }
+        this.spawnText(e.x, (e.flying ? ay : gy) - 68, '✨ 裂核分裂！', '#32e0c4', 16);
+      } else if (e.splitCount > 0 && !e.isSplitChild && fromCannon) {
+        this.spawnText(e.x, (e.flying ? ay : gy) - 72, '💥 徹底消滅！', '#fde047', 16);
+      }
+      // void_jelly returns stolen energy (x1.5) + bonus when defeated!
+      if (e.energyDrain > 0) {
+        const refund = Math.round((e.stolenEnergy || 0) * 1.5 + 25);
+        this.addEnergy(refund);
+        this.spawnEnergyOrbs(e.x, (e.flying ? ay : gy) - 34, 3);
+        this.spawnText(e.x, (e.flying ? ay : gy) - 72, `⚡ 奪回 +${refund}`, '#ffd166', 16);
       }
       this.kills += 1;
       if (e.isGattai || e.typeId === 'yokai_gattai') {

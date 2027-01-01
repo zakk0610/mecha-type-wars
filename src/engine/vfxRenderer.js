@@ -1897,6 +1897,32 @@ export function drawEnemyCannonEffects(ctx, W, groundY, airY, toX, effects, time
           ctx.stroke();
         }
       }
+    } else if (fx.kind === 'gravity_collapse') {
+      const alpha = Math.max(0, 1 - p);
+      const cx = toX(fx.centerX ?? 520);
+      const cy = fx.centerY ?? groundY - 54;
+      ctx.globalAlpha = alpha * 0.9;
+      for (let i = 0; i < 4; i++) {
+        const ringP = (p * 1.4 + i * 0.24) % 1;
+        const rx = (1 - ringP) * 210 + 18;
+        const ry = (1 - ringP) * 95 + 14;
+        ctx.strokeStyle = i % 2 === 0 ? '#5ce1e6' : '#ffd166';
+        ctx.lineWidth = 4.0 * alpha;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#4f46e5';
+      ctx.strokeStyle = '#0b1026';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18 + Math.sin(time * 28) * 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+      ctx.fill();
     } else if (fx.kind === 'super_annihilation') {
       const alpha = Math.max(0, 1 - p);
       ctx.globalAlpha = alpha * 0.85;

@@ -397,12 +397,12 @@ test('Demon Stage 1 strictly exceeds Normal Stage 8 in difficulty, enemy base de
     assert.ok(DEMON_STAGES[i].rewardGold > DEMON_STAGES[i - 1].rewardGold, `Demon ${i + 1} rewardGold must strictly increase`);
   }
 
-  // Demon unlock gate requires Normal Stage 8 clear (or existing legacy Demon stars)
+  // Demon unlock gate requires Normal Stage 9 clear (or existing legacy Demon stars)
   const fresh = createDefaultSave();
-  fresh.stageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 3 };
-  assert.equal(isDemonModeUnlocked(fresh), false, 'Clearing only up to Stage 7 must not unlock Demon mode');
-  fresh.stageStars[8] = 1;
-  assert.equal(isDemonModeUnlocked(fresh), true, 'Clearing Stage 8 must unlock Demon mode');
+  fresh.stageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 3, 8: 3 };
+  assert.equal(isDemonModeUnlocked(fresh), false, 'Clearing only up to Stage 8 must not unlock Demon mode');
+  fresh.stageStars[9] = 1;
+  assert.equal(isDemonModeUnlocked(fresh), true, 'Clearing Stage 9 must unlock Demon mode');
 
   const legacy = createDefaultSave();
   legacy.demonStageStars = { 1: 1 };

@@ -45,6 +45,11 @@ export const ENEMY_SPRITE_IDS = [
   'imp_lancer',
   'shura_oni',
   'omega_mecha',
+  'star_mite',
+  'star_pylon',
+  'grav_crab',
+  'void_jelly',
+  'astral_sovereign',
 ];
 export const YOKAI_ENEMY_IDS = new Set([
   'kappa',
@@ -59,7 +64,7 @@ export const YOKAI_ENEMY_IDS = new Set([
   'gashadokuro',
   'menreiki',
 ]);
-export const STAGE_BG_IDS = new Set(['meadow', 'canyon', 'skybridge', 'port', 'fortress', 'shrine', 'sanctuary', 'volcano']);
+export const STAGE_BG_IDS = new Set(['meadow', 'canyon', 'skybridge', 'port', 'fortress', 'shrine', 'sanctuary', 'volcano', 'stargate']);
 export const TURRET_IDS = new Set(['knockback', 'freeze', 'burn', 'pierce']);
 export const CUTIN_IDS = new Set([
   'default',
@@ -75,6 +80,7 @@ export const CUTIN_IDS = new Set([
   'enemy_shrine',
   'enemy_shura',
   'enemy_omega',
+  'enemy_stargate',
 ]);
 
 const THEME_TO_ENEMY_CUTIN = {
@@ -86,6 +92,7 @@ const THEME_TO_ENEMY_CUTIN = {
   shrine: 'enemy_shrine',
   sanctuary: 'enemy_shura',
   volcano: 'enemy_omega',
+  stargate: 'enemy_stargate',
 };
 
 const MECHA_SET = new Set(MECHA_SPRITE_IDS);
@@ -188,6 +195,7 @@ export function collectBattleSpriteKeys(stage, save = null, options = {}) {
         }
       }
     }
+    if (stage?.bossType) addEnemy(stage.bossType);
     if (Array.isArray(stage?.bossEscorts)) {
       for (const esc of stage.bossEscorts) addEnemy(esc?.type || esc);
     }

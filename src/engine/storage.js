@@ -1192,7 +1192,7 @@ export function upgradeBaseSkillLevel(save, skillId) {
 
 export function isDemonModeUnlocked(save) {
   return Boolean(
-    (save?.stageStars?.[8] || 0) > 0 ||
+    (save?.stageStars?.[9] || 0) > 0 ||
     Object.values(save?.demonStageStars || {}).some((v) => v > 0)
   );
 }

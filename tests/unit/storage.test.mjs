@@ -217,7 +217,7 @@ test('Demon-King unlock, achievements evaluation, idempotent gold claim, and tit
   assert.equal(isDemonModeUnlocked(s), false);
   assert.equal(getTotalDemonStars(s), 0);
 
-  s.stageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 3, 8: 3 };
+  s.stageStars = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 3, 8: 3, 9: 3 };
   assert.equal(isDemonModeUnlocked(s), true);
 
   s.unitLevels.ace = 10;
@@ -298,7 +298,7 @@ test('expanded achievements (training, collection, skill, bilingual, streak, gat
   s.totalAirdrops = 10;
   s.totalCannonsFired = 15;
   s.totalGattaiKills = 1;
-  s.blindClearedStages = { 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true };
+  s.blindClearedStages = { 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true, 9: true };
   s.daily.streak = 7;
 
   // First clear: word difficulty in zh + 60 combo + 100% accuracy (20+ hits)
