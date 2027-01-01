@@ -643,7 +643,7 @@ export function renderConquestView(container, opts) {
           ? `<span class="conquest-chip is-cleared ui-inline">${uiIcon('star', { size: 14 })}<span>${region.name}制霸・${region.bonusLabel}</span></span>`
           : ''
         }
-        <button type="button" class="help-btn help-btn-sm" id="btn-conquest-help" title="機甲大陸說明" aria-label="機甲大陸說明">?</button>
+        <button type="button" class="help-btn help-btn-sm" id="btn-conquest-help" aria-label="機甲大陸說明">?</button>
       </div>
 
       <div class="conquest-map-wrap" style="--map-water:${region.waterTint};--map-accent:${region.color};">

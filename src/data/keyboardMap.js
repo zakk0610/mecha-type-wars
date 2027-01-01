@@ -88,11 +88,11 @@ export const ALL_EN_CODES = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((ch) => E
 
 export const TYPING_ZONES = [
   { id: 'all', icon: '🌐', label: '全鍵盤', desc: '全鍵盤綜合出題，自動加強弱鍵' },
-  { id: 'home', icon: '🖐️', label: '基準排', desc: '從食指基準鍵開始練起，建立不看鍵盤的手感' },
+  { id: 'home', icon: '🖐️', label: '基準排', desc: '專練中排基準鍵' },
   { id: 'top', icon: '⬆️', label: '上排', desc: '專練鍵盤上排按鍵' },
   { id: 'bottom', icon: '⬇️', label: '下排', desc: '專練鍵盤下排按鍵' },
   { id: 'tones', icon: '🎵', label: '數字聲調', desc: '專練數字排注音與聲調鍵' },
-  { id: 'weak', icon: '🎯', label: '弱鍵特訓', desc: '專挑最常按錯或還不熟的鍵加強訓練' },
+  { id: 'weak', icon: '🎯', label: '弱鍵特訓', desc: '專練常按錯或不熟的鍵' },
 ];
 
 export const FINGER_LABELS = {
