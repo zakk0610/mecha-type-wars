@@ -1,6 +1,7 @@
 // LocalStorage Persistence + Save Transfer Code + Pilot RPG & Progressive Unlock Helpers (PvZ Mode)
 
 import { MECHA_UNITS, BASE_TURRETS, TALENT_TREES } from './gameDataPvz.js';
+import { DIFFICULTY_REWARD_MULT } from '../data/gameData.js';
 import {
   isSwitchableMecha,
   canSwitchMechaForm,
@@ -178,14 +179,15 @@ function normalizeSave(parsed) {
   });
 
   const rawSettings = safeParsed.settings && typeof safeParsed.settings === 'object' ? safeParsed.settings : {};
+  const blindMode = Boolean(rawSettings.blindMode);
   const settings = {
     lang: rawSettings.lang === 'en' ? 'en' : 'zh',
     difficulty: ['starter', 'combo', 'word'].includes(rawSettings.difficulty) ? rawSettings.difficulty : 'starter',
     muted: Boolean(rawSettings.muted),
     bgm: rawSettings.bgm === undefined ? true : Boolean(rawSettings.bgm),
     tts: rawSettings.tts === undefined ? true : Boolean(rawSettings.tts),
-    kbCollapsed: rawSettings.kbCollapsed === undefined ? true : Boolean(rawSettings.kbCollapsed),
-    blindMode: Boolean(rawSettings.blindMode),
+    kbCollapsed: blindMode ? true : (rawSettings.kbCollapsed === undefined ? true : Boolean(rawSettings.kbCollapsed)),
+    blindMode,
     skipPrep: Boolean(rawSettings.skipPrep),
     cannonCutin: rawSettings.cannonCutin === undefined ? true : Boolean(rawSettings.cannonCutin),
   };
@@ -299,6 +301,32 @@ export function getAvailableTalentPoints(save) {
 
 export function getUnitUpgradeCost(currentLevel, unitDef = null) {
   return getUnitUpgradeCostFor(currentLevel, unitDef, MECHA_UNITS);
+}
+
+export const REPEAT_CLEAR_REWARD_MULT = 0.55;
+
+export function getPvzRewardMultiplier(save) {
+  const diff = save?.settings?.difficulty || 'starter';
+  const diffMult = DIFFICULTY_REWARD_MULT[diff] || 1.0;
+  const diffBonus = Number((diffMult - 1).toFixed(2));
+  const kbBonus = save?.settings?.blindMode ? 0.25 : 0;
+  const totalMult = Number((1 + diffBonus + kbBonus).toFixed(2));
+  return { diffMult, diffBonus, kbBonus, totalMult };
+}
+
+export function getPvzStagePreviewGold(save, stage) {
+  if (!stage) return 0;
+  const prevStars = save?.stageStars?.[stage.id] || 0;
+  const repeatMult = prevStars > 0 ? REPEAT_CLEAR_REWARD_MULT : 1.0;
+  return Math.round((Number(stage.rewardGold) || 0) * repeatMult * getPvzRewardMultiplier(save).totalMult);
+}
+
+export function preparePvzBattleSettings(save) {
+  if (save?.settings?.blindMode) {
+    save.settings.kbCollapsed = true;
+    return true;
+  }
+  return save?.settings?.kbCollapsed !== false;
 }
 
 export function getDominantTalentBranch(save) {

@@ -105,6 +105,7 @@ import {
   unlockTurretWithGold,
   getEffectiveKbMode,
   getRewardMultiplier,
+  getStagePreviewGold,
   ensureDailyState,
   recordBattleDailyProgress,
   claimDailyMission,
@@ -625,7 +626,7 @@ function renderStagesTab(container) {
                   ${pendingRewards.length > 0 ? `<div class="stage-gift-pill ui-inline">${uiIcon('gift', { size: 14 })}<span>解鎖：${pendingRewards.map((r) => r.name).join('・')}</span></div>` : ''}
                 </div>
                 <div class="stage-card-foot">
-                  <span class="stage-reward-gold ui-inline">${uiIcon('gold', { size: 15 })}<span>${Math.round(st.rewardGold * multInfo.totalMult)}${multInfo.totalMult > 1 ? '+' : ''}</span></span>
+                  <span class="stage-reward-gold ui-inline">${uiIcon('gold', { size: 15 })}<span>${isTrainingTab ? (st.trainingKind === 'sprint' ? '依鍵數計獎' : '依波數計獎') : `${getStagePreviewGold(save, st)}${multInfo.totalMult > 1 ? '+' : ''}`}</span></span>
                   ${locked
                     ? `<button class="btn-ghost ui-inline" disabled style="opacity:0.55;cursor:not-allowed;">${uiIcon('lock', { size: 15 })}<span>未解鎖</span></button>`
                     : `<button class="${isDemonTab ? 'btn-demon' : 'btn-primary'} ui-inline" data-start-stage="${st.id}">${uiIcon(isDemonTab ? 'flame' : isTrainingTab ? 'bolt' : 'rocket', { size: 16 })}<span>${isDemonTab ? '挑戰' : isTrainingTab ? '開打' : '出擊'}</span></button>`
@@ -872,7 +873,19 @@ function renderStagesTab(container) {
             state: 'active',
           }]
           : []),
-        { label: '💰 基礎獎勵', text: `${st.rewardGold} 金幣起（難度越高、開盲打獎越多）`, state: 'accent' },
+        isTrainingTab
+          ? {
+            label: '💰 過關獎勵',
+            text: st.trainingKind === 'sprint'
+              ? '依 60 秒內命中鍵數與準度計獎（難度越高、開盲打獎越多）'
+              : '依守住波數與擊倒數計獎（難度越高、開盲打獎越多）',
+            state: 'accent',
+          }
+          : {
+            label: '💰 預估獎勵',
+            text: `${getStagePreviewGold(save, st)} 金幣（難度越高、開盲打或準度達標獎越多）`,
+            state: 'accent',
+          },
         ...(st.trainingKind === 'sprint'
           ? [{ label: '🎁 寶箱條件', text: `打滿 ${MYSTERY_CHEST_SPRINT_MIN_HITS} 鍵即可開戰利品寶箱`, state: 'accent' }]
           : st.trainingKind === 'endless'
@@ -3016,7 +3029,7 @@ function showResultModal(
   const accMultVal = res.accMult ?? 1;
   if (accMultVal >= 1.08) {
     multParts.push(`${uiIcon('target', { size: 14 })}<span>精準 ×${accMultVal.toFixed(2)}</span>`);
-  } else if (accMultVal < 0.85) {
+  } else if (accMultVal < 1) {
     multParts.push(`${uiIcon('target', { size: 14 })}<span>準度 ×${accMultVal.toFixed(2)}（放慢打更賺）</span>`);
   }
   if (res.isRepeat && res.victory) {

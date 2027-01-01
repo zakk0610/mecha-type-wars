@@ -12,6 +12,8 @@ import {
   unlockTurretWithGold,
   isUnitUnlocked,
   isTurretUnlocked,
+  getPvzStagePreviewGold,
+  preparePvzBattleSettings,
 } from '../../src/pvz/storagePvz.js';
 import { BattleEngine } from '../../src/pvz/battlePvz.js';
 
@@ -987,6 +989,53 @@ test('PvZ finishBattle emits final HUD and renders final frame before onBattleEn
   assert.deepEqual(events, ['hud', 'render', 'end:false']);
   eng.finishBattle(true);
   assert.deepEqual(events, ['hud', 'render', 'end:false']);
+});
+
+test('PvZ preview gold reflects first/repeat clears and multipliers, and blindMode re-collapses keyboard on battle start', () => {
+  const save = createDefaultSave();
+  const st = STAGES[2];
+  assert.equal(getPvzStagePreviewGold(save, st), st.rewardGold);
+
+  save.settings.difficulty = 'word';
+  save.settings.blindMode = true;
+  save.settings.kbCollapsed = false; // Simulates user expanding keyboard during a previous battle
+
+  const collapsed = preparePvzBattleSettings(save);
+  assert.equal(collapsed, true);
+  assert.equal(save.settings.kbCollapsed, true);
+
+  const firstPreview = getPvzStagePreviewGold(save, st);
+  assert.equal(firstPreview, Math.round(st.rewardGold * 1.65));
+
+  let res1 = null;
+  const eng1 = new BattleEngine(st, save, null, { onBattleEnd: (r) => { res1 = r; } });
+  eng1.running = true;
+  eng1.hits = 75;
+  eng1.misses = 25;
+  eng1.finishBattle(true);
+  assert.equal(res1.kbBonus, 0.25);
+  assert.equal(res1.accMult, 1.0);
+  assert.ok(res1.goldReward >= firstPreview);
+
+  save.stageStars[st.id] = 3;
+  const repeatPreview = getPvzStagePreviewGold(save, st);
+  assert.equal(repeatPreview, Math.round(st.rewardGold * 0.55 * 1.65));
+
+  let res2 = null;
+  const eng2 = new BattleEngine(st, save, null, { onBattleEnd: (r) => { res2 = r; } });
+  eng2.running = true;
+  eng2.hits = 75;
+  eng2.misses = 25;
+  eng2.finishBattle(true);
+  assert.ok(res2.goldReward >= repeatPreview);
+
+  // Save code round-trip keeps kbCollapsed true when blindMode is enabled
+  const dirty = createDefaultSave();
+  dirty.settings.blindMode = true;
+  dirty.settings.kbCollapsed = false;
+  const restored = importSaveCode(exportSaveCode(dirty));
+  assert.equal(restored.settings.blindMode, true);
+  assert.equal(restored.settings.kbCollapsed, true);
 });
 
 

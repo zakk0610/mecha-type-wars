@@ -588,6 +588,8 @@ export function getEffectiveKbMode(save) {
   return save?.settings?.kbCollapsed ? 'blind' : 'guide';
 }
 
+export const REPEAT_CLEAR_REWARD_MULT = 0.55;
+
 export function getRewardMultiplier(save, kbModeOverride = null) {
   const diff = save?.settings?.difficulty || 'starter';
   const effectiveKbMode = VALID_KB_MODES.has(kbModeOverride) ? kbModeOverride : getEffectiveKbMode(save);
@@ -607,6 +609,16 @@ export function getRewardMultiplier(save, kbModeOverride = null) {
     totalMult,
     expTotalMult: Number((expDiffMult * kbDef.rewardMult).toFixed(2)),
   };
+}
+
+export function getStagePreviewGold(save, stage) {
+  if (!stage || stage.isTraining) return null;
+  const prevStars = stage.isDemon
+    ? (save?.demonStageStars?.[stage.demonStageNum] || 0)
+    : (save?.stageStars?.[stage.id] || 0);
+  const repeatMult = prevStars > 0 ? REPEAT_CLEAR_REWARD_MULT : 1.0;
+  const multInfo = getRewardMultiplier(save);
+  return Math.round((Number(stage.rewardGold) || 0) * repeatMult * multInfo.totalMult);
 }
 
 export const MYSTERY_CHEST_SPRINT_MIN_HITS = 25;

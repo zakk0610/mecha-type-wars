@@ -8,6 +8,7 @@ import {
   CANNON_CUTIN_DURATION,
   CANNON_CUTIN_META,
   getCannonCutinConfig,
+  getAccuracyRewardMult,
 } from '../../src/data/gameData.js';
 import {
   createDefaultSave,
@@ -18,6 +19,7 @@ import {
   unlockTurretWithGold,
   applyBuildPreset,
   getDominantTalentBranch,
+  getStagePreviewGold,
 } from '../../src/engine/storage.js';
 import { BattleEngine } from '../../src/engine/battle.js';
 import {
@@ -1974,6 +1976,60 @@ test('elemental/skill immunities block status while still taking direct damage, 
   funnel.lastCannonDodged = false;
   allyEng.executeEnemyFortressUltimate('super');
   assert.equal(allyEng.allies.length, 1, 'Enemy Super-Ultimate must remain undodgeable and leave exactly 1 survivor');
+});
+
+test('accuracy 75%-84% grants full 1.0x reward and stage preview gold matches first/repeat clears', () => {
+  assert.equal(getAccuracyRewardMult(75), 1.0);
+  assert.equal(getAccuracyRewardMult(84), 1.0);
+  assert.equal(getAccuracyRewardMult(74), 0.72);
+  assert.equal(getAccuracyRewardMult(98), 1.15);
+
+  const save = createDefaultSave();
+  assert.equal(getStagePreviewGold(save, TRAINING_MODES[0]), null);
+  assert.equal(getStagePreviewGold(save, TRAINING_MODES[1]), null);
+
+  const normalStage = STAGES[4];
+  const demonStage = DEMON_STAGES[0];
+  const firstPreview = getStagePreviewGold(save, normalStage);
+  assert.equal(firstPreview, normalStage.rewardGold);
+
+  const cb1 = createStubCallbacks();
+  const eng1 = new BattleEngine(normalStage, save, createStubRenderer(), cb1.callbacks);
+  eng1.running = true;
+  eng1.hits = 75;
+  eng1.misses = 25;
+  eng1.finishBattle(true);
+  assert.equal(cb1.events.end.accMult, 1.0);
+  assert.ok(cb1.events.end.goldReward >= firstPreview);
+
+  save.settings.difficulty = 'word';
+  save.settings.kbMode = 'blind';
+  save.settings.kbCollapsed = true;
+  assert.equal(getStagePreviewGold(save, normalStage), Math.round(normalStage.rewardGold * 1.7));
+
+  save.stageStars[normalStage.id] = 3;
+  const repeatPreview = getStagePreviewGold(save, normalStage);
+  assert.equal(repeatPreview, Math.round(normalStage.rewardGold * 0.55 * 1.7));
+
+  const cb2 = createStubCallbacks();
+  const eng2 = new BattleEngine(normalStage, save, createStubRenderer(), cb2.callbacks);
+  eng2.running = true;
+  eng2.hits = 75;
+  eng2.misses = 25;
+  eng2.finishBattle(true);
+  assert.ok(cb2.events.end.goldReward >= repeatPreview);
+
+  save.demonStageStars[demonStage.demonStageNum] = 2;
+  const demonRepeatPreview = getStagePreviewGold(save, demonStage);
+  assert.equal(demonRepeatPreview, Math.round(demonStage.rewardGold * 0.55 * 1.7));
+
+  const cb3 = createStubCallbacks();
+  const eng3 = new BattleEngine(demonStage, save, createStubRenderer(), cb3.callbacks);
+  eng3.running = true;
+  eng3.hits = 75;
+  eng3.misses = 25;
+  eng3.finishBattle(true);
+  assert.ok(cb3.events.end.goldReward >= demonRepeatPreview);
 });
 
 

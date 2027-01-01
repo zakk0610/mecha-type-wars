@@ -273,11 +273,19 @@ function openNodeDetailModal(save, node) {
         state: 'active',
       }]
       : []),
-    {
-      label: '💰 基礎獎勵',
-      text: `${stage.rewardGold} 金幣起`,
-      state: 'accent',
-    },
+    (() => {
+      const rewardFactor = stage.conquestRunType === 'defense'
+        ? (stage.conquestDefenseRewardEligible ? 0.75 : 0.55)
+        : stage.conquestRunType === 'replay'
+          ? 0.55
+          : 1.0;
+      const previewGold = Math.round(stage.rewardGold * rewardFactor * getRewardMultiplier(save).totalMult);
+      return {
+        label: '💰 預估獎勵',
+        text: `${previewGold} 金幣`,
+        state: 'accent',
+      };
+    })(),
   ];
 
   const collapsibleSections = specialEnemies.length > 0

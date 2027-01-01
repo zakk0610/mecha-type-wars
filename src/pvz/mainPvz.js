@@ -28,6 +28,9 @@ import {
   unlockTurretWithGold,
   getTurretUpgradeCost,
   upgradeTurretLevel,
+  getPvzRewardMultiplier,
+  getPvzStagePreviewGold,
+  preparePvzBattleSettings,
   MAX_UNIT_LEVEL,
   toggleUnitForm,
 } from './storagePvz.js';
@@ -288,28 +291,32 @@ function renderStagesTab(container) {
     </div>
 
     <div class="stage-grid">
-      ${STAGES.map((st) => {
-        const stars = save.stageStars[st.id] || 0;
-        const pendingRewards = getStageUnlocks(st.id).filter((r) => !r.unlocked);
-        return `
-          <div class="stage-card">
-            <div>
-              <div class="stage-head">
-                <span class="stage-title">${st.name}<span class="stage-lane-pill">${st.lanes} 路</span></span>
-                <span class="talent-node-actions">
-                  <button class="stage-stars ui-inline" type="button" data-star-help title="關卡星數說明" aria-label="關卡星數說明">${uiStars(stars, 3, 15)}</button>
-                  <button type="button" class="help-btn help-btn-light help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
-                </span>
+      ${(() => {
+        const multInfo = getPvzRewardMultiplier(save);
+        return STAGES.map((st) => {
+          const stars = save.stageStars[st.id] || 0;
+          const pendingRewards = getStageUnlocks(st.id).filter((r) => !r.unlocked);
+          const previewGold = getPvzStagePreviewGold(save, st);
+          return `
+            <div class="stage-card">
+              <div>
+                <div class="stage-head">
+                  <span class="stage-title">${st.name}<span class="stage-lane-pill">${st.lanes} 路</span></span>
+                  <span class="talent-node-actions">
+                    <button class="stage-stars ui-inline" type="button" data-star-help title="關卡星數說明" aria-label="關卡星數說明">${uiStars(stars, 3, 15)}</button>
+                    <button type="button" class="help-btn help-btn-light help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
+                  </span>
+                </div>
+                ${pendingRewards.length > 0 ? `<div class="stage-gift-pill ui-inline">${uiIcon('gift', { size: 14 })}<span>解鎖：${pendingRewards.map((r) => r.name).join('・')}</span></div>` : ''}
               </div>
-              ${pendingRewards.length > 0 ? `<div class="stage-gift-pill ui-inline">${uiIcon('gift', { size: 14 })}<span>解鎖：${pendingRewards.map((r) => r.name).join('・')}</span></div>` : ''}
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="ui-inline" style="font-size:14px;font-weight:900;color:#b45309;">${uiIcon('gold', { size: 15 })}<span>${previewGold}${multInfo.totalMult > 1 ? '+' : ''}</span></span>
+                <button class="btn-primary ui-inline" data-start-stage="${st.id}">${uiIcon('rocket', { size: 16 })}<span>出擊</span></button>
+              </div>
             </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span class="ui-inline" style="font-size:14px;font-weight:900;color:#b45309;">${uiIcon('gold', { size: 15 })}<span>${st.rewardGold}</span></span>
-              <button class="btn-primary ui-inline" data-start-stage="${st.id}">${uiIcon('rocket', { size: 16 })}<span>出擊</span></button>
-            </div>
-          </div>
-        `;
-      }).join('')}
+          `;
+        }).join('');
+      })()}
     </div>
   `;
 
@@ -369,7 +376,7 @@ function renderStagesTab(container) {
         .filter((e) => e && e.isYokai);
       const items = [
         { label: '🌊 敵軍波次', text: `共 ${st.waves.length} 波敵軍`, state: 'accent' },
-        { label: '💰 過關獎勵', text: `${st.rewardGold} 金幣`, state: 'accent' },
+        { label: '💰 預估獎勵', text: `${getPvzStagePreviewGold(save, st)} 金幣`, state: 'accent' },
         ...unlocks.map((r) => ({
           label: r.unlocked ? '✅ 已解鎖' : '🎁 過關解鎖',
           text: r.name,
@@ -998,7 +1005,7 @@ function startBattle(stage) {
 
   document.body.classList.add('in-battle');
   delete document.body.dataset.lobbyTab;
-  const kbCollapsed = save.settings.kbCollapsed !== false;
+  const kbCollapsed = preparePvzBattleSettings(save);
 
   appEl.innerHTML = `
     <div class="battle-shell ${kbCollapsed ? 'kb-collapsed' : ''}" id="battle-shell">
@@ -1280,7 +1287,7 @@ function showResultModal(stage, res, leveledUp, unlocks) {
   const accMultVal = res.accMult ?? 1;
   if (accMultVal >= 1.08) {
     multParts.push(`${uiIcon('target', { size: 14 })}<span>精準 ×${accMultVal.toFixed(2)}</span>`);
-  } else if (accMultVal < 0.85) {
+  } else if (accMultVal < 1) {
     multParts.push(`${uiIcon('target', { size: 14 })}<span>準度 ×${accMultVal.toFixed(2)}（放慢打更賺）</span>`);
   }
   if (res.isRepeat && res.victory) {

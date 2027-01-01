@@ -2933,15 +2933,14 @@ export const DIFFICULTY_EXP_MULT = {
 
 /**
  * Tiered accuracy reward multiplier shared by Classic and PvZ modes.
- * Protects 6-8yo learners (~75% accuracy) while rewarding high precision and
- * strongly curbing low-accuracy key-mashing farms.
+ * Rewards high precision, grants full 1.0x from the 3-star 75% threshold up,
+ * and strongly curbs low-accuracy key-mashing farms below 75%.
  */
 export function getAccuracyRewardMult(accuracyPct) {
   const acc = Number.isFinite(accuracyPct) ? accuracyPct : 100;
   if (acc >= 98) return 1.15;
   if (acc >= 93) return 1.08;
-  if (acc >= 85) return 1.0;
-  if (acc >= 75) return 0.92;
+  if (acc >= 75) return 1.0;
   if (acc >= 65) return 0.72;
   if (acc >= 50) return 0.45;
   return 0.25;
