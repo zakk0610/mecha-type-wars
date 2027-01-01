@@ -155,6 +155,7 @@ import {
 import { showCloudConflictModal, closeCloudConflictModal } from './ui/cloudConflictModal.js';
 import { createCloudSyncController } from './engine/cloudSave.js';
 import { createClassicBattleHud, createIconSwitcher } from './ui/battleHud.js';
+import { initHoverTooltips, hideHoverTooltip } from './ui/hoverTooltip.js';
 import { uiIcon, uiStars, splitLeadingIcon } from './ui/icons.js';
 import { CONQUEST_STRONGHOLDS, CONQUEST_CACHES } from './data/conquestData.js';
 import {
@@ -185,6 +186,7 @@ if (evaluateAchievements(save).length > 0) {
 
 let activeTab = 'stages'; // 'stages' | 'pilot' | 'hangar' | 'achievements' | 'save'
 let stageMode = 'normal'; // 'normal' | 'conquest' | 'training' | 'demon'
+let zoneDrawerOpen = false;
 let conquestRegionId = 'r1';
 let conquestSelectedNodeId = null;
 let conquestFogHint = '';
@@ -268,6 +270,7 @@ bindFirstGestureAudioUnlock({
   getSave: () => save,
   isInBattle: () => Boolean(activeBattle),
 });
+initHoverTooltips();
 
 function applyImportedSave(nextSave) {
   save = nextSave;
@@ -345,6 +348,7 @@ function renderHome() {
   closeInfoModal();
   closeMechaPreviewModal();
   closeCloudConflictModal();
+  hideHoverTooltip();
   document.body.classList.remove('in-battle');
   document.body.dataset.lobbyTab = activeTab;
   const availStat = getAvailableStatPoints(save);
@@ -364,29 +368,30 @@ function renderHome() {
         <h1>鍵盤機甲戰</h1>
       </div>
       <div class="pilot-pill-row">
-        <a class="mode-switch-link ui-inline" href="./pvz.html">${uiIcon('switch', { size: 15 })}<span>守城模式</span></a>
-        <span class="pill pill-lv">${uiIcon(badgePrefix, { size: 16 })}<span>${save.level} 級</span></span>
-        <span class="pill pill-gold">${uiIcon('gold', { size: 16 })}<span>${save.gold}</span></span>
-        <button class="pill pill-star pill-help" id="btn-star-help" type="button" title="關卡星數說明" aria-label="關卡星數說明">${uiIcon('star', { size: 16 })}<span>${totalStars}/${STAGES.length * 3}</span><span class="help-dot" aria-hidden="true">?</span></button>
-        ${demonUnlocked || demonStars > 0 ? `<span class="pill pill-demon">${uiIcon('crown', { size: 16 })}<span>${demonStars}/${DEMON_STAGES.length * 3}</span></span>` : ''}
-        <button class="icon-btn icon-btn-sq ${save.settings.bgm ? '' : 'is-off'}" id="btn-bgm" title="背景音樂" aria-label="背景音樂">${uiIcon('bgm', { size: 18 })}</button>
-        <button class="icon-btn icon-btn-sq" id="btn-mute" title="全部聲音" aria-label="全部聲音">${uiIcon(save.settings.muted ? 'sound_off' : 'sound_on', { size: 18 })}</button>
-        <button class="icon-btn icon-btn-sq" id="btn-tts" title="唸字" aria-label="唸字">${uiIcon(save.settings.tts ? 'tts_on' : 'tts_off', { size: 18 })}</button>
+        <a class="mode-switch-link ui-inline" href="./pvz.html" title="切換到多路防線的守城模式">${uiIcon('switch', { size: 15 })}<span>守城模式</span></a>
+        <span class="pill pill-lv" title="駕駛員等級：打贏關卡累積經驗升級">${uiIcon(badgePrefix, { size: 16 })}<span>${save.level} 級</span></span>
+        <span class="pill pill-gold" title="持有金幣：到「整備」購買與升級機甲和大砲">${uiIcon('gold', { size: 16 })}<span>${save.gold}</span></span>
+        <button class="pill pill-star pill-help" id="btn-star-help" type="button" title="查看關卡星數說明" aria-label="關卡星數說明">${uiIcon('star', { size: 16 })}<span>${totalStars}/${STAGES.length * 3}</span><span class="help-dot" aria-hidden="true">?</span></button>
+        ${demonUnlocked || demonStars > 0 ? `<span class="pill pill-demon" title="魔王級關卡累積星數">${uiIcon('crown', { size: 16 })}<span>${demonStars}/${DEMON_STAGES.length * 3}</span></span>` : ''}
+        <button class="icon-btn icon-btn-sq ${save.settings.bgm ? '' : 'is-off'}" id="btn-bgm" title="${save.settings.bgm ? '背景音樂：開啟中（點一下關閉）' : '背景音樂：已關閉（點一下開啟）'}" aria-label="背景音樂">${uiIcon('bgm', { size: 18 })}</button>
+        <button class="icon-btn icon-btn-sq" id="btn-mute" title="${save.settings.muted ? '全部聲音：已靜音（點一下恢復）' : '全部聲音：開啟中（點一下靜音）'}" aria-label="全部聲音">${uiIcon(save.settings.muted ? 'sound_off' : 'sound_on', { size: 18 })}</button>
+        <button class="icon-btn icon-btn-sq" id="btn-tts" title="${save.settings.tts ? '唸字朗讀：開啟中（點一下關閉）' : '唸字朗讀：已關閉（點一下開啟）'}" aria-label="唸字">${uiIcon(save.settings.tts ? 'tts_on' : 'tts_off', { size: 18 })}</button>
+        <button class="icon-btn icon-btn-sq ${save.settings.cannonCutin === false ? 'is-off' : ''}" id="btn-cannon-cutin" type="button" aria-pressed="${save.settings.cannonCutin !== false ? 'true' : 'false'}" title="${save.settings.cannonCutin !== false ? '大招動畫：開啟中（點一下關閉大砲全版動畫）' : '大招動畫：已關閉（點一下開啟大砲全版動畫）'}" aria-label="大招動畫">${uiIcon('sparkle', { size: 18 })}</button>
       </div>
     </header>
 
     <nav class="tabs">
-      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'stages' ? 'active' : ''}" data-tab="stages">${uiIcon('map', { size: 19 })}<span>出擊</span></button>
-      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'pilot' ? 'active' : ''}" data-tab="pilot">
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'stages' ? 'active' : ''}" data-tab="stages" title="選擇戰場模式與關卡開始戰鬥">${uiIcon('map', { size: 19 })}<span>出擊</span></button>
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'pilot' ? 'active' : ''}" data-tab="pilot" title="分配駕駛員屬性點、天賦與專精強化">
         ${uiIcon('bolt', { size: 19 })}<span>強化</span>
         ${totalPilotPts > 0 ? `<span class="badge-dot">+${totalPilotPts}</span>` : ''}
       </button>
-      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar">${uiIcon('mecha', { size: 19 })}<span>整備</span></button>
-      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'achievements' ? 'active' : ''}" data-tab="achievements">
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar" title="購買、升級機甲與基地大砲，並切換機甲形態">${uiIcon('mecha', { size: 19 })}<span>整備</span></button>
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'achievements' ? 'active' : ''}" data-tab="achievements" title="領取成就獎勵、更換稱號與查看金鍵圖鑑">
         ${uiIcon('trophy', { size: 19 })}<span>成就</span>
         ${unclaimedAch > 0 ? `<span class="badge-dot">${unclaimedAch}</span>` : ''}
       </button>
-      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'save' ? 'active' : ''}" data-tab="save">${uiIcon('save', { size: 19 })}<span>存檔</span></button>
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'save' ? 'active' : ''}" data-tab="save" title="匯出、匯入存檔代碼或重置進度">${uiIcon('save', { size: 19 })}<span>存檔</span></button>
     </nav>
 
     <main id="tab-content"></main>
@@ -420,6 +425,11 @@ function renderHome() {
   document.getElementById('btn-tts').onclick = () => {
     save.settings.tts = !save.settings.tts;
     sound.ttsEnabled = save.settings.tts;
+    saveAndRender();
+  };
+  document.getElementById('btn-cannon-cutin').onclick = () => {
+    save.settings.cannonCutin = save.settings.cannonCutin === false;
+    sound.keyHit(save.settings.cannonCutin ? 6 : 2);
     saveAndRender();
   };
 
@@ -489,50 +499,59 @@ function renderStagesTab(container) {
   const daily = ensureDailyState(save, todayStr);
   const allDailyDone = daily.missions.every((m) => m.progress >= m.target);
   const mastery = getKeyboardMasterySummary(save.keyStats, lang);
+  const activeZoneDef = TYPING_ZONES.find((z) => z.id === typingZone) || TYPING_ZONES[0];
 
   container.innerHTML = `
-    <div class="typing-bar ${isDemonTab ? 'demon-bar' : ''}">
-      <div class="seg-group">
-        <span class="seg-label ui-inline" title="輸入語言">${uiIcon('keyboard', { size: 18 })}</span>
-        <button class="seg-btn ${lang === 'zh' ? 'active' : ''}" data-lang="zh">ㄅㄆㄇ</button>
-        <button class="seg-btn ${lang === 'en' ? 'active' : ''}" data-lang="en">ABC</button>
-      </div>
-      <div class="seg-group">
-        <span class="seg-label ui-inline" title="打字難度">${uiIcon('target', { size: 18 })}</span>
-        <button class="seg-btn seg-btn-stars ${difficulty === 'starter' ? 'active' : ''}" data-diff="starter" title="單鍵入門" aria-label="單鍵入門">${uiStars(1, 1, 15)}</button>
-        <button class="seg-btn seg-btn-stars ${difficulty === 'combo' ? 'active' : ''}" data-diff="combo" title="短詞練習" aria-label="短詞練習">${uiStars(2, 2, 15)}</button>
-        <button class="seg-btn seg-btn-stars ${difficulty === 'word' ? 'active' : ''}" data-diff="word" title="詞語挑戰" aria-label="詞語挑戰">${uiStars(3, 3, 15)}</button>
-        <button type="button" class="help-btn help-btn-sm" id="btn-typing-help" title="打字難度說明" aria-label="打字難度說明">?</button>
-      </div>
-      <div class="seg-group">
-        <button class="seg-btn ui-inline ${kbMode === 'guide' ? 'active' : ''}" data-kb-mode="guide" title="提示鍵盤">${uiIcon('eye', { size: 15 })}<span>提示</span></button>
-        <button class="seg-btn ui-inline ${kbMode === 'fade' ? 'active' : ''}" data-kb-mode="fade" title="半盲挑戰">${uiIcon('blind_fade', { size: 15 })}<span>半盲</span></button>
-        <button class="seg-btn ui-inline ${kbMode === 'blind' ? 'active' : ''}" data-kb-mode="blind" title="完全盲打">${uiIcon('blind', { size: 15 })}<span>盲打</span></button>
-        <button type="button" class="help-btn help-btn-sm" id="btn-blind-help" title="盲打獎勵說明" aria-label="盲打獎勵說明">?</button>
-      </div>
-      <div class="seg-group">
-        <button class="seg-btn ui-inline ${!isDemonTab && !isTrainingTab && !isConquestTab ? 'active' : ''}" data-stage-mode="normal">${uiIcon('swords', { size: 15 })}<span>普通</span></button>
-        <button class="seg-btn seg-conquest ui-inline ${isConquestTab ? 'active' : ''}" data-stage-mode="conquest">
-          ${uiIcon(conquestUnlocked ? 'flag' : 'lock', { size: 15 })}<span>據點</span>
-          ${conquestNotice.hasNotice ? '<span class="conquest-tab-dot" aria-hidden="true"></span>' : ''}
-        </button>
-        <button class="seg-btn ui-inline ${isTrainingTab ? 'active' : ''}" data-stage-mode="training">${uiIcon('flame', { size: 15 })}<span>特訓</span></button>
-        <button class="seg-btn seg-demon ui-inline ${isDemonTab ? 'active' : ''}" data-stage-mode="demon">
-          ${uiIcon(demonUnlocked ? 'crown' : 'lock', { size: 15 })}<span>魔王級</span>
-        </button>
-      </div>
+    <div class="sortie-mode-tabs ${isDemonTab ? 'is-demon-mode' : ''}" role="tablist" aria-label="戰場模式">
+      <button type="button" role="tab" aria-selected="${!isDemonTab && !isTrainingTab && !isConquestTab ? 'true' : 'false'}" class="sortie-mode-btn mode-normal ui-inline ui-inline-center ${!isDemonTab && !isTrainingTab && !isConquestTab ? 'active' : ''}" data-stage-mode="normal" title="主線關卡：挑戰各戰場關卡、收集星數與解鎖新模式">
+        ${uiIcon('swords', { size: 18 })}<span>普通</span>
+      </button>
+      <button type="button" role="tab" aria-selected="${isConquestTab ? 'true' : 'false'}" class="sortie-mode-btn mode-conquest ui-inline ui-inline-center ${isConquestTab ? 'active' : ''} ${conquestUnlocked ? '' : 'is-locked'}" data-stage-mode="conquest" title="${conquestUnlocked ? '機甲大陸：攻佔據點、啟動領地強化與領取前線補給' : '過魔王第 4 關「煉獄軍港」即可開啟機甲大陸'}">
+        ${uiIcon(conquestUnlocked ? 'flag' : 'lock', { size: 18 })}<span>據點</span>
+        ${conquestNotice.hasNotice ? '<span class="conquest-tab-dot" aria-hidden="true"></span>' : ''}
+      </button>
+      <button type="button" role="tab" aria-selected="${isTrainingTab ? 'true' : 'false'}" class="sortie-mode-btn mode-training ui-inline ui-inline-center ${isTrainingTab ? 'active' : ''}" data-stage-mode="training" title="打字特訓：限時衝刺與無盡守城，挑戰個人最高紀錄">
+        ${uiIcon('flame', { size: 18 })}<span>特訓</span>
+      </button>
+      <button type="button" role="tab" aria-selected="${isDemonTab ? 'true' : 'false'}" class="sortie-mode-btn mode-demon ui-inline ui-inline-center ${isDemonTab ? 'active' : ''} ${demonUnlocked ? '' : 'is-locked'}" data-stage-mode="demon" title="${demonUnlocked ? '魔王級挑戰：強化詞綴與雙首領強敵，金幣獎勵更豐厚' : '過普通第 8 關「炎獄火山」即可解鎖魔王級'}">
+        ${uiIcon(demonUnlocked ? 'crown' : 'lock', { size: 18 })}<span>魔王級</span>
+      </button>
     </div>
 
-    <div class="zone-bar">
-      <div class="zone-pills">
-        ${TYPING_ZONES.filter((z) => !(lang === 'en' && z.id === 'tones')).map((z) => `
-          <button class="zone-pill ui-inline ${typingZone === z.id ? 'active' : ''}" data-zone="${z.id}" title="${z.desc}">${uiIcon(z.icon, { size: 14 })}<span>${z.label}</span></button>
-        `).join('')}
+    <div class="typing-bar sortie-config-bar ${isDemonTab ? 'demon-bar' : ''}">
+      <div class="sortie-config-main">
+        <div class="sortie-config-controls">
+          <div class="seg-group">
+            <span class="seg-label ui-inline" title="輸入語言">${uiIcon('keyboard', { size: 18 })}</span>
+            <button type="button" class="seg-btn ${lang === 'zh' ? 'active' : ''}" data-lang="zh" title="切換注音符號輸入題目">ㄅㄆㄇ</button>
+            <button type="button" class="seg-btn ${lang === 'en' ? 'active' : ''}" data-lang="en" title="切換英文字母與單字輸入題目">ABC</button>
+          </div>
+          <div class="seg-group">
+            <span class="seg-label ui-inline" title="打字難度">${uiIcon('target', { size: 18 })}</span>
+            <button type="button" class="seg-btn seg-btn-stars ${difficulty === 'starter' ? 'active' : ''}" data-diff="starter" title="單鍵入門：每次只打 1 個鍵，適合起步練習" aria-label="單鍵入門">${uiStars(1, 1, 15)}</button>
+            <button type="button" class="seg-btn seg-btn-stars ${difficulty === 'combo' ? 'active' : ''}" data-diff="combo" title="短詞練習：連續輸入簡短詞彙，訓練節奏" aria-label="短詞練習">${uiStars(2, 2, 15)}</button>
+            <button type="button" class="seg-btn seg-btn-stars ${difficulty === 'word' ? 'active' : ''}" data-diff="word" title="詞語挑戰：完整詞語出題，金幣獎勵更高" aria-label="詞語挑戰">${uiStars(3, 3, 15)}</button>
+            <button type="button" class="help-btn help-btn-sm" id="btn-typing-help" title="查看打字難度說明" aria-label="打字難度說明">?</button>
+          </div>
+          <div class="seg-group">
+            <button type="button" class="seg-btn ui-inline ${kbMode === 'guide' ? 'active' : ''}" data-kb-mode="guide" title="提示模式：顯示完整鍵盤與按鍵位置提示">${uiIcon('eye', { size: 15 })}<span>提示</span></button>
+            <button type="button" class="seg-btn ui-inline ${kbMode === 'fade' ? 'active' : ''}" data-kb-mode="fade" title="半盲模式：淡化鍵盤提示，提高金幣獎勵">${uiIcon('blind_fade', { size: 15 })}<span>半盲</span></button>
+            <button type="button" class="seg-btn ui-inline ${kbMode === 'blind' ? 'active' : ''}" data-kb-mode="blind" title="盲打模式：收起鍵盤全力盲打，金幣獎勵最高">${uiIcon('blind', { size: 15 })}<span>盲打</span></button>
+            <button type="button" class="help-btn help-btn-sm" id="btn-blind-help" title="查看盲打獎勵與金鍵說明" aria-label="盲打獎勵說明">?</button>
+          </div>
+        </div>
+        <div class="sortie-config-meta">
+          <button type="button" class="reward-mult-pill ui-inline ${multInfo.totalMult > 1 ? 'is-boosted' : ''}" id="btn-reward-mult" title="${rewardMultTip}" aria-label="${rewardMultTip}">${uiIcon('gold', { size: 14 })}<span>獎勵 ×${multLabel}</span></button>
+          <button type="button" class="zone-drawer-toggle ui-inline ${typingZone !== 'all' ? 'is-custom' : ''} ${zoneDrawerOpen ? 'is-open' : ''}" id="btn-toggle-zone-drawer" aria-expanded="${zoneDrawerOpen ? 'true' : 'false'}" aria-controls="sortie-zone-drawer" title="展開或收合鍵盤練習區（目前：${activeZoneDef.label}）">${uiIcon(activeZoneDef.icon, { size: 14 })}<span>${activeZoneDef.label}</span><span class="zone-caret" aria-hidden="true">${zoneDrawerOpen ? '▴' : '▾'}</span></button>
+          <button type="button" class="gold-key-pill ui-inline" id="btn-open-atlas" title="打開成就頁的鍵盤金鍵圖鑑，查看點亮進度">${uiIcon('medal_gold', { size: 14 })}<span>${mastery.gold}/${mastery.total}</span></button>
+        </div>
       </div>
-      <div class="zone-meta">
-        <button type="button" class="zone-pill ui-inline ${save.settings.cannonCutin !== false ? 'active' : ''}" id="btn-cannon-cutin" aria-pressed="${save.settings.cannonCutin !== false ? 'true' : 'false'}" title="切換大砲 1.5 秒全版大招動畫">${uiIcon('sparkle', { size: 14 })}<span>大招動畫</span></button>
-        <button type="button" class="reward-mult-pill ui-inline ${multInfo.totalMult > 1 ? 'is-boosted' : ''}" id="btn-reward-mult" title="${rewardMultTip}" aria-label="${rewardMultTip}">${uiIcon('gold', { size: 14 })}<span>獎勵 ×${multLabel}</span></button>
-        <button type="button" class="gold-key-pill ui-inline" id="btn-open-atlas" title="打開鍵盤金鍵圖鑑">${uiIcon('medal_gold', { size: 14 })}<span>${mastery.gold}/${mastery.total}</span></button>
+      <div class="sortie-zone-drawer" id="sortie-zone-drawer" ${zoneDrawerOpen ? '' : 'hidden'}>
+        <div class="zone-pills">
+          ${TYPING_ZONES.filter((z) => !(lang === 'en' && z.id === 'tones')).map((z) => `
+            <button type="button" class="zone-pill ui-inline ${typingZone === z.id ? 'active' : ''}" data-zone="${z.id}" title="${z.desc}">${uiIcon(z.icon, { size: 14 })}<span>${z.label}</span></button>
+          `).join('')}
+        </div>
       </div>
     </div>
 
@@ -546,14 +565,14 @@ function renderStagesTab(container) {
               <div class="daily-chip ${done ? (m.claimed ? 'is-claimed' : 'is-ready') : ''}">
                 <span class="ui-inline">${uiIcon(m.icon, { size: 14 })}<span>${m.title}</span></span>
                 ${done && !m.claimed
-                  ? `<button type="button" class="btn-gold btn-xs ui-inline" data-claim-daily="${m.id}">${uiIcon('gold', { size: 12 })}<span>+${m.rewardGold}</span></button>`
+                  ? `<button type="button" class="btn-gold btn-xs ui-inline" data-claim-daily="${m.id}" title="領取這項每日任務的金幣獎勵">${uiIcon('gold', { size: 12 })}<span>+${m.rewardGold}</span></button>`
                   : `<span class="daily-prog ui-inline">${m.claimed ? uiIcon('check', { size: 13 }) : `${m.progress}/${m.target}`}</span>`
                 }
               </div>
             `;
           }).join('')}
           ${allDailyDone && !daily.bonusClaimed
-            ? `<button type="button" class="btn-gold btn-xs daily-chest-btn ui-inline" id="btn-claim-daily-chest">${uiIcon('gift', { size: 13 })}<span>開每日寶箱</span></button>`
+            ? `<button type="button" class="btn-gold btn-xs daily-chest-btn ui-inline" id="btn-claim-daily-chest" title="今天 3 項任務全完成，點一下開啟每日寶箱">${uiIcon('gift', { size: 13 })}<span>開每日寶箱</span></button>`
             : ''
           }
         </div>
@@ -566,8 +585,8 @@ function renderStagesTab(container) {
         <div class="conquest-lock-panel">
           <div class="conquest-lock-title ui-inline ui-inline-center">${uiIcon('lock', { size: 20 })}<span>過魔王第 4 關「煉獄軍港」就能開啟機甲大陸！</span></div>
           ${demonUnlocked
-            ? `<button type="button" class="btn-demon ui-inline" id="btn-conquest-go-unlock">${uiIcon('crown', { size: 16 })}<span>前往魔王級</span></button>`
-            : `<button type="button" class="btn-primary ui-inline" id="btn-conquest-go-unlock">${uiIcon('swords', { size: 16 })}<span>前往普通模式</span></button>`
+            ? `<button type="button" class="btn-demon ui-inline" id="btn-conquest-go-unlock" title="前往魔王級挑戰「煉獄軍港」">${uiIcon('crown', { size: 16 })}<span>前往魔王級</span></button>`
+            : `<button type="button" class="btn-primary ui-inline" id="btn-conquest-go-unlock" title="先挑戰普通模式解鎖魔王級">${uiIcon('swords', { size: 16 })}<span>前往普通模式</span></button>`
           }
         </div>
       `
@@ -613,9 +632,9 @@ function renderStagesTab(container) {
                     <span class="talent-node-actions">
                       ${isTrainingTab
                         ? `<span class="stage-gift-pill ui-inline" style="margin:0;">${trainingBadgeHtml}</span>`
-                        : `<button class="stage-stars ui-inline" type="button" data-star-help title="關卡星數說明" aria-label="關卡星數說明">${uiStars(stars, 3, 15)}</button>`
+                        : `<button class="stage-stars ui-inline" type="button" data-star-help title="查看關卡星數說明" aria-label="關卡星數說明">${uiStars(stars, 3, 15)}</button>`
                       }
-                      <button type="button" class="help-btn help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
+                      <button type="button" class="help-btn help-btn-sm" data-stage-info="${st.id}" title="查看「${st.name}」的場地特色與敵軍情報" aria-label="${st.name}說明">?</button>
                     </span>
                   </div>
                   ${gimmickDef ? `
@@ -628,8 +647,8 @@ function renderStagesTab(container) {
                 <div class="stage-card-foot">
                   <span class="stage-reward-gold ui-inline">${uiIcon('gold', { size: 15 })}<span>${isTrainingTab ? (st.trainingKind === 'sprint' ? '依鍵數計獎' : '依波數計獎') : `${getStagePreviewGold(save, st)}${multInfo.totalMult > 1 ? '+' : ''}`}</span></span>
                   ${locked
-                    ? `<button class="btn-ghost ui-inline" disabled style="opacity:0.55;cursor:not-allowed;">${uiIcon('lock', { size: 15 })}<span>未解鎖</span></button>`
-                    : `<button class="${isDemonTab ? 'btn-demon' : 'btn-primary'} ui-inline" data-start-stage="${st.id}">${uiIcon(isDemonTab ? 'flame' : isTrainingTab ? 'bolt' : 'rocket', { size: 16 })}<span>${isDemonTab ? '挑戰' : isTrainingTab ? '開打' : '出擊'}</span></button>`
+                    ? `<button class="btn-ghost ui-inline" disabled style="opacity:0.55;cursor:not-allowed;" title="過普通第 8 關「炎獄火山」後才能挑戰">${uiIcon('lock', { size: 15 })}<span>未解鎖</span></button>`
+                    : `<button class="${isDemonTab ? 'btn-demon' : 'btn-primary'} ui-inline" data-start-stage="${st.id}" title="${isDemonTab ? `挑戰魔王級「${st.name}」` : isTrainingTab ? `開始特訓「${st.name}」` : `出擊「${st.name}」`}">${uiIcon(isDemonTab ? 'flame' : isTrainingTab ? 'bolt' : 'rocket', { size: 16 })}<span>${isDemonTab ? '挑戰' : isTrainingTab ? '開打' : '出擊'}</span></button>`
                   }
                 </div>
               </div>
@@ -737,12 +756,12 @@ function renderStagesTab(container) {
     };
   }
 
-  const cutinToggleBtn = document.getElementById('btn-cannon-cutin');
-  if (cutinToggleBtn) {
-    cutinToggleBtn.onclick = () => {
-      save.settings.cannonCutin = save.settings.cannonCutin === false;
-      sound.keyHit(save.settings.cannonCutin ? 6 : 2);
-      saveAndRender();
+  const zoneToggleBtn = document.getElementById('btn-toggle-zone-drawer');
+  if (zoneToggleBtn) {
+    zoneToggleBtn.onclick = () => {
+      zoneDrawerOpen = !zoneDrawerOpen;
+      sound.keyHit(3);
+      renderHome();
     };
   }
 
@@ -2687,6 +2706,7 @@ function startBattle(stage) {
   closeMechaPreviewModal();
   closeCloudConflictModal();
   closeStarHelpModal();
+  hideHoverTooltip();
   teardownBattle();
   clearAchievementToasts();
   const branchPts = {

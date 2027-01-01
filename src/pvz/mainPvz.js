@@ -62,6 +62,7 @@ import {
 import { showCloudConflictModal, closeCloudConflictModal } from '../ui/cloudConflictModal.js';
 import { createCloudSyncController } from '../engine/cloudSave.js';
 import { createPvzBattleHud } from '../ui/battleHud.js';
+import { initHoverTooltips, hideHoverTooltip } from '../ui/hoverTooltip.js';
 import { uiIcon, uiStars, splitLeadingIcon } from '../ui/icons.js';
 
 const appEl = document.getElementById('app');
@@ -86,6 +87,7 @@ bindFirstGestureAudioUnlock({
   getSave: () => save,
   isInBattle: () => Boolean(activeBattle),
 });
+initHoverTooltips();
 
 function applyImportedSave(nextSave) {
   save = nextSave;
@@ -161,6 +163,7 @@ function renderHome() {
   closeInfoModal();
   closeMechaPreviewModal();
   closeCloudConflictModal();
+  hideHoverTooltip();
   document.body.classList.remove('in-battle');
   document.body.dataset.lobbyTab = activeTab;
   const availStat = getAvailableStatPoints(save);
@@ -175,24 +178,25 @@ function renderHome() {
         <span class="mode-tag">守城模式</span>
       </div>
       <div class="pilot-pill-row">
-        <a class="mode-switch-link ui-inline" href="./index.html">${uiIcon('switch', { size: 15 })}<span>經典模式</span></a>
-        <span class="pill pill-lv">${uiIcon('pilot', { size: 16 })}<span>${save.level} 級</span></span>
-        <span class="pill pill-gold">${uiIcon('gold', { size: 16 })}<span>${save.gold}</span></span>
-        <button class="pill pill-star pill-help" id="btn-star-help" type="button" title="關卡星數說明" aria-label="關卡星數說明">${uiIcon('star', { size: 16 })}<span>${totalStars}/${STAGES.length * 3}</span><span class="help-dot" aria-hidden="true">?</span></button>
-        <button class="icon-btn icon-btn-sq ${save.settings.bgm ? '' : 'is-off'}" id="btn-bgm" title="背景音樂" aria-label="背景音樂">${uiIcon('bgm', { size: 18 })}</button>
-        <button class="icon-btn icon-btn-sq" id="btn-mute" title="全部聲音" aria-label="全部聲音">${uiIcon(save.settings.muted ? 'sound_off' : 'sound_on', { size: 18 })}</button>
-        <button class="icon-btn icon-btn-sq" id="btn-tts" title="唸字" aria-label="唸字">${uiIcon(save.settings.tts ? 'tts_on' : 'tts_off', { size: 18 })}</button>
+        <a class="mode-switch-link ui-inline" href="./index.html" title="切換回單線推進的經典模式">${uiIcon('switch', { size: 15 })}<span>經典模式</span></a>
+        <span class="pill pill-lv" title="駕駛員等級：打贏關卡累積經驗升級">${uiIcon('pilot', { size: 16 })}<span>${save.level} 級</span></span>
+        <span class="pill pill-gold" title="持有金幣：到「整備」購買與升級機甲和大砲">${uiIcon('gold', { size: 16 })}<span>${save.gold}</span></span>
+        <button class="pill pill-star pill-help" id="btn-star-help" type="button" title="查看關卡星數說明" aria-label="關卡星數說明">${uiIcon('star', { size: 16 })}<span>${totalStars}/${STAGES.length * 3}</span><span class="help-dot" aria-hidden="true">?</span></button>
+        <button class="icon-btn icon-btn-sq ${save.settings.bgm ? '' : 'is-off'}" id="btn-bgm" title="${save.settings.bgm ? '背景音樂：開啟中（點一下關閉）' : '背景音樂：已關閉（點一下開啟）'}" aria-label="背景音樂">${uiIcon('bgm', { size: 18 })}</button>
+        <button class="icon-btn icon-btn-sq" id="btn-mute" title="${save.settings.muted ? '全部聲音：已靜音（點一下恢復）' : '全部聲音：開啟中（點一下靜音）'}" aria-label="全部聲音">${uiIcon(save.settings.muted ? 'sound_off' : 'sound_on', { size: 18 })}</button>
+        <button class="icon-btn icon-btn-sq" id="btn-tts" title="${save.settings.tts ? '唸字朗讀：開啟中（點一下關閉）' : '唸字朗讀：已關閉（點一下開啟）'}" aria-label="唸字">${uiIcon(save.settings.tts ? 'tts_on' : 'tts_off', { size: 18 })}</button>
+        <button class="icon-btn icon-btn-sq ${save.settings.cannonCutin === false ? 'is-off' : ''}" id="btn-cannon-cutin" type="button" aria-pressed="${save.settings.cannonCutin !== false ? 'true' : 'false'}" title="${save.settings.cannonCutin !== false ? '大招動畫：開啟中（點一下關閉大砲全版動畫）' : '大招動畫：已關閉（點一下開啟大砲全版動畫）'}" aria-label="大招動畫">${uiIcon('sparkle', { size: 18 })}</button>
       </div>
     </header>
 
     <nav class="tabs">
-      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'stages' ? 'active' : ''}" data-tab="stages">${uiIcon('map', { size: 19 })}<span>出擊</span></button>
-      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'pilot' ? 'active' : ''}" data-tab="pilot">
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'stages' ? 'active' : ''}" data-tab="stages" title="選擇守城關卡並開始戰鬥">${uiIcon('map', { size: 19 })}<span>出擊</span></button>
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'pilot' ? 'active' : ''}" data-tab="pilot" title="分配駕駛員屬性點與天賦強化">
         ${uiIcon('bolt', { size: 19 })}<span>強化</span>
         ${availStat + availTalent > 0 ? `<span class="badge-dot">+${availStat + availTalent}</span>` : ''}
       </button>
-      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar">${uiIcon('mecha', { size: 19 })}<span>整備</span></button>
-      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'save' ? 'active' : ''}" data-tab="save">${uiIcon('save', { size: 19 })}<span>存檔</span></button>
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'hangar' ? 'active' : ''}" data-tab="hangar" title="購買、升級機甲與基地大砲，並切換機甲形態">${uiIcon('mecha', { size: 19 })}<span>整備</span></button>
+      <button class="tab-btn ui-inline ui-inline-center ${activeTab === 'save' ? 'active' : ''}" data-tab="save" title="匯出、匯入存檔代碼或重置進度">${uiIcon('save', { size: 19 })}<span>存檔</span></button>
     </nav>
 
     <main id="tab-content"></main>
@@ -226,6 +230,11 @@ function renderHome() {
   document.getElementById('btn-tts').onclick = () => {
     save.settings.tts = !save.settings.tts;
     sound.ttsEnabled = save.settings.tts;
+    saveAndRender();
+  };
+  document.getElementById('btn-cannon-cutin').onclick = () => {
+    save.settings.cannonCutin = save.settings.cannonCutin === false;
+    sound.keyHit(save.settings.cannonCutin ? 6 : 2);
     saveAndRender();
   };
 
@@ -273,20 +282,19 @@ function renderStagesTab(container) {
     <div class="typing-bar">
       <div class="seg-group">
         <span class="seg-label ui-inline" title="輸入語言">${uiIcon('keyboard', { size: 18 })}</span>
-        <button class="seg-btn ${lang === 'zh' ? 'active' : ''}" data-lang="zh">ㄅㄆㄇ</button>
-        <button class="seg-btn ${lang === 'en' ? 'active' : ''}" data-lang="en">ABC</button>
+        <button type="button" class="seg-btn ${lang === 'zh' ? 'active' : ''}" data-lang="zh" title="切換注音符號輸入題目">ㄅㄆㄇ</button>
+        <button type="button" class="seg-btn ${lang === 'en' ? 'active' : ''}" data-lang="en" title="切換英文字母與單字輸入題目">ABC</button>
       </div>
       <div class="seg-group">
         <span class="seg-label ui-inline" title="打字難度">${uiIcon('target', { size: 18 })}</span>
-        <button class="seg-btn seg-btn-stars ${difficulty === 'starter' ? 'active' : ''}" data-diff="starter" title="單鍵入門" aria-label="單鍵入門">${uiStars(1, 1, 15)}</button>
-        <button class="seg-btn seg-btn-stars ${difficulty === 'combo' ? 'active' : ''}" data-diff="combo" title="短詞練習" aria-label="短詞練習">${uiStars(2, 2, 15)}</button>
-        <button class="seg-btn seg-btn-stars ${difficulty === 'word' ? 'active' : ''}" data-diff="word" title="詞語挑戰" aria-label="詞語挑戰">${uiStars(3, 3, 15)}</button>
-        <button type="button" class="help-btn help-btn-sm" id="btn-typing-help" title="打字難度說明" aria-label="打字難度說明">?</button>
+        <button type="button" class="seg-btn seg-btn-stars ${difficulty === 'starter' ? 'active' : ''}" data-diff="starter" title="單鍵入門：每次只打 1 個鍵，適合起步練習" aria-label="單鍵入門">${uiStars(1, 1, 15)}</button>
+        <button type="button" class="seg-btn seg-btn-stars ${difficulty === 'combo' ? 'active' : ''}" data-diff="combo" title="短詞練習：連續輸入簡短詞彙，訓練節奏" aria-label="短詞練習">${uiStars(2, 2, 15)}</button>
+        <button type="button" class="seg-btn seg-btn-stars ${difficulty === 'word' ? 'active' : ''}" data-diff="word" title="詞語挑戰：完整詞語出題，金幣獎勵更高" aria-label="詞語挑戰">${uiStars(3, 3, 15)}</button>
+        <button type="button" class="help-btn help-btn-sm" id="btn-typing-help" title="查看打字難度說明" aria-label="打字難度說明">?</button>
       </div>
       <div class="seg-group">
         <button type="button" class="seg-btn ui-inline ${save.settings.blindMode ? 'active' : ''}" id="btn-pvz-blind" aria-pressed="${save.settings.blindMode ? 'true' : 'false'}" title="開啟後全程關閉觸控鍵盤，獎勵 +25%，也更快進入狂熱">${uiIcon('blind', { size: 15 })}<span>盲打</span></button>
         <button type="button" class="seg-btn skip-prep-seg ui-inline ${save.settings.skipPrep ? 'active' : ''}" id="btn-skip-prep" aria-pressed="${save.settings.skipPrep ? 'true' : 'false'}" title="開啟後直接開戰，跳過整備倒數">${uiIcon('fast_forward', { size: 15 })}<span>免等待</span></button>
-        <button type="button" class="seg-btn ui-inline ${save.settings.cannonCutin !== false ? 'active' : ''}" id="btn-cannon-cutin" aria-pressed="${save.settings.cannonCutin !== false ? 'true' : 'false'}" title="切換大砲 1.5 秒全版大招動畫">${uiIcon('sparkle', { size: 15 })}<span>大招動畫</span></button>
       </div>
     </div>
 
@@ -303,15 +311,15 @@ function renderStagesTab(container) {
                 <div class="stage-head">
                   <span class="stage-title">${st.name}<span class="stage-lane-pill">${st.lanes} 路</span></span>
                   <span class="talent-node-actions">
-                    <button class="stage-stars ui-inline" type="button" data-star-help title="關卡星數說明" aria-label="關卡星數說明">${uiStars(stars, 3, 15)}</button>
-                    <button type="button" class="help-btn help-btn-light help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
+                    <button class="stage-stars ui-inline" type="button" data-star-help title="查看關卡星數說明" aria-label="關卡星數說明">${uiStars(stars, 3, 15)}</button>
+                    <button type="button" class="help-btn help-btn-light help-btn-sm" data-stage-info="${st.id}" title="查看「${st.name}」的敵軍情報" aria-label="${st.name}說明">?</button>
                   </span>
                 </div>
                 ${pendingRewards.length > 0 ? `<div class="stage-gift-pill ui-inline">${uiIcon('gift', { size: 14 })}<span>解鎖：${pendingRewards.map((r) => r.name).join('・')}</span></div>` : ''}
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;">
                 <span class="ui-inline" style="font-size:14px;font-weight:900;color:#b45309;">${uiIcon('gold', { size: 15 })}<span>${previewGold}${multInfo.totalMult > 1 ? '+' : ''}</span></span>
-                <button class="btn-primary ui-inline" data-start-stage="${st.id}">${uiIcon('rocket', { size: 16 })}<span>出擊</span></button>
+                <button class="btn-primary ui-inline" data-start-stage="${st.id}" title="出擊「${st.name}」">${uiIcon('rocket', { size: 16 })}<span>出擊</span></button>
               </div>
             </div>
           `;
@@ -338,15 +346,6 @@ function renderStagesTab(container) {
   if (skipPrepSegBtn) {
     skipPrepSegBtn.onclick = () => {
       save.settings.skipPrep = !save.settings.skipPrep;
-      saveAndRender();
-    };
-  }
-
-  const cutinToggleBtn = document.getElementById('btn-cannon-cutin');
-  if (cutinToggleBtn) {
-    cutinToggleBtn.onclick = () => {
-      save.settings.cannonCutin = save.settings.cannonCutin === false;
-      sound.keyHit(save.settings.cannonCutin ? 6 : 2);
       saveAndRender();
     };
   }
@@ -1000,6 +999,7 @@ function startBattle(stage) {
   closeMechaPreviewModal();
   closeCloudConflictModal();
   closeStarHelpModal();
+  hideHoverTooltip();
   teardownBattle();
   preloadBattleSprites(stage, save);
 
