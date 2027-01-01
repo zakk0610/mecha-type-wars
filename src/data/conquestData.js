@@ -33,7 +33,7 @@ export const CONQUEST_AFFIXES = {
     icon: '👑',
     name: '雙將壓境',
     color: '#c026d3',
-    desc: '敵堡告急時將同時派出兩位首領聯手壓陣',
+    desc: '敵堡告急時會同時派出兩位首領聯手壓陣',
   },
 };
 
@@ -330,7 +330,7 @@ export const CONQUEST_STRONGHOLDS = [
     numId: 306,
     regionId: 'r2',
     name: '雷雲空母',
-    subtitle: '雷鼓與飛蝠交織的海上甲板',
+    subtitle: '雷鼓與飛蝠盤旋的海上甲板',
     x: 325,
     y: 105,
     requires: ['c2_harbor'],
@@ -598,7 +598,7 @@ export const CONQUEST_STRONGHOLDS = [
     numId: 313,
     regionId: 'r3',
     name: '火山隘口',
-    subtitle: '熔岩地熱與蒼穹機神守衛要道',
+    subtitle: '熔岩地熱與蒼穹機神守衛的要道',
     x: 565,
     y: 118,
     requires: ['c3_sanctum', 'c3_kitsune'],

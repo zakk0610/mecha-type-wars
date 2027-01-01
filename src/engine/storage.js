@@ -645,7 +645,7 @@ export function buildMysteryChestPool(baseGold, earnedExp, rng = Math.random) {
       icon: 'empty_box',
       shortTitle: '空箱',
       detailLines: ['+0'],
-      label: '空的！下次好運 (+0)',
+      label: '空的！下次好運（+0）',
       gold: 0,
       exp: 0,
     },
@@ -1362,7 +1362,7 @@ export const COMBINER_CLASS_PASSIVES = {
   },
   beast_beast: {
     name: '巨獸獸魂',
-    desc: '激戰與擊倒敵人集滿獸魂，爆發狂化並回復生命',
+    desc: '激戰與擊倒敵人集滿獸魂，爆發狂化並回血',
   },
   beast_human: {
     name: '連攜共振',

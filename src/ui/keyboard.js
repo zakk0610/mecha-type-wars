@@ -143,7 +143,7 @@ export class VirtualKeyboardUI {
         const fingerName = FINGER_LABELS[info.finger] || '';
         this.hintBannerEl.innerHTML = `${uiIcon('manual', { size: 16 })}<span>放慢找位 → <strong class="kb-banner-key">${symbol}</strong>（${fingerName}）</span>`;
       } else {
-        this.hintBannerEl.innerHTML = `${uiIcon('manual', { size: 16 })}<span>放慢節奏，找準發光按鍵！</span>`;
+        this.hintBannerEl.innerHTML = `${uiIcon('manual', { size: 16 })}<span>放慢節奏，看準發光按鍵！</span>`;
       }
     } else if (primaryCode && CODE_TO_KEY[primaryCode]) {
       const info = CODE_TO_KEY[primaryCode];

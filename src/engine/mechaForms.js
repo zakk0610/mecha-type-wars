@@ -56,13 +56,13 @@ export const FORM_PASSIVES = {
     id: 'predator_instinct',
     name: '追擊回血',
     form: 'beast',
-    desc: '攻擊受傷的敵人傷害更高，並為自己回血',
+    desc: '攻擊受傷的敵人傷害更高，還會順便回血',
   },
   wild_pressure: {
     id: 'wild_pressure',
     name: '重擊破甲',
     form: 'beast',
-    desc: '命中敵人會破甲，讓目標承受更多傷害',
+    desc: '命中敵人會破甲，讓敵人更容易受傷',
   },
 
   // Native Beast — Lv.2+ Humanoid Passives (restored v4.6 humanoid forms)

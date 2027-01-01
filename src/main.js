@@ -393,7 +393,7 @@ function renderStagesTab(container) {
   const typingZone = save.settings.typingZone || 'all';
   const multInfo = getRewardMultiplier(save);
   const multLabel = multInfo.totalMult.toFixed(2).replace(/\.00$/, '');
-  const rewardMultTip = '目前金幣獎勵倍率：提高打字難度，或開啟半盲／盲打可賺更多金幣（點擊查看說明）';
+  const rewardMultTip = '目前金幣獎勵倍率：提高打字難度，或開啟半盲／盲打可賺更多金幣（點一下看說明）';
   const demonUnlocked = isDemonModeUnlocked(save);
   const todayStr = getLocalDateString();
   ensureConquestState(save, todayStr);
@@ -449,7 +449,7 @@ function renderStagesTab(container) {
       <div class="zone-meta">
         <button type="button" class="zone-pill ui-inline ${save.settings.cannonCutin !== false ? 'active' : ''}" id="btn-cannon-cutin" aria-pressed="${save.settings.cannonCutin !== false ? 'true' : 'false'}" title="切換大砲 1.5 秒全版大招動畫">${uiIcon('sparkle', { size: 14 })}<span>大招動畫</span></button>
         <button type="button" class="reward-mult-pill ui-inline ${multInfo.totalMult > 1 ? 'is-boosted' : ''}" id="btn-reward-mult" title="${rewardMultTip}" aria-label="${rewardMultTip}">${uiIcon('gold', { size: 14 })}<span>獎勵 ×${multLabel}</span></button>
-        <button type="button" class="gold-key-pill ui-inline" id="btn-open-atlas" title="查看鍵盤金鍵圖鑑">${uiIcon('medal_gold', { size: 14 })}<span>${mastery.gold}/${mastery.total}</span></button>
+        <button type="button" class="gold-key-pill ui-inline" id="btn-open-atlas" title="打開鍵盤金鍵圖鑑">${uiIcon('medal_gold', { size: 14 })}<span>${mastery.gold}/${mastery.total}</span></button>
       </div>
     </div>
 
@@ -633,7 +633,7 @@ function renderStagesTab(container) {
         title: '💰 金幣獎勵倍率',
         badge: `目前 ×${multLabel}`,
         accent: '#facc15',
-        summary: '過關結算的金幣會依目前的打字難度與鍵盤模式放大。',
+        summary: '過關結算的金幣會依目前的打字難度與鍵盤模式加成。',
         items: [
           {
             label: '⭐ 打字難度',
@@ -646,7 +646,7 @@ function renderStagesTab(container) {
             state: multInfo.kbBonus > 0 ? 'active' : 'accent',
           },
         ],
-        note: '下方關卡卡顯示的金幣，已經先幫你算好目前的倍率囉！',
+        note: '下方關卡顯示的金幣，已經先幫你算好目前的倍率囉！',
       });
     };
   }
@@ -1517,7 +1517,7 @@ function renderPilotTab(container) {
         title: '🌟 天賦配點規則',
         badge: `已獲得 ${totalTalent}/${TALENT_POINT_CAP} 點`,
         accent: '#facc15',
-        summary: '每升 1 級拿到 1 點天賦，最多可拿 30 點，打造專屬流派！',
+        summary: '每升 1 級拿到 1 點天賦，最多可拿 30 點，配出自己的流派！',
         items: [
           { label: '⚡ 階梯解鎖', text: '同一系往下點滿指定點數，連線就會亮起解鎖下一層與終極核心。', state: 'accent' },
           { label: '🔄 核心符文', text: '點亮終極核心後，可免費在兩種符文風格之間隨時切換。', state: 'active' },
@@ -2244,7 +2244,7 @@ function renderHangarTab(container) {
         title: `${BASE_FORT_DEF.icon} ${stats.title}`,
         badge: `強化 ${stats.totalLv}/${stats.maxTotalLv}`,
         accent: BASE_FORT_DEF.color,
-        summary: '城牆血量、裝甲防禦與能量格擋可各自用金幣強化，打造專屬主堡！',
+        summary: '城牆血量、裝甲防禦與能量格擋可各自用金幣強化，配出最適合你的主堡！',
         items: [
           { label: '❤️ 主堡血量', text: `${stats.maxHp}`, state: 'accent' },
           { label: '🛡️ 裝甲防護', text: `減傷 ${armorPct}%｜格擋 ${guardPct}%`, state: 'accent' },
@@ -2925,7 +2925,7 @@ function showResultModal(
 
   const multParts = [];
   if (res.rewardMult > 1) {
-    multParts.push(`${uiIcon('sparkle', { size: 14 })}<span>難度盲打 ×${res.rewardMult.toFixed(2).replace(/\.00$/, '')}</span>`);
+    multParts.push(`${uiIcon('sparkle', { size: 14 })}<span>難度・盲打 ×${res.rewardMult.toFixed(2).replace(/\.00$/, '')}</span>`);
   }
   const accMultVal = res.accMult ?? 1;
   if (accMultVal >= 1.08) {

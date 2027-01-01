@@ -14,7 +14,7 @@
 | :--- | :--- | :---: | :--- |
 | [`tw-typing-input-system.md`](./tw-typing-input-system.md) | 台灣大千式注音／QWERTY 實體鍵碼映射、零字首衝突出題、手指分色虛擬鍵盤、單鍵微回饋與錯鍵追蹤 | ★★★★★（高度通用） | 開發任何注音／英文打字遊戲、兒童鍵盤教學工具、多卡片同時出題互動 |
 | [`tug-of-war-td-design.md`](./tug-of-war-td-design.md) | 橫向對推塔防（改良版《貓咪大戰爭》）核心循環、防雙重滾雪球公式、KB 擊退物理、魔王破盾 QTE、空投晶片與漸進解鎖進化 | ★★★★☆（策略／打字動作通用） | 設計橫向對推塔防、打字結合動作戰鬥、6～12 歲跨齡節奏平衡 |
-| [`mecha-art-audio-pipeline.md`](./mecha-art-audio-pipeline.md) | 2D 賽璐珞去背精靈圖產線（反侵權、色鍵分流、接地鎖定、單一錨點進化）、Vite WebP 單檔打包與純 Web Audio／TTS 降噪 | ★★★★★（高度通用） | 生成 2D 遊戲精靈圖、規劃 1/5/10 級進化美術、打造零音檔 Web Audio 音效／配樂 |
+| [`mecha-art-audio-pipeline.md`](./mecha-art-audio-pipeline.md) | 2D 賽璐珞去背精靈圖產線（反侵權、色鍵分流、接地鎖定、單一錨點進化）、Vite WebP 單檔打包與純 Web Audio／TTS 降噪 | ★★★★★（高度通用） | 生成 2D 遊戲精靈圖、規劃 1/5/10 級進化美術、實作零音檔 Web Audio 音效／配樂 |
 | [`frontend-game-perf-hygiene.md`](./frontend-game-perf-hygiene.md) | Canvas 2D 熱迴圈效能不變量、HUD 零重排 DOM 快取、存檔與代碼清理（sanitize）、自動化文案守門測試、雙模式打包 | ★★★★★（高度通用） | 建置任何純前端 Vite + Canvas 2D 網頁遊戲、離線單檔試玩版或 CI 品質閘門 |
 
 ---
@@ -22,7 +22,7 @@
 ## 與全域 Skill 的分工原則（避免重複維護）
 
 - **跨專案共通的通用規範**（例如兒童 UX 文案紅線、唯讀文案審閱編輯、Playwright 實機效能實測、獨立遊戲工作室 8 專家 Subagent、Solo Dev GitHub Pages 工作流）保留在全域 Skill，不在本目錄重複抄寫。
-- **本目錄僅沉澱《機甲打字大戰爭》驗證過的具體工程模式、演算法與數值公式**，並附原始碼參照路徑，讓未來專案能直接對照實作。
+- **本目錄僅彙整《機甲打字大戰爭》驗證過的具體工程模式、演算法與數值公式**，並附原始碼參照路徑，讓未來專案能直接對照實作。
 
 ---
 

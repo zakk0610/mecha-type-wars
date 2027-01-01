@@ -203,7 +203,7 @@ function renderStagesTab(container) {
         <button type="button" class="help-btn help-btn-sm" id="btn-typing-help" title="打字難度說明" aria-label="打字難度說明">?</button>
       </div>
       <div class="seg-group">
-        <button type="button" class="seg-btn ui-inline ${save.settings.blindMode ? 'active' : ''}" id="btn-pvz-blind" aria-pressed="${save.settings.blindMode ? 'true' : 'false'}" title="開啟後全程不開觸控鍵盤，獎勵 +25% 並加速狂熱">${uiIcon('blind', { size: 15 })}<span>盲打</span></button>
+        <button type="button" class="seg-btn ui-inline ${save.settings.blindMode ? 'active' : ''}" id="btn-pvz-blind" aria-pressed="${save.settings.blindMode ? 'true' : 'false'}" title="開啟後全程關閉觸控鍵盤，獎勵 +25%，也更快進入狂熱">${uiIcon('blind', { size: 15 })}<span>盲打</span></button>
         <button type="button" class="seg-btn skip-prep-seg ui-inline ${save.settings.skipPrep ? 'active' : ''}" id="btn-skip-prep" aria-pressed="${save.settings.skipPrep ? 'true' : 'false'}" title="開啟後直接開戰，跳過整備倒數">${uiIcon('fast_forward', { size: 15 })}<span>免等待</span></button>
         <button type="button" class="seg-btn ui-inline ${save.settings.cannonCutin !== false ? 'active' : ''}" id="btn-cannon-cutin" aria-pressed="${save.settings.cannonCutin !== false ? 'true' : 'false'}" title="切換大砲 1.5 秒全版大招動畫">${uiIcon('sparkle', { size: 15 })}<span>大招動畫</span></button>
       </div>
@@ -486,7 +486,7 @@ function renderPilotTab(container) {
       const prevUnlocked = !prevNode || save.talents.includes(prevNode.id);
       let note = '';
       if (unlocked) {
-        note = '✅ 已學會此天賦！';
+        note = '✅ 已經學會這個天賦！';
       } else if (!prevUnlocked) {
         note = `🔒 需先學會上一個天賦「${prevNode.name}」。`;
       } else if (availTalent <= 0) {
@@ -1195,7 +1195,7 @@ function showResultModal(stage, res, leveledUp, unlocks) {
 
   const multParts = [];
   if (res.rewardMult > 1) {
-    multParts.push(`${uiIcon('sparkle', { size: 14 })}<span>難度盲打 ×${res.rewardMult.toFixed(2).replace(/\.00$/, '')}</span>`);
+    multParts.push(`${uiIcon('sparkle', { size: 14 })}<span>難度・盲打 ×${res.rewardMult.toFixed(2).replace(/\.00$/, '')}</span>`);
   }
   const accMultVal = res.accMult ?? 1;
   if (accMultVal >= 1.08) {
