@@ -6,8 +6,14 @@ import {
   MECHA_COMBINERS,
   BASE_TURRETS,
   BASE_PASSIVE_SKILLS,
+  STAGES,
   DEMON_STAGES,
 } from '../../src/data/gameData.js';
+import {
+  CONQUEST_REGIONS,
+  CONQUEST_STRONGHOLDS,
+  CONQUEST_CACHES,
+} from '../../src/data/conquestData.js';
 import {
   DEV_STORAGE_KEY,
   DEV_PRESETS,
@@ -24,10 +30,17 @@ import {
   loadSave,
   persistSave,
   resetSave,
+  isNormalStageUnlocked,
   isDemonModeUnlocked,
   isDemonStageUnlocked,
 } from '../../src/engine/storage.js';
-import { isConquestUnlocked } from '../../src/engine/conquest.js';
+import {
+  isConquestUnlocked,
+  isRegionUnlocked,
+  isNodeAvailable,
+  getNodeState,
+  isCacheRevealed,
+} from '../../src/engine/conquest.js';
 import { BattleEngine } from '../../src/engine/battle.js';
 
 function createMemoryStorage() {
@@ -126,6 +139,51 @@ test('buildDevPresetSave builds valid mid/late/max saves, unlocks Demon + Conque
   assert.equal(max.turretLevels.pierce, 10);
   assert.deepEqual(max.fortressLevels, { hp: 20, def: 15, block: 10 });
   assert.equal(max.demonStageStars[6], 3);
+  assert.equal(Object.keys(max.conquest.captured).length, CONQUEST_STRONGHOLDS.length);
+  for (const node of CONQUEST_STRONGHOLDS) {
+    assert.equal(max.conquest.captured[node.id]?.stars, 3);
+  }
+});
+
+test('?dev=1 automatically unlocks all stages, Demon stages, Conquest regions, fog-free nodes, and hidden caches on a fresh save', () => {
+  const prevWindow = globalThis.window;
+  const fresh = createDefaultSave();
+
+  try {
+    // Dev mode: everything unlocked & visible even with empty progress
+    globalThis.window = { location: { search: '?dev=1' } };
+    for (const st of STAGES) {
+      assert.equal(isNormalStageUnlocked(fresh, st.id), true, `Normal stage ${st.id} must unlock in ?dev=1`);
+    }
+    assert.equal(isDemonModeUnlocked(fresh), true);
+    for (const dst of DEMON_STAGES) {
+      assert.equal(isDemonStageUnlocked(fresh, dst.demonStageNum), true, `Demon stage ${dst.demonStageNum} must unlock in ?dev=1`);
+    }
+    assert.equal(isConquestUnlocked(fresh), true);
+    for (const r of CONQUEST_REGIONS) {
+      assert.equal(isRegionUnlocked(fresh, r), true, `Region ${r.id} must unlock in ?dev=1`);
+    }
+    for (const n of CONQUEST_STRONGHOLDS) {
+      assert.equal(isNodeAvailable(fresh, n), true, `Node ${n.id} must be available in ?dev=1`);
+      assert.notEqual(getNodeState(fresh, n), 'fog', `Node ${n.id} must not be fogged in ?dev=1`);
+    }
+    for (const c of CONQUEST_CACHES) {
+      assert.equal(isCacheRevealed(fresh, c), true, `Cache ${c.id} must be revealed in ?dev=1`);
+    }
+
+    // Normal mode: sequential locks remain strictly enforced
+    globalThis.window = { location: { search: '' } };
+    assert.equal(isNormalStageUnlocked(fresh, 1), true);
+    assert.equal(isNormalStageUnlocked(fresh, 2), false);
+    assert.equal(isDemonModeUnlocked(fresh), false);
+    assert.equal(isDemonStageUnlocked(fresh, 1), false);
+    assert.equal(isConquestUnlocked(fresh), false);
+    assert.equal(isNodeAvailable(fresh, CONQUEST_STRONGHOLDS[0]), false);
+    assert.equal(isCacheRevealed(fresh, CONQUEST_CACHES[0]), false);
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
 });
 
 test('applyDevUnlockAllModes, addDevGold, and addDevPilotLevels update save safely', () => {

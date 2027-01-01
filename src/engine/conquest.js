@@ -25,7 +25,7 @@ import {
   CONQUEST_WEEKLY_CLEAR_BONUS_CAP,
 } from '../data/conquestData.js';
 import { MECHA_UNITS } from '../data/gameData.js';
-import { clampInt } from './saveCodec.js';
+import { clampInt, isDevModeActive } from './saveCodec.js';
 
 const NODE_MAP = new Map(CONQUEST_STRONGHOLDS.map((n) => [n.id, n]));
 const REGION_MAP = new Map(CONQUEST_REGIONS.map((r) => [r.id, r]));
@@ -218,6 +218,7 @@ export function normalizeConquestSave(raw) {
 }
 
 export function isConquestUnlocked(save) {
+  if (isDevModeActive()) return true;
   if (!save) return false;
   const demonStars = save.demonStageStars || {};
   for (const [k, v] of Object.entries(demonStars)) {
@@ -240,7 +241,9 @@ export function getCapturedCount(save) {
  */
 export function isNodeAvailable(save, nodeOrId) {
   const node = typeof nodeOrId === 'string' ? NODE_MAP.get(nodeOrId) : nodeOrId;
-  if (!node || !isConquestUnlocked(save)) return false;
+  if (!node) return false;
+  if (isDevModeActive()) return true;
+  if (!isConquestUnlocked(save)) return false;
   if (isNodeCaptured(save, node.id)) return true;
   if (!Array.isArray(node.requires) || node.requires.length === 0) return true;
   return node.requires.some((reqId) => isNodeCaptured(save, reqId));
@@ -617,6 +620,7 @@ export function recordConquestBattleActivity(save, res, todayStr, rng = Math.ran
 export function isCacheRevealed(save, cacheOrId) {
   const cache = typeof cacheOrId === 'string' ? CACHE_MAP.get(cacheOrId) : cacheOrId;
   if (!cache || !save) return false;
+  if (isDevModeActive()) return true;
   return isNodeCaptured(save, cache.revealAfter);
 }
 

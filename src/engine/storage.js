@@ -1291,6 +1291,7 @@ export function getMaxClearedNormalStage(save) {
 }
 
 export function isNormalStageUnlocked(save, stageId) {
+  if (isDevModeActive()) return true;
   const id = Number(stageId) || 1;
   if (id <= 1) return true;
   return id <= getMaxClearedNormalStage(save) + 1;
@@ -1308,6 +1309,7 @@ export function getMaxClearedDemonStage(save) {
 }
 
 export function isDemonModeUnlocked(save) {
+  if (isDevModeActive()) return true;
   return Boolean(
     (save?.stageStars?.[9] || 0) > 0 ||
     Object.values(save?.demonStageStars || {}).some((v) => v > 0)
@@ -1315,6 +1317,7 @@ export function isDemonModeUnlocked(save) {
 }
 
 export function isDemonStageUnlocked(save, demonStageNum) {
+  if (isDevModeActive()) return true;
   if (!isDemonModeUnlocked(save)) return false;
   const num = Number(demonStageNum) || 1;
   if (num <= 1) return true;

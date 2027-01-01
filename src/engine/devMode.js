@@ -10,6 +10,7 @@ import {
   STAGES,
   DEMON_STAGES,
 } from '../data/gameData.js';
+import { CONQUEST_STRONGHOLDS } from '../data/conquestData.js';
 import {
   DEV_STORAGE_KEY,
   isDevModeSearch,
@@ -109,6 +110,14 @@ export function buildDevPresetSave(presetId, currentSave = null) {
   next.demonStageStars = {};
   for (let i = 1; i <= preset.demonFullClearUpTo; i++) {
     next.demonStageStars[i] = 3;
+  }
+
+  if (preset.id === 'max') {
+    const captured = {};
+    for (const node of CONQUEST_STRONGHOLDS) {
+      captured[node.id] = { stars: 3, leader: 'ace' };
+    }
+    next.conquest = { ...next.conquest, captured };
   }
 
   applyBuildPreset(next, 'assault');
