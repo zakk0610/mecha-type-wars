@@ -122,7 +122,7 @@ export const ZH_SINGLE_SPEAK = {
 };
 
 // ============================================================
-// Key Mastery Atlas Helpers (Unlocks -> Bronze -> Silver -> Gold!)
+// Key Mastery Atlas Helpers (Unlocks -> Bronze -> Silver -> Gold -> Diamond!)
 // ============================================================
 
 /**
@@ -131,6 +131,7 @@ export const ZH_SINGLE_SPEAK = {
  * - 'bronze': hits >= 5
  * - 'silver': hits >= 15 && recentAcc >= 0.80
  * - 'gold': hits >= 25 && blindHits >= 10 && recentAcc >= 0.88
+ * - 'diamond': hits >= 60 && blindHits >= 45 && recentAcc >= 0.92
  */
 export function getKeyMasteryTier(stat) {
   if (!stat || typeof stat !== 'object') return 'none';
@@ -144,6 +145,7 @@ export function getKeyMasteryTier(stat) {
   } else if (hits + misses > 0) {
     acc = hits / (hits + misses);
   }
+  if (hits >= 60 && blindHits >= 45 && acc >= 0.92) return 'diamond';
   if (hits >= 25 && blindHits >= 10 && acc >= 0.88) return 'gold';
   if (hits >= 15 && acc >= 0.8) return 'silver';
   if (hits >= 5) return 'bronze';
@@ -179,7 +181,7 @@ export function getWeakestKeyCodes(keyStats = {}, lang = 'zh', count = 8) {
       ? recent.filter((x) => !x).length / recent.length
       : (misses > 0 ? misses / (hits + misses) : 0);
     const tier = getKeyMasteryTier(st);
-    const tierBoost = tier === 'none' ? 1.8 : tier === 'bronze' ? 1.1 : tier === 'silver' ? 0.45 : 0;
+    const tierBoost = tier === 'none' ? 1.8 : tier === 'bronze' ? 1.1 : tier === 'silver' ? 0.45 : tier === 'gold' ? 0.15 : 0;
     const priority = recentMissRate * 5 + (misses > 0 ? Math.min(2, misses * 0.12) : 0) + tierBoost + (1.4 / (1 + hits / 12));
     return { code, priority, hits, misses, recentMissRate, tier };
   });
@@ -189,31 +191,49 @@ export function getWeakestKeyCodes(keyStats = {}, lang = 'zh', count = 8) {
 
 export function getKeyboardMasterySummary(keyStats = {}, lang = 'zh') {
   const codes = getActiveCodesForLang(lang);
+  let diamond = 0;
   let gold = 0;
   let silver = 0;
   let bronze = 0;
+  let homeDiamond = 0;
   let homeGold = 0;
   let homeTotal = 0;
   for (const code of codes) {
     const k = CODE_TO_KEY[code];
     const tier = getKeyMasteryTier(keyStats?.[code]);
-    if (tier === 'gold') gold += 1;
-    else if (tier === 'silver') silver += 1;
-    else if (tier === 'bronze') bronze += 1;
+    if (tier === 'diamond') {
+      diamond += 1;
+      gold += 1;
+    } else if (tier === 'gold') {
+      gold += 1;
+    } else if (tier === 'silver') {
+      silver += 1;
+    } else if (tier === 'bronze') {
+      bronze += 1;
+    }
     if (k?.zone === 'home') {
       homeTotal += 1;
-      if (tier === 'gold') homeGold += 1;
+      if (tier === 'diamond') {
+        homeDiamond += 1;
+        homeGold += 1;
+      } else if (tier === 'gold') {
+        homeGold += 1;
+      }
     }
   }
   return {
     total: codes.length,
+    diamond,
     gold,
     silver,
     bronze,
     lit: gold + silver + bronze,
+    homeDiamond,
     homeGold,
     homeTotal,
+    allDiamond: diamond >= codes.length,
     allGold: gold >= codes.length,
+    homeAllDiamond: homeTotal > 0 && homeDiamond >= homeTotal,
     homeAllGold: homeTotal > 0 && homeGold >= homeTotal,
   };
 }

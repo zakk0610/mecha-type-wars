@@ -443,6 +443,7 @@ import {
   ensureDailyState,
   recordBattleDailyProgress,
   getProgressRewardScale,
+  getDailyMissionTier,
   getDailyMissionRewardGold,
   getDailyBonusChestGold,
   claimDailyMission,
@@ -450,6 +451,7 @@ import {
   unlockTurretWithGold,
   upgradeTurretLevel,
   getRewardMultiplier,
+  normalizeSave,
 } from '../../src/engine/storage.js';
 import { ACHIEVEMENTS, BASE_TURRETS } from '../../src/data/gameData.js';
 import { getZoneCodes } from '../../src/data/keyboardMap.js';
@@ -757,7 +759,7 @@ test('daily missions scale by progression tier (1.0x / 1.6x / 2.2x) and achievem
   );
   demonSave.daily.streak = 1;
   assert.equal(getDailyBonusChestGold(demonSave), 260);
-  recordBattleDailyProgress(demonSave, { hits: 80, maxCombo: 15, kbMode: 'blind', accuracy: 95 }, '2027-01-02');
+  recordBattleDailyProgress(demonSave, { hits: 120, maxCombo: 25, kbMode: 'blind', accuracy: 95 }, '2027-01-02');
   const goldBeforeDemonClaim = demonSave.gold;
   assert.equal(claimDailyMission(demonSave, 'daily_keys', '2027-01-02'), true);
   assert.equal(demonSave.gold, goldBeforeDemonClaim + 130);
@@ -785,4 +787,76 @@ test('daily missions scale by progression tier (1.0x / 1.6x / 2.2x) and achievem
   assert.ok(conquestAllStars.rewardGold > demonAllStars.rewardGold);
   const conquestAchSum = ACHIEVEMENTS.filter((a) => a.category === '大陸').reduce((sum, a) => sum + a.rewardGold, 0);
   assert.equal(conquestAchSum, 8750);
+});
+
+test('P1 dynamic 3-tier daily missions, legacy daily normalization, diamond key promotion, and long-term achievements', () => {
+  // 1. Tier selection scales with campaign progression and gold key count
+  const t1 = createDefaultSave();
+  assert.equal(getDailyMissionTier(t1), 1);
+  ensureDailyState(t1, '2027-01-02');
+  assert.equal(t1.daily.tier, 1);
+  assert.equal(t1.daily.missions[2].id, 'daily_blind');
+
+  const t2 = createDefaultSave();
+  t2.stageStars = { 9: 1 };
+  assert.equal(getDailyMissionTier(t2), 2);
+  ensureDailyState(t2, '2027-01-02');
+  assert.equal(t2.daily.tier, 2);
+  assert.deepEqual(t2.daily.missions.map((m) => m.id), ['daily_keys', 'daily_combo', 'daily_drill']);
+
+  // Tier 2 daily_drill accepts weak-zone drill, sprint 70+ hits, or blind clear with >=75% acc
+  recordBattleDailyProgress(t2, { hits: 30, maxCombo: 10, typingZone: 'weak', accuracy: 70, kbMode: 'guide' }, '2027-01-02');
+  assert.equal(t2.daily.missions[2].progress, 0, 'Low accuracy must not satisfy daily_drill');
+  recordBattleDailyProgress(t2, { hits: 25, maxCombo: 10, typingZone: 'weak', accuracy: 82, kbMode: 'guide' }, '2027-01-02');
+  assert.equal(t2.daily.missions[2].progress, 1, 'Weak-zone drill must satisfy daily_drill');
+
+  const t3 = createDefaultSave();
+  t3.demonStageStars = { 4: 2 };
+  assert.equal(getDailyMissionTier(t3), 3);
+  ensureDailyState(t3, '2027-01-02');
+  assert.deepEqual(t3.daily.missions.map((m) => m.id), ['daily_keys', 'daily_combo', 'daily_blind_master']);
+  // Tier 3 enforces >=80% accuracy on combo & master drill
+  recordBattleDailyProgress(t3, { hits: 35, maxCombo: 40, kbMode: 'blind', accuracy: 78 }, '2027-01-02');
+  assert.equal(t3.daily.missions[1].progress, 0);
+  assert.equal(t3.daily.missions[2].progress, 0);
+  recordBattleDailyProgress(t3, { hits: 115, maxCombo: 38, kbMode: 'guide', trainingKind: 'sprint', accuracy: 88 }, '2027-01-02');
+  assert.equal(t3.daily.missions[1].progress, 35);
+  assert.equal(t3.daily.missions[2].progress, 1);
+
+  // Legacy daily save without tier infers tier from mission ids without losing progress
+  const legacy = createDefaultSave();
+  legacy.daily = {
+    date: '2027-01-02',
+    streak: 5,
+    lastActiveDate: '2027-01-01',
+    shieldAvailable: true,
+    bonusClaimed: false,
+    missions: [
+      { id: 'daily_keys', progress: 60, claimed: false },
+      { id: 'daily_combo', progress: 25, claimed: true },
+      { id: 'daily_drill', progress: 1, claimed: false },
+    ],
+  };
+  const norm = normalizeSave(legacy);
+  assert.equal(norm.daily.tier, 2);
+  assert.equal(norm.daily.missions[0].progress, 60);
+  assert.equal(norm.daily.missions[1].claimed, true);
+  assert.equal(norm.daily.missions[2].progress, 1);
+
+  // 2. recordKeyStat promotes cleanly to diamond & unlocks diamond_keys_10 + streak_30 achievements
+  const pSave = createDefaultSave();
+  const sampleCodes = getZoneCodes('home', 'zh').slice(0, 10);
+  let sawDiamond = false;
+  for (const code of sampleCodes) {
+    for (let i = 0; i < 60; i++) {
+      const res = recordKeyStat(pSave, code, true, { isBlindMode: true, fromVirtual: false });
+      if (res.newlyDiamond) sawDiamond = true;
+    }
+  }
+  assert.equal(sawDiamond, true, 'Reaching 60 physical blind hits with 100% acc must trigger newlyDiamond');
+  pSave.daily.streak = 30;
+  const newly = evaluateAchievements(pSave);
+  const newIds = new Set(newly.map((a) => a.id));
+  assert.ok(newIds.has('diamond_keys_10'), '10 diamond keys must unlock diamond_keys_10');
+  assert.ok(newIds.has('streak_30'), '30-day streak must unlock streak_30');
 });

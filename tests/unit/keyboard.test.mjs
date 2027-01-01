@@ -94,6 +94,7 @@ import {
   DEFAULT_RECENT_PROMPT_HISTORY,
   normalizeStageTheme,
   getZoneCodes,
+  getWeakestKeyCodes,
   getKeyMasteryTier,
   getKeyboardMasterySummary,
   getStageTierWeights,
@@ -152,14 +153,37 @@ test('finger-zone filtering constrains starter prompts to home row and adaptive 
   // Uniform random would be ~11.5 hits in 300 trials; weak-key boost should yield > 30!
   assert.ok(qHits >= 30, `Expected weak KeyQ to be heavily boosted (>=30/300), got ${qHits}`);
 
-  // Key mastery tier transitions
+  // Key mastery tier transitions (none -> bronze -> silver -> gold -> diamond)
   assert.equal(getKeyMasteryTier({ hits: 2, misses: 0, blindHits: 0, recent: [1, 1] }), 'none');
   assert.equal(getKeyMasteryTier({ hits: 8, misses: 0, blindHits: 0, recent: [1, 1, 1] }), 'bronze');
   assert.equal(getKeyMasteryTier({ hits: 18, misses: 1, blindHits: 0, recent: [1, 1, 1, 1, 1] }), 'silver');
   assert.equal(getKeyMasteryTier({ hits: 28, misses: 1, blindHits: 12, recent: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] }), 'gold');
+  assert.equal(getKeyMasteryTier({ hits: 60, misses: 0, blindHits: 44, recent: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] }), 'gold');
+  assert.equal(getKeyMasteryTier({ hits: 65, misses: 2, blindHits: 50, recent: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1] }), 'gold');
+  assert.equal(getKeyMasteryTier({ hits: 60, misses: 0, blindHits: 45, recent: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] }), 'diamond');
   const summary = getKeyboardMasterySummary(stats, 'en');
   assert.equal(summary.gold, 25);
+  assert.equal(summary.diamond, 25);
   assert.equal(summary.total, 26);
+
+  // Diamond keys remain counted in gold / homeAllGold / allGold so existing milestones never regress
+  const diamondStats = {};
+  for (const code of ALL_EN_CODES) {
+    diamondStats[code] = { hits: 65, misses: 0, blindHits: 50, recent: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] };
+  }
+  const dSummary = getKeyboardMasterySummary(diamondStats, 'en');
+  assert.equal(dSummary.diamond, 26);
+  assert.equal(dSummary.gold, 26);
+  assert.equal(dSummary.lit, 26);
+  assert.equal(dSummary.allDiamond, true);
+  assert.equal(dSummary.allGold, true);
+  assert.equal(dSummary.homeAllDiamond, true);
+  assert.equal(dSummary.homeAllGold, true);
+
+  // Weak-key scorer places gold slightly ahead of diamond keys
+  diamondStats.KeyA = { hits: 30, misses: 0, blindHits: 12, recent: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] };
+  const weakRank = getWeakestKeyCodes(diamondStats, 'en', 3);
+  assert.equal(weakRank[0].code, 'KeyA');
 });
 
 test('expanded T5 elite word banks are valid, crisp in length, and cover all 5 stage themes', () => {

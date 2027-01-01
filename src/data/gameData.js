@@ -3204,7 +3204,10 @@ export const KB_MODES = {
     rewardMult: 1.0,
     critBonus: 0,
     dmgBonus: 0,
-    desc: '完整顯示發光鍵盤與指法提示，適合剛起步的孩子',
+    cannonChargeBonus: 0,
+    bossArmorBreakBonus: 0,
+    finisherBossBonus: 0,
+    desc: '完整顯示發光鍵盤與指法提示，適合剛起步練習',
   },
   fade: {
     id: 'fade',
@@ -3213,7 +3216,10 @@ export const KB_MODES = {
     rewardMult: 1.15,
     critBonus: 0.15,
     dmgBonus: 0.1,
-    desc: '隱藏按鍵文字只留鍵位與定位點（按錯才閃亮），獎勵 +15%、暴擊 +15%，可點亮金鍵！',
+    cannonChargeBonus: 0.25,
+    bossArmorBreakBonus: 0.15,
+    finisherBossBonus: 0.02,
+    desc: '隱藏按鍵文字只留鍵位，更快進入狂熱、加速大砲充能並加強破甲，可點亮金鍵！',
   },
   blind: {
     id: 'blind',
@@ -3222,7 +3228,10 @@ export const KB_MODES = {
     rewardMult: 1.3,
     critBonus: 0.2,
     dmgBonus: 0.2,
-    desc: '收起螢幕鍵盤、戰場最大化！獎勵 +30%、打字傷害 +20%，加速點亮金鍵！',
+    cannonChargeBonus: 0.5,
+    bossArmorBreakBonus: 0.3,
+    finisherBossBonus: 0.04,
+    desc: '收起螢幕鍵盤、戰場最大化！打字更痛、大砲充能大幅加快、重創重甲與魔王，加速點亮星鑽鍵！',
   },
 };
 
@@ -3559,6 +3568,14 @@ export const ACHIEVEMENTS = [
     rewardGold: 1500,
     titleBadge: '🌠',
   },
+  {
+    id: 'diamond_keys_10',
+    category: '盲打',
+    icon: '💎',
+    name: '星鑽鍵手',
+    desc: '在鍵盤圖鑑點亮 10 顆星鑽鍵',
+    rewardGold: 900,
+  },
 
   // 天賦
   {
@@ -3596,6 +3613,14 @@ export const ACHIEVEMENTS = [
     desc: '連續練習 7 天',
     rewardGold: 500,
     titleBadge: '🎖️',
+  },
+  {
+    id: 'streak_30',
+    category: '習慣',
+    icon: '🏆',
+    name: '月度特訓王',
+    desc: '連續練習 30 天',
+    rewardGold: 1200,
   },
 
   // 魔王

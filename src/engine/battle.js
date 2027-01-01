@@ -246,6 +246,9 @@ export class BattleEngine {
     this.feverHits = 0;
     const kbDef = KB_MODES[this.kbMode] || KB_MODES.guide;
     this.typingDmgBonus = 1 + (kbDef.dmgBonus || 0) + (this.conquestBonuses.typingBonus || 0);
+    this.kbCannonChargeBonus = kbDef.cannonChargeBonus || 0;
+    this.kbBossArmorBreakBonus = kbDef.bossArmorBreakBonus || 0;
+    this.kbFinisherBossBonus = kbDef.finisherBossBonus || 0;
 
     this.atkMult = (1 + effAtk * 0.06) * this.paragonAtkMult * (1 + (this.conquestBonuses.atkBonus || 0));
     this.armorPen = Math.min(0.6, effAtk * 0.03);
@@ -2352,7 +2355,14 @@ export class BattleEngine {
 
     const isBlindMode = this.kbMode === 'fade' || this.kbMode === 'blind';
     const statRes = recordKeyStat(this.save, code, true, { isBlindMode, fromVirtual });
-    if (statRes?.newlyGold) {
+    if (statRes?.newlyDiamond) {
+      const kInfo = CODE_TO_KEY[code];
+      const sym = kInfo ? (this.save.settings?.lang === 'en' ? kInfo.en : kInfo.zh) : '';
+      if (sym) {
+        this.spawnText(480, 74, `💎 「${sym}」晉升星鑽鍵！`, '#38bdf8', 23);
+      }
+      this.callbacks.onAchievementCheck?.({ maxCombo: this.maxCombo, bossBreaks: this.bossBreaks, kbMode: this.kbMode });
+    } else if (statRes?.newlyGold) {
       const kInfo = CODE_TO_KEY[code];
       const sym = kInfo ? (this.save.settings?.lang === 'en' ? kInfo.en : kInfo.zh) : '';
       if (sym) {
@@ -2397,7 +2407,8 @@ export class BattleEngine {
 
     if (this.turretDef && this.combo >= 3) {
       const baseCannonGain = this.combo >= 8 ? 1.5 : 1.0;
-      this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + baseCannonGain * this.cannonChargeMult);
+      const kbCannonMult = 1 + (this.kbCannonChargeBonus || 0);
+      this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + baseCannonGain * this.cannonChargeMult * kbCannonMult);
     }
 
     if (this.hasTalent('a1') && this.combo > 0 && this.combo % 5 === 0) {
@@ -2432,8 +2443,9 @@ export class BattleEngine {
 
     if (completed) {
       this.missShieldLeft = this.talentRank('c1');
-      if (this.turretDef && this.kbMode === 'blind') {
-        this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + 1.0 * this.cannonChargeMult);
+      if (this.turretDef && (this.kbMode === 'blind' || this.kbMode === 'fade')) {
+        const wordBonus = this.kbMode === 'blind' ? 1.0 : 0.5;
+        this.cannonCharge = Math.min(this.turretDef.chargeTime, this.cannonCharge + wordBonus * this.cannonChargeMult);
       }
       sound.speak(prompt.speakText, prompt.mode);
       this.completeTargetPrompt(this.lockedTarget, prompt.keys.length);
@@ -2679,12 +2691,14 @@ export class BattleEngine {
         return;
       }
 
-      // Compute stage-respecting Finisher damage (rewards multi-key words with extra power & splash!)
+      // Compute stage-respecting Finisher damage (rewards multi-key words & blind typing!)
+      const kbFinisherBonus = this.kbFinisherBossBonus || 0;
       let finisherDmg;
       if (e.isBoss) {
         const scaled = Math.round(135 * this.atkMult * this.chipAtkMult * this.typingDmgBonus * comboMult * lenMult);
-        const bossCap = 0.11 + Math.min(0.08, extraKeys * 0.025);
-        finisherDmg = Math.min(Math.round(e.maxHp * bossCap), Math.max(Math.round(e.maxHp * 0.065), scaled));
+        const bossCap = 0.11 + Math.min(0.08, extraKeys * 0.025) + kbFinisherBonus;
+        const bossFloor = 0.065 + kbFinisherBonus * 0.6;
+        finisherDmg = Math.min(Math.round(e.maxHp * bossCap), Math.max(Math.round(e.maxHp * bossFloor), scaled));
         this.triggerShake(10, 0.24);
       } else if (e.flying) {
         finisherDmg = Math.round(138 * this.atkMult * this.chipAtkMult * this.typingDmgBonus * comboMult * lenMult);
@@ -2694,11 +2708,18 @@ export class BattleEngine {
         this.triggerShake(6, 0.16);
       } else {
         const scaled = Math.round(165 * this.atkMult * this.chipAtkMult * this.typingDmgBonus * comboMult * lenMult);
-        const heavyCap = 0.38 + Math.min(0.2, extraKeys * 0.06);
-        finisherDmg = Math.min(Math.round(e.maxHp * heavyCap), Math.max(Math.round(e.maxHp * 0.26), scaled));
+        const heavyCap = 0.38 + Math.min(0.2, extraKeys * 0.06) + kbFinisherBonus * 2;
+        const heavyFloor = 0.26 + kbFinisherBonus;
+        finisherDmg = Math.min(Math.round(e.maxHp * heavyCap), Math.max(Math.round(e.maxHp * heavyFloor), scaled));
         this.triggerShake(9, 0.2);
       }
       if (isCrit) finisherDmg = Math.round(finisherDmg * 1.45);
+      if ((this.kbBossArmorBreakBonus || 0) > 0 && (e.isBoss || e.armored || e.weight >= 2)) {
+        e.armorBreakTimer = Math.max(e.armorBreakTimer || 0, this.kbMode === 'blind' ? 3.5 : 2.2);
+        if (this.kbMode === 'blind' && e.isBoss) {
+          this.spawnText(e.x, ty - 56, '🕶️ 破甲重擊！', '#38bdf8', 18);
+        }
+      }
 
       e.prompt = null;
       this.spawnShockwave(e.x, ty, wordLen >= 3 ? '#facc15' : '#38bdf8', e.isBoss ? 78 : wordLen >= 3 ? 72 : 56);
@@ -9779,6 +9800,9 @@ export class BattleEngine {
     this.kbMode = nextMode;
     const nextDef = KB_MODES[nextMode] || KB_MODES.guide;
     this.typingDmgBonus = 1 + (nextDef.dmgBonus || 0) + (this.conquestBonuses?.typingBonus || 0);
+    this.kbCannonChargeBonus = nextDef.cannonChargeBonus || 0;
+    this.kbBossArmorBreakBonus = nextDef.bossArmorBreakBonus || 0;
+    this.kbFinisherBossBonus = nextDef.finisherBossBonus || 0;
     const spdPts = this.save?.statPointsSpent?.spd || 0;
     const effSpd = spdPts <= 15 ? spdPts : 15 + (spdPts - 15) * 0.5;
     this.critChance = Math.min(0.75, 0.05 + effSpd * 0.03 + (nextDef.critBonus || 0));
@@ -9981,6 +10005,7 @@ export class BattleEngine {
       combineTitanKills: this.combineTitanKills,
       difficulty: this.save?.settings?.difficulty || 'starter',
       lang: this.save?.settings?.lang || 'zh',
+      typingZone: this.save?.settings?.typingZone || 'all',
       fullBaseHp: this.playerBaseHp >= this.playerBaseMaxHp,
       isConquest: this.isConquest,
       conquestNodeId: this.stage.conquestNodeId || null,

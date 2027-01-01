@@ -253,7 +253,7 @@ test('Demon-King endgame stages and 16 achievements are well-formed with monoton
     assert.ok(ENEMY_TYPES[st.bossType], `Unknown boss type ${st.bossType} in demon stage ${st.demonStageNum}`);
   }
 
-  assert.equal(ACHIEVEMENTS.length, 46);
+  assert.equal(ACHIEVEMENTS.length, 48);
   const ids = new Set();
   const badges = new Set();
   for (const a of ACHIEVEMENTS) {

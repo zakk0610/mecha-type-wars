@@ -3841,6 +3841,12 @@ body {
   color: #fef08a;
 }
 
+.atlas-key.tier-diamond {
+  border-color: #67e8f9;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.38), rgba(139, 92, 246, 0.42));
+  color: #ecfeff;
+}
+
 .atlas-sym {
   font-size: 15px;
   line-height: 1.1;

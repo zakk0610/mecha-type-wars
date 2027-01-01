@@ -2143,8 +2143,76 @@ test('P0 balance invariants: monotonic N5-N9 boss & total HP pools, 2.0x positiv
   assert.ok(achMap.get('conquest_all_stars').rewardGold > achMap.get('demon_all_stars').rewardGold);
   assert.ok(achMap.get('unit_max_evo').rewardGold >= 500);
   assert.ok(achMap.get('turret_max_lv').rewardGold >= 800);
-  assert.ok(achMap.get('blind_all_normal').desc.includes('普通 9 關'));
+  assert.equal(achMap.get('blind_all_normal').desc.includes('普通 9 關'), true);
   assert.equal(achMap.get('conquest_all_stars').rewardGold, 2500);
+});
+
+test('P1 blind-typing combat perks: faster cannon charge (blind > fade > guide), boss/heavy armor-break finisher bonus, and intact Anti-AFK', () => {
+  const runChargeTest = (kbMode) => {
+    const save = createDefaultSave();
+    save.unlockedTurrets = ['knockback'];
+    save.selectedTurret = 'knockback';
+    save.settings.kbMode = kbMode;
+    save.settings.kbCollapsed = kbMode === 'blind';
+    const eng = new BattleEngine(STAGES[0], save, createStubRenderer(), createStubCallbacks().callbacks);
+    eng.running = true;
+    eng.enemies = [];
+    eng.combo = 5;
+    eng.cannonCharge = 0;
+    for (let i = 0; i < 6; i++) {
+      eng.syncTargetPrompts();
+      const p = eng.getLockedPrompt() || eng.enemyBasePrompt;
+      eng.handleKeyCode(p.keys[p.progress].code, { fromVirtual: false });
+    }
+    return eng.cannonCharge;
+  };
+
+  const guideCharge = runChargeTest('guide');
+  const fadeCharge = runChargeTest('fade');
+  const blindCharge = runChargeTest('blind');
+  assert.ok(fadeCharge > guideCharge, `fade cannon charge (${fadeCharge}) must exceed guide (${guideCharge})`);
+  assert.ok(blindCharge > fadeCharge, `blind cannon charge (${blindCharge}) must exceed fade (${fadeCharge})`);
+
+  // setKbMode switches combat perk fields dynamically
+  const switchSave = createDefaultSave();
+  switchSave.settings.kbMode = 'guide';
+  const sEng = new BattleEngine(STAGES[2], switchSave, createStubRenderer(), createStubCallbacks().callbacks);
+  assert.equal(sEng.kbCannonChargeBonus, 0);
+  sEng.setKbMode('blind');
+  assert.ok(sEng.kbCannonChargeBonus > 0 && sEng.kbBossArmorBreakBonus > 0 && sEng.kbFinisherBossBonus > 0);
+  sEng.setKbMode('guide');
+  assert.equal(sEng.kbCannonChargeBonus, 0);
+  assert.equal(sEng.kbBossArmorBreakBonus, 0);
+  assert.equal(sEng.kbFinisherBossBonus, 0);
+
+  // Blind finisher against boss deals strictly more damage than guide and applies armorBreakTimer
+  const runBossFinisher = (kbMode) => {
+    const save = createDefaultSave();
+    save.settings.kbMode = kbMode;
+    save.settings.kbCollapsed = kbMode === 'blind';
+    const eng = new BattleEngine(STAGES[4], save, createStubRenderer(), createStubCallbacks().callbacks);
+    eng.running = true;
+    eng.rollCrit = () => false;
+    const boss = eng.spawnEnemy('boss', STAGES[4].bossScaleBoost, true);
+    const startHp = boss.hp;
+    eng.completeTargetPrompt({ kind: 'enemy', uid: boss.uid }, 2);
+    return { dealt: startHp - boss.hp, armorBreak: boss.armorBreakTimer || 0 };
+  };
+  const gBoss = runBossFinisher('guide');
+  const bBoss = runBossFinisher('blind');
+  assert.ok(bBoss.dealt > gBoss.dealt, `Blind boss finisher (${bBoss.dealt}) must exceed guide (${gBoss.dealt})`);
+  assert.ok(bBoss.armorBreak >= 3.0, `Blind boss finisher must apply armorBreakTimer (got ${bBoss.armorBreak})`);
+  assert.equal(gBoss.armorBreak, 0);
+
+  // Anti-AFK invariant remains intact even under blind mode
+  const afkSave = createDefaultSave();
+  afkSave.settings.kbMode = 'blind';
+  afkSave.settings.kbCollapsed = true;
+  const afkCb = createStubCallbacks();
+  const afkEng = new BattleEngine(STAGES[0], afkSave, createStubRenderer(), afkCb.callbacks);
+  afkEng.running = true;
+  for (let i = 0; i < 2400 && afkEng.running; i++) afkEng.update(0.05);
+  assert.equal(afkCb.events.end?.victory, false, '0-typing blind AFK must still lose');
 });
 
 

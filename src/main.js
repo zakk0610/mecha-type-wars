@@ -666,7 +666,7 @@ function renderStagesTab(container) {
         <div class="sortie-config-meta">
           <button type="button" class="reward-mult-pill ui-inline ${multInfo.totalMult > 1 ? 'is-boosted' : ''}" id="btn-reward-mult" title="${rewardMultTip}" aria-label="${rewardMultTip}">${uiIcon('gold', { size: 14 })}<span>獎勵 ×${multLabel}</span></button>
           <button type="button" class="zone-drawer-toggle ui-inline ${typingZone !== 'all' ? 'is-custom' : ''} ${zoneDrawerOpen ? 'is-open' : ''}" id="btn-toggle-zone-drawer" aria-expanded="${zoneDrawerOpen ? 'true' : 'false'}" aria-controls="sortie-zone-drawer" title="切換練習鍵區">${uiIcon(activeZoneDef.icon, { size: 14 })}<span>${activeZoneDef.label}</span><span class="zone-caret" aria-hidden="true">${zoneDrawerOpen ? '▴' : '▾'}</span></button>
-          <button type="button" class="gold-key-pill ui-inline" id="btn-open-atlas" title="看金鍵圖鑑">${uiIcon('medal_gold', { size: 14 })}<span>${mastery.gold}/${mastery.total}</span></button>
+          <button type="button" class="gold-key-pill ui-inline" id="btn-open-atlas" title="${mastery.diamond > 0 ? `看金鍵圖鑑（金鍵 ${mastery.gold}/${mastery.total}・星鑽 ${mastery.diamond}）` : '看金鍵圖鑑'}">${uiIcon('medal_gold', { size: 14 })}<span>${mastery.gold}/${mastery.total}</span>${mastery.diamond > 0 ? `${uiIcon('gem', { size: 13 })}<span>${mastery.diamond}</span>` : ''}</button>
         </div>
       </div>
       <div class="sortie-zone-drawer" id="sortie-zone-drawer" ${zoneDrawerOpen ? '' : 'hidden'}>
@@ -853,9 +853,9 @@ function renderStagesTab(container) {
       accent: '#facc15',
       summary: '關掉鍵盤提示加上打得準，金幣獎勵更高，還能點亮閃亮金鍵！',
       items: [
-        { label: '👀 提示（標準）', text: KB_MODES.guide.desc, state: 'accent' },
-        { label: '🫥 半盲（+15%）', text: KB_MODES.fade.desc, state: 'active' },
-        { label: '🕶️ 盲打（+30%）', text: KB_MODES.blind.desc, state: 'active' },
+        { label: '👀 提示', text: KB_MODES.guide.desc, state: 'accent' },
+        { label: '🫥 半盲', text: KB_MODES.fade.desc, state: 'active' },
+        { label: '🕶️ 盲打', text: KB_MODES.blind.desc, state: 'active' },
       ],
       note: '難度越高、開半盲或盲打、打得越準，金幣獎勵就越多！',
     });
@@ -1243,6 +1243,8 @@ function getAchievementProgressHint(ach) {
   if (ach.id === 'home_row_gold') return `${uiIcon('manual', { size: 14 })}<span>${mastery.homeGold}/${mastery.homeTotal}</span>`;
   if (ach.id === 'gold_keys_15') return `${uiIcon('medal_gold', { size: 14 })}<span>${mastery.gold}/15</span>`;
   if (ach.id === 'blind_master') return `${uiIcon('medal_gold', { size: 14 })}<span>${mastery.gold}/${mastery.total}</span>`;
+  if (ach.id === 'diamond_keys_10') return `${uiIcon('gem', { size: 14 })}<span>${mastery.diamond}/10</span>`;
+  if (ach.id === 'streak_30') return `${uiIcon('flame', { size: 14 })}<span>${save.daily?.streak || 0}/30 天</span>`;
   return '';
 }
 
@@ -1348,7 +1350,7 @@ function renderAchievementsTab(container) {
           <button type="button" class="help-btn help-btn-sm" id="btn-atlas-help" aria-label="金鍵圖鑑說明">?</button>
         </span>
         <div style="display:flex;gap:6px;align-items:center;">
-          <span class="atlas-legend ui-inline">${uiIcon('medal_bronze', { size: 14 })}<span>${mastery.bronze}</span>${uiIcon('medal_silver', { size: 14 })}<span>${mastery.silver}</span>${uiIcon('medal_gold', { size: 14 })}<span>${mastery.gold}</span></span>
+          <span class="atlas-legend ui-inline">${uiIcon('medal_bronze', { size: 14 })}<span>${mastery.bronze}</span>${uiIcon('medal_silver', { size: 14 })}<span>${mastery.silver}</span>${uiIcon('medal_gold', { size: 14 })}<span>${mastery.gold}</span>${uiIcon('gem', { size: 14 })}<span>${mastery.diamond}</span></span>
           <button type="button" class="btn-primary btn-sm ui-inline" id="btn-atlas-weak">${uiIcon('target', { size: 14 })}<span>特訓弱鍵</span></button>
         </div>
       </div>
@@ -1364,13 +1366,15 @@ function renderAchievementsTab(container) {
                 const sym = lang === 'en' ? k.en : k.zh;
                 const hits = st?.hits || 0;
                 const blindHits = st?.blindHits || 0;
-                const dotHtml = tier === 'gold'
-                  ? uiIcon('medal_gold', { size: 12 })
-                  : tier === 'silver'
-                    ? uiIcon('medal_silver', { size: 12 })
-                    : tier === 'bronze'
-                      ? uiIcon('medal_bronze', { size: 12 })
-                      : '·';
+                const dotHtml = tier === 'diamond'
+                  ? uiIcon('gem', { size: 12 })
+                  : tier === 'gold'
+                    ? uiIcon('medal_gold', { size: 12 })
+                    : tier === 'silver'
+                      ? uiIcon('medal_silver', { size: 12 })
+                      : tier === 'bronze'
+                        ? uiIcon('medal_bronze', { size: 12 })
+                        : '·';
                 return `
                   <div class="atlas-key tier-${tier}${k.home ? ' is-home' : ''}" title="${sym}｜命中 ${hits} 次｜盲打 ${blindHits} 次">
                     <span class="atlas-sym">${sym}</span>
@@ -1432,9 +1436,10 @@ function renderAchievementsTab(container) {
       accent: '#facc15',
       summary: '每顆按鍵會記錄你的練習進度，越打越熟就會升級變色！',
       items: [
-        { label: '🥉 銅鍵', text: '按對 5 次就能點亮', state: 'accent' },
-        { label: '🥈 銀鍵', text: '按對 15 次且近期準確率達 80%', state: 'accent' },
-        { label: '🥇 金鍵', text: '按對 25 次、用「半盲或盲打」按對 10 次且準確率達 88%！', state: 'active' },
+        { label: '🥉 銅鍵', text: '開始練習就能點亮', state: 'accent' },
+        { label: '🥈 銀鍵', text: '越打越穩就會升級成銀鍵', state: 'accent' },
+        { label: '🥇 金鍵', text: '用半盲或盲打穩定練熟就會變金鍵', state: 'active' },
+        { label: '💎 星鑽鍵', text: '長期高準度盲打就能晉升最高階星鑽鍵！', state: 'active' },
       ],
       note: '點亮全部基準排或整張鍵盤都能解鎖隱藏徽章與大量金幣！',
     });

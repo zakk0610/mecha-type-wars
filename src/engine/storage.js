@@ -128,7 +128,85 @@ function daysBetween(dateA, dateB) {
   return Math.round((b - a) / 86400000);
 }
 
-function buildDailyMissions(dateStr) {
+export function getDailyMissionTier(save) {
+  const maxGold = Math.max(
+    getKeyboardMasterySummary(save?.keyStats, 'zh').gold,
+    getKeyboardMasterySummary(save?.keyStats, 'en').gold
+  );
+  if (isConquestUnlocked(save) || maxGold >= 20) return 3;
+  if (isDemonModeUnlocked(save) || maxGold >= 8) return 2;
+  return 1;
+}
+
+function buildDailyMissions(dateStr, tier = 1) {
+  if (tier >= 3) {
+    return [
+      {
+        id: 'daily_keys',
+        icon: '⌨️',
+        title: '特訓打字 160 鍵',
+        target: 160,
+        progress: 0,
+        rewardGold: 80,
+        claimed: false,
+        date: dateStr,
+      },
+      {
+        id: 'daily_combo',
+        icon: '🔥',
+        title: '高準度連擊 35 連',
+        target: 35,
+        progress: 0,
+        rewardGold: 100,
+        claimed: false,
+        date: dateStr,
+      },
+      {
+        id: 'daily_blind_master',
+        icon: '🕶️',
+        title: '盲打完賽或極速 115 擊',
+        target: 1,
+        progress: 0,
+        rewardGold: 120,
+        claimed: false,
+        date: dateStr,
+      },
+    ];
+  }
+  if (tier === 2) {
+    return [
+      {
+        id: 'daily_keys',
+        icon: '⌨️',
+        title: '熱身打字 120 鍵',
+        target: 120,
+        progress: 0,
+        rewardGold: 80,
+        claimed: false,
+        date: dateStr,
+      },
+      {
+        id: 'daily_combo',
+        icon: '🔥',
+        title: '單場達 25 連擊',
+        target: 25,
+        progress: 0,
+        rewardGold: 100,
+        claimed: false,
+        date: dateStr,
+      },
+      {
+        id: 'daily_drill',
+        icon: '🎯',
+        title: '弱鍵、極速或盲打特訓 1 場',
+        target: 1,
+        progress: 0,
+        rewardGold: 120,
+        claimed: false,
+        date: dateStr,
+      },
+    ];
+  }
   return [
     {
       id: 'daily_keys',
@@ -235,6 +313,7 @@ export function createDefaultSave() {
     equippedBadge: '', // title badge icon from unlocked achievements
     daily: {
       date: '',
+      tier: 1,
       streak: 0,
       lastActiveDate: '',
       shieldAvailable: true,
@@ -306,10 +385,18 @@ function normalizeDaily(rawDaily) {
   const parsedBountyId = clampInt(rawDaily.bountyStageId, 1, 99, 0);
   const bountyStageId = date && validNormalIds.has(parsedBountyId) ? parsedBountyId : null;
   const bountyClaimed = bountyStageId !== null ? Boolean(rawDaily.bountyClaimed) : false;
+  let tier = clampInt(rawDaily.tier, 1, 3, 0);
+  if (!tier && Array.isArray(rawDaily.missions)) {
+    if (rawDaily.missions.some((m) => m && m.id === 'daily_blind_master')) tier = 3;
+    else if (rawDaily.missions.some((m) => m && m.id === 'daily_drill')) tier = 2;
+    else tier = 1;
+  }
+  if (!tier) tier = 1;
   let missions = [];
   if (date && Array.isArray(rawDaily.missions) && rawDaily.missions.length > 0) {
-    const templateMap = new Map(buildDailyMissions(date).map((m) => [m.id, m]));
-    missions = buildDailyMissions(date).map((tpl) => {
+    const templateList = buildDailyMissions(date, tier);
+    const templateMap = new Map(templateList.map((m) => [m.id, m]));
+    missions = templateList.map((tpl) => {
       const found = rawDaily.missions.find((m) => m && m.id === tpl.id);
       if (!found) return tpl;
       return {
@@ -318,9 +405,9 @@ function normalizeDaily(rawDaily) {
         claimed: Boolean(found.claimed),
       };
     });
-    if (missions.length !== templateMap.size) missions = buildDailyMissions(date);
+    if (missions.length !== templateMap.size) missions = buildDailyMissions(date, tier);
   }
-  return { date, streak, lastActiveDate, shieldAvailable, missions, bonusClaimed, bountyStageId, bountyClaimed };
+  return { date, tier, streak, lastActiveDate, shieldAvailable, missions, bonusClaimed, bountyStageId, bountyClaimed };
 }
 
 export function normalizeSave(parsed) {
@@ -746,7 +833,8 @@ export function recordKeyStat(save, code, isHit, { isBlindMode = false, fromVirt
   return {
     prevTier,
     nextTier,
-    newlyGold: prevTier !== 'gold' && nextTier === 'gold',
+    newlyGold: prevTier !== 'gold' && prevTier !== 'diamond' && nextTier === 'gold',
+    newlyDiamond: prevTier !== 'diamond' && nextTier === 'diamond',
   };
 }
 
@@ -811,8 +899,10 @@ export function ensureDailyState(save, todayStr = getLocalDateString()) {
         save.daily.shieldAvailable = true;
       }
     }
+    const tier = getDailyMissionTier(save);
     save.daily.date = todayStr;
-    save.daily.missions = buildDailyMissions(todayStr);
+    save.daily.tier = tier;
+    save.daily.missions = buildDailyMissions(todayStr, tier);
     save.daily.bonusClaimed = false;
     save.daily.bountyStageId = pickDailyBountyStageId(save, todayStr);
     save.daily.bountyClaimed = false;
@@ -848,15 +938,36 @@ export function recordBattleDailyProgress(save, res, todayStr = getLocalDateStri
     }
   }
 
+  const kbMode = res.kbMode || getEffectiveKbMode(save);
+  const acc = res.accuracy === undefined ? 100 : res.accuracy;
+  const hits = res.hits || 0;
+  const zone = res.typingZone || save.settings?.typingZone || 'all';
+  const tier = daily.tier || 1;
+
   for (const m of daily.missions) {
     if (m.id === 'daily_keys') {
-      m.progress = Math.min(m.target, m.progress + (res.hits || 0));
+      m.progress = Math.min(m.target, m.progress + hits);
     } else if (m.id === 'daily_combo') {
-      m.progress = Math.min(m.target, Math.max(m.progress, res.maxCombo || 0));
+      if (tier < 3 || acc >= 80) {
+        m.progress = Math.min(m.target, Math.max(m.progress, res.maxCombo || 0));
+      }
     } else if (m.id === 'daily_blind') {
-      const kbMode = res.kbMode || getEffectiveKbMode(save);
-      const acc = res.accuracy === undefined ? 100 : res.accuracy;
-      if ((kbMode === 'fade' || kbMode === 'blind') && (res.hits || 0) >= 10 && acc >= 75) {
+      if ((kbMode === 'fade' || kbMode === 'blind') && hits >= 10 && acc >= 75) {
+        m.progress = Math.min(m.target, m.progress + 1);
+      }
+    } else if (m.id === 'daily_drill') {
+      const qualified =
+        (zone === 'weak' && hits >= 20) ||
+        (res.trainingKind === 'sprint' && hits >= 70) ||
+        (kbMode === 'blind' && hits >= 20);
+      if (acc >= 75 && qualified) {
+        m.progress = Math.min(m.target, m.progress + 1);
+      }
+    } else if (m.id === 'daily_blind_master') {
+      const qualified =
+        (kbMode === 'blind' && hits >= 25) ||
+        (res.trainingKind === 'sprint' && hits >= 115);
+      if (acc >= 80 && qualified) {
         m.progress = Math.min(m.target, m.progress + 1);
       }
     }
@@ -1750,6 +1861,7 @@ export function evaluateAchievements(save, ctx = null) {
   if (zhMastery.homeAllGold || enMastery.homeAllGold) grant('home_row_gold');
   if (Math.max(zhMastery.gold, enMastery.gold) >= 15) grant('gold_keys_15');
   if (zhMastery.allGold || enMastery.allGold) grant('blind_master');
+  if (Math.max(zhMastery.diamond, enMastery.diamond) >= 10) grant('diamond_keys_10');
 
   // Diablo build achievements
   if (getSelectedKeystone(save)) grant('keystone_awake');
@@ -1759,6 +1871,7 @@ export function evaluateAchievements(save, ctx = null) {
   const streak = save.daily?.streak || 0;
   if (streak >= 3) grant('streak_3');
   if (streak >= 7) grant('streak_7');
+  if (streak >= 30) grant('streak_30');
 
   // Demon-King endgame achievements
   if ((save.demonStageStars?.[1] || 0) > 0 || (ctx?.victory && ctx?.isDemon && ctx?.demonStageNum === 1)) {
