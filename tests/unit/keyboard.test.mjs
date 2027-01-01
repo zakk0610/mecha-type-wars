@@ -8,6 +8,22 @@ import {
   generateUniquePrompt,
 } from '../../src/data/keyboardMap.js';
 
+function withSeededRandom(seed, fn) {
+  const prevRandom = Math.random;
+  let state = seed >>> 0;
+  Math.random = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  try {
+    return fn();
+  } finally {
+    Math.random = prevRandom;
+  }
+}
+
 test('maps all 37 Bopomofo symbols + 4 tones (41 total) and 26 English letters', () => {
   assert.equal(Object.keys(ZH_TO_CODE).length, 41);
   for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
@@ -127,10 +143,12 @@ test('finger-zone filtering constrains starter prompts to home row and adaptive 
     }
   }
   let qHits = 0;
-  for (let i = 0; i < 300; i++) {
-    const p = generateUniquePrompt('en', 'starter', 1, new Set(), false, { keyStats: stats });
-    if (p.keys[0].code === 'KeyQ') qHits += 1;
-  }
+  withSeededRandom(20270102, () => {
+    for (let i = 0; i < 300; i++) {
+      const p = generateUniquePrompt('en', 'starter', 1, new Set(), false, { keyStats: stats });
+      if (p.keys[0].code === 'KeyQ') qHits += 1;
+    }
+  });
   // Uniform random would be ~11.5 hits in 300 trials; weak-key boost should yield > 30!
   assert.ok(qHits >= 30, `Expected weak KeyQ to be heavily boosted (>=30/300), got ${qHits}`);
 
@@ -234,14 +252,21 @@ test('recentKeys cooldown prevents back-to-back repeats and stageTheme boosts ma
       .filter((x) => Array.isArray(x.tags) && x.tags.includes('port'))
       .map((x) => `${x.w}:${x.k}`)
   );
+  // Use identical seeded PRNG sequences (common random numbers) so tier picks stay paired and non-flaky
   let themedHits = 0;
+  withSeededRandom(20270101, () => {
+    for (let i = 0; i < 1000; i++) {
+      const pt = generateUniquePrompt('zh', 'word', 3, new Set(), false, { stageTier: 1, stageTheme: 'demon_port' });
+      if (portSet.has(pt.promptKey)) themedHits += 1;
+    }
+  });
   let plainHits = 0;
-  for (let i = 0; i < 600; i++) {
-    const pt = generateUniquePrompt('zh', 'word', 3, new Set(), false, { stageTier: 1, stageTheme: 'demon_port' });
-    if (portSet.has(pt.promptKey)) themedHits += 1;
-    const pp = generateUniquePrompt('zh', 'word', 3, new Set(), false, { stageTier: 1 });
-    if (portSet.has(pp.promptKey)) plainHits += 1;
-  }
+  withSeededRandom(20270101, () => {
+    for (let i = 0; i < 1000; i++) {
+      const pp = generateUniquePrompt('zh', 'word', 3, new Set(), false, { stageTier: 1 });
+      if (portSet.has(pp.promptKey)) plainHits += 1;
+    }
+  });
   assert.ok(themedHits > plainHits, `Expected port theme affinity (${themedHits}) > plain (${plainHits})`);
 });
 
