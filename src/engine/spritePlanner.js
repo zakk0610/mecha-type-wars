@@ -49,6 +49,8 @@ export const ENEMY_SPRITE_IDS = [
   'star_pylon',
   'grav_crab',
   'void_jelly',
+  'star_sniper',
+  'nova_bomber',
   'astral_sovereign',
 ];
 export const YOKAI_ENEMY_IDS = new Set([

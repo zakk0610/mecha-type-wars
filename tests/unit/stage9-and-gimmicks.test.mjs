@@ -67,12 +67,14 @@ test('Stage 9 assets, metadata, BGM, enemy cannon, and preload keys are complete
   assert.ok(BGM_TRACKS.stargate);
   assert.ok(getStageGimmickDef(st9) && STAGE_GIMMICKS.warp_gate);
 
-  // Verify 8 new WebP files exist, have RIFF/WEBP header, and stay under 100KB
+  // Verify 10 Stage 9 WebP files exist, have RIFF/WEBP header, and stay under 100KB
   const files = [
     'src/assets/sprites/enemy_star_mite.webp',
     'src/assets/sprites/enemy_star_pylon.webp',
     'src/assets/sprites/enemy_grav_crab.webp',
     'src/assets/sprites/enemy_void_jelly.webp',
+    'src/assets/sprites/enemy_star_sniper.webp',
+    'src/assets/sprites/enemy_nova_bomber.webp',
     'src/assets/sprites/enemy_astral_sovereign.webp',
     'src/assets/sprites/base_enemy_stargate.webp',
     'src/assets/backgrounds/bg_stargate.webp',
@@ -97,10 +99,18 @@ test('Stage 9 assets, metadata, BGM, enemy cannon, and preload keys are complete
     'enemy:star_pylon',
     'enemy:grav_crab',
     'enemy:void_jelly',
+    'enemy:star_sniper',
+    'enemy:nova_bomber',
     'enemy:astral_sovereign',
   ]) {
     assert.ok(keys.includes(required), `Preload planner missing key: ${required}`);
   }
+
+  // Stage 9 has 7 unique Cosmic enemies (6 mobs + 1 boss) and denser waves (>= 36 total)
+  const st9Unique = new Set([...st9.waves.map((w) => w.type), st9.bossType]);
+  assert.equal(st9Unique.size, 7, 'Stage 9 must field 6 Cosmic mobs + 1 Cosmic boss (7 total)');
+  const st9WaveTotal = st9.waves.reduce((sum, w) => sum + w.count, 0);
+  assert.ok(st9WaveTotal >= 36, `Stage 9 wave density should be >= 36, got ${st9WaveTotal}`);
 
   // All 9 normal stages have unique gimmicks and cannons
   assert.equal(new Set(STAGES.map((s) => s.gimmick)).size, 9);
@@ -197,7 +207,7 @@ test('All 5 Cosmic enemies (star_mite, star_pylon, grav_crab, void_jelly, astral
   eng.damageEnemy(mite2, 99999, '#fff', false, false, false, true, false, true);
   assert.equal(eng.enemies.filter((e) => e.isSplitChild).length, 0, 'star_mite killed by base cannon must NOT split');
 
-  // 2. star_pylon links cosmic shields onto frontline enemies
+  // 2. star_pylon links cosmic shields + haste onto frontline enemies
   eng.enemies = [];
   const pylon = eng.spawnEnemy('star_pylon');
   pylon.x = 760;
@@ -207,6 +217,7 @@ test('All 5 Cosmic enemies (star_mite, star_pylon, grav_crab, void_jelly, astral
   eng.stepEnemies(0.1, 320, 140);
   assert.ok((front.demonShieldHp || 0) > 0, 'star_pylon must grant cosmic shield to frontline enemy');
   assert.equal(front.shieldStyle, 'cosmic');
+  assert.ok((front.cosmicHasteTimer || 0) > 0, 'star_pylon must haste shielded frontline enemy');
 
   // 3. grav_crab mirror shell reduces/reflects normal attack and shatters on typing hit + pulls backline
   const crab = front;
@@ -226,7 +237,7 @@ test('All 5 Cosmic enemies (star_mite, star_pylon, grav_crab, void_jelly, astral
   eng.stepEnemies(0.1, 320, 140);
   assert.ok(backAlly.x > 300, 'grav_crab must magnetically pull backline ally forward');
 
-  // 4. void_jelly drains player energy and refunds x1.5 + 25 on kill
+  // 4. void_jelly drains player energy (28) and refunds x1.5 + 25 on kill
   eng.energy = 100;
   const jelly = eng.spawnEnemy('void_jelly');
   jelly.x = 600;
@@ -234,6 +245,46 @@ test('All 5 Cosmic enemies (star_mite, star_pylon, grav_crab, void_jelly, astral
   const energyBeforeKill = eng.energy;
   eng.damageEnemy(jelly, 99999, '#fff', false, false, true, true);
   assert.ok(eng.energy >= energyBeforeKill + Math.round(36 * 1.5 + 25), 'Defeating void_jelly must refund stolen energy x1.5 + bonus');
+
+  // 4.5 star_sniper locks red-line beam, fires piercing defBreak shot, and can be interrupted by typing
+  eng.enemies = [];
+  eng.allies = [];
+  const sniper = eng.spawnEnemy('star_sniper');
+  sniper.x = 650;
+  sniper.attackCd = 0;
+  const sTarget = eng.spawnAlly(eng.cards[0]);
+  sTarget.x = 420;
+  sTarget.shieldHp = 0;
+  eng.stepEnemies(0.05, 320, 140);
+  assert.equal(sniper.snipeAiming, true, 'star_sniper must enter red-line aim channel when ally is in range');
+  eng.damageEnemy(sniper, 20, '#fff', false, false, true);
+  assert.equal(sniper.snipeAiming, false, 'Typing hit must interrupt star_sniper aim channel');
+  sniper.attackCd = 0;
+  eng.stepEnemies(0.05, 320, 140);
+  const sHpBefore = sTarget.hp;
+  for (let i = 0; i < 35; i++) eng.stepEnemies(0.05, 320, 140);
+  assert.ok(sTarget.hp < sHpBefore, 'Uninterrupted star_sniper must hit locked ally');
+  assert.ok(sTarget.defBreakTimer > 0, 'star_sniper shot must inflict defBreakTimer');
+
+  // 4.6 nova_bomber self-destructs on contact AND backfires into enemies when killed early by typing
+  eng.enemies = [];
+  const bomber1 = eng.spawnEnemy('nova_bomber');
+  bomber1.x = 460;
+  const bAlly = eng.spawnAlly(eng.cards[0]);
+  bAlly.x = 430;
+  bAlly.shieldHp = 0;
+  const bAllyHpBefore = bAlly.hp;
+  eng.performEnemyAttack(bomber1, bAlly, 320, 140);
+  assert.equal(bomber1.hp, 0, 'nova_bomber must self-destruct on contact');
+  assert.ok(bAlly.hp < bAllyHpBefore, 'nova_bomber self-destruct must blast nearby ally');
+
+  const bomber2 = eng.spawnEnemy('nova_bomber');
+  bomber2.x = 620;
+  const neighbor = eng.spawnEnemy('star_mite');
+  neighbor.x = 680;
+  const nHpBefore = neighbor.hp;
+  eng.damageEnemy(bomber2, 99999, '#fff', false, false, true, true);
+  assert.ok(neighbor.hp < nHpBefore, 'Shooting nova_bomber early must backfire and damage nearby enemies');
 
   // 5. astral_sovereign spawns 2 satellites reducing dmg by 55%; destroying them feedbacks & clears on death
   eng.enemies = [];

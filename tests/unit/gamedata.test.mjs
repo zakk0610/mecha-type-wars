@@ -79,25 +79,25 @@ test('all mecha units have 3 evolution tiers with perks, signature skills, posit
   );
 
   const classicEnemies = Object.values(ENEMY_TYPES);
-  assert.equal(classicEnemies.length, 32, 'Classic roster must define 7 mechanical beasts + 11 Japanese yokai + 1 combiner boss + 8 Word Arena enemies + 5 Cosmic enemies (32 total)');
-  const all78RosterHexes = new Set([
+  assert.equal(classicEnemies.length, 34, 'Classic roster must define 7 mechanical beasts + 11 Japanese yokai + 1 combiner boss + 8 Word Arena enemies + 7 Cosmic enemies (34 total)');
+  const all82RosterHexes = new Set([
     ...MECHA_UNITS.flatMap((u) => [u.color.toLowerCase(), u.accent.toLowerCase()]),
     ...classicEnemies.flatMap((e) => [e.color.toLowerCase(), e.accent.toLowerCase()]),
   ]);
   assert.equal(
-    all78RosterHexes.size,
-    78,
-    'All 78 color + accent hex codes across classic MECHA_UNITS (7x2) and ENEMY_TYPES (32x2) must be 100% unique'
+    all82RosterHexes.size,
+    82,
+    'All 82 color + accent hex codes across classic MECHA_UNITS (7x2) and ENEMY_TYPES (34x2) must be 100% unique'
   );
   assert.equal(MECHA_COMBINERS.length, 9, 'Classic roster must define 9 form-locked tri-class dual-mecha combiners (3+3+3)');
-  const all96RosterHexes = new Set([
-    ...all78RosterHexes,
+  const all100RosterHexes = new Set([
+    ...all82RosterHexes,
     ...MECHA_COMBINERS.flatMap((c) => [c.color.toLowerCase(), c.accent.toLowerCase()]),
   ]);
   assert.equal(
-    all96RosterHexes.size,
-    96,
-    'All 96 color + accent hex codes across MECHA_UNITS (7x2), ENEMY_TYPES (32x2), and MECHA_COMBINERS (9x2) must be 100% unique'
+    all100RosterHexes.size,
+    100,
+    'All 100 color + accent hex codes across MECHA_UNITS (7x2), ENEMY_TYPES (34x2), and MECHA_COMBINERS (9x2) must be 100% unique'
   );
   const classCounts = { human_human: 0, beast_beast: 0, beast_human: 0 };
   const beastRosterCovered = new Set();

@@ -365,6 +365,8 @@
 | 磁場機蟹 | `enemy_grav_crab.webp` | `#00FF00` | `#0f4c81` 深海藏青 | `#ff4d94` 桃紅電磁鉗 | 14.0 KB | 0.324 |
 | 吸能光母 | `enemy_void_jelly.webp` | `#00FF00` | `#6d28d9` 深紫星雲 | `#ff70a6` 粉紅虹吸核 | 15.8 KB | 0.370 |
 | 星穹主宰機 | `enemy_astral_sovereign.webp` | `#FF00FF` | `#1e3a5f` 午夜藍甲 | `#5ce1e6` 電光青砲 | 22.0 KB | 0.420 |
+| 星軌狙擊機 | `enemy_star_sniper.webp` | `#00FF00` | `#c2590a` 焦糖橘金 | `#ffbe0b` 亮金瞄準鏡 | 16.6 KB | 0.330 |
+| 爆星自爆球 | `enemy_nova_bomber.webp` | `#00FF00` | `#b91c48` 赤紅核心 | `#ffe14d` 亮黃警示環 | 14.9 KB | 0.309 |
 | 星環星門要塞 | `base_enemy_stargate.webp` | `#FF00FF` | 深靛重甲基座＋金銀星門環 | 青藍蟲洞砲口 | 22.2 KB | 0.417 |
 | 星穹星門站背景 | `bg_stargate.webp` | 16:9 | 銀灰亮甲板＋藍紫星雲中景 | 環狀行星＋軌道站 | 42.3 KB | — |
 | 重力坍縮砲特寫 | `cutin_enemy_stargate.webp` | 16:9 | 滿版無黑框星門右向左砲擊 | 青金紫重力波環 | 76.0 KB | — |

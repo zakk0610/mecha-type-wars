@@ -1350,9 +1350,12 @@ export class BattleRenderer {
       }
     }
 
-    // 5.5 Active Possession Spirit Tethers (Menreiki -> Target Ally)
+    // 5.5 Active Possession Spirit Tethers (Menreiki -> Target Ally) & Star Sniper Red-Line Lasers
     if (state.enemies?.some((e) => e.hp > 0 && e.possessing && e.possessTargetUid)) {
       this.drawPossessionTethers(ctx, toX, state.enemies, state.allies, state.time);
+    }
+    if (state.enemies?.some((e) => e.hp > 0 && e.snipeAiming)) {
+      this.drawSniperLasers(ctx, toX, state.enemies, state.allies, state.time);
     }
 
     // 5.6 Shootable Stage Gimmick Targets (Naval Core / Shadow Crystal / Yokai Lantern / Rune Wall / Lava Boulder / Warp Gate / Boss Satellite)
@@ -2018,19 +2021,54 @@ export class BattleRenderer {
       const alpha = Math.max(0, Math.min(1, l.life / (l.maxLife || 1)));
       ctx.globalAlpha = alpha * 0.9;
       ctx.strokeStyle = l.color || '#ffd166';
-      ctx.lineWidth = l.kind === 'pull' ? 4 : 3.2;
-      if (l.kind === 'shield') ctx.setLineDash([8, 6]);
+      ctx.lineWidth = l.kind === 'pull' ? 4 : l.kind === 'siphon' ? 3.8 : 3.2;
+      if (l.kind === 'shield' || l.kind === 'siphon') ctx.setLineDash([8, 6]);
       else ctx.setLineDash([]);
       ctx.beginPath();
       const x1 = toX(l.x1);
       const x2 = toX(l.x2);
       const mx = (x1 + x2) * 0.5;
-      const my = Math.min(l.y1, l.y2) - 24;
+      const my = Math.min(l.y1, l.y2) - (l.kind === 'siphon' ? 34 : 24);
       ctx.moveTo(x1, l.y1);
       ctx.quadraticCurveTo(mx, my, x2, l.y2);
       ctx.stroke();
     }
     ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  drawSniperLasers(ctx, toX, enemies, allies, time) {
+    ctx.save();
+    for (const e of enemies) {
+      if (e.hp <= 0 || !e.snipeAiming) continue;
+      const tgt = allies.find((a) => a.uid === e.snipeTargetUid && a.hp > 0);
+      const x1 = toX(e.x - 22);
+      const y1 = this.groundY - 42;
+      const x2 = tgt ? toX(tgt.x) : toX(44);
+      const y2 = tgt ? (tgt.flying ? this.airY - 12 : this.groundY - 36) : this.groundY - 64;
+      const ratio = Math.max(0, Math.min(1, e.snipeTimer / 1.5));
+      const blink = 0.55 + 0.45 * Math.sin(time * 24);
+
+      ctx.strokeStyle = `rgba(255, 190, 11, ${0.45 + 0.4 * blink})`;
+      ctx.lineWidth = 2.6 + (1 - ratio) * 2.2;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Target reticle crosshair + shrinking charge ring
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(x2, y2, 14 + ratio * 18, 0, Math.PI * 2);
+      ctx.moveTo(x2 - 20, y2);
+      ctx.lineTo(x2 + 20, y2);
+      ctx.moveTo(x2, y2 - 20);
+      ctx.lineTo(x2, y2 + 20);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -4005,6 +4043,33 @@ export class BattleRenderer {
       ctx.arc(-drawSize * 0.12, centerY, drawSize * 0.44, Math.PI * 0.58, Math.PI * 1.42);
       ctx.stroke();
       ctx.fill();
+      ctx.restore();
+    }
+
+    // nova_bomber hazard warning ring
+    if (e.selfDestruct) {
+      ctx.save();
+      ctx.strokeStyle = Math.sin(time * 20) > 0 ? '#ffe14d' : '#ef4444';
+      ctx.lineWidth = 2.8;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, centerY, drawSize * 0.44, time * 4, time * 4 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // star_pylon haste aura on buffed enemies
+    if (e.cosmicHasteTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(drawSize * 0.28, centerY - 12);
+      ctx.lineTo(drawSize * 0.52, centerY - 12);
+      ctx.moveTo(drawSize * 0.32, centerY + 6);
+      ctx.lineTo(drawSize * 0.56, centerY + 6);
+      ctx.stroke();
       ctx.restore();
     }
 

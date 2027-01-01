@@ -321,8 +321,9 @@ export class BattleEngine {
                   : 99999;
     this.lanternHealTick = 2.0;
     this.allyWarpGate = null; // Stage 9 friendly warp gate: { x, timer, maxTimer }
-    this.cosmicLinks = []; // Transient visual arcs for star_pylon shield links & grav_crab pulls
+    this.cosmicLinks = []; // Transient visual arcs for star_pylon shield links, grav_crab pulls & void_jelly siphons
     this._mirrorReflecting = false;
+    this._novaBackfiring = false;
 
     // Shootable parachute airdrop (no modal interruption!)
     this.airdrop = null; // { uid, x, y, targetY, sway, prompt, chip }
@@ -631,10 +632,11 @@ export class BattleEngine {
       }
     }
 
-    // Prioritize Bosses, chanting possessors & front-most enemies for clean visual focus (max 4 tagged at once)
+    // Prioritize Bosses, chanting possessors, aiming snipers & front-most enemies for clean visual focus (max 4 tagged at once)
     alive.sort((a, b) => {
       if (a.isBoss !== b.isBoss) return a.isBoss ? -1 : 1;
       if (Boolean(a.possessing) !== Boolean(b.possessing)) return a.possessing ? -1 : 1;
+      if (Boolean(a.snipeAiming) !== Boolean(b.snipeAiming)) return a.snipeAiming ? -1 : 1;
       return a.x - b.x;
     });
 
@@ -3615,7 +3617,9 @@ export class BattleEngine {
       shieldLinkInterval: def.shieldLinkInterval || 0,
       shieldLinkRange: def.shieldLinkRange || 320,
       shieldLinkRatio: def.shieldLinkRatio || 0.22,
+      shieldLinkHasteSec: def.shieldLinkHasteSec || 0,
       shieldLinkCd: def.shieldLinkInterval ? 2.2 : 0,
+      cosmicHasteTimer: 0,
       pullCooldown: def.pullCooldown || 0,
       pullRange: def.pullRange || 340,
       pullDist: def.pullDist || 85,
@@ -3627,6 +3631,13 @@ export class BattleEngine {
       energyDrain: def.energyDrain || 0,
       energyDrainCap: def.energyDrainCap || 90,
       stolenEnergy: 0,
+      snipeAimDuration: def.snipeAimDuration || 0,
+      snipeAiming: false,
+      snipeTimer: 0,
+      snipeTargetUid: null,
+      selfDestruct: Boolean(def.selfDestruct),
+      selfDestructed: false,
+      backfireRadius: def.backfireRadius || 0,
       orbitalSatellites: def.orbitalSatellites || 0,
       satellitesPhase2Spawned: false,
       pctHpDmg: def.pctHpDmg || 0,
@@ -4666,6 +4677,11 @@ export class BattleEngine {
       }
 
       if (e.kbTimer > 0) {
+        if (e.snipeAiming) {
+          e.snipeAiming = false;
+          e.snipeTimer = 0;
+          e.snipeTargetUid = null;
+        }
         e.kbTimer = Math.max(0, e.kbTimer - dt);
         const prog = 1 - e.kbTimer / e.kbDuration;
         e.x = Math.max(45, Math.min(955, e.x + e.kbVx * dt));
@@ -4691,6 +4707,11 @@ export class BattleEngine {
 
       if (e.freezeTimer > 0) {
         if (e.possessing) this.interruptPossession(e, '❄️ 冰凍打斷！');
+        if (e.snipeAiming) {
+          e.snipeAiming = false;
+          e.snipeTimer = 0;
+          e.snipeTargetUid = null;
+        }
         e.freezeTimer = Math.max(0, e.freezeTimer - dt);
         if (e.freezeTimer === 0 && e.wasFrozen) {
           e.wasFrozen = false;
@@ -4699,6 +4720,8 @@ export class BattleEngine {
         continue;
       }
       if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
+      if (e.cosmicHasteTimer > 0) e.cosmicHasteTimer = Math.max(0, e.cosmicHasteTimer - dt);
+      const cosmicHasteMult = e.cosmicHasteTimer > 0 ? 1.22 : 1.0;
       const windEnemyMove = !this.windState || e.flying
         ? 1.0
         : this.windState.dir === 1
@@ -4708,8 +4731,8 @@ export class BattleEngine {
             : 1.0;
       const lanternMoveMult = lanternCount > 0 && e.isYokai ? (1 + Math.min(2, lanternCount) * 0.14) : 1.0;
       const lanternAspdMult = lanternCount > 0 && e.isYokai ? (1 + Math.min(2, lanternCount) * 0.12) : 1.0;
-      const speedMult = (e.slowTimer > 0 ? 0.52 : 1.0) * windEnemyMove * lanternMoveMult;
-      if (e.attackCd > 0) e.attackCd -= dt * (e.slowTimer > 0 ? 0.52 : 1.0) * lanternAspdMult;
+      const speedMult = (e.slowTimer > 0 ? 0.52 : 1.0) * windEnemyMove * lanternMoveMult * cosmicHasteMult;
+      if (e.attackCd > 0) e.attackCd -= dt * (e.slowTimer > 0 ? 0.52 : 1.0) * lanternAspdMult * cosmicHasteMult;
       if (e.blinkCd > 0) e.blinkCd = Math.max(0, e.blinkCd - dt * speedMult);
       if (e.possessCd > 0) e.possessCd = Math.max(0, e.possessCd - dt);
       if (e.pullCd > 0) e.pullCd = Math.max(0, e.pullCd - dt);
@@ -4740,10 +4763,13 @@ export class BattleEngine {
             .sort((x, y) => x.x - y.x)
             .slice(0, 2);
           for (const t of candidates) {
-            const shieldCap = Math.max(30, Math.round(t.maxHp * (e.shieldLinkRatio || 0.22)));
+            const shieldCap = Math.max(30, Math.round(t.maxHp * (e.shieldLinkRatio || 0.28)));
             t.demonShieldHp = Math.max(t.demonShieldHp || 0, shieldCap);
             t.demonShieldMaxHp = Math.max(t.demonShieldMaxHp || 1, shieldCap);
             t.shieldStyle = 'cosmic';
+            if (e.shieldLinkHasteSec > 0) {
+              t.cosmicHasteTimer = Math.max(t.cosmicHasteTimer || 0, e.shieldLinkHasteSec);
+            }
             pushCapped(this.cosmicLinks, {
               kind: 'shield',
               x1: e.x,
@@ -4849,6 +4875,52 @@ export class BattleEngine {
         this.stepBoss(e, dt, gy, aliveAllyCount);
       }
 
+      // star_sniper red-line lock-on channel: holds position & aims before firing piercing rail beam
+      if (e.snipeAiming) {
+        e.snipeTimer = Math.max(0, e.snipeTimer - dt);
+        if (e.snipeTimer <= 0) {
+          e.snipeAiming = false;
+          e.attackCd = e.attackInterval;
+          e.attackAnim = 1;
+          const lockedAlly = this.allies.find((a) => a.uid === e.snipeTargetUid && a.hp > 0);
+          const fallbackAlly = this.allies
+            .filter((a) => a.hp > 0 && a.x <= e.x && e.x - a.x <= e.range + 40)
+            .sort((x, y) => x.x - y.x)[0];
+          const tgt = lockedAlly || fallbackAlly || null;
+          e.snipeTargetUid = null;
+          const reachX = tgt ? Math.max(44, tgt.x - 18) : 44;
+          const sy = gy - 42;
+          sound.laser();
+          pushCapped(this.beams, {
+            x1: e.x - 22,
+            y1: sy,
+            x2: reachX,
+            y2: tgt ? ((tgt.flying ? ay - 12 : gy - 36) - (tgt.kbZ || 0)) : gy - 64,
+            color: '#ffbe0b',
+            width: 8,
+            life: 0.28,
+            maxLife: 0.28,
+          }, MAX_BEAMS);
+          if (tgt) {
+            const pierceTargets = this.allies
+              .filter((a) => a.hp > 0 && a.x >= reachX - 18 && a.x <= e.x + 12)
+              .sort((x, y) => x.x - y.x)
+              .slice(0, 2);
+            for (const pt of pierceTargets) {
+              this.damageAlly(pt, e.atk, e);
+              if (pt.hp > 0 && e.defBreakDuration > 0) {
+                pt.defBreakTimer = Math.max(pt.defBreakTimer || 0, e.defBreakDuration);
+              }
+            }
+          } else {
+            this.damagePlayerBase(e.atk, { armorPierce: e.armorPierce || 0 });
+          }
+          this.spawnExplosion(reachX, gy - 36, '#ffbe0b', 8);
+          this.spawnText(e.x, gy - 78, '🎯 鎖定砲！', '#ffbe0b', 16);
+        }
+        continue;
+      }
+
       // Ground melee beasts cannot hit flying Funnel mechas!
       const canHitAirAllies = e.flying || e.range >= 100 || e.isBoss;
       const rangedTarget = this.findNearestAlly(e.x, e.range, canHitAirAllies);
@@ -4856,6 +4928,17 @@ export class BattleEngine {
 
       if (rangedTarget || canHitPlayerBase) {
         if (e.attackCd <= 0) {
+          if (e.snipeAimDuration > 0) {
+            const backTarget = this.allies
+              .filter((a) => a.hp > 0 && a.x <= e.x && e.x - a.x <= e.range)
+              .sort((x, y) => x.x - y.x)[0] || rangedTarget;
+            e.snipeAiming = true;
+            e.snipeTimer = e.snipeAimDuration;
+            e.snipeTargetUid = backTarget?.uid || null;
+            this.spawnText(e.x, gy - 78, '🎯 狙擊鎖定！', '#ffbe0b', 16);
+            this.syncTargetPrompts();
+            continue;
+          }
           e.attackCd = e.attackInterval;
           e.attackAnim = 1;
           this.performEnemyAttack(e, rangedTarget, gy, ay);
@@ -5184,8 +5267,8 @@ export class BattleEngine {
               : w < 10
                 ? ['cube', 'runner', 'ufo', 'tank', 'bat', 'artillery', 'karakasa', 'chochin', 'oni', 'yukionna', 'raijin', 'kitsune', 'gashadokuro', 'menreiki']
                 : w < 20
-                  ? ['runner', 'ufo', 'tank', 'bat', 'artillery', 'karakasa', 'chochin', 'kamaitachi', 'wanyudo', 'oni', 'yukionna', 'raijin', 'kitsune', 'gashadokuro', 'menreiki', 'star_mite', 'star_pylon', 'grav_crab', 'void_jelly']
-                  : ['tank', 'bat', 'artillery', 'karakasa', 'chochin', 'kamaitachi', 'wanyudo', 'oni', 'yukionna', 'raijin', 'kitsune', 'gashadokuro', 'menreiki', 'star_mite', 'star_pylon', 'grav_crab', 'void_jelly'];
+                  ? ['runner', 'ufo', 'tank', 'bat', 'artillery', 'karakasa', 'chochin', 'kamaitachi', 'wanyudo', 'oni', 'yukionna', 'raijin', 'kitsune', 'gashadokuro', 'menreiki', 'star_mite', 'star_pylon', 'grav_crab', 'void_jelly', 'star_sniper', 'nova_bomber']
+                  : ['tank', 'bat', 'artillery', 'karakasa', 'chochin', 'kamaitachi', 'wanyudo', 'oni', 'yukionna', 'raijin', 'kitsune', 'gashadokuro', 'menreiki', 'star_mite', 'star_pylon', 'grav_crab', 'void_jelly', 'star_sniper', 'nova_bomber'];
           this.spawnEnemy(pool[Math.floor(Math.random() * pool.length)]);
           this.endlessSpawnCount += 1;
           if (w >= 15 && this.endlessSpawnCount % 3 === 0 && this.enemies.length < maxFieldEnemies) {
@@ -6317,22 +6400,42 @@ export class BattleEngine {
           this.damageAlly(target, p.dmg, attackerRef);
           this.applyYokaiDebuffs(target, p, gy, ay);
           if (p.kind === 'siphon_orb' && p.attacker && p.attacker.hp > 0 && (p.energyDrain || 0) > 0) {
-            const capLeft = Math.max(0, (p.attacker.energyDrainCap || 90) - (p.attacker.stolenEnergy || 0));
+            const capLeft = Math.max(0, (p.attacker.energyDrainCap || 120) - (p.attacker.stolenEnergy || 0));
             const drained = Math.min(p.energyDrain, Math.floor(this.energy), capLeft);
             if (drained > 0) {
               this.energy = Math.max(0, this.energy - drained);
               p.attacker.stolenEnergy = (p.attacker.stolenEnergy || 0) + drained;
+              pushCapped(this.cosmicLinks, {
+                kind: 'siphon',
+                x1: target.x,
+                y1: (target.flying ? ay : gy) - 34,
+                x2: p.attacker.x,
+                y2: (p.attacker.flying ? ay : gy) - 34,
+                color: '#ff70a6',
+                life: 0.55,
+                maxLife: 0.55,
+              }, 16);
               this.spawnText(target.x, (target.flying ? ay : gy) - 58, `-${drained}⚡`, '#ff70a6', 14);
             }
           }
         } else if (p.hitBase) {
           this.damagePlayerBase(p.dmg, { armorPierce: p.armorPierce || 0 });
           if (p.kind === 'siphon_orb' && p.attacker && p.attacker.hp > 0 && (p.energyDrain || 0) > 0) {
-            const capLeft = Math.max(0, (p.attacker.energyDrainCap || 90) - (p.attacker.stolenEnergy || 0));
+            const capLeft = Math.max(0, (p.attacker.energyDrainCap || 120) - (p.attacker.stolenEnergy || 0));
             const drained = Math.min(p.energyDrain, Math.floor(this.energy), capLeft);
             if (drained > 0) {
               this.energy = Math.max(0, this.energy - drained);
               p.attacker.stolenEnergy = (p.attacker.stolenEnergy || 0) + drained;
+              pushCapped(this.cosmicLinks, {
+                kind: 'siphon',
+                x1: 78,
+                y1: gy - 60,
+                x2: p.attacker.x,
+                y2: (p.attacker.flying ? ay : gy) - 34,
+                color: '#ff70a6',
+                life: 0.55,
+                maxLife: 0.55,
+              }, 16);
               this.spawnText(78, gy - 84, `-${drained}⚡`, '#ff70a6', 14);
             }
           }
@@ -7423,6 +7526,30 @@ export class BattleEngine {
       : gy - 64;
     const isDemonMob = Boolean(e.isDemonEnemy || this.isDemon);
 
+    // 💥 爆星自爆球 (Nova Bomber): rushes in and self-destructs on contact!
+    if (e.selfDestruct) {
+      e.selfDestructed = true;
+      e.hp = 0;
+      const blastX = target ? target.x : 60;
+      const rad = e.aoeRadius || 112;
+      sound.explosion();
+      this.triggerShake(11, 0.25);
+      this.spawnShockwave(blastX, gy - 32, '#b91c48', rad);
+      this.spawnShockwave(blastX, gy - 32, '#ffe14d', rad * 0.65);
+      this.spawnExplosion(blastX, gy - 32, '#ffe14d', 16);
+      this.allies.forEach((a) => {
+        if (a.hp > 0 && Math.abs(a.x - blastX) <= rad) {
+          this.damageAlly(a, e.atk, e);
+          if (a.hp > 0 && a.kbTimer <= 0) this.applyKnockback(a, 'ally', 1.15);
+        }
+      });
+      if (!target || blastX <= 110) {
+        this.damagePlayerBase(e.atk, { armorPierce: e.armorPierce || 0 });
+      }
+      this.spawnText(blastX, gy - 72, '💥 超新星自爆！', '#ffe14d', 18);
+      return;
+    }
+
     // 👻 Possessed Allied Mecha (reversed facing left: fires its own corrupted weapons at allies/base!)
     if (e.isPossessedMecha) {
       const mId = e.possessedMechaId;
@@ -8186,6 +8313,14 @@ export class BattleEngine {
     let dmg = rawDmg;
 
     // grav_crab mirror shell: typing/cannon shatters it cleanly; normal mecha attacks take -45% and reflect!
+    if (e.snipeAiming && (fromTyping || fromCannon)) {
+      e.snipeAiming = false;
+      e.snipeTimer = 0;
+      e.snipeTargetUid = null;
+      e.attackCd = Math.max(e.attackCd, 1.4);
+      this.spawnText(e.x, (this.renderer?.groundY || 320) - 82, '✨ 打斷狙擊！', '#38bdf8', 16);
+    }
+
     if (e.mirrorActive && !trueDmg) {
       if (fromTyping || fromCannon) {
         e.mirrorActive = false;
@@ -8442,6 +8577,26 @@ export class BattleEngine {
         this.spawnText(e.x, (e.flying ? ay : gy) - 68, '✨ 裂核分裂！', '#32e0c4', 16);
       } else if (e.splitCount > 0 && !e.isSplitChild && fromCannon) {
         this.spawnText(e.x, (e.flying ? ay : gy) - 72, '💥 徹底消滅！', '#fde047', 16);
+      }
+      // nova_bomber backfires into surrounding enemies when destroyed early by typing or base cannon!
+      if (e.selfDestruct && !e.selfDestructed && (fromTyping || fromCannon) && !this._novaBackfiring) {
+        this._novaBackfiring = true;
+        const rad = e.backfireRadius || 155;
+        const backDmg = Math.round(135 * this.atkMult);
+        sound.explosion();
+        this.spawnShockwave(e.x, gy - 32, '#ffe14d', rad);
+        this.spawnShockwave(e.x, gy - 32, '#b91c48', rad * 0.7);
+        this.spawnExplosion(e.x, gy - 32, '#ffe14d', 16);
+        for (const other of this.enemies) {
+          if (other.uid !== e.uid && other.hp > 0 && Math.abs(other.x - e.x) <= rad) {
+            this.damageEnemy(other, backDmg, '#ffe14d', true, false, true);
+            if (other.hp > 0 && !other.isBoss && other.kbTimer <= 0) {
+              this.applyKnockback(other, 'enemy', 1.0);
+            }
+          }
+        }
+        this._novaBackfiring = false;
+        this.spawnText(e.x, gy - 74, '💥 反炸敵群！', '#ffe14d', 18);
       }
       // void_jelly returns stolen energy (x1.5) + bonus when defeated!
       if (e.energyDrain > 0) {

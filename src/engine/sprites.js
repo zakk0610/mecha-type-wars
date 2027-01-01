@@ -80,6 +80,8 @@ import enemyStarMiteUrl from '../assets/sprites/enemy_star_mite.webp';
 import enemyStarPylonUrl from '../assets/sprites/enemy_star_pylon.webp';
 import enemyGravCrabUrl from '../assets/sprites/enemy_grav_crab.webp';
 import enemyVoidJellyUrl from '../assets/sprites/enemy_void_jelly.webp';
+import enemyStarSniperUrl from '../assets/sprites/enemy_star_sniper.webp';
+import enemyNovaBomberUrl from '../assets/sprites/enemy_nova_bomber.webp';
 import enemyAstralSovereignUrl from '../assets/sprites/enemy_astral_sovereign.webp';
 
 import basePlayerUrl from '../assets/sprites/base_player.webp';
@@ -289,6 +291,8 @@ export const ENEMY_SPRITE_URLS = {
   star_pylon: enemyStarPylonUrl,
   grav_crab: enemyGravCrabUrl,
   void_jelly: enemyVoidJellyUrl,
+  star_sniper: enemyStarSniperUrl,
+  nova_bomber: enemyNovaBomberUrl,
   astral_sovereign: enemyAstralSovereignUrl,
 };
 
