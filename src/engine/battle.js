@@ -64,6 +64,13 @@ import {
 import { getConquestBonuses } from './conquest.js';
 
 const MAX_TAGGED_ENEMIES = 4;
+const DEAD_PROMPT_GRACE_SEC = 1.2;
+const DEAD_PROMPT_GRACE_STARTER_SEC = 1.5;
+const LOCKED_EXECUTION_PROTECT_SEC = 2.0;
+const MAX_DEAD_PROMPT_GRACE = 8;
+const PLAYER_BASE_REPAIR_BASE_RATIO = 0.04;
+const PLAYER_BASE_REPAIR_STAGE_CAP_RATIO = 0.25;
+const PLAYER_BASE_REPAIR_ENDLESS_WAVE_CAP_RATIO = 0.06;
 const MAX_PARTICLES = 160;
 const MAX_FLOATING_TEXTS = 48;
 const MAX_FIRE_ZONES = 10;
@@ -533,9 +540,13 @@ export class BattleEngine {
     });
 
     // Single Battlefield Typing Target Lock
-    // { kind: 'enemy', uid } | { kind: 'airdrop', uid } | { kind: 'base' } | null
+    // { kind: 'enemy', uid } | { kind: 'airdrop', uid } | { kind: 'base' } | { kind: 'playerBase' } | null
     this.lockedTarget = null;
+    this.lockedProtectUntil = 0;
     this.enemyBasePrompt = null;
+    this.playerBasePrompt = null;
+    this.playerBaseRepairUsed = 0;
+    this.deadPromptGrace = [];
     this.syncTargetPrompts();
   }
 
@@ -562,6 +573,80 @@ export class BattleEngine {
   // ============================================================
   // Battlefield Target Prompt Allocation (Zero Prefix Collision!)
   // ============================================================
+  getDeadPromptGraceSec() {
+    return (this.save.settings?.difficulty || 'starter') === 'starter'
+      ? DEAD_PROMPT_GRACE_STARTER_SEC
+      : DEAD_PROMPT_GRACE_SEC;
+  }
+
+  getPlayerBaseRepairCap() {
+    const ratio = this.trainingKind === 'endless'
+      ? PLAYER_BASE_REPAIR_ENDLESS_WAVE_CAP_RATIO
+      : PLAYER_BASE_REPAIR_STAGE_CAP_RATIO;
+    return Math.max(1, Math.round(this.playerBaseMaxHp * ratio));
+  }
+
+  getRemainingPlayerBaseRepair() {
+    if (this.trainingKind === 'sprint' || this.playerBaseHp <= 0 || this.playerBaseHp >= this.playerBaseMaxHp) {
+      return 0;
+    }
+    const capLeft = Math.max(0, this.getPlayerBaseRepairCap() - this.playerBaseRepairUsed);
+    return Math.min(Math.ceil(this.playerBaseMaxHp - this.playerBaseHp), capLeft);
+  }
+
+  canRepairPlayerBase() {
+    return this.getRemainingPlayerBaseRepair() > 0;
+  }
+
+  pruneDeadPromptGrace() {
+    let write = 0;
+    for (let i = 0; i < this.deadPromptGrace.length; i++) {
+      const entry = this.deadPromptGrace[i];
+      if (
+        entry &&
+        entry.expiresAt > this.time &&
+        entry.prompt &&
+        entry.prompt.keys &&
+        entry.prompt.progress < entry.prompt.keys.length
+      ) {
+        this.deadPromptGrace[write++] = entry;
+      }
+    }
+    this.deadPromptGrace.length = write;
+  }
+
+  recordDeadPromptGrace(prompt, sourceKind = 'enemy') {
+    if (!prompt || !prompt.keys || prompt.progress >= prompt.keys.length) return;
+    const expectedCode = prompt.keys[prompt.progress]?.code;
+    if (!expectedCode) return;
+    this.pruneDeadPromptGrace();
+    const existingIdx = this.deadPromptGrace.findIndex((entry) => entry.expectedCode === expectedCode);
+    if (existingIdx !== -1) {
+      this.deadPromptGrace.splice(existingIdx, 1);
+    }
+    this.deadPromptGrace.push({
+      prompt,
+      expectedCode,
+      sourceKind,
+      expiresAt: this.time + this.getDeadPromptGraceSec(),
+    });
+    while (this.deadPromptGrace.length > MAX_DEAD_PROMPT_GRACE) {
+      this.deadPromptGrace.shift();
+    }
+  }
+
+  isLockedExecutionProtected(e) {
+    return Boolean(
+      e &&
+      !e.isBoss &&
+      this.lockedTarget?.kind === 'enemy' &&
+      this.lockedTarget.uid === e.uid &&
+      e.prompt &&
+      e.prompt.progress > 0 &&
+      this.time <= this.lockedProtectUntil
+    );
+  }
+
   getUsedFirstCodes(excludeTarget = null) {
     const used = new Set();
     for (const e of this.enemies) {
@@ -597,12 +682,30 @@ export class BattleEngine {
     ) {
       used.add(this.enemyBasePrompt.keys[0].code);
     }
+    if (
+      this.playerBasePrompt &&
+      this.playerBasePrompt.keys[0] &&
+      excludeTarget?.kind !== 'playerBase'
+    ) {
+      used.add(this.playerBasePrompt.keys[0].code);
+    }
+    if ((this.save.settings?.typingZone || 'all') === 'all') {
+      let graceAdded = 0;
+      for (let i = this.deadPromptGrace.length - 1; i >= 0 && graceAdded < 4; i--) {
+        const entry = this.deadPromptGrace[i];
+        if (entry && entry.expiresAt > this.time && entry.expectedCode) {
+          used.add(entry.expectedCode);
+          graceAdded += 1;
+        }
+      }
+    }
     return used;
   }
 
   syncTargetPrompts() {
     const { lang, difficulty } = this.save.settings;
     const alive = this.enemies.filter((e) => e.hp > 0);
+    this.pruneDeadPromptGrace();
 
     // Clear lock if target is gone
     if (this.lockedTarget) {
@@ -618,6 +721,8 @@ export class BattleEngine {
         if (!aliveGt || !aliveGt.prompt) this.lockedTarget = null;
       } else if (this.lockedTarget.kind === 'base') {
         if (!this.enemyBasePrompt) this.lockedTarget = null;
+      } else if (this.lockedTarget.kind === 'playerBase') {
+        if (!this.playerBasePrompt) this.lockedTarget = null;
       }
     }
 
@@ -632,11 +737,26 @@ export class BattleEngine {
       }
     }
 
-    // Prioritize Bosses, chanting possessors, aiming snipers & front-most enemies for clean visual focus (max 4 tagged at once)
+    let frontAllyX = -Infinity;
+    for (const a of this.allies) {
+      if (a.hp > 0 && a.x > frontAllyX) frontAllyX = a.x;
+    }
+    const isDyingFrontlineTrash = (e) => {
+      if (e.isBoss || e.possessing || e.snipeAiming) return false;
+      if (this.lockedTarget?.kind === 'enemy' && this.lockedTarget.uid === e.uid) return false;
+      if (e.x < 280) return false;
+      if (!(e.maxHp > 0 && e.hp / e.maxHp < 0.3)) return false;
+      return frontAllyX > -Infinity && e.x <= frontAllyX + 180;
+    };
+
+    // Prioritize Bosses, chanting possessors, aiming snipers, healthy threats & front-most enemies (max 4 tagged at once)
     alive.sort((a, b) => {
       if (a.isBoss !== b.isBoss) return a.isBoss ? -1 : 1;
       if (Boolean(a.possessing) !== Boolean(b.possessing)) return a.possessing ? -1 : 1;
       if (Boolean(a.snipeAiming) !== Boolean(b.snipeAiming)) return a.snipeAiming ? -1 : 1;
+      const aTrash = isDyingFrontlineTrash(a);
+      const bTrash = isDyingFrontlineTrash(b);
+      if (aTrash !== bTrash) return aTrash ? 1 : -1;
       return a.x - b.x;
     });
 
@@ -650,9 +770,10 @@ export class BattleEngine {
       taggedSet.add(e.uid);
     }
 
-    // Drop prompts from backline enemies outside the top 4
+    // Drop prompts from backline enemies outside the top 4 (preserve in grace buffer)
     for (const e of alive) {
       if (!taggedSet.has(e.uid) && e.prompt) {
+        this.recordDeadPromptGrace(e.prompt, 'enemy');
         e.prompt = null;
       }
     }
@@ -668,17 +789,42 @@ export class BattleEngine {
       }
     }
 
-    // Enemy base fallback prompt: whenever zero enemies are alive, hang a siege word on the enemy base!
-    const hasTaggedEnemy = alive.some((e) => e.prompt);
-    if (!hasTaggedEnemy) {
+    // Sticky enemy base siege prompt: spawn when cleared or allies push close with <4 tagged enemies;
+    // keep sticky until completed or 4+ tagged enemies fill the slots (unless locked onto base).
+    const taggedEnemyCount = alive.filter((e) => Boolean(e.prompt)).length;
+    const hasAllyNearEnemyBase = this.allies.some((a) => a.hp > 0 && a.x >= 680);
+    if (taggedEnemyCount === 0 || (hasAllyNearEnemyBase && taggedEnemyCount < MAX_TAGGED_ENEMIES)) {
       if (!this.enemyBasePrompt) {
         const used = this.getUsedFirstCodes({ kind: 'base' });
         this.enemyBasePrompt = generateUniquePrompt(lang, difficulty, 1, used, false, promptOpts);
         recordRecentPromptKey(this.recentPromptKeys, this.enemyBasePrompt);
       }
-    } else if (this.lockedTarget?.kind !== 'base') {
-      // Hand focus back to incoming enemies as soon as they enter
-      this.enemyBasePrompt = null;
+    } else if (taggedEnemyCount >= MAX_TAGGED_ENEMIES && this.lockedTarget?.kind !== 'base') {
+      if (this.enemyBasePrompt) {
+        this.recordDeadPromptGrace(this.enemyBasePrompt, 'base');
+        this.enemyBasePrompt = null;
+      }
+    }
+
+    // Player base repair prompt: appears when battlefield is cleared & base can still be repaired;
+    // stays sticky until completed, 4 enemies tagged, or an enemy pushes past x < 420.
+    if (!this.canRepairPlayerBase()) {
+      if (this.playerBasePrompt) {
+        if (this.lockedTarget?.kind === 'playerBase') this.lockedTarget = null;
+        this.recordDeadPromptGrace(this.playerBasePrompt, 'playerBase');
+        this.playerBasePrompt = null;
+      }
+    } else if (!this.playerBasePrompt && alive.length === 0) {
+      const used = this.getUsedFirstCodes({ kind: 'playerBase' });
+      this.playerBasePrompt = generateUniquePrompt(lang, difficulty, 1, used, false, promptOpts);
+      recordRecentPromptKey(this.recentPromptKeys, this.playerBasePrompt);
+    } else if (
+      this.playerBasePrompt &&
+      this.lockedTarget?.kind !== 'playerBase' &&
+      (taggedEnemyCount >= MAX_TAGGED_ENEMIES || alive.some((e) => e.x < 420))
+    ) {
+      this.recordDeadPromptGrace(this.playerBasePrompt, 'playerBase');
+      this.playerBasePrompt = null;
     }
   }
 
@@ -714,6 +860,9 @@ export class BattleEngine {
     if (this.lockedTarget.kind === 'base') {
       return this.enemyBasePrompt;
     }
+    if (this.lockedTarget.kind === 'playerBase') {
+      return this.playerBasePrompt;
+    }
     return null;
   }
 
@@ -721,6 +870,7 @@ export class BattleEngine {
     const gy = this.renderer?.groundY || 320;
     const ay = this.renderer?.airY || 145;
     if (!target) return { x: 880, y: gy - 54 };
+    if (target.kind === 'playerBase') return { x: 46, y: gy - 72 };
     if (target.kind === 'enemy') {
       const e = this.enemies.find((x) => x.uid === target.uid);
       if (e) {
@@ -1545,6 +1695,42 @@ export class BattleEngine {
       return;
     }
 
+    // 4.5 Match Player Base repair prompt
+    if (this.playerBasePrompt && this.playerBasePrompt.keys[this.playerBasePrompt.progress]?.code === code) {
+      this.lockedTarget = { kind: 'playerBase' };
+      this.onCorrectKeystroke(code, this.playerBasePrompt, fromVirtual);
+      return;
+    }
+
+    // 5. Dead-prompt grace recovery: adopt just-killed/cleared prompt onto front enemy or base
+    this.pruneDeadPromptGrace();
+    for (let i = this.deadPromptGrace.length - 1; i >= 0; i--) {
+      const entry = this.deadPromptGrace[i];
+      if (entry.expectedCode !== code) continue;
+      this.deadPromptGrace.splice(i, 1);
+      const gracePrompt = entry.prompt;
+      if (entry.sourceKind === 'playerBase' && this.canRepairPlayerBase()) {
+        this.playerBasePrompt = gracePrompt;
+        this.lockedTarget = { kind: 'playerBase' };
+      } else {
+        const redirectEnemy = this.enemies
+          .filter((e) => e.hp > 0 && !(e.isBoss && e.charging))
+          .sort((a, b) => a.x - b.x)[0];
+        if (redirectEnemy) {
+          if (redirectEnemy.prompt && redirectEnemy.prompt !== gracePrompt) {
+            this.recordDeadPromptGrace(redirectEnemy.prompt, 'enemy');
+          }
+          redirectEnemy.prompt = gracePrompt;
+          this.lockedTarget = { kind: 'enemy', uid: redirectEnemy.uid };
+        } else {
+          this.enemyBasePrompt = gracePrompt;
+          this.lockedTarget = { kind: 'base' };
+        }
+      }
+      this.onCorrectKeystroke(code, gracePrompt, fromVirtual);
+      return;
+    }
+
     // Unmatched keystroke
     this.onWrongKeystroke(code, null);
   }
@@ -1843,6 +2029,9 @@ export class BattleEngine {
     this.enlargeHint = false;
     this.reactorTimer = REACTOR_ACTIVE_WINDOW;
     this.overheatHeat = Math.max(0, this.overheatHeat - OVERHEAT_HIT_COOL);
+    if (this.lockedTarget?.kind === 'enemy') {
+      this.lockedProtectUntil = this.time + LOCKED_EXECUTION_PROTECT_SEC;
+    }
 
     const isBlindMode = this.kbMode === 'fade' || this.kbMode === 'blind';
     const statRes = recordKeyStat(this.save, code, true, { isBlindMode, fromVirtual });
@@ -1932,6 +2121,7 @@ export class BattleEngine {
       sound.speak(prompt.speakText, prompt.mode);
       this.completeTargetPrompt(this.lockedTarget, prompt.keys.length);
       this.lockedTarget = null;
+      this.lockedProtectUntil = 0;
       this.syncTargetPrompts();
     }
 
@@ -1992,6 +2182,11 @@ export class BattleEngine {
 
   fireSniperShot(target, isFinisher = false) {
     const gy = this.renderer?.groundY || 320;
+    if (target?.kind === 'playerBase') {
+      this.spawnExplosion(46, gy - 68, '#4ade80', isFinisher ? 12 : 5);
+      this.spawnEnergyOrbs(46, gy - 68, 1);
+      return;
+    }
     const { x: tx, y: ty } = this.getTargetCoords(target);
     const comboMult = this.getComboMult();
     const atkPts = this.save.statPointsSpent?.atk || 0;
@@ -2103,6 +2298,24 @@ export class BattleEngine {
       this.spawnEnergyOrbs(955, gy - 70, wordLen >= 3 ? 3 : 2);
       this.spawnText(915, gy - 110, `💥 -${siegeDmg}`, '#fde047', 19);
       this.damageEnemyBase(siegeDmg, false);
+      return;
+    }
+
+    // 2.5 Player Base Repair Prompt Completed!
+    if (target.kind === 'playerBase') {
+      const remaining = this.getRemainingPlayerBaseRepair();
+      const ratio = Math.min(0.06, PLAYER_BASE_REPAIR_BASE_RATIO + extraKeys * 0.008);
+      const healAmt = Math.min(remaining, Math.max(12, Math.round(this.playerBaseMaxHp * ratio)));
+      this.playerBasePrompt = null;
+      if (healAmt > 0) {
+        this.playerBaseHp = Math.min(this.playerBaseMaxHp, this.playerBaseHp + healAmt);
+        this.playerBaseRepairUsed += healAmt;
+        sound.sniperKill(this.combo);
+        this.spawnShockwave(46, gy - 68, '#4ade80', 76);
+        this.spawnExplosion(46, gy - 68, '#4ade80', 14);
+        this.spawnText(105, gy - 112, `🔧 +${healAmt}`, '#4ade80', 20);
+      }
+      this.addEnergy(Math.round(12 * lenMult));
       return;
     }
 
@@ -5231,6 +5444,7 @@ export class BattleEngine {
       // Escalate Endless wave: 10 kills/wave for W1-10, scaling gradually at W11+
       while (this.kills >= this.endlessNextWaveKills) {
         this.endlessWave += 1;
+        this.playerBaseRepairUsed = 0;
         const stepKills = this.endlessWave <= 10
           ? 10
           : 10 + Math.min(10, Math.floor((this.endlessWave - 10) / 3) * 2);
@@ -8257,19 +8471,36 @@ export class BattleEngine {
   }
 
   findNearestEnemy(fromX, range, canHitAir, onlyFlying = false) {
-    let best = null;
-    let bestDist = Infinity;
+    const lockedUid = this.lockedTarget?.kind === 'enemy' ? this.lockedTarget.uid : null;
+    let bestPriority = null;
+    let bestPriorityDist = Infinity;
+    let bestTagged = null;
+    let bestTaggedDist = Infinity;
+    let bestLocked = null;
+    let bestLockedDist = Infinity;
     for (const e of this.enemies) {
       if (e.hp <= 0 || e.kbTimer > 0) continue;
       if (e.flying && !canHitAir) continue;
       if (onlyFlying && !e.flying) continue;
       const dist = e.x - fromX;
-      if (dist >= -35 && dist <= range && dist < bestDist) {
-        bestDist = dist;
-        best = e;
+      if (dist < -35 || dist > range) continue;
+      const isLocked = lockedUid !== null && e.uid === lockedUid;
+      if (isLocked) {
+        if (dist < bestLockedDist) {
+          bestLockedDist = dist;
+          bestLocked = e;
+        }
+      } else if (!e.prompt || e.x < 240) {
+        if (dist < bestPriorityDist) {
+          bestPriorityDist = dist;
+          bestPriority = e;
+        }
+      } else if (dist < bestTaggedDist) {
+        bestTaggedDist = dist;
+        bestTagged = e;
       }
     }
-    return best;
+    return bestPriority || bestTagged || bestLocked;
   }
 
   findNearestAlly(fromX, range, canHitAir = true) {
@@ -8441,6 +8672,10 @@ export class BattleEngine {
       }
     }
 
+    if (hpDmg > 0 && !fromTyping && hpDmg >= e.hp && this.isLockedExecutionProtected(e)) {
+      hpDmg = Math.max(0, e.hp - 1);
+    }
+
     if (hpDmg > 0) {
       e.hp -= hpDmg;
     }
@@ -8516,6 +8751,9 @@ export class BattleEngine {
     }
 
     if (e.hp <= 0) {
+      if (!fromTyping && e.prompt) {
+        this.recordDeadPromptGrace(e.prompt, 'enemy');
+      }
       if (e.possessing) {
         e.possessing = false;
         e.possessTargetUid = null;
@@ -9426,6 +9664,10 @@ export class BattleEngine {
     if (this.enemyBasePrompt) {
       const bc = this.enemyBasePrompt.keys[this.enemyBasePrompt.progress]?.code;
       if (bc) candidateCodes.add(bc);
+    }
+    if (this.playerBasePrompt) {
+      const pc = this.playerBasePrompt.keys[this.playerBasePrompt.progress]?.code;
+      if (pc) candidateCodes.add(pc);
     }
 
     // Single-pass ally counts by typeId

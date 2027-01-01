@@ -1255,7 +1255,7 @@ export class BattleRenderer {
     this.drawEnemyBase(ctx, toX(1000), this.groundY, state);
 
     // 4. Sniper Lock Guide Line (subtle sightline from player turret to locked target!)
-    if (state.lockedTarget) {
+    if (state.lockedTarget && state.lockedTarget.kind !== 'playerBase') {
       const tc = state.getTargetCoords(state.lockedTarget);
       this.drawLockSightline(ctx, toX(32), this.groundY - 52, toX(tc.x), tc.y, state.time);
     }
@@ -1417,6 +1417,21 @@ export class BattleRenderer {
       });
     }
 
+    // Player Base Repair Prompt (when cleared & base can still be repaired)
+    if (state.playerBasePrompt) {
+      const isLocked = state.lockedTarget?.kind === 'playerBase';
+      const pSize = 166 + (state.baseEvoStage || 0) * 12;
+      promptDraws.push({
+        x: toX(42),
+        y: Math.max(46, this.groundY - pSize * 0.92 - 22),
+        prompt: state.playerBasePrompt,
+        isLocked,
+        isPlayerBaseTarget: true,
+        tagColor: '#4ade80',
+        priority: isLocked ? 4 : 2,
+      });
+    }
+
     // 7. Shockwaves, Muzzle Flashes, Projectiles, Slashes, Chain Lightning, Laser Beams, Flying Energy Orbs
     for (const sw of state.shockwaves || []) {
       drawShockwave(ctx, toX(sw.x), sw.y, sw);
@@ -1462,7 +1477,8 @@ export class BattleRenderer {
 
     // 9. Target Word Prompts (vertically staggered to prevent overlap & never hide base HP bars)
     const enemyBaseBarRect = this.getEnemyBaseBarRect(toX(1000), this.groundY, state);
-    this.resolvePromptLayout(ctx, W, promptDraws, enemyBaseBarRect);
+    const playerBaseBarRect = this.getPlayerBaseBarRect(toX(0), this.groundY, state);
+    this.resolvePromptLayout(ctx, W, promptDraws, [enemyBaseBarRect, playerBaseBarRect]);
     promptDraws.sort((a, b) => a.priority - b.priority);
     for (const pd of promptDraws) {
       this.drawTargetPromptBadge(ctx, W, pd);
@@ -2495,6 +2511,18 @@ export class BattleRenderer {
     }
 
     ctx.restore();
+  }
+
+  getPlayerBaseBarRect(x, gy, state) {
+    const pSize = 166 + (state.baseEvoStage || 0) * 12;
+    const top = gy - pSize * 0.92 - ((state.playerBaseShieldHp || 0) > 0 ? 10 : 4);
+    const bottom = gy - pSize * 0.92 + 16;
+    return {
+      left: x - 6 - 43 - 4,
+      right: x - 6 + 43 + 4,
+      top,
+      bottom,
+    };
   }
 
   getEnemyBaseBarRect(x, gy, state) {
@@ -4276,7 +4304,7 @@ export class BattleRenderer {
     const chipGap = compact ? 3 : 4;
     const keysRowW = keyCount * chipW + (keyCount - 1) * chipGap;
 
-    const hasHeader = Boolean(p.wordLabel || isBoss || isPossessing || isPossessedMecha || pd.isAirdrop || pd.isCombine || pd.isGimmick || pd.isBaseTarget);
+    const hasHeader = Boolean(p.wordLabel || isBoss || isPossessing || isPossessedMecha || pd.isAirdrop || pd.isCombine || pd.isGimmick || pd.isBaseTarget || pd.isPlayerBaseTarget);
     const headerText = isBoss
       ? (p.wordLabel ? `💥 ${pd.chargeSec}秒・${p.wordLabel}` : `💥 破盾 ${pd.chargeSec}秒`)
       : isPossessing
@@ -4289,9 +4317,11 @@ export class BattleRenderer {
               ? (p.wordLabel ? `${pd.chipBadge}・${p.wordLabel}` : `${pd.chipBadge}`)
               : pd.isGimmick
                 ? (p.wordLabel ? `${pd.gimmickBadge}・${p.wordLabel}` : `${pd.gimmickBadge}`)
-                : pd.isBaseTarget
-                  ? `🎯 基地${p.wordLabel ? `・${p.wordLabel}` : ''}`
-                  : p.wordLabel;
+                : pd.isPlayerBaseTarget
+                  ? `🔧 修補${p.wordLabel ? `・${p.wordLabel}` : ''}`
+                  : pd.isBaseTarget
+                    ? `🎯 基地${p.wordLabel ? `・${p.wordLabel}` : ''}`
+                    : p.wordLabel;
 
     let headerW = 0;
     if (hasHeader) {
@@ -4326,9 +4356,13 @@ export class BattleRenderer {
     };
   }
 
-  resolvePromptLayout(ctx, canvasW, promptDraws, enemyBaseBarRect = null) {
+  resolvePromptLayout(ctx, canvasW, promptDraws, blockedRects = null) {
     if (!promptDraws || promptDraws.length === 0) return;
-    const placed = enemyBaseBarRect ? [enemyBaseBarRect] : [];
+    const placed = Array.isArray(blockedRects)
+      ? blockedRects.filter(Boolean)
+      : blockedRects
+        ? [blockedRects]
+        : [];
     // Lay out highest-priority targets first so locked/boss prompts stay closest to their units
     const order = [...promptDraws].sort((a, b) => b.priority - a.priority || b.x - a.x);
     const minTop = 38;
@@ -4406,9 +4440,11 @@ export class BattleRenderer {
       ? 'rgba(69, 10, 10, 0.94)'
       : pd.isCombine
         ? 'rgba(30, 58, 138, 0.95)'
-        : isPossessing || isPossessedMecha
-          ? 'rgba(46, 16, 101, 0.94)'
-          : 'rgba(15, 23, 42, 0.92)';
+        : pd.isPlayerBaseTarget
+          ? 'rgba(6, 78, 59, 0.94)'
+          : isPossessing || isPossessedMecha
+            ? 'rgba(46, 16, 101, 0.94)'
+            : 'rgba(15, 23, 42, 0.92)';
     ctx.strokeStyle = isLocked || pd.isCombine ? '#facc15' : isBoss ? '#ef4444' : isPossessing ? '#c06cff' : pd.tagColor || '#38bdf8';
     ctx.lineWidth = isLocked || pd.isCombine || isBoss || isPossessing ? 3.2 : 2.2;
     this.roundRect(ctx, bx, topY, boxW, boxH, 10);
