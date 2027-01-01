@@ -258,14 +258,14 @@ function renderCloudPanelHtml({ save, cloud }) {
         ${lastSyncText ? `<div class="cloud-sync-time">${escapeHtml(lastSyncText)}</div>` : ''}
       </div>
       <div class="cloud-actions">
-        <button type="button" class="btn-primary ui-inline" id="btn-cloud-push" ${cloudBusy ? 'disabled' : ''}>${uiIcon('export_up', { size: 16 })}<span>立刻存到雲端</span></button>
-        <button type="button" class="btn-gold ui-inline" id="btn-cloud-pull" ${cloudBusy ? 'disabled' : ''}>${uiIcon('import_down', { size: 16 })}<span>讀取雲端進度</span></button>
-        <button type="button" class="btn-danger ui-inline" id="btn-cloud-logout" ${cloudBusy ? 'disabled' : ''}>${uiIcon('logout', { size: 16 })}<span>存檔並下課登出</span></button>
+        <button type="button" class="btn-primary ui-inline" id="btn-cloud-push" ${cloudBusy ? 'disabled' : ''}>${uiIcon('export_up', { size: 16 })}<span>存檔</span></button>
+        <button type="button" class="btn-gold ui-inline" id="btn-cloud-pull" ${cloudBusy ? 'disabled' : ''}>${uiIcon('import_down', { size: 16 })}<span>讀取</span></button>
+        <button type="button" class="btn-danger ui-inline" id="btn-cloud-logout" ${cloudBusy ? 'disabled' : ''}>${uiIcon('logout', { size: 16 })}<span>存檔登出</span></button>
       </div>
       ${msgHtml}
       <div class="cloud-invite-box">
         <div class="panel-header" style="margin-bottom:6px;">
-          <span class="ui-inline" style="font-size:13px;font-weight:700;">${uiIcon('ticket', { size: 16 })}<span>邀請同學</span></span>
+          <span class="ui-inline" style="font-size:13px;font-weight:700;">${uiIcon('ticket', { size: 16 })}<span>邀請好友</span></span>
           ${inviteUnlocked ? `<span class="cloud-quota-text">剩餘 ${remaining} / ${quota} 次</span>` : ''}
         </div>
         ${inviteUnlocked ? `
@@ -430,11 +430,11 @@ function bindCloudHandlers({ save, cloud, resetSave, sound, onSaveChange, onAfte
       showInfoModal({
         title: '☁️ 雲端存檔說明',
         accent: '#38bdf8',
-        summary: '回家和在學校都能用同一組代號與數字暗號接續遊玩，不用輸入信箱。',
+        summary: '換電腦或平板都能用同一組代號與數字暗號接續遊玩，不用輸入信箱。',
         items: [
-          { label: '共用電腦保護', text: '學校或共用電腦請勾選「關掉分頁就登出」，下課按「存檔並下課登出」會先存好再清空這台資料。', state: 'accent' },
+          { label: '共用電腦保護', text: '共用電腦請勾選「關掉分頁就登出」，離開前按「存檔登出」會先存好再清空這台資料。', state: 'accent' },
           { label: '經典與守城共用', text: '同組代號會同時保存經典模式與守城模式兩邊的進度。', state: 'ok' },
-          { label: '邀請同學', text: `機師達 ${CLOUD_INVITE_UNLOCK_LEVEL} 級就能產生邀請碼，每組碼限用 1 次。`, state: 'gold' },
+          { label: '邀請好友', text: `機師達 ${CLOUD_INVITE_UNLOCK_LEVEL} 級就能產生邀請碼，每組碼限用 1 次。`, state: 'gold' },
         ],
       });
     };
