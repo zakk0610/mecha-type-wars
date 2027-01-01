@@ -135,8 +135,8 @@ export function validateHandle(raw) {
 
 export function validatePin(raw) {
   const trimmed = String(raw ?? '').trim();
-  if (!/^\d{4}$/.test(trimmed)) {
-    throw new Error('暗號請輸入 4 個數字');
+  if (!/^\d{4,12}$/.test(trimmed)) {
+    throw new Error('暗號請輸入 4 到 12 個數字');
   }
   return trimmed;
 }
@@ -206,7 +206,7 @@ export function mapFirebaseError(code) {
   const raw = String(code || '').toUpperCase();
   if (raw.includes('EMAIL_EXISTS')) return '這個機師代號已經有人用了，換個代號或加上數字試試';
   if (raw.includes('EMAIL_NOT_FOUND') || raw.includes('INVALID_PASSWORD') || raw.includes('INVALID_LOGIN_CREDENTIALS')) {
-    return '機師代號或 4 碼暗號不正確';
+    return '機師代號或數字暗號不正確';
   }
   if (raw.includes('TOO_MANY_ATTEMPTS_TRY_LATER')) return '錯誤次數太多，請過幾分鐘再試';
   if (raw.includes('USER_DISABLED')) return '這個雲端帳號目前已停用';

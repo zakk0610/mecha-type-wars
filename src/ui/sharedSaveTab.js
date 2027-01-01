@@ -195,8 +195,8 @@ function renderCloudPanelHtml({ save, cloud }) {
             <input class="cloud-input" id="cloud-handle" type="text" maxlength="12" autocomplete="off" placeholder="例如：小宇77" value="${escapeHtml(cloudDraftHandle)}" ${cloudBusy ? 'disabled' : ''} />
           </label>
           <label class="cloud-field">
-            <span>4 碼數字暗號</span>
-            <input class="cloud-input" id="cloud-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="例如：1234" ${cloudBusy ? 'disabled' : ''} />
+            <span>數字暗號（4–12 碼）</span>
+            <input class="cloud-input" id="cloud-pin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="至少 4 個數字" ${cloudBusy ? 'disabled' : ''} />
           </label>
           ${isReg ? `
           <label class="cloud-field cloud-field-full">
@@ -430,7 +430,7 @@ function bindCloudHandlers({ save, cloud, resetSave, sound, onSaveChange, onAfte
       showInfoModal({
         title: '☁️ 雲端存檔說明',
         accent: '#38bdf8',
-        summary: '回家和在學校都能用同一組代號與 4 碼暗號接續遊玩，不用輸入信箱。',
+        summary: '回家和在學校都能用同一組代號與數字暗號接續遊玩，不用輸入信箱。',
         items: [
           { label: '共用電腦保護', text: '學校或共用電腦請勾選「關掉分頁就登出」，下課按「存檔並下課登出」會先存好再清空這台資料。', state: 'accent' },
           { label: '經典與守城共用', text: '同組代號會同時保存經典模式與守城模式兩邊的進度。', state: 'ok' },

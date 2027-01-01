@@ -97,8 +97,11 @@ test('validators enforce handle, 4-digit PIN, and invite code formats', () => {
   assert.throws(() => validateHandle('1234567890123'), /2 到 12 個字/);
 
   assert.equal(validatePin('0428'), '0428');
-  assert.throws(() => validatePin('123'), /4 個數字/);
-  assert.throws(() => validatePin('12ab'), /4 個數字/);
+  assert.equal(validatePin('20180428'), '20180428');
+  assert.equal(validatePin('123456789012'), '123456789012');
+  assert.throws(() => validatePin('123'), /4 到 12 個數字/);
+  assert.throws(() => validatePin('1234567890123'), /4 到 12 個數字/);
+  assert.throws(() => validatePin('12ab'), /4 到 12 個數字/);
 
   assert.equal(normalizeInviteCode('k7m-9p2'), 'K7M9P2');
   assert.equal(normalizeInviteCode('start1'), 'START1');
