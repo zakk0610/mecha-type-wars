@@ -494,3 +494,47 @@ test('createCloudSyncController debounces lobby writes and serializes rapid push
   assert.equal(offlineCtrl.getStatus(), 'offline');
   assert.equal((await offlineCtrl.checkOnBoot()).status, 'offline');
 });
+
+test('globalThis.fetch is bound to globalThis so browsers do not throw Illegal invocation', async () => {
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = function strictBrowserFetch(url) {
+    if (this !== globalThis) {
+      throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+    }
+    if (String(url).includes('accounts:signUp')) {
+      return Promise.resolve(makeRes(200, { localId: 'uid-b', idToken: 'tok-b', refreshToken: 'ref-b', expiresIn: '3600' }));
+    }
+    if (String(url).includes(':commit')) {
+      return Promise.resolve(makeRes(200, { writeResults: [{}, {}] }));
+    }
+    if (String(url).includes('accounts:signInWithPassword')) {
+      return Promise.resolve(makeRes(200, { localId: 'uid-b', idToken: 'tok-b', refreshToken: 'ref-b', expiresIn: '3600' }));
+    }
+    if (String(url).includes('/saves/uid-b')) {
+      return Promise.resolve(makeRes(200, makeRemoteSaveDoc()));
+    }
+    return Promise.resolve(makeRes(404, {}));
+  };
+
+  try {
+    const baseDeps = {
+      config: TEST_CFG,
+      localStore: createMemStorage(),
+      sessionStore: createMemStorage(),
+      now: () => 1_700_000_000_000,
+    };
+    const reg = await registerCloudAccount(
+      { handle: '瀏覽器測試', pin: '1234', inviteCode: 'START1', mode: 'classic', save: createDefaultSave() },
+      baseDeps
+    );
+    assert.equal(reg.action, 'registered');
+
+    const login = await loginCloudAccount(
+      { handle: '瀏覽器測試', pin: '1234', mode: 'classic', localSave: createDefaultSave() },
+      baseDeps
+    );
+    assert.equal(login.action, 'auto_pull');
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});

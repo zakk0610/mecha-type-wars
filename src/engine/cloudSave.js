@@ -305,7 +305,10 @@ export function parseInviteDoc(doc) {
 
 function resolveDeps(deps = {}) {
   const config = deps.config || FIREBASE_CONFIG;
-  const fetchImpl = deps.fetchImpl || (typeof fetch !== 'undefined' ? fetch : null);
+  const rawFetch = deps.fetchImpl || (typeof globalThis.fetch === 'function' ? globalThis.fetch : null);
+  const fetchImpl = rawFetch
+    ? (rawFetch === globalThis.fetch ? globalThis.fetch.bind(globalThis) : rawFetch)
+    : null;
   const localStore = deps.localStore !== undefined
     ? deps.localStore
     : (typeof localStorage !== 'undefined' ? localStorage : null);
