@@ -784,8 +784,7 @@ function renderStagesTab(container) {
           accent: '#facc15',
           summary: `今天 3 項特訓全達成，獲得 💰 +${reward.bonusGold} 金幣！`,
         });
-        persistSave(save);
-        renderHome();
+        saveAndRender();
       }
     };
   }
