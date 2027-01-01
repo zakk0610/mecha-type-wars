@@ -90,6 +90,22 @@ test('collectBattleSpriteKeys preloads only stage-relevant sprites instead of al
   const pvzKeys = collectBattleSpriteKeys(PVZ_STAGES[0], save);
   assert.ok(pvzKeys.length < 36, `Expected compact PvZ stage-1 preload set (<36), got ${pvzKeys.length}`);
   assert.ok(pvzKeys.includes('bg:meadow'));
+
+  // Player fortress evolution preloading reads save.fortressLevels.{hp,def,block}
+  assert.ok(!stage1Keys.includes('base:player_evo1'), 'Lv 0 fortress must not preload evo1');
+  assert.ok(!stage1Keys.includes('base:player_evo2'), 'Lv 0 fortress must not preload evo2');
+
+  const evo1Save = { ...save, fortressLevels: { hp: 10, def: 5, block: 0 } };
+  const evo1Keys = collectBattleSpriteKeys(STAGES[0], evo1Save);
+  assert.ok(evo1Keys.includes('base:player'), 'evo1 preload must keep base:player fallback');
+  assert.ok(evo1Keys.includes('base:player_evo1'), 'total fortress Lv 15 must preload base:player_evo1');
+  assert.ok(!evo1Keys.includes('base:player_evo2'), 'total fortress Lv 15 must not preload base:player_evo2');
+
+  const evo2Save = { ...save, fortressLevels: { hp: 15, def: 10, block: 5 } };
+  const evo2Keys = collectBattleSpriteKeys(STAGES[0], evo2Save);
+  assert.ok(evo2Keys.includes('base:player'), 'evo2 preload must keep base:player fallback');
+  assert.ok(evo2Keys.includes('base:player_evo2'), 'total fortress Lv 30 must preload base:player_evo2');
+  assert.ok(!evo2Keys.includes('base:player_evo1'), 'total fortress Lv 30 must skip unused base:player_evo1');
 });
 
 test('VirtualKeyboardUI.updateHighlights does zero DOM writes when unchanged and targeted diffs when key changes', () => {

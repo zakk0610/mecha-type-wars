@@ -115,9 +115,17 @@ export function collectBattleSpriteKeys(stage, save = null, options = {}) {
   if (STAGE_BG_IDS.has(baseTheme)) keys.add(`bg:${baseTheme}`);
 
   // Player & stage-specific enemy bases
-  const baseHpLv = Number(save?.baseHpLevel ?? save?.baseLevel ?? 0);
-  const baseDefLv = Number(save?.baseDefLevel ?? 0);
-  const baseBlockLv = Number(save?.baseBlockLevel ?? 0);
+  const clampFortressLv = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v) || 0)));
+  const fl = save?.fortressLevels && typeof save.fortressLevels === 'object' ? save.fortressLevels : null;
+  const baseHpLv = fl
+    ? clampFortressLv(fl.hp, 20)
+    : clampFortressLv(save?.baseHpLevel ?? save?.baseLevel, 20);
+  const baseDefLv = fl
+    ? clampFortressLv(fl.def, 15)
+    : clampFortressLv(save?.baseDefLevel, 15);
+  const baseBlockLv = fl
+    ? clampFortressLv(fl.block, 10)
+    : clampFortressLv(save?.baseBlockLevel, 10);
   const totalBaseLv = baseHpLv + baseDefLv + baseBlockLv;
   keys.add('base:player');
   if (totalBaseLv >= 30) keys.add('base:player_evo2');
