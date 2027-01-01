@@ -602,6 +602,7 @@ export function getEffectiveKbMode(save) {
 }
 
 export const REPEAT_CLEAR_REWARD_MULT = 0.55;
+export const MAX_POSITIVE_GOLD_MULT = 2.0;
 
 export function getRewardMultiplier(save, kbModeOverride = null) {
   const diff = save?.settings?.difficulty || 'starter';

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   STAGES,
   DEMON_STAGES,
+  ENEMY_TYPES,
+  ACHIEVEMENTS,
   MECHA_UNITS,
   BASE_TURRETS,
   CANNON_CUTIN_DURATION,
@@ -20,6 +22,7 @@ import {
   applyBuildPreset,
   getDominantTalentBranch,
   getStagePreviewGold,
+  MAX_POSITIVE_GOLD_MULT,
 } from '../../src/engine/storage.js';
 import { BattleEngine } from '../../src/engine/battle.js';
 import {
@@ -1078,7 +1081,7 @@ test('v4.4 touch-typing upgrades: blind+word boosts rewards, Fever triggers at 1
   bEng.finishBattle(true);
 
   assert.ok(
-    bCb.events.end.goldReward >= Math.round(gCb.events.end.goldReward * 1.65),
+    bCb.events.end.goldReward >= Math.round(gCb.events.end.goldReward * 1.55),
     `Word+Blind gold (${bCb.events.end.goldReward}) must significantly exceed Starter+Guide (${gCb.events.end.goldReward})`
   );
 
@@ -2082,6 +2085,66 @@ test('classic training modes scale rawBaseGold by progress tier and paragon fort
   p50.paragonPointsSpent.fortune = 50;
   const eng50 = new BattleEngine(STAGES[0], p50, createStubRenderer(), createStubCallbacks().callbacks);
   assert.equal(eng50.paragonFortuneMult, 1.25);
+});
+
+test('P0 balance invariants: monotonic N5-N9 boss & total HP pools, 2.0x positive gold cap, and rebalanced non-conquest achievements', () => {
+  const calcPool = (st) => {
+    const scale = st.enemyStatScale || 1;
+    let waveHp = 0;
+    for (const w of st.waves || []) {
+      const def = ENEMY_TYPES[w.type];
+      waveHp += Math.round(def.hp * scale) * w.count;
+    }
+    let escortHp = 0;
+    for (const et of st.bossEscorts || []) {
+      escortHp += Math.round(ENEMY_TYPES[et].hp * scale);
+    }
+    const bDef = ENEMY_TYPES[st.bossType];
+    const bossHp = Math.round(bDef.hp * (st.bossScaleBoost || 1) * (bDef.isBoss ? 1 : 2.6 * scale));
+    return { bossHp, totalHp: Math.round(st.enemyBaseHp + waveHp + escortHp + bossHp) };
+  };
+
+  for (let i = 5; i < STAGES.length; i++) {
+    const prev = calcPool(STAGES[i - 1]);
+    const cur = calcPool(STAGES[i]);
+    assert.ok(cur.bossHp > prev.bossHp, `Normal ${i + 1} boss HP (${cur.bossHp}) must exceed Normal ${i} (${prev.bossHp})`);
+    assert.ok(cur.totalHp > prev.totalHp, `Normal ${i + 1} total HP (${cur.totalHp}) must exceed Normal ${i} (${prev.totalHp})`);
+  }
+
+  // Additive positive gold cap at MAX_POSITIVE_GOLD_MULT (2.0x) while preserving low-accuracy penalty
+  const maxedSave = createDefaultSave();
+  maxedSave.settings.difficulty = 'word';
+  maxedSave.settings.kbMode = 'blind';
+  maxedSave.settings.kbCollapsed = true;
+  maxedSave.paragonPointsSpent = { might: 0, bastion: 0, tempo: 0, fortune: 50 };
+  for (const id of [
+    'c1_outpost', 'c1_bridge', 'c1_valley', 'c1_citadel',
+    'c2_harbor', 'c2_skydeck', 'c2_foundry', 'c2_bastion', 'c2_admiral',
+    'c3_torii', 'c3_sanctum', 'c3_kitsune', 'c3_caldera', 'c3_shogun',
+    'c4_rift', 'c4_tempest', 'c4_abyss', 'c4_crown',
+  ]) {
+    maxedSave.conquest.captured[id] = { stars: 3, leader: 'shield' };
+  }
+  const runCapTest = (hits, misses) => {
+    const cb = createStubCallbacks();
+    const eng = new BattleEngine(DEMON_STAGES[3], maxedSave, createStubRenderer(), cb.callbacks);
+    eng.running = true;
+    eng.hits = hits;
+    eng.misses = misses;
+    eng.finishBattle(true);
+    return cb.events.end;
+  };
+  const r98 = runCapTest(98, 2);
+  const r50 = runCapTest(50, 50);
+  assert.equal(r98.goldReward, Math.round(DEMON_STAGES[3].rewardGold * MAX_POSITIVE_GOLD_MULT));
+  assert.ok(r50.goldReward <= Math.round(r98.goldReward * 0.45), '50% accuracy must stay heavily penalized under 2.0x cap');
+
+  const achMap = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
+  assert.ok(achMap.get('conquest_all_stars').rewardGold > achMap.get('demon_all_stars').rewardGold);
+  assert.ok(achMap.get('unit_max_evo').rewardGold >= 500);
+  assert.ok(achMap.get('turret_max_lv').rewardGold >= 800);
+  assert.ok(achMap.get('blind_all_normal').desc.includes('普通 9 關'));
+  assert.equal(achMap.get('conquest_all_stars').rewardGold, 2500);
 });
 
 

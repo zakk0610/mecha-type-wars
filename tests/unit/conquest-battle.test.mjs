@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { STAGES, DEMON_STAGES } from '../../src/data/gameData.js';
+import { STAGES, DEMON_STAGES, getEnemyBasePassiveStats } from '../../src/data/gameData.js';
 import { CONQUEST_STRONGHOLDS, CONQUEST_DEFENSE_REWARD_MULT } from '../../src/data/conquestData.js';
 import { createDefaultSave } from '../../src/engine/storage.js';
 import { buildConquestStageConfig } from '../../src/engine/conquest.js';
@@ -166,4 +166,39 @@ test('Anti-AFK redline: 18/18 maxed conquest bonuses + Lv.10 roster still loses 
     assert.equal(result.victory, false, `0-typing AFK on ${stage.name} must always lose even with 18/18 bonuses`);
     assert.equal(result.goldReward, 0, `0-typing AFK on ${stage.name} must award 0 gold`);
   }
+});
+
+test('Conquest enemy fortress applies Demon-parity boss-alive damage reduction, 3% single-hit cap, and barrier pause', () => {
+  const save = createMaxedConquestSave();
+  const stage = buildConquestStageConfig(save, 'c1_outpost');
+  const engine = new BattleEngine(stage, save, null, {
+    onHudUpdate: () => {},
+    onBattleEnd: () => {},
+    onKeyFeedback: () => {},
+    onExpGain: () => {},
+  });
+  engine.running = true;
+  engine.enemyBaseDefenseRng = () => 0.01;
+  engine.enemyBaseSkillConfigs = [getEnemyBasePassiveStats('barrier', 4, stage)];
+
+  const maxCap = Math.round(engine.enemyBaseMaxHp * 0.03);
+  const boss = engine.spawnEnemy('runner', stage.bossScaleBoost, true);
+  assert.ok(boss && boss.isBoss);
+
+  const hpBeforeBossAlive = engine.enemyBaseHp;
+  engine.damageEnemyBase(1000, false);
+  const dmgWhileBossAlive = hpBeforeBossAlive - engine.enemyBaseHp;
+  assert.ok(dmgWhileBossAlive < 300, `Conquest base must reduce incoming damage while boss lives (got ${dmgWhileBossAlive})`);
+  assert.equal(engine.enemyBaseShieldHp, 0, 'Conquest enemy barrier passive must pause while boss lives');
+
+  const hpBeforeCap = engine.enemyBaseHp;
+  engine.damageEnemyBase(999999, false);
+  assert.ok(hpBeforeCap - engine.enemyBaseHp <= maxCap, 'Conquest enemy base single hit must be capped at 3% maxHp');
+
+  boss.hp = 0;
+  engine.enemies = [];
+  engine.enemyBasePassiveGlobalCd = 0;
+  engine.damageEnemyBase(200, false);
+  assert.ok(engine.enemyBaseShieldHp > 0, 'Conquest enemy barrier passive must resume once boss is defeated');
+  assert.ok(engine.enemyBaseShieldHp <= Math.round(engine.enemyBaseMaxHp * 0.08), 'Conquest barrier cap must align with Demon 8%');
 });

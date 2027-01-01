@@ -840,19 +840,23 @@ export function getEnemyBasePassiveStats(skillDefOrId, level = 1, stage = null) 
     : skillDefOrId || null;
   if (!def) return null;
   const lv = Math.max(1, Math.min(BASE_PASSIVE_MAX_LEVEL, Math.floor(Number(level) || 1)));
-  const isDemon = Boolean(stage?.isDemon);
-  const demonNum = Math.max(1, Number(stage?.demonStageNum) || 1);
+  const isHighTier = Boolean(stage?.isDemon || stage?.isConquest);
+  const tierNum = stage?.isDemon
+    ? Math.max(1, Number(stage?.demonStageNum) || 1)
+    : stage?.isConquest
+      ? Math.max(1, Math.min(6, Math.ceil((Number(stage?.conquestOrder) || 1) / 3)))
+      : 1;
   const procChance = Math.min(0.4, Number((def.baseProcChance + (lv - 1) * def.procChanceStep).toFixed(4)));
-  const cooldown = isDemon ? def.demonCooldown : def.normalCooldown;
+  const cooldown = isHighTier ? def.demonCooldown : def.normalCooldown;
   const shieldRatio = def.id === 'barrier'
-    ? Number(((isDemon ? def.demonShieldRatio : def.normalShieldRatio) + (lv - 1) * (isDemon ? def.demonShieldStep : def.normalShieldStep)).toFixed(4))
+    ? Number(((isHighTier ? def.demonShieldRatio : def.normalShieldRatio) + (lv - 1) * (isHighTier ? def.demonShieldStep : def.normalShieldStep)).toFixed(4))
     : 0;
   const maxShieldRatio = def.id === 'barrier'
-    ? (isDemon ? def.demonMaxShieldRatio : def.normalMaxShieldRatio)
+    ? (isHighTier ? def.demonMaxShieldRatio : def.normalMaxShieldRatio)
     : 0;
   const rawDmg = def.id === 'thunder' ? def.baseDmg + (lv - 1) * def.dmgStep : 0;
   const dmg = def.id === 'thunder'
-    ? Math.round(rawDmg * (isDemon ? 1.35 * (1 + (demonNum - 1) * 0.06) : 1))
+    ? Math.round(rawDmg * (isHighTier ? 1.35 * (1 + (tierNum - 1) * 0.06) : 1))
     : 0;
 
   return {
@@ -2421,7 +2425,7 @@ export const STAGES = [
     rewardGold: 660,
     bossTriggerRatio: 0.78,
     bossType: 'gashadokuro',
-    bossScaleBoost: 2.65,
+    bossScaleBoost: 1.62,
     bossEscorts: ['yukionna', 'raijin', 'kitsune'],
     counterPushSquad: ['kamaitachi', 'wanyudo'],
     waves: [
@@ -2458,7 +2462,7 @@ export const STAGES = [
     rewardGold: 780,
     bossTriggerRatio: 0.76,
     bossType: 'shura_oni',
-    bossScaleBoost: 1.16,
+    bossScaleBoost: 1.44,
     bossEscorts: ['stone_golem', 'phantom_mage', 'clockwork_gunner'],
     counterPushSquad: ['slime_knight', 'goblin_rogue'],
     waves: [
@@ -2492,7 +2496,7 @@ export const STAGES = [
     rewardGold: 900,
     bossTriggerRatio: 0.78,
     bossType: 'omega_mecha',
-    bossScaleBoost: 1.14,
+    bossScaleBoost: 1.26,
     bossEscorts: ['stone_golem', 'imp_lancer', 'clockwork_gunner'],
     counterPushSquad: ['goblin_rogue', 'phantom_mage'],
     waves: [
@@ -2527,7 +2531,7 @@ export const STAGES = [
     rewardGold: 1020,
     bossTriggerRatio: 0.8,
     bossType: 'astral_sovereign',
-    bossScaleBoost: 1.15,
+    bossScaleBoost: 1.22,
     bossEscorts: ['grav_crab', 'star_pylon', 'star_sniper', 'nova_bomber'],
     counterPushSquad: ['nova_bomber', 'star_mite', 'void_jelly'],
     waves: [
@@ -3325,7 +3329,7 @@ export const ACHIEVEMENTS = [
     icon: '🌟',
     name: '滿星指揮官',
     desc: '普通全關卡拿滿 3 星',
-    rewardGold: 250,
+    rewardGold: 600,
     titleBadge: '🌟',
   },
   {
@@ -3334,7 +3338,7 @@ export const ACHIEVEMENTS = [
     icon: '🤖',
     name: '終極機甲隊',
     desc: '任一機甲升到 10 級',
-    rewardGold: 200,
+    rewardGold: 500,
   },
   {
     id: 'combine_first',
@@ -3342,7 +3346,7 @@ export const ACHIEVEMENTS = [
     icon: '✨',
     name: '合體出擊',
     desc: '在戰場成功召喚機甲合體 1 次',
-    rewardGold: 220,
+    rewardGold: 350,
   },
   {
     id: 'all_units_unlocked',
@@ -3350,7 +3354,7 @@ export const ACHIEVEMENTS = [
     icon: '🤖',
     name: '全員集結',
     desc: '解鎖全部 7 台機甲',
-    rewardGold: 350,
+    rewardGold: 400,
     titleBadge: '🤖',
   },
   {
@@ -3359,7 +3363,7 @@ export const ACHIEVEMENTS = [
     icon: '🏰',
     name: '火力兵器庫',
     desc: '解鎖全部 4 座基地大砲',
-    rewardGold: 240,
+    rewardGold: 250,
   },
   {
     id: 'turret_max_lv',
@@ -3367,7 +3371,7 @@ export const ACHIEVEMENTS = [
     icon: '☄️',
     name: '主砲升滿級',
     desc: '任一座基地大砲升到 10 級',
-    rewardGold: 320,
+    rewardGold: 900,
   },
   {
     id: 'pilot_lv10',
@@ -3384,7 +3388,7 @@ export const ACHIEVEMENTS = [
     icon: '✨',
     name: '千鍵特訓',
     desc: '累計按對 1,000 顆按鍵',
-    rewardGold: 220,
+    rewardGold: 250,
   },
   {
     id: 'total_hits_5000',
@@ -3392,7 +3396,7 @@ export const ACHIEVEMENTS = [
     icon: '🏆',
     name: '萬鍵傳說',
     desc: '累計按對 5,000 顆按鍵',
-    rewardGold: 650,
+    rewardGold: 800,
     titleBadge: '🏆',
   },
 
@@ -3403,7 +3407,7 @@ export const ACHIEVEMENTS = [
     icon: '⏱️',
     name: '極速黃金手',
     desc: '60 秒極速挑戰達 115 擊',
-    rewardGold: 200,
+    rewardGold: 260,
   },
   {
     id: 'sprint_diamond',
@@ -3411,7 +3415,7 @@ export const ACHIEVEMENTS = [
     icon: '💎',
     name: '星鑽飛指王',
     desc: '60 秒極速挑戰達 165 擊',
-    rewardGold: 420,
+    rewardGold: 550,
     titleBadge: '💎',
   },
   {
@@ -3420,7 +3424,7 @@ export const ACHIEVEMENTS = [
     icon: '🌊',
     name: '防線守護者',
     desc: '無盡機甲防線守住第 5 波',
-    rewardGold: 240,
+    rewardGold: 300,
   },
   {
     id: 'endless_wave_10',
@@ -3428,7 +3432,7 @@ export const ACHIEVEMENTS = [
     icon: '🏰',
     name: '不朽鋼鐵線',
     desc: '無盡機甲防線守住第 10 波',
-    rewardGold: 550,
+    rewardGold: 700,
     titleBadge: '🏰',
   },
 
@@ -3439,7 +3443,7 @@ export const ACHIEVEMENTS = [
     icon: '🔥',
     name: '連擊旋風',
     desc: '單場打字達 30 連擊',
-    rewardGold: 150,
+    rewardGold: 120,
   },
   {
     id: 'combo_60',
@@ -3456,7 +3460,7 @@ export const ACHIEVEMENTS = [
     icon: '🎯',
     name: '神準射手',
     desc: '命中率 95% 以上過關',
-    rewardGold: 180,
+    rewardGold: 150,
   },
   {
     id: 'perfect_clear',
@@ -3464,7 +3468,7 @@ export const ACHIEVEMENTS = [
     icon: '🎯',
     name: '完美零失誤',
     desc: '命中率 100% 過關（至少 20 擊）',
-    rewardGold: 380,
+    rewardGold: 280,
     titleBadge: '🎯',
   },
   {
@@ -3473,7 +3477,7 @@ export const ACHIEVEMENTS = [
     icon: '⭐',
     name: '語詞特攻隊',
     desc: '用語詞難度過任 1 關',
-    rewardGold: 220,
+    rewardGold: 240,
   },
   {
     id: 'bilingual_ace',
@@ -3481,7 +3485,7 @@ export const ACHIEVEMENTS = [
     icon: '🌐',
     name: '雙語王牌',
     desc: '用注音與英文各過任 1 關',
-    rewardGold: 300,
+    rewardGold: 360,
     titleBadge: '🌐',
   },
   {
@@ -3490,7 +3494,7 @@ export const ACHIEVEMENTS = [
     icon: '💥',
     name: '破盾專家',
     desc: '累計破除魔王護盾 6 次',
-    rewardGold: 220,
+    rewardGold: 260,
   },
   {
     id: 'airdrop_hunter',
@@ -3498,7 +3502,7 @@ export const ACHIEVEMENTS = [
     icon: '🎁',
     name: '空投神射手',
     desc: '累計攔截戰場空投 10 次',
-    rewardGold: 240,
+    rewardGold: 280,
   },
   {
     id: 'cannon_striker',
@@ -3506,7 +3510,7 @@ export const ACHIEVEMENTS = [
     icon: '☄️',
     name: '主砲轟炸手',
     desc: '累計發射基地大砲 15 次',
-    rewardGold: 240,
+    rewardGold: 260,
     titleBadge: '☄️',
   },
 
@@ -3517,7 +3521,7 @@ export const ACHIEVEMENTS = [
     icon: '🕶️',
     name: '盲打初體驗',
     desc: '用半盲或盲打模式過任 1 關',
-    rewardGold: 180,
+    rewardGold: 200,
   },
   {
     id: 'blind_all_normal',
@@ -3525,7 +3529,7 @@ export const ACHIEVEMENTS = [
     icon: '🕶️',
     name: '暗影全制霸',
     desc: '半盲或盲打通過全部普通 9 關',
-    rewardGold: 520,
+    rewardGold: 750,
     titleBadge: '🕶️',
   },
   {
@@ -3534,7 +3538,7 @@ export const ACHIEVEMENTS = [
     icon: '🖐️',
     name: '基準排大師',
     desc: '點亮全部基準排金鍵',
-    rewardGold: 320,
+    rewardGold: 400,
     titleBadge: '🖐️',
   },
   {
@@ -3543,7 +3547,7 @@ export const ACHIEVEMENTS = [
     icon: '⌨️',
     name: '鍵盤馴獸師',
     desc: '在鍵盤圖鑑點亮 15 顆金鍵',
-    rewardGold: 450,
+    rewardGold: 600,
     titleBadge: '⌨️',
   },
   {
@@ -3552,7 +3556,7 @@ export const ACHIEVEMENTS = [
     icon: '🌠',
     name: '盲打戰神',
     desc: '點亮整張注音或英文全部金鍵',
-    rewardGold: 1200,
+    rewardGold: 1500,
     titleBadge: '🌠',
   },
 
@@ -3563,7 +3567,7 @@ export const ACHIEVEMENTS = [
     icon: '⚡',
     name: '終極覺醒',
     desc: '解鎖任一第 4 層終極核心',
-    rewardGold: 200,
+    rewardGold: 260,
   },
   {
     id: 'keystone_master',
@@ -3571,7 +3575,7 @@ export const ACHIEVEMENTS = [
     icon: '🛠️',
     name: '全核心制霸',
     desc: '用 3 種終極核心各過關 1 次',
-    rewardGold: 350,
+    rewardGold: 480,
     titleBadge: '🛠️',
   },
 
@@ -3590,7 +3594,7 @@ export const ACHIEVEMENTS = [
     icon: '🎖️',
     name: '七日鐵人',
     desc: '連續練習 7 天',
-    rewardGold: 450,
+    rewardGold: 500,
     titleBadge: '🎖️',
   },
 
@@ -3601,7 +3605,7 @@ export const ACHIEVEMENTS = [
     icon: '👑',
     name: '踏入魔境',
     desc: '通過魔王第 1 關',
-    rewardGold: 300,
+    rewardGold: 500,
   },
   {
     id: 'yokai_gattai_slayer',
@@ -3609,7 +3613,7 @@ export const ACHIEVEMENTS = [
     icon: '⚔️',
     name: '百鬼退散',
     desc: '擊倒百鬼合體大將 1 次',
-    rewardGold: 420,
+    rewardGold: 450,
     titleBadge: '⚔️',
   },
   {
@@ -3618,7 +3622,7 @@ export const ACHIEVEMENTS = [
     icon: '⚡',
     name: '巨神對決',
     desc: '用合體機擊倒魔王或百鬼合體大將',
-    rewardGold: 380,
+    rewardGold: 480,
   },
   {
     id: 'demon_dragon',
@@ -3626,7 +3630,7 @@ export const ACHIEVEMENTS = [
     icon: '🐉',
     name: '屠龍戰神',
     desc: '通過魔王第 5 關終焉黑曜城',
-    rewardGold: 600,
+    rewardGold: 900,
     titleBadge: '🐉',
   },
   {
@@ -3635,7 +3639,7 @@ export const ACHIEVEMENTS = [
     icon: '🛡️',
     name: '鐵壁奇蹟',
     desc: '基地滿血通過任一魔王關',
-    rewardGold: 450,
+    rewardGold: 650,
     titleBadge: '🛡️',
   },
   {
@@ -3644,7 +3648,7 @@ export const ACHIEVEMENTS = [
     icon: '💎',
     name: '傳奇全制霸',
     desc: '魔王 6 關全拿 3 星',
-    rewardGold: 1000,
+    rewardGold: 1600,
     titleBadge: '👑',
   },
 

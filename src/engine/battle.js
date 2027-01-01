@@ -43,6 +43,7 @@ import {
   getEffectiveKbMode,
   getProgressRewardScale,
   getRewardMultiplier,
+  MAX_POSITIVE_GOLD_MULT,
   getLocalDateString,
   isDailyBountyActive,
   getDailyBountyBaseGold,
@@ -9473,7 +9474,7 @@ export class BattleEngine {
     if (!this.enemyBaseSkillConfigs || this.enemyBaseSkillConfigs.length === 0) return null;
     if (this.enemyBaseHp <= 0 || (this.enemyBasePassiveGlobalCd || 0) > 0) return null;
     const gy = this.renderer?.groundY || 320;
-    const bossBarrierActive = this.isDemon && this.enemies.some((e) => e.isBoss && e.hp > 0);
+    const bossBarrierActive = (this.isDemon || this.isConquest) && this.enemies.some((e) => e.isBoss && e.hp > 0);
 
     for (let i = 0; i < this.enemyBaseSkillConfigs.length; i++) {
       const cfg = this.enemyBaseSkillConfigs[i];
@@ -9501,7 +9502,7 @@ export class BattleEngine {
       }
 
       if (cfg.id === 'barrier') {
-        const shieldCap = Math.round(this.enemyBaseMaxHp * (cfg.maxShieldRatio || (this.isDemon ? 0.08 : 0.12)));
+        const shieldCap = Math.round(this.enemyBaseMaxHp * (cfg.maxShieldRatio || ((this.isDemon || this.isConquest) ? 0.08 : 0.12)));
         const shieldGain = Math.round(this.enemyBaseMaxHp * (cfg.shieldRatio || 0.05));
         this.enemyBaseMaxShieldHp = Math.max(this.enemyBaseMaxShieldHp || 0, shieldCap);
         this.enemyBaseShieldHp = Math.min(shieldCap, (this.enemyBaseShieldHp || 0) + shieldGain);
@@ -9548,7 +9549,7 @@ export class BattleEngine {
   damageEnemyBase(dmg, showNumber = false) {
     if (this.enemyBaseHp <= 0) return;
     let effDmg = dmg;
-    if (this.isDemon) {
+    if (this.isDemon || this.isConquest) {
       const bossAlive = this.enemies.some((e) => e.isBoss && e.hp > 0);
       if (bossAlive) {
         effDmg = Math.max(10, Math.round(effDmg * 0.3));
@@ -9834,6 +9835,14 @@ export class BattleEngine {
     );
     let effectiveRepeatMult = repeatMult;
     const fortuneMult = this.paragonFortuneMult || 1.0;
+    const posAccBonus = Math.max(0, accMult - 1);
+    const negAccScale = accMult < 1 ? accMult : 1;
+    const fortuneBonus = Math.max(0, fortuneMult - 1);
+    const calcEffectiveGoldMult = (starBonus = 0) =>
+      Math.min(
+        MAX_POSITIVE_GOLD_MULT,
+        Number((multInfo.totalMult + posAccBonus + starBonus + fortuneBonus).toFixed(4))
+      ) * negAccScale;
 
     let rawBaseGold;
     let baseBonusExp;
@@ -9852,7 +9861,7 @@ export class BattleEngine {
         rawBaseGold = Math.round((25 * participation + Math.min(this.hits, 160) * 0.85) * trainingTierMult);
         baseBonusExp = Math.round(15 * participation + Math.min(this.hits, 200) * 0.35);
         feverGold = Math.round(Math.min(40, this.feverHits) * accMult);
-        goldReward = Math.round(rawBaseGold * multInfo.totalMult * accMult * fortuneMult) + feverGold;
+        goldReward = Math.round(rawBaseGold * calcEffectiveGoldMult(0)) + feverGold;
       }
     } else if (this.trainingKind === 'endless') {
       if (this.hits <= 0) {
@@ -9874,7 +9883,7 @@ export class BattleEngine {
         );
         baseBonusExp = Math.round((15 + Math.min(w, 20) * 14) * participation);
         feverGold = Math.round(Math.min(60, this.feverHits) * accMult);
-        goldReward = Math.round(rawBaseGold * multInfo.totalMult * accMult * fortuneMult) + feverGold;
+        goldReward = Math.round(rawBaseGold * calcEffectiveGoldMult(0)) + feverGold;
       }
     } else if (this.isConquest) {
       rawBaseGold = this.stage.rewardGold;
@@ -9884,13 +9893,13 @@ export class BattleEngine {
         ? Math.round((maxNormalBaseBonusExp + 58 + (conquestOrder - 1) * 3) * CONQUEST_EXP_MULT)
         : 5;
       if (victory) {
-        const starMult = stars === 3 ? 1.05 : 1.0;
+        const starBonus = stars === 3 ? 0.05 : 0;
         feverGold = Math.round(Math.min(60, this.feverHits) * accMult);
         if (isRepeat && !isConquestDefense && stars > prevStars) {
           extraStarGold = Math.round(rawBaseGold * 0.25 * (stars - prevStars));
         }
         goldReward =
-          Math.round(rawBaseGold * repeatMult * multInfo.totalMult * accMult * starMult * fortuneMult) +
+          Math.round(rawBaseGold * repeatMult * calcEffectiveGoldMult(starBonus)) +
           feverGold +
           extraStarGold;
       } else {
@@ -9915,12 +9924,12 @@ export class BattleEngine {
           rawBaseGold = getDailyBountyBaseGold(this.save, this.stage);
           effectiveRepeatMult = 1.0;
         }
-        const starMult = stars === 3 ? 1.05 : 1.0;
+        const starBonus = stars === 3 ? 0.05 : 0;
         feverGold = Math.round(Math.min(60, this.feverHits) * accMult);
         if (isRepeat && stars > prevStars) {
           extraStarGold = Math.round(this.stage.rewardGold * 0.25 * (stars - prevStars));
         }
-        goldReward = Math.round(rawBaseGold * effectiveRepeatMult * multInfo.totalMult * accMult * starMult * fortuneMult) + feverGold + extraStarGold;
+        goldReward = Math.round(rawBaseGold * effectiveRepeatMult * calcEffectiveGoldMult(starBonus)) + feverGold + extraStarGold;
       } else {
         // Defeat consolation scales with typing participation AND actual battle progress (0 hits = 0 gold)
         const participation = Math.min(1, this.hits / 25);

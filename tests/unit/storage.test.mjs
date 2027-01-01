@@ -252,10 +252,10 @@ test('Demon-King unlock, achievements evaluation, idempotent gold claim, and tit
   // Claiming awards gold once and auto-equips first title badge
   const goldBefore = s.gold;
   assert.equal(claimAchievementReward(s, 'demon_flawless'), true);
-  assert.equal(s.gold, goldBefore + 450);
+  assert.equal(s.gold, goldBefore + 650);
   assert.equal(s.equippedBadge, '🛡️');
   assert.equal(claimAchievementReward(s, 'demon_flawless'), false, 'Double claim must be blocked');
-  assert.equal(s.gold, goldBefore + 450);
+  assert.equal(s.gold, goldBefore + 650);
 
   // Equipping locked badge fails; equipping unlocked badge & clearing badge succeeds
   assert.equal(equipTitleBadge(s, '👑'), false);
