@@ -198,6 +198,13 @@ export function collectBattleSpriteKeys(stage, save = null, options = {}) {
       }
     }
     if (stage?.bossType) addEnemy(stage.bossType);
+    if (stage?.bossDuelConfig) {
+      const cfg = stage.bossDuelConfig;
+      for (const id of cfg.escortPool || []) addEnemy(id);
+      for (const id of cfg.phase2Escorts || []) addEnemy(id);
+      for (const id of cfg.phase3Escorts || []) addEnemy(id);
+      if (cfg.phase2SummonSubBoss?.type) addEnemy(cfg.phase2SummonSubBoss.type);
+    }
     if (Array.isArray(stage?.bossEscorts)) {
       for (const esc of stage.bossEscorts) addEnemy(esc?.type || esc);
     }

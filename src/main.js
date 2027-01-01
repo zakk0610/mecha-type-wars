@@ -158,7 +158,17 @@ import {
   updateCloudStatusPill,
 } from './ui/sharedSaveTab.js';
 import { showCloudConflictModal, closeCloudConflictModal } from './ui/cloudConflictModal.js';
+import { openModal, closeModalById } from './ui/sharedModal.js';
 import { createCloudSyncController } from './engine/cloudSave.js';
+import {
+  DEV_PRESETS,
+  isDevModeActive,
+  getNonDevUrl,
+  buildDevPresetSave,
+  applyDevUnlockAllModes,
+  addDevGold,
+  addDevPilotLevels,
+} from './engine/devMode.js';
 import { createClassicBattleHud, createIconSwitcher } from './ui/battleHud.js';
 import { initHoverTooltips, hideHoverTooltip } from './ui/hoverTooltip.js';
 import { uiIcon, uiStars, splitLeadingIcon } from './ui/icons.js';
@@ -176,6 +186,7 @@ import {
 import { renderConquestView } from './ui/conquestMap.js';
 
 const appEl = document.getElementById('app');
+const DEV_MODE = isDevModeActive();
 
 let save = loadSave();
 ensureDailyState(save);
@@ -317,28 +328,123 @@ function openCloudConflict(conflictRes) {
   });
 }
 
-cloudSync = createCloudSyncController({
-  mode: 'classic',
-  getSave: () => save,
-  onAutoPull: (res) => {
-    try {
-      const nextSave = importSaveObject(res.remoteSave);
-      applyImportedSave(nextSave);
-      saveNotice = '☁️ 已自動同步雲端最新進度';
-      if (!activeBattle) renderHome();
-    } catch {
-      // Ignore malformed cloud snapshot on boot
+cloudSync = DEV_MODE
+  ? {
+      checkOnBoot: async () => {},
+      markDirtyAndSchedule: () => {},
+      cancelPending: () => {},
+      syncNow: async () => ({ ok: false }),
+      setStatus: () => {},
+      getStatus: () => 'disabled',
     }
-  },
-  onConflict: openCloudConflict,
-  onStatusChange: (status) => {
-    if (!activeBattle && activeTab === 'save') {
-      updateCloudStatusPill(status);
-    }
-  },
-});
+  : createCloudSyncController({
+      mode: 'classic',
+      getSave: () => save,
+      onAutoPull: (res) => {
+        try {
+          const nextSave = importSaveObject(res.remoteSave);
+          applyImportedSave(nextSave);
+          saveNotice = '☁️ 已自動同步雲端最新進度';
+          if (!activeBattle) renderHome();
+        } catch {
+          // Ignore malformed cloud snapshot on boot
+        }
+      },
+      onConflict: openCloudConflict,
+      onStatusChange: (status) => {
+        if (!activeBattle && activeTab === 'save') {
+          updateCloudStatusPill(status);
+        }
+      },
+    });
 
 void cloudSync.checkOnBoot();
+
+function openDevToolsModal() {
+  if (!DEV_MODE) return;
+  const handle = openModal({
+    id: 'dev-tools-modal',
+    html: `
+      <div class="modal-card dev-modal-card">
+        <div class="info-modal-head">
+          <h2>🛠️ 開發者測試工具</h2>
+          <button type="button" class="icon-btn icon-btn-sq" id="btn-dev-close" aria-label="關閉">✕</button>
+        </div>
+        <div class="dev-notice">獨立測試存檔運作中，不會影響正式進度與雲端存檔。</div>
+        <div class="dev-section-title">套用戰力預設檔</div>
+        <div class="dev-modal-grid">
+          ${DEV_PRESETS.map((p) => `
+            <button type="button" class="btn-secondary dev-preset-btn" data-dev-preset="${p.id}">
+              <strong>${p.name}</strong>
+              <span>${p.desc}</span>
+            </button>
+          `).join('')}
+        </div>
+        <div class="dev-section-title">快速進入決戰關卡</div>
+        <div class="dev-btn-row">
+          <button type="button" class="btn-demon" id="btn-dev-go-d5">👑 直打魔王 5（終焉黑曜城）</button>
+          <button type="button" class="btn-demon" id="btn-dev-go-d6">👑 直打魔王 6（紅月妖城）</button>
+        </div>
+        <div class="dev-section-title">進度與資源捷徑</div>
+        <div class="dev-btn-row">
+          <button type="button" class="btn-primary" id="btn-dev-unlock-all">解鎖全模式</button>
+          <button type="button" class="btn-gold" id="btn-dev-add-gold">+10,000 金幣</button>
+          <button type="button" class="btn-primary" id="btn-dev-add-lv">指揮官 +5 級</button>
+          <button type="button" class="btn-ghost" id="btn-dev-reset">重設測試存檔</button>
+          <button type="button" class="btn-ghost" id="btn-dev-exit">離開測試模式</button>
+        </div>
+      </div>
+    `,
+  });
+  if (!handle) return;
+  const { modal, close } = handle;
+  modal.querySelector('#btn-dev-close').onclick = close;
+  modal.querySelectorAll('[data-dev-preset]').forEach((btn) => {
+    btn.onclick = () => {
+      const next = buildDevPresetSave(btn.dataset.devPreset, save);
+      applyImportedSave(next);
+      persistSave(save);
+      stageMode = 'demon';
+      saveNotice = '';
+      close();
+      renderHome();
+    };
+  });
+  modal.querySelector('#btn-dev-go-d5').onclick = () => {
+    close();
+    startBattle(DEMON_STAGES[4]);
+  };
+  modal.querySelector('#btn-dev-go-d6').onclick = () => {
+    close();
+    startBattle(DEMON_STAGES[5]);
+  };
+  modal.querySelector('#btn-dev-unlock-all').onclick = () => {
+    applyDevUnlockAllModes(save);
+    stageMode = 'demon';
+    saveAndRender();
+    close();
+  };
+  modal.querySelector('#btn-dev-add-gold').onclick = () => {
+    addDevGold(save, 10000);
+    saveAndRender();
+  };
+  modal.querySelector('#btn-dev-add-lv').onclick = () => {
+    addDevPilotLevels(save, 5);
+    saveAndRender();
+  };
+  modal.querySelector('#btn-dev-reset').onclick = () => {
+    save = resetSave();
+    applyImportedSave(save);
+    saveNotice = '已重設獨立測試存檔';
+    close();
+    renderHome();
+  };
+  modal.querySelector('#btn-dev-exit').onclick = () => {
+    if (typeof window !== 'undefined') {
+      window.location.href = getNonDevUrl(window.location.href);
+    }
+  };
+}
 
 function saveAndRender() {
   persistSave(save);
@@ -353,6 +459,7 @@ function renderHome() {
   closeInfoModal();
   closeMechaPreviewModal();
   closeCloudConflictModal();
+  closeModalById('dev-tools-modal');
   hideHoverTooltip();
   document.body.classList.remove('in-battle');
   document.body.dataset.lobbyTab = activeTab;
@@ -373,6 +480,7 @@ function renderHome() {
         <h1>鍵盤機甲戰</h1>
       </div>
       <div class="pilot-pill-row">
+        ${DEV_MODE ? '<button type="button" class="pill pill-dev" id="btn-dev-tools" title="開啟開發者測試工具">🛠️ 測試</button>' : ''}
         <a class="mode-switch-link ui-inline" href="./pvz.html" title="多路防線守城">${uiIcon('switch', { size: 15 })}<span>守城模式</span></a>
         <span class="pill pill-lv">${uiIcon(badgePrefix, { size: 16 })}<span>${save.level} 級</span></span>
         <span class="pill pill-gold">${uiIcon('gold', { size: 16 })}<span>${save.gold}</span></span>
@@ -409,6 +517,10 @@ function renderHome() {
   document.getElementById('btn-star-help').onclick = () => {
     openStarHelpModal({ mode: 'classic', focus: 'stage' });
   };
+  const devToolsBtn = document.getElementById('btn-dev-tools');
+  if (devToolsBtn) {
+    devToolsBtn.onclick = openDevToolsModal;
+  }
   document.getElementById('btn-bgm').onclick = () => {
     save.settings.bgm = !save.settings.bgm;
     sound.unlockAudio();
@@ -452,28 +564,34 @@ function renderHome() {
   else if (activeTab === 'pilot') renderPilotTab(content);
   else if (activeTab === 'hangar') renderHangarTab(content);
   else if (activeTab === 'achievements') renderAchievementsTab(content);
-  else renderSharedSaveTab(content, {
-    save,
-    saveNotice,
-    exportSaveCode,
-    importSaveCode,
-    resetSave,
-    sound,
-    onSaveChange: (nextSave) => { save = nextSave; },
-    onNoticeChange: (notice) => { saveNotice = notice; },
-    onAfterReset: () => {
-      clearAchievementToasts();
-      cloudSync.cancelPending();
-    },
-    cloud: {
-      mode: 'classic',
-      cloudSync,
-      importSaveObject,
-      onCloudConflict: openCloudConflict,
-      applySave: applyImportedSave,
-    },
-    renderHome,
-  });
+  else {
+    if (DEV_MODE) {
+      content.innerHTML = '<div class="dev-notice dev-save-notice">🛠️ 目前處於開發者測試模式（<code>?dev=1</code>），使用獨立本機存檔，雲端存檔同步已暫停。</div><div id="shared-save-host"></div>';
+    }
+    const saveHost = DEV_MODE ? document.getElementById('shared-save-host') : content;
+    renderSharedSaveTab(saveHost, {
+      save,
+      saveNotice,
+      exportSaveCode,
+      importSaveCode,
+      resetSave,
+      sound,
+      onSaveChange: (nextSave) => { save = nextSave; },
+      onNoticeChange: (notice) => { saveNotice = notice; },
+      onAfterReset: () => {
+        clearAchievementToasts();
+        cloudSync.cancelPending();
+      },
+      cloud: DEV_MODE ? null : {
+        mode: 'classic',
+        cloudSync,
+        importSaveObject,
+        onCloudConflict: openCloudConflict,
+        applySave: applyImportedSave,
+      },
+      renderHome,
+    });
+  }
 }
 
 function getStageUnlocks() {
@@ -647,8 +765,9 @@ function renderStagesTab(container) {
                       <button type="button" class="help-btn help-btn-sm" data-stage-info="${st.id}" aria-label="${st.name}說明">?</button>
                     </span>
                   </div>
-                  ${gimmickDef || bountyHere ? `
+                  ${(st.bossDuel || gimmickDef || bountyHere) ? `
                     <div class="stage-tag-row">
+                      ${st.bossDuel ? `<span class="stage-gimmick-pill" style="--gimmick-color:#e879f9;">👑 魔王決戰</span>` : ''}
                       ${gimmickDef ? `<span class="stage-gimmick-pill" style="--gimmick-color:${gimmickDef.color};">${gimmickDef.icon} ${gimmickDef.badge}</span>` : ''}
                       ${bountyHere
                         ? (bountyActive
@@ -851,6 +970,10 @@ function renderStagesTab(container) {
           ...(st.bossType ? [st.bossType] : []),
           ...(st.bossEscorts || []),
           ...(st.counterPushSquad || []),
+          ...(st.bossDuelConfig?.escortPool || []),
+          ...(st.bossDuelConfig?.phase2Escorts || []),
+          ...(st.bossDuelConfig?.phase3Escorts || []),
+          ...(st.bossDuelConfig?.phase2SummonSubBoss?.type ? [st.bossDuelConfig.phase2SummonSubBoss.type] : []),
         ])
       );
       const stageSpecialEnemies = stageEnemyIds
@@ -858,7 +981,8 @@ function renderStagesTab(container) {
         .filter((e) => e && (e.isYokai || e.isWordArena) && e.skillName && e.skillDesc);
       const gimmickDef = !isTrainingTab ? getStageGimmickDef(st) : null;
       const bossSkill = !isTrainingTab && st.bossType ? BOSS_SKILLS[st.bossType] : null;
-      const enemyCannon = (!isTrainingTab || st.trainingKind === 'endless')
+      const isBossDuel = Boolean(st.bossDuel);
+      const enemyCannon = (!isTrainingTab && !isBossDuel) || st.trainingKind === 'endless'
         ? getEnemyCannonDef(st, false, isDemonTab)
         : null;
       const enemyBaseBriefMap = {
@@ -866,12 +990,12 @@ function renderStagesTab(container) {
         barrier: '展開魔盾',
         thunder: '魔雷電擊',
       };
-      const enemyBasePassiveBriefs = !isTrainingTab && st.enemyBaseSkills
+      const enemyBasePassiveBriefs = !isTrainingTab && !isBossDuel && st.enemyBaseSkills
         ? ENEMY_BASE_PASSIVE_SKILLS
           .filter((s) => (Number(st.enemyBaseSkills[s.id]) || 0) > 0)
           .map((s) => `${s.name}（${enemyBaseBriefMap[s.id] || ''}）`)
         : [];
-      const hasEnemyBaseArmor = !isTrainingTab && Number(st.enemyBaseDef) > 0;
+      const hasEnemyBaseArmor = !isTrainingTab && !isBossDuel && Number(st.enemyBaseDef) > 0;
       const stageLocked = !isStageUnlocked(save, st);
       const bountyHere = !isDemonTab && !isTrainingTab && isDailyBountyStage(save, st, todayStr);
       const bountyActive = bountyHere && isDailyBountyActive(save, st, todayStr);
@@ -890,6 +1014,27 @@ function renderStagesTab(container) {
               : '今天的賞金已經領過囉，明天會換新關卡。',
             state: bountyActive ? 'active' : 'accent',
           }]
+          : []),
+        ...(isBossDuel
+          ? [
+            {
+              label: '👑 決戰規則',
+              text: '開場直接迎戰巨型魔王，擊倒魔王立即獲勝！',
+              state: 'accent',
+            },
+            {
+              label: '🎯 弱點破防',
+              text: '打碎弱點核或打斷蓄力，可破除魔王護盾並開啟暴傷窗口',
+              state: 'accent',
+            },
+            ...(st.bossDuelConfig?.phaseSummary
+              ? [{
+                label: '🔥 階段變化',
+                text: st.bossDuelConfig.phaseSummary,
+                state: 'active',
+              }]
+              : []),
+          ]
           : []),
         ...(gimmickDef
           ? [{
@@ -2740,6 +2885,7 @@ function startBattle(stage) {
   closeMechaPreviewModal();
   closeCloudConflictModal();
   closeStarHelpModal();
+  closeModalById('dev-tools-modal');
   hideHoverTooltip();
   teardownBattle();
   clearAchievementToasts();
@@ -2785,6 +2931,19 @@ function startBattle(stage) {
           <button class="cannon-btn ui-inline" id="btn-cannon"><span id="btn-cannon-icon" class="ui-inline">${uiIcon('bolt', { size: 16 })}</span><span id="btn-cannon-val">0%</span></button>
         </div>
       </div>
+
+      ${DEV_MODE ? `
+        <div class="dev-battle-bar" id="dev-battle-bar">
+          <span class="dev-battle-label">🛠️ 測試</span>
+          <button type="button" class="btn-xs btn-gold" id="btn-dev-energy">⚡ +300 能量</button>
+          <button type="button" class="btn-xs btn-secondary" id="btn-dev-cannon">💥 滿大砲</button>
+          <button type="button" class="btn-xs btn-primary" id="btn-dev-heal">❤️ 主堡補滿</button>
+          ${stage.bossDuel ? `
+            <button type="button" class="btn-xs btn-gold" id="btn-dev-weakpoint">🎯 出弱點核</button>
+            <button type="button" class="btn-xs btn-demon" id="btn-dev-phase">⏭️ 跳下階段</button>
+          ` : ''}
+        </div>
+      ` : ''}
 
       <div class="canvas-wrap">
         <canvas id="battle-canvas"></canvas>
@@ -2996,6 +3155,58 @@ function startBattle(stage) {
     persistSave(save);
     goLobby(activeTab);
   };
+
+  if (DEV_MODE) {
+    const devEnergyBtn = document.getElementById('btn-dev-energy');
+    if (devEnergyBtn) {
+      devEnergyBtn.onclick = () => {
+        if (activeBattle) {
+          activeBattle.addEnergy(300);
+          activeBattle.emitHud();
+        }
+        devEnergyBtn.blur();
+      };
+    }
+    const devCannonBtn = document.getElementById('btn-dev-cannon');
+    if (devCannonBtn) {
+      devCannonBtn.onclick = () => {
+        if (activeBattle && activeBattle.turretDef) {
+          activeBattle.cannonCharge = activeBattle.turretDef.chargeTime;
+          activeBattle.emitHud();
+        }
+        devCannonBtn.blur();
+      };
+    }
+    const devHealBtn = document.getElementById('btn-dev-heal');
+    if (devHealBtn) {
+      devHealBtn.onclick = () => {
+        if (activeBattle) {
+          activeBattle.playerBaseHp = activeBattle.playerBaseMaxHp;
+          activeBattle.emitHud();
+        }
+        devHealBtn.blur();
+      };
+    }
+    const devWeakpointBtn = document.getElementById('btn-dev-weakpoint');
+    if (devWeakpointBtn) {
+      devWeakpointBtn.onclick = () => {
+        if (activeBattle && activeBattle.isBossDuel) {
+          activeBattle.spawnStageGimmickTarget('weakpoint_core');
+          activeBattle.syncTargetPrompts();
+        }
+        devWeakpointBtn.blur();
+      };
+    }
+    const devPhaseBtn = document.getElementById('btn-dev-phase');
+    if (devPhaseBtn) {
+      devPhaseBtn.onclick = () => {
+        if (activeBattle && activeBattle.isBossDuel) {
+          activeBattle.devAdvanceBossPhase();
+        }
+        devPhaseBtn.blur();
+      };
+    }
+  }
 
   battleKeyListener = (e) => {
     if (!activeBattle) return;

@@ -5522,5 +5522,97 @@ body:not(.in-battle) textarea {
   border-color: #64748b;
 }
 
+/* Developer Test Mode (?dev=1) */
+.pill-dev {
+  background: linear-gradient(135deg, #b45309, #d97706);
+  border: 1.5px solid #fde047;
+  color: #fefce8;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pill-dev:hover {
+  filter: brightness(1.08);
+}
+
+.dev-modal-card {
+  max-width: 560px;
+}
+
+.dev-notice {
+  background: rgba(180, 83, 9, 0.24);
+  border: 1.5px solid rgba(250, 204, 21, 0.65);
+  color: #fef08a;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 12px;
+}
+
+.dev-save-notice {
+  margin-bottom: 14px;
+}
+
+.dev-section-title {
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 700;
+  margin: 12px 0 8px;
+}
+
+.dev-modal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dev-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 4px;
+  padding: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.dev-preset-btn strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fef08a;
+}
+
+.dev-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dev-battle-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 10px;
+  background: rgba(15, 23, 42, 0.9);
+  border-bottom: 1.5px solid rgba(250, 204, 21, 0.45);
+}
+
+.dev-battle-label {
+  color: #fde047;
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-right: 4px;
+}
+
+@media (max-width: 640px) {
+  .dev-modal-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 

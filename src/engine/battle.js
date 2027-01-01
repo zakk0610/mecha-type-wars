@@ -502,6 +502,25 @@ export class BattleEngine {
     this.bossSpawned = false;
     this.pinchActive = false;
 
+    // Boss Duel (Direction A prototype: Demon 5 & 6)
+    this.isBossDuel = Boolean(stage.bossDuel);
+    this.bossDuelConfig = stage.bossDuelConfig || null;
+    this.duelBossUid = null;
+    this.duelPhase = 1;
+    this.duelBreakVulnTimer = 0;
+    this.duelNextWeakpointAt = this.isBossDuel ? 7.5 : 99999;
+    this.duelEscortTimer = this.isBossDuel ? 4.5 : 99999;
+    this.duelMeteors = [];
+    this.duelBanner = this.isBossDuel
+      ? {
+          title: `👑 魔王決戰・${stage.bossDuelConfig?.bossTitle || stage.name}`,
+          subtitle: '打碎弱點核破防，直接討伐魔王！',
+          color: '#e879f9',
+          timer: 2.4,
+          duration: 2.4,
+        }
+      : null;
+
     // Anti-swarm Enemy Fortress Ultimate & Super-Ultimate (escalates on later stages)
     this.swarmThreshold = stage.swarmThreshold ?? 5;
     this.enemyUltCooldown = stage.enemyUltCooldown ?? 16;
@@ -551,7 +570,65 @@ export class BattleEngine {
     this.playerBasePrompt = null;
     this.playerBaseRepairUsed = 0;
     this.deadPromptGrace = [];
+    if (this.isBossDuel) {
+      this.spawnDuelPrimaryBoss();
+    }
     this.syncTargetPrompts();
+  }
+
+  getDuelPrimaryBoss() {
+    if (!this.isBossDuel) return null;
+    return (
+      this.enemies.find(
+        (e) => (e.hp > 0 || e.reviving) && (e.uid === this.duelBossUid || e.isDuelPrimaryBoss)
+      ) || null
+    );
+  }
+
+  spawnDuelPrimaryBoss() {
+    const cfg = this.bossDuelConfig || {};
+    this.bossSpawned = true;
+    const boss = this.spawnEnemy(this.stage.bossType || 'boss', this.stage.bossScaleBoost || 1.0, true);
+    if (!boss) return null;
+    boss.x = cfg.spawnX || 830;
+    boss.isDuelPrimaryBoss = true;
+    boss.duelTitle = cfg.bossTitle || this.stage.name;
+    if (cfg.bossScale) boss.scale = cfg.bossScale;
+    boss.kbCount = 4;
+    boss.kbRemaining = 3;
+    boss.nextKbHp = boss.maxHp * 0.75;
+    if (cfg.disableBossRevive) {
+      boss.reviveOnce = false;
+    }
+    const initShield = Math.round(boss.maxHp * (cfg.initialShieldRatio ?? 0.2));
+    boss.demonShieldHp = initShield;
+    boss.demonShieldMaxHp = initShield;
+    this.duelBossUid = boss.uid;
+    return boss;
+  }
+
+  devAdvanceBossPhase() {
+    if (!this.isBossDuel || !this.running) return false;
+    const boss = this.getDuelPrimaryBoss();
+    if (!boss || boss.hp <= 0) return false;
+    const cfg = this.bossDuelConfig || {};
+    boss.demonShieldHp = 0;
+
+    let targetRatio;
+    if (this.duelPhase < 2) {
+      targetRatio = Math.max(0.05, (cfg.phase2Ratio ?? 0.66) - 0.02);
+    } else if (this.duelPhase < 3) {
+      targetRatio = Math.max(0.05, (cfg.phase3Ratio ?? 0.33) - 0.02);
+    } else {
+      targetRatio = 0.04;
+    }
+    const targetHp = Math.max(1, Math.round(boss.maxHp * targetRatio));
+    boss.hp = Math.min(boss.hp, targetHp);
+    boss.hitFlash = 0.14;
+    this.checkBossDuelPhaseTransition(boss);
+    this.syncTargetPrompts();
+    this.emitHud();
+    return true;
   }
 
   getMaxEnergy() {
@@ -793,11 +870,13 @@ export class BattleEngine {
       }
     }
 
-    // Sticky enemy base siege prompt: spawn when cleared or allies push close with <4 tagged enemies;
+    // Sticky enemy base siege prompt: disabled in Boss Duel; otherwise shown when cleared or allies push close with <4 tagged enemies;
     // keep sticky until completed or 4+ tagged enemies fill the slots (unless locked onto base).
     const taggedEnemyCount = alive.filter((e) => Boolean(e.prompt)).length;
     const hasAllyNearEnemyBase = this.allies.some((a) => a.hp > 0 && a.x >= 680);
-    if (taggedEnemyCount === 0 || (hasAllyNearEnemyBase && taggedEnemyCount < MAX_TAGGED_ENEMIES)) {
+    if (this.isBossDuel) {
+      this.enemyBasePrompt = null;
+    } else if (taggedEnemyCount === 0 || (hasAllyNearEnemyBase && taggedEnemyCount < MAX_TAGGED_ENEMIES)) {
       if (!this.enemyBasePrompt) {
         const used = this.getUsedFirstCodes({ kind: 'base' });
         this.enemyBasePrompt = generateUniquePrompt(lang, difficulty, 1, used, false, promptOpts);
@@ -949,6 +1028,9 @@ export class BattleEngine {
     this.windLightnings = [];
     this.allyWarpGate = null;
     this.cosmicLinks = [];
+    this.duelMeteors = [];
+    this.duelBanner = null;
+    this.duelBreakVulnTimer = 0;
     sound.setBgmCombo(0);
     if (this.rafId) cancelAnimationFrame(this.rafId);
   }
@@ -1170,6 +1252,15 @@ export class BattleEngine {
       badge = '🌌 星門';
       color = '#a855f7';
       this.spawnText(x, y - 62, '🌌 星門開啟！', '#c084fc', 19);
+    } else if (kind === 'weakpoint_core') {
+      const boss = this.getDuelPrimaryBoss();
+      const baseX = boss ? boss.x : 780;
+      if (x === null) x = Math.max(240, Math.min(820, baseX - 65 - Math.random() * 60));
+      y = gy - 118 - Math.random() * 34;
+      ttl = 9.5;
+      badge = this.bossDuelConfig?.weakpointLabel || '🎯 弱點核';
+      color = '#fde047';
+      this.spawnText(x, y - 44, '🎯 弱點露出了！', '#fde047', 18);
     }
 
     const gt = {
@@ -1303,6 +1394,218 @@ export class BattleEngine {
           this.spawnText(gt.x, gt.y - 42, '⚡ 擊毀衛星！', '#5ce1e6', 18);
         }
       }
+    } else if (gt.kind === 'weakpoint_core') {
+      this.triggerBossDuelBreak(
+        gt.x,
+        gt.y,
+        this.bossDuelConfig?.weakpointDmgRatio || 0.08,
+        '💥 弱點擊破！'
+      );
+    }
+  }
+
+  triggerBossDuelBreak(originX, originY, dmgRatio = 0.08, calloutText = '💥 弱點擊破！') {
+    const boss = this.getDuelPrimaryBoss();
+    const gy = this.renderer?.groundY || 320;
+    const x = originX ?? boss?.x ?? 760;
+    const y = originY ?? gy - 70;
+    sound.bossBreak();
+    this.triggerShake(15, 0.36);
+    this.addEnergy(75);
+    this.spawnEnergyOrbs(x, y, 3);
+    this.spawnShockwave(x, y, '#fde047', 120);
+    this.spawnExplosion(x, y, '#facc15', 16);
+    if (boss && boss.hp > 0) {
+      if ((boss.demonShieldHp || 0) > 0) {
+        boss.demonShieldHp = 0;
+        this.spawnDemonShards(boss.x, gy - 54, 14);
+      }
+      const vulnDur = this.bossDuelConfig?.breakVulnDuration || 6.0;
+      this.duelBreakVulnTimer = Math.max(this.duelBreakVulnTimer, vulnDur);
+      boss.freezeTimer = Math.max(boss.freezeTimer || 0, 1.6);
+      const breakDmg = Math.max(100, Math.round(boss.maxHp * dmgRatio));
+      this.damageEnemy(boss, breakDmg, '#fde047', true, true, true, true, false, false, true);
+      this.spawnText(boss.x, gy - 122, '⚡ 破防暴傷！', '#fde047', 21);
+    }
+    this.spawnText(x, y - 48, calloutText, '#fde047', 22);
+  }
+
+  spawnDuelMeteors(count = 3) {
+    const boss = this.getDuelPrimaryBoss();
+    const dmg = Math.max(30, Math.round((boss?.atk || 120) * 1.15));
+    const aliveGround = this.allies.filter((a) => a.hp > 0 && !a.flying).sort((a, b) => b.x - a.x);
+    const center = aliveGround.length > 0 ? aliveGround[0].x : 420;
+    const span = 125;
+    for (let i = 0; i < count; i++) {
+      const offset = (i - (count - 1) / 2) * span;
+      const x = Math.max(130, Math.min(760, Math.round(center + offset + (Math.random() - 0.5) * 40)));
+      const maxTimer = 1.6 + i * 0.25;
+      this.duelMeteors.push({
+        uid: this.uidCounter++,
+        x,
+        radius: 74,
+        timer: maxTimer,
+        maxTimer,
+        dmg,
+      });
+    }
+    this.spawnText(480, 108, '☄️ 裂空炎雨！', '#fb923c', 22);
+    sound.bossSpawn();
+  }
+
+  updateBossDuelSystems(dt) {
+    if (!this.isBossDuel) return;
+    const boss = this.getDuelPrimaryBoss();
+    const cfg = this.bossDuelConfig || {};
+    const gy = this.renderer?.groundY || 320;
+
+    if (boss && boss.hp > 0 && this.time >= this.duelNextWeakpointAt) {
+      const activeCores = this.gimmickTargets.filter((g) => g.kind === 'weakpoint_core').length;
+      if (activeCores < 2) {
+        this.spawnStageGimmickTarget('weakpoint_core');
+      }
+      this.duelNextWeakpointAt = this.time + (cfg.weakpointInterval || 11.5);
+    }
+
+    if (this.duelMeteors.length > 0) {
+      const keep = [];
+      for (const m of this.duelMeteors) {
+        m.timer -= dt;
+        if (m.timer <= 0) {
+          sound.explosion();
+          this.triggerShake(10, 0.24);
+          this.spawnShockwave(m.x, gy - 18, '#f97316', m.radius + 18);
+          this.spawnExplosion(m.x, gy - 22, '#f97316', 14);
+          this.spawnExplosion(m.x, gy - 32, '#fde047', 8);
+          for (const a of this.allies) {
+            if (a.hp > 0 && !a.flying && Math.abs(a.x - m.x) <= m.radius) {
+              this.damageAlly(a, m.dmg, boss);
+            }
+          }
+          pushCapped(this.enemyFireZones, {
+            x: m.x,
+            radius: Math.round(m.radius * 0.9),
+            dps: Math.max(10, Math.round(14 + this.stageTier * 3)),
+            life: 3.8,
+            maxLife: 3.8,
+            tickTimer: 0.4,
+          }, 6);
+        } else {
+          keep.push(m);
+        }
+      }
+      this.duelMeteors = keep;
+    }
+  }
+
+  checkBossDuelPhaseTransition(e) {
+    if (!this.isBossDuel || !e || !e.isDuelPrimaryBoss || e.hp <= 0) return;
+    const cfg = this.bossDuelConfig || {};
+    const gy = this.renderer?.groundY || 320;
+    const ratio = e.hp / e.maxHp;
+
+    const p2Ratio = cfg.phase2Ratio ?? 0.66;
+    if (this.duelPhase < 2 && ratio <= p2Ratio) {
+      this.duelPhase = 2;
+      sound.bossSpawn();
+      this.triggerShake(16, 0.42);
+      this.spawnShockwave(e.x, gy - 54, '#c026d3', 180);
+      const shieldAdd = Math.round(e.maxHp * (cfg.phaseShieldRatio ?? 0.18));
+      e.demonShieldHp = Math.max(e.demonShieldHp || 0, shieldAdd);
+      e.demonShieldMaxHp = Math.max(e.demonShieldMaxHp || 1, e.demonShieldHp);
+      this.allies.forEach((a) => {
+        if (a.hp > 0 && Math.abs(a.x - e.x) < 240) {
+          this.applyKnockback(a, 'ally', 1.15);
+        }
+      });
+      this.duelBanner = {
+        title: `👑 ${cfg.phase2Title || '第二階段'}`,
+        subtitle: cfg.phase2SummonSubBoss ? '擊破助陣強敵可重創魔王！' : '快躲開炎雨並打碎弱點核！',
+        color: '#c026d3',
+        timer: 2.3,
+        duration: 2.3,
+      };
+      const maxEscorts = cfg.maxEscortsOnField || 5;
+      for (const ek of cfg.phase2Escorts || []) {
+        const nonBossCount = this.enemies.filter((x) => x.hp > 0 && !x.isDuelPrimaryBoss && !x.isDuelSubBoss).length;
+        if (nonBossCount >= maxEscorts) break;
+        const mob = this.spawnEnemy(ek);
+        if (mob) mob.x = Math.min(936, e.x + 36);
+      }
+      if (cfg.phase2Meteors) {
+        this.spawnDuelMeteors(cfg.phase2Meteors);
+      }
+      if (cfg.phase2SummonSubBoss) {
+        const sb = cfg.phase2SummonSubBoss;
+        const sub = this.spawnEnemy(sb.type, 1.0, false);
+        if (sub) {
+          sub.x = 890;
+          sub.hp = sb.hp;
+          sub.maxHp = sb.hp;
+          sub.kbRemaining = Math.max(1, (sub.kbCount || 2) - 1);
+          sub.nextKbHp = sb.hp * (sub.kbRemaining / (sub.kbCount || 2));
+          sub.isDuelSubBoss = true;
+          sub.duelTitle = sb.title || '百鬼合體大將';
+          sub.isBoss = false;
+          this.spawnShockwave(sub.x, gy - 54, '#facc15', 140);
+          this.spawnText(sub.x, gy - 118, `👺 ${sub.duelTitle}助陣！`, '#fde047', 21);
+        }
+      }
+      const p2Cores = cfg.phase2Weakpoints || 0;
+      for (let i = 0; i < p2Cores; i++) {
+        this.spawnStageGimmickTarget('weakpoint_core');
+      }
+      return;
+    }
+
+    const p3Ratio = cfg.phase3Ratio ?? 0.33;
+    if (this.duelPhase < 3 && ratio <= p3Ratio) {
+      this.duelPhase = 3;
+      e.enraged = true;
+      e.scale = Number((e.scale * 1.08).toFixed(2));
+      e.attackInterval = Number((e.attackInterval * 0.78).toFixed(2));
+      e.speed = Math.round(e.speed * 1.15);
+      e.chargeTimer = Math.min(e.chargeTimer, 2.8);
+      const shieldAdd = Math.round(e.maxHp * (cfg.phaseShieldRatio ?? 0.18));
+      e.demonShieldHp = Math.max(e.demonShieldHp || 0, shieldAdd);
+      e.demonShieldMaxHp = Math.max(e.demonShieldMaxHp || 1, e.demonShieldHp);
+      sound.bossSpawn();
+      this.triggerShake(18, 0.48);
+      this.spawnShockwave(e.x, gy - 54, '#ef4444', 195);
+      this.spawnShockwave(e.x, gy - 54, '#c026d3', 145);
+      this.allies.forEach((a) => {
+        if (a.hp > 0 && Math.abs(a.x - e.x) < 260) {
+          this.applyKnockback(a, 'ally', 1.3);
+        }
+      });
+      this.duelBanner = {
+        title: `🔥 ${cfg.phase3Title || '最終狂化'}`,
+        subtitle: '魔王全力暴走，打碎弱點核給予最後一擊！',
+        color: '#ef4444',
+        timer: 2.5,
+        duration: 2.5,
+      };
+      const maxEscorts = cfg.maxEscortsOnField || 5;
+      for (const ek of cfg.phase3Escorts || []) {
+        const nonBossCount = this.enemies.filter((x) => x.hp > 0 && !x.isDuelPrimaryBoss && !x.isDuelSubBoss).length;
+        if (nonBossCount >= maxEscorts) break;
+        const mob = this.spawnEnemy(ek);
+        if (mob) mob.x = Math.min(936, e.x + 36);
+      }
+      if (cfg.phase3Meteors) {
+        this.spawnDuelMeteors(cfg.phase3Meteors);
+      }
+      if (cfg.phase3Lanterns) {
+        const existingLanterns = this.getActiveLanternCount();
+        const toSpawn = Math.max(0, cfg.phase3Lanterns - existingLanterns);
+        for (let i = 0; i < toSpawn; i++) {
+          this.spawnStageGimmickTarget('yokai_lantern', 515 + i * 165);
+        }
+      }
+      const p3Cores = cfg.phase3Weakpoints || 0;
+      for (let i = 0; i < p3Cores; i++) {
+        this.spawnStageGimmickTarget('weakpoint_core');
+      }
     }
   }
 
@@ -1331,6 +1634,15 @@ export class BattleEngine {
         if (m2) m2.x = Math.min(920, gt.x + 55);
       }
       this.spawnText(gt.x, gt.y - 48, '🌌 敵軍折躍突襲！', '#f43f5e', 19);
+    } else if (gt.kind === 'weakpoint_core') {
+      const boss = this.getDuelPrimaryBoss();
+      if (boss && boss.hp > 0) {
+        const cap = Math.round(boss.maxHp * 0.25);
+        const add = Math.round(boss.maxHp * 0.05);
+        boss.demonShieldHp = Math.min(cap, (boss.demonShieldHp || 0) + add);
+        boss.demonShieldMaxHp = Math.max(boss.demonShieldMaxHp || 1, boss.demonShieldHp);
+        this.spawnText(boss.x, (this.renderer?.groundY || 320) - 112, '🛡️ 弱點閉合', '#c084fc', 17);
+      }
     }
   }
 
@@ -1455,9 +1767,9 @@ export class BattleEngine {
       this.stageGimmick === 'rune_wall' ||
       this.stageGimmick === 'lava_boulder' ||
       this.stageGimmick === 'warp_gate' ||
-      this.gimmickTargets.some((g) => g.kind === 'boss_satellite')
+      this.gimmickTargets.some((g) => g.kind === 'boss_satellite' || g.kind === 'weakpoint_core')
     ) {
-      const stageTargetCount = this.gimmickTargets.filter((g) => g.kind !== 'boss_satellite').length;
+      const stageTargetCount = this.gimmickTargets.filter((g) => g.kind !== 'boss_satellite' && g.kind !== 'weakpoint_core').length;
       const maxActive = this.stageGimmick === 'yokai_lantern' && this.isDemon ? 2 : 1;
       if (this.time >= this.nextGimmickTargetAt && stageTargetCount < maxActive) {
         if (this.stageGimmick === 'naval_core') {
@@ -1469,8 +1781,8 @@ export class BattleEngine {
         } else if (this.stageGimmick === 'yokai_lantern') {
           this.nextGimmickTargetAt = this.time + (this.isDemon ? 14.5 : 16.0);
           if (this.isDemon) {
-            if (this.gimmickTargets.length < 2) this.spawnStageGimmickTarget('yokai_lantern', 515 + Math.random() * 75);
-            if (this.gimmickTargets.length < 2) this.spawnStageGimmickTarget('yokai_lantern', 690 + Math.random() * 85);
+            if (this.getActiveLanternCount() < 2) this.spawnStageGimmickTarget('yokai_lantern', 515 + Math.random() * 75);
+            if (this.getActiveLanternCount() < 2) this.spawnStageGimmickTarget('yokai_lantern', 690 + Math.random() * 85);
           } else {
             this.spawnStageGimmickTarget('yokai_lantern');
           }
@@ -1491,7 +1803,7 @@ export class BattleEngine {
         gt.ttl -= dt;
         gt.sway += dt * 3.0;
         if (gt.hitFlash > 0) gt.hitFlash = Math.max(0, gt.hitFlash - dt);
-        if (gt.kind === 'yokai_lantern') {
+        if (gt.kind === 'yokai_lantern' || gt.kind === 'weakpoint_core') {
           gt.y = gt.baseY + Math.sin(gt.sway) * 8;
         } else if (gt.kind === 'lava_boulder') {
           gt.x -= 56 * dt;
@@ -2343,6 +2655,13 @@ export class BattleEngine {
         sound.bossBreak();
         this.triggerShake(16, 0.4);
         const breakDmg = Math.round(e.maxHp * (this.isDemon ? 0.12 : 0.15) * Math.min(1.35, comboMult) * (1 + this.talentRank('a3b') * 0.15));
+        if (this.isBossDuel && e.isDuelPrimaryBoss) {
+          if ((e.demonShieldHp || 0) > 0) {
+            e.demonShieldHp = 0;
+            this.spawnDemonShards(e.x, ty, 14);
+          }
+          this.duelBreakVulnTimer = Math.max(this.duelBreakVulnTimer, this.bossDuelConfig?.breakVulnDuration || 6.0);
+        }
         this.applyKnockback(e, 'enemy', 1.25);
         this.damageEnemy(e, breakDmg, '#facc15', true, true, true, true);
         if (isCrit) this.triggerCritEffects(e, breakDmg, true);
@@ -2917,13 +3236,13 @@ export class BattleEngine {
           : (this.turretDef.hpPercentDmg || 0.07);
         const pctBonus = Math.round(e.maxHp * pctRate);
         const totalHit = Math.round(dmg * bonus) + pctBonus;
-        this.damageEnemy(e, totalHit, '#f97316', true, false, false, false, false, true);
+        this.damageEnemy(e, totalHit, '#f97316', true, false, false, Boolean(this.isBossDuel), false, true);
         if (evo >= 2) {
           const splash = Math.max(12, Math.round(totalHit * 0.35));
           this.spawnShockwave(e.x, gy - 48, '#fb923c', 82);
           for (const other of alive) {
             if (other.uid !== e.uid && other.hp > 0 && Math.abs(other.x - e.x) <= 85) {
-              this.damageEnemy(other, splash, '#fb923c', false, false, false, false, false, true);
+              this.damageEnemy(other, splash, '#fb923c', false, false, false, Boolean(this.isBossDuel), false, true);
             }
           }
         }
@@ -3025,7 +3344,7 @@ export class BattleEngine {
   }
 
   stepEnemyFortressUltimate(dt) {
-    if (!this.running || this.enemyBaseHp <= 0) return;
+    if (!this.running || this.enemyBaseHp <= 0 || this.isBossDuel) return;
     if (this.superUltLockout > 0) {
       this.superUltLockout = Math.max(0, this.superUltLockout - dt);
     }
@@ -4548,7 +4867,7 @@ export class BattleEngine {
       } else {
         target = this.findNearestEnemy(a.x, a.range, a.antiAir, false);
       }
-      const canHitEnemyBase = 955 - a.x <= a.range;
+      const canHitEnemyBase = !this.isBossDuel && (955 - a.x <= a.range);
 
       if (target || canHitEnemyBase) {
         if (a.attackCd <= 0) {
@@ -4561,7 +4880,7 @@ export class BattleEngine {
           }
         }
       } else {
-        a.x = Math.min(955, a.x + a.speed * allyPowerMult * shockMoveMult * dt);
+        a.x = Math.min(this.isBossDuel ? 890 : 955, a.x + a.speed * allyPowerMult * shockMoveMult * dt);
       }
     }
   }
@@ -5275,6 +5594,13 @@ export class BattleEngine {
       }
     }
     decTimers(this, GLOBAL_TIMER_KEYS, dt);
+    if (this.duelBreakVulnTimer > 0) {
+      this.duelBreakVulnTimer = Math.max(0, this.duelBreakVulnTimer - dt);
+    }
+    if (this.duelBanner) {
+      this.duelBanner.timer = Math.max(0, this.duelBanner.timer - dt);
+      if (this.duelBanner.timer <= 0) this.duelBanner = null;
+    }
     if (this.combineBanner) {
       this.combineBanner.timer = Math.max(0, this.combineBanner.timer - dt);
       if (this.combineBanner.timer <= 0) this.combineBanner = null;
@@ -5380,6 +5706,7 @@ export class BattleEngine {
 
     // Stage-Specific Environmental Gimmicks (Stages 2–6 + Demon Escalations)
     this.updateStageGimmick(dt);
+    this.updateBossDuelSystems(dt);
 
     // Conquest Opening Banner & Periodic Affix Reinforcements (air_raid / swift_ambush)
     if (this.conquestBanner && this.conquestBanner.timer > 0) {
@@ -5503,6 +5830,17 @@ export class BattleEngine {
         this.spawnEnemy(pool[Math.floor(Math.random() * pool.length)]);
       } else if (this.endlessTimer > this.time + 1.4) {
         this.endlessTimer = this.time + 0.8;
+      }
+    } else if (this.isBossDuel) {
+      this.duelEscortTimer -= dt;
+      if (this.duelEscortTimer <= 0) {
+        const cfg = this.bossDuelConfig || {};
+        this.duelEscortTimer = cfg.escortInterval || 8.5;
+        const nonBossCount = this.enemies.filter((e) => e.hp > 0 && !e.isDuelPrimaryBoss && !e.isDuelSubBoss).length;
+        if (nonBossCount < (cfg.maxEscortsOnField || 5)) {
+          const pool = cfg.escortPool || ['cube'];
+          this.spawnEnemy(pool[Math.floor(Math.random() * pool.length)]);
+        }
       }
     } else if (this.time >= this.endlessTimer) {
       const baseInterval = this.stage.endlessInterval || 3.2;
@@ -8622,16 +8960,29 @@ export class BattleEngine {
       dmg = Math.max(1, Math.round(dmg * 0.72));
     }
 
+    // Boss Duel break-vulnerability boost (1.45×) vs normal armored resistance (0.78×) & saner damage cap
+    let duelCapOverride = 0;
+    if (this.isBossDuel && e.isDuelPrimaryBoss) {
+      if (this.duelBreakVulnTimer > 0) {
+        dmg = Math.round(dmg * 1.45);
+        duelCapOverride = 0.16;
+      } else {
+        dmg = Math.max(1, Math.round(dmg * 0.78));
+      }
+    }
+
     // Demon-King & high-wave Endless Boss single-hit burst cap (prevents 3-second full-Diablo melts while preserving sustained DPS!)
     const endlessBossCap = this.trainingKind === 'endless' && this.endlessWave >= 20
       ? (this.endlessWave >= 30 ? 0.025 : 0.035)
       : 0;
     if ((this.isDemon || this.isConquest || endlessBossCap > 0) && e.isBoss && !bypassBossCap) {
-      const capRatio = (this.isDemon || this.isConquest) && this.stage.bossDamageCapRatio
-        ? this.stage.bossDamageCapRatio
-        : this.isDemon
-          ? 0.08
-          : endlessBossCap;
+      const capRatio = duelCapOverride > 0
+        ? duelCapOverride
+        : (this.isDemon || this.isConquest) && this.stage.bossDamageCapRatio
+          ? this.stage.bossDamageCapRatio
+          : this.isDemon
+            ? 0.08
+            : endlessBossCap;
       dmg = Math.min(dmg, Math.max(40, Math.round(e.maxHp * capRatio)));
     }
 
@@ -8720,31 +9071,35 @@ export class BattleEngine {
       }
     }
 
-    // Demon & Endless W20+ Boss Phase 2 Enrage at <= 50% HP!
-    const canBossEnrage = this.isDemon || (this.trainingKind === 'endless' && this.endlessWave >= 20);
-    if (canBossEnrage && e.isBoss && !e.enraged && e.hp > 0 && e.hp <= e.maxHp * 0.5) {
-      e.enraged = true;
-      e.scale = Number((e.scale * 1.12).toFixed(2));
-      e.attackInterval = Number((e.attackInterval * 0.78).toFixed(2));
-      e.speed = Math.round(e.speed * 1.15);
-      e.chargeTimer = Math.min(e.chargeTimer, 3.0);
-      e.demonShieldHp = Math.max(e.demonShieldHp || 0, Math.round(e.maxHp * 0.18));
-      e.demonShieldMaxHp = Math.max(e.demonShieldMaxHp || 1, e.demonShieldHp);
-      sound.bossSpawn();
-      this.triggerShake(18, 0.45);
-      this.spawnShockwave(e.x, midY, '#ef4444', 180);
-      this.spawnShockwave(e.x, midY, '#c026d3', 130);
-      this.allies.forEach((a) => {
-        if (a.hp > 0 && Math.abs(a.x - e.x) < 260) {
-          this.applyKnockback(a, 'ally', 1.25);
-        }
-      });
-      const rally = this.stageTier >= 4 ? ['tank', 'artillery'] : ['runner', 'ufo'];
-      rally.forEach((rk, i) => {
-        const mob = this.spawnEnemy(rk);
-        if (mob) mob.x = Math.min(936, e.x + 35 + i * 24);
-      });
-      this.spawnText(e.x, baseY - 38, '🔥 魔王狂化！', '#f43f5e', 23);
+    // Boss Duel 3-phase transitions OR legacy Demon & Endless W20+ Phase 2 Enrage at <= 50% HP
+    if (this.isBossDuel && e.isDuelPrimaryBoss) {
+      this.checkBossDuelPhaseTransition(e);
+    } else {
+      const canBossEnrage = this.isDemon || (this.trainingKind === 'endless' && this.endlessWave >= 20);
+      if (canBossEnrage && e.isBoss && !e.enraged && e.hp > 0 && e.hp <= e.maxHp * 0.5) {
+        e.enraged = true;
+        e.scale = Number((e.scale * 1.12).toFixed(2));
+        e.attackInterval = Number((e.attackInterval * 0.78).toFixed(2));
+        e.speed = Math.round(e.speed * 1.15);
+        e.chargeTimer = Math.min(e.chargeTimer, 3.0);
+        e.demonShieldHp = Math.max(e.demonShieldHp || 0, Math.round(e.maxHp * 0.18));
+        e.demonShieldMaxHp = Math.max(e.demonShieldMaxHp || 1, e.demonShieldHp);
+        sound.bossSpawn();
+        this.triggerShake(18, 0.45);
+        this.spawnShockwave(e.x, midY, '#ef4444', 180);
+        this.spawnShockwave(e.x, midY, '#c026d3', 130);
+        this.allies.forEach((a) => {
+          if (a.hp > 0 && Math.abs(a.x - e.x) < 260) {
+            this.applyKnockback(a, 'ally', 1.25);
+          }
+        });
+        const rally = this.stageTier >= 4 ? ['tank', 'artillery'] : ['runner', 'ufo'];
+        rally.forEach((rk, i) => {
+          const mob = this.spawnEnemy(rk);
+          if (mob) mob.x = Math.min(936, e.x + 35 + i * 24);
+        });
+        this.spawnText(e.x, baseY - 38, '🔥 魔王狂化！', '#f43f5e', 23);
+      }
     }
 
     // Battle Cats KB threshold check!
@@ -8916,6 +9271,23 @@ export class BattleEngine {
           fromTyping ? '#fde047' : '#cbd5e1',
           fromTyping ? 15 : 12
         );
+      }
+      // Boss Duel sub-boss defeat synergy: breaks primary Boss shield, blasts 12% HP & opens burst window!
+      if (this.isBossDuel && e.isDuelSubBoss) {
+        this.triggerBossDuelBreak(e.x, gy - 54, 0.12, '💥 破陣重創！');
+      }
+      // Boss Duel primary Boss defeat: immediate victory!
+      if (this.isBossDuel && e.isDuelPrimaryBoss) {
+        for (const other of this.enemies) {
+          if (other.uid !== e.uid && other.hp > 0) {
+            other.hp = 0;
+            this.spawnExplosion(other.x, (other.flying ? ay : gy) - 32, other.color || '#f43f5e', 8);
+          }
+        }
+        this.enemyBaseHp = 0;
+        if (this.running) {
+          this.finishBattle(true);
+        }
       }
     }
   }

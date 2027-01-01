@@ -45,6 +45,8 @@ import {
 } from './mechaForms.js';
 import {
   MECHA_PRICE_STEP_RATE,
+  DEV_STORAGE_KEY,
+  isDevModeActive,
   clampInt,
   normalizeKeyStats,
   encodeSaveCode,
@@ -321,7 +323,7 @@ function normalizeDaily(rawDaily) {
   return { date, streak, lastActiveDate, shieldAvailable, missions, bonusClaimed, bountyStageId, bountyClaimed };
 }
 
-function normalizeSave(parsed) {
+export function normalizeSave(parsed) {
   const def = createDefaultSave();
   const safeParsed = parsed && typeof parsed === 'object' ? parsed : {};
 
@@ -555,16 +557,20 @@ function normalizeSave(parsed) {
   };
 }
 
+export function getActiveStorageKey() {
+  return isDevModeActive() ? DEV_STORAGE_KEY : STORAGE_KEY;
+}
+
 export function loadSave() {
-  return loadSaveFromStorage(STORAGE_KEY, createDefaultSave, normalizeSave);
+  return loadSaveFromStorage(getActiveStorageKey(), createDefaultSave, normalizeSave);
 }
 
 export function persistSave(save) {
-  persistSaveToStorage(STORAGE_KEY, save);
+  persistSaveToStorage(getActiveStorageKey(), save);
 }
 
 export function resetSave() {
-  return resetSaveInStorage(STORAGE_KEY, createDefaultSave);
+  return resetSaveInStorage(getActiveStorageKey(), createDefaultSave);
 }
 
 export function exportSaveCode(save) {

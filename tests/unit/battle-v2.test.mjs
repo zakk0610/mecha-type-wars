@@ -831,45 +831,50 @@ test('Demon-King stages enforce hex shields, burst cap, shock/flame affixes, bos
   save.statPointsSpent = { atk: 12, def: 12, spd: 12, eco: 12 };
   applyBuildPreset(save, 'assault');
 
-  // 1. Demon Stage 5: Boss hex shield shatter, single-hit burst cap, Phase 2 enrage, and Demon Dragon Breath beam
+  // 1. Demon Stage 4 (fortress stage): Boss hex shield shatter, single-hit burst cap, legacy 50% Phase 2 enrage & fortress barrier
   const { callbacks } = createStubCallbacks();
-  const d5 = new BattleEngine(DEMON_STAGES[4], save, createStubRenderer(), callbacks);
-  d5.running = true;
-  const boss = d5.spawnEnemy('boss', DEMON_STAGES[4].bossScaleBoost, true);
-  boss.x = 680;
-  assert.equal(boss.isDemonEnemy, true);
-  assert.ok(boss.demonShieldHp > 0, 'Demon boss must spawn with a hex shield');
+  const d4 = new BattleEngine(DEMON_STAGES[3], save, createStubRenderer(), callbacks);
+  d4.running = true;
+  const d4Boss = d4.spawnEnemy('artillery', DEMON_STAGES[3].bossScaleBoost, true);
+  d4Boss.x = 680;
+  assert.equal(d4Boss.isDemonEnemy, true);
+  assert.ok(d4Boss.demonShieldHp > 0, 'Demon boss must spawn with a hex shield');
 
   // Single massive hit is capped by bossDamageCapRatio and absorbed by hex shield first
-  const shieldBefore = boss.demonShieldHp;
-  d5.damageEnemy(boss, 999999, '#fff', false, false, false, false);
-  assert.ok(boss.demonShieldHp < shieldBefore, 'Hex shield must absorb damage');
-  assert.equal(boss.hp, boss.maxHp, 'Capped damage absorbed by hex shield should not one-shot boss HP');
+  const shieldBefore = d4Boss.demonShieldHp;
+  d4.damageEnemy(d4Boss, 999999, '#fff', false, false, false, false);
+  assert.ok(d4Boss.demonShieldHp < shieldBefore, 'Hex shield must absorb damage');
+  assert.equal(d4Boss.hp, d4Boss.maxHp, 'Capped damage absorbed by hex shield should not one-shot boss HP');
 
   // Shattering hex shield emits demonShards
-  boss.demonShieldHp = 20;
-  d5.demonShards = [];
-  d5.damageEnemy(boss, 500, '#fff', false, false, true, true);
-  assert.equal(boss.demonShieldHp, 0);
-  assert.ok(d5.demonShards.length > 0, 'Breaking hex shield must spawn crystal demonShards');
+  d4Boss.demonShieldHp = 20;
+  d4.demonShards = [];
+  d4.damageEnemy(d4Boss, 500, '#fff', false, false, true, true);
+  assert.equal(d4Boss.demonShieldHp, 0);
+  assert.ok(d4.demonShards.length > 0, 'Breaking hex shield must spawn crystal demonShards');
 
-  // Dropping boss <= 50% HP triggers Phase 2 Enrage with shield refresh and escorts
-  const enemiesBeforeEnrage = d5.enemies.length;
-  boss.hp = Math.round(boss.maxHp * 0.52);
-  d5.damageEnemy(boss, Math.round(boss.maxHp * 0.1), '#fff', false, false, true, true);
-  assert.equal(boss.enraged, true, 'Demon boss must enter Phase 2 Enrage at <= 50% HP');
-  assert.ok(boss.demonShieldHp > 0, 'Phase 2 Enrage must refresh a fresh hex shield');
-  assert.ok(d5.enemies.length > enemiesBeforeEnrage, 'Phase 2 Enrage must summon rally escorts');
+  // Dropping legacy fortress Demon boss <= 50% HP triggers Phase 2 Enrage with shield refresh and escorts
+  const enemiesBeforeEnrage = d4.enemies.length;
+  d4Boss.hp = Math.round(d4Boss.maxHp * 0.52);
+  d4.damageEnemy(d4Boss, Math.round(d4Boss.maxHp * 0.1), '#fff', false, false, true, true);
+  assert.equal(d4Boss.enraged, true, 'Demon boss must enter Phase 2 Enrage at <= 50% HP');
+  assert.ok(d4Boss.demonShieldHp > 0, 'Phase 2 Enrage must refresh a fresh hex shield');
+  assert.ok(d4.enemies.length > enemiesBeforeEnrage, 'Phase 2 Enrage must summon rally escorts');
 
   // Demon Fortress Boss Barrier reduces direct siege damage by 70% while boss is alive
-  const savedEnemyDef = d5.enemyBaseDef;
-  d5.enemyBaseDef = 0;
-  const baseBefore = d5.enemyBaseHp;
-  d5.damageEnemyBase(1000, false);
-  assert.equal(baseBefore - d5.enemyBaseHp, 300, 'Demon Fortress barrier must cut damage to 30% while Demon Boss lives');
-  d5.enemyBaseDef = savedEnemyDef;
+  const savedEnemyDef = d4.enemyBaseDef;
+  d4.enemyBaseDef = 0;
+  const baseBefore = d4.enemyBaseHp;
+  d4.damageEnemyBase(1000, false);
+  assert.equal(baseBefore - d4.enemyBaseHp, 300, 'Demon Fortress barrier must cut damage to 30% while Demon Boss lives');
+  d4.enemyBaseDef = savedEnemyDef;
 
-  // Demon attack VFX: boss -> demon_breath, artillery -> demon_meteor -> enemyFireZones, ufo -> demon_plasma_ring, tank -> magma_fissure, runner -> demon_claw
+  // Demon Stage 5 (Boss Duel) attack VFX: boss -> demon_breath, artillery -> demon_meteor -> enemyFireZones, ufo -> demon_plasma_ring, tank -> magma_fissure, runner -> demon_claw
+  const d5 = new BattleEngine(DEMON_STAGES[4], save, createStubRenderer(), callbacks);
+  d5.running = true;
+  const boss = d5.getDuelPrimaryBoss();
+  assert.ok(boss && boss.isDuelPrimaryBoss, 'Demon Stage 5 must spawn primary Duel Boss immediately');
+  boss.x = 680;
   const shieldCard = d5.cards.find((c) => c.def.id === 'shield');
   d5.spawnAlly(shieldCard);
   const ally = d5.allies[0];

@@ -9,6 +9,32 @@ import {
 } from './mechaForms.js';
 
 export const MECHA_PRICE_STEP_RATE = 0.25;
+export const DEV_STORAGE_KEY = 'mecha_type_wars_dev_save_v1';
+
+export function isDevModeSearch(search = '') {
+  const params = new URLSearchParams(search || '');
+  const val = params.get('dev');
+  return val === '1' || val === 'true';
+}
+
+export function isDevModeActive() {
+  if (typeof window === 'undefined') return false;
+  return isDevModeSearch(window.location?.search || '');
+}
+
+export function getNonDevUrl(href = '') {
+  if (!href) return './';
+  try {
+    const url = new URL(href, 'http://localhost');
+    url.searchParams.delete('dev');
+    if (String(href).startsWith('http://') || String(href).startsWith('https://') || String(href).startsWith('file://')) {
+      return url.toString();
+    }
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return './';
+  }
+}
 
 const BRANCH_STAT_TIEBREAK = {
   assault: 'atk',

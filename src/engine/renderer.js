@@ -1503,7 +1503,12 @@ export class BattleRenderer {
       ctx.restore();
     }
 
-    // 11. Top Combat Status / Enemy Fortress Telegraph Banner
+    // 11. Top Combat Status / Boss Duel Bar / Enemy Fortress Telegraph Banner
+    const duelSubBoss = state.isBossDuel ? state.enemies.find((e) => e.hp > 0 && e.isDuelSubBoss) : null;
+    if (state.isBossDuel) {
+      this.drawBossDuelBar(ctx, W, state, duelSubBoss);
+    }
+    const statusTopY = state.isBossDuel ? (duelSubBoss ? 80 : 58) : 8;
     this.drawStageGimmickStatusPill(ctx, W, state);
     if (state.enemyUltWindup > 0) {
       const isSuper = state.enemyUltKind === 'super';
@@ -1515,14 +1520,14 @@ export class BattleRenderer {
       ctx.fillStyle = isSuper ? 'rgba(162, 28, 175, 0.94)' : (cannonDef?.bgTint || 'rgba(185, 28, 28, 0.94)');
       ctx.strokeStyle = isSuper ? '#fde047' : (cannonDef?.accentColor || '#fca5a5');
       ctx.lineWidth = 2.5;
-      this.roundRect(ctx, W / 2 - 108, 8, 216, 28, 14);
+      this.roundRect(ctx, W / 2 - 108, statusTopY, 216, 28, 14);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#fff';
       ctx.font = '900 13px "Noto Sans TC", sans-serif';
       ctx.textAlign = 'center';
       const label = cannonDef ? `${cannonDef.icon} ${cannonDef.name} ${sec}秒` : (isSuper ? `💥 暗影滅軍砲 ${sec}秒` : `⚠️ 敵堡大招 ${sec}秒`);
-      ctx.fillText(label, W / 2, 27);
+      ctx.fillText(label, W / 2, statusTopY + 19);
       ctx.restore();
     } else if (state.overheatTimer > 0) {
       const sec = Math.max(1, Math.ceil(state.overheatTimer));
@@ -1532,43 +1537,45 @@ export class BattleRenderer {
       ctx.fillStyle = 'rgba(194, 65, 12, 0.94)';
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = 2.5;
-      this.roundRect(ctx, W / 2 - 90, 8, 180, 28, 14);
+      this.roundRect(ctx, W / 2 - 90, statusTopY, 180, 28, 14);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#fff';
       ctx.font = '900 13px "Noto Sans TC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`🔥 過熱冷卻 ${sec}秒`, W / 2, 27);
+      ctx.fillText(`🔥 過熱冷卻 ${sec}秒`, W / 2, statusTopY + 19);
       ctx.restore();
     } else if (state.redOverdriveTimer > 0) {
       ctx.save();
       ctx.fillStyle = 'rgba(239, 68, 68, 0.92)';
-      this.roundRect(ctx, W / 2 - 86, 8, 172, 26, 13);
+      this.roundRect(ctx, W / 2 - 86, statusTopY, 172, 26, 13);
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.font = '800 13px "Noto Sans TC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('🔥 連擊加速中！', W / 2, 26);
+      ctx.fillText('🔥 連擊加速中！', W / 2, statusTopY + 18);
       ctx.restore();
     } else if (state.reactorTimer <= 0 && (state.allies.length > 0 || state.time > 2.5)) {
       ctx.save();
       ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
       ctx.strokeStyle = '#facc15';
       ctx.lineWidth = 2;
-      this.roundRect(ctx, W / 2 - 74, 8, 148, 26, 13);
+      this.roundRect(ctx, W / 2 - 74, statusTopY, 148, 26, 13);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#fde047';
       ctx.font = '800 13px "Noto Sans TC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('⚡ 打字充能！', W / 2, 26);
+      ctx.fillText('⚡ 打字充能！', W / 2, statusTopY + 18);
       ctx.restore();
     }
 
     ctx.restore();
 
-    // 11.5 Non-blocking Allied Combiner Heroic Arrival Banner & Conquest Affix Opening Banner
-    if (state.combineBanner && state.combineBanner.timer > 0) {
+    // 11.5 Non-blocking Boss Duel Phase Banner, Allied Combiner Banner & Conquest Affix Banner
+    if (state.duelBanner && state.duelBanner.timer > 0) {
+      this.drawDuelBanner(ctx, W, H, state.duelBanner);
+    } else if (state.combineBanner && state.combineBanner.timer > 0) {
       this.drawCombineBanner(ctx, W, H, state.combineBanner);
     } else if (state.conquestBanner && state.conquestBanner.timer > 0) {
       this.drawConquestBanner(ctx, W, H, state.conquestBanner);
@@ -1672,6 +1679,49 @@ export class BattleRenderer {
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.ellipse(sx, this.groundY - 6, 46, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Boss Duel telegraphed sky meteor warnings & falling streaks
+    if (state.duelMeteors?.length > 0) {
+      ctx.save();
+      for (const m of state.duelMeteors) {
+        const sx = toX(m.x);
+        const rx = Math.max(36, (m.radius / 1000) * (W - 196));
+        const prog = 1 - Math.max(0, Math.min(1, m.timer / (m.maxTimer || 1.6)));
+        const pulse = 0.55 + Math.sin(state.time * 22 + m.uid) * 0.35;
+        ctx.strokeStyle = `rgba(251, 146, 60, ${pulse.toFixed(2)})`;
+        ctx.fillStyle = `rgba(239, 68, 68, ${(0.18 + prog * 0.28).toFixed(2)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(sx, this.groundY - 5, rx, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner shrinking impact ring
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(sx, this.groundY - 5, Math.max(6, rx * (1 - prog * 0.72)), Math.max(3, 12 * (1 - prog * 0.72)), 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Falling fire streak
+        const my = -24 + prog * (this.groundY + 14);
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx + 18 * (1 - prog), Math.max(0, my - 56));
+        ctx.lineTo(sx, my);
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#450a0a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, my, 9 + prog * 4, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
@@ -1969,6 +2019,45 @@ export class BattleRenderer {
         ctx.beginPath();
         ctx.arc(0, 0, 24, 0, Math.PI * 2);
         ctx.stroke();
+      } else if (gt.kind === 'weakpoint_core') {
+        // Rotating cel-shaded golden-crimson diamond weakpoint reticle
+        const rot = state.time * 2.2 + gt.uid;
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.24)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 30 + Math.sin(state.time * 10) * 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer countdown arc
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 27, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ttlRatio);
+        ctx.stroke();
+
+        // Rotating core diamond
+        ctx.save();
+        ctx.rotate(rot);
+        ctx.fillStyle = gt.hitFlash > 0 ? '#ffffff' : '#ef4444';
+        ctx.strokeStyle = '#090514';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, -21);
+        ctx.lineTo(21, 0);
+        ctx.lineTo(0, 21);
+        ctx.lineTo(-21, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(0, -10);
+        ctx.lineTo(10, 0);
+        ctx.lineTo(0, 10);
+        ctx.lineTo(-10, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
       }
       ctx.restore();
 
@@ -1986,7 +2075,9 @@ export class BattleRenderer {
                     ? `🌌 星門 ${secLeft}秒`
                     : gt.kind === 'boss_satellite'
                       ? '⚡ 護盾衛星'
-                      : '🏮 妖火燈籠';
+                      : gt.kind === 'weakpoint_core'
+                        ? `🎯 弱點核 ${secLeft}秒`
+                        : '🏮 妖火燈籠';
         promptDraws.push({
           x: sx,
           y: sy < 110 ? sy + 78 : sy - 46,
@@ -2526,6 +2617,7 @@ export class BattleRenderer {
   }
 
   getEnemyBaseBarRect(x, gy, state) {
+    if (state.isBossDuel) return null;
     const size = getEnemyBaseSize(state.stage, gy - 26);
     const barW = Math.max(76, Math.min(104, Math.round(78 + (size - 150) * 0.28)));
     const top = gy - size - ((state.enemyBaseShieldHp || 0) > 0 ? 15 : 9);
@@ -2558,6 +2650,8 @@ export class BattleRenderer {
     }
     drawPlayerBasePassiveBadges(ctx, 37, -pSize * 0.92 + 5.5, state);
     ctx.restore();
+
+    if (state.isBossDuel) return;
 
     // Enemy base HP, shield & ult charge bars (always razor-clear above prompts)
     const eSize = getEnemyBaseSize(state.stage, gy - 26);
@@ -2636,11 +2730,22 @@ export class BattleRenderer {
     }
 
     if (sprite) {
-      ctx.drawImage(sprite, -size * 0.44, -size + size * 0.06, size, size);
+      if (state.isBossDuel) {
+        ctx.globalAlpha = 0.42;
+        ctx.drawImage(sprite, -size * 0.44, -size + size * 0.06, size, size);
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.drawImage(sprite, -size * 0.44, -size + size * 0.06, size, size);
+      }
     } else {
       ctx.fillStyle = '#334155';
       this.roundRect(ctx, -26, -132, 82, 132, 14);
       ctx.fill();
+    }
+
+    if (state.isBossDuel) {
+      ctx.restore();
+      return;
     }
 
     // Demon stages using non-crystal themed towers get a floating amethyst-gold demon crest above the peak
@@ -3067,6 +3172,153 @@ export class BattleRenderer {
       ctx.beginPath();
       ctx.arc(cx, cy, coreR * 0.42, 0, Math.PI * 2);
       ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawBossDuelBar(ctx, W, state, subBoss = null) {
+    const boss = state.getDuelPrimaryBoss?.() || state.enemies.find((e) => (e.hp > 0 || e.reviving) && e.isDuelPrimaryBoss);
+    if (!boss) return;
+
+    const barW = Math.min(440, W - 180);
+    const bx = Math.round((W - barW) * 0.5);
+    const by = 8;
+    const bh = 44;
+    const hpRatio = Math.max(0, Math.min(1, boss.hp / Math.max(1, boss.maxHp)));
+    const isBroken = (state.duelBreakVulnTimer || 0) > 0;
+    const phaseText = isBroken
+      ? `⚡ 破防暴傷 ${Math.ceil(state.duelBreakVulnTimer)}秒`
+      : state.duelPhase >= 3
+        ? '最終狂化'
+        : state.duelPhase === 2
+          ? '第二階段'
+          : '第一階段';
+    const borderCol = isBroken ? '#fde047' : state.duelPhase >= 3 ? '#ef4444' : '#c026d3';
+
+    ctx.save();
+    // Outer plate
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+    ctx.strokeStyle = '#090514';
+    ctx.lineWidth = 4;
+    this.roundRect(ctx, bx, by, barW, bh, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 2;
+    this.roundRect(ctx, bx, by, barW, bh, 12);
+    ctx.stroke();
+
+    // Header row
+    ctx.font = '900 13px "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(`👑 ${boss.duelTitle || '魔王決戰'}`, bx + 12, by + 17);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = isBroken ? '#fde047' : state.duelPhase >= 3 ? '#fca5a5' : '#e879f9';
+    ctx.fillText(phaseText, bx + barW - 12, by + 17);
+
+    // HP bar track
+    const tx = bx + 12;
+    const ty = by + 24;
+    const tw = barW - 24;
+    const th = 12;
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
+    this.roundRect(ctx, tx, ty, tw, th, 6);
+    ctx.fill();
+
+    if (hpRatio > 0) {
+      ctx.fillStyle = isBroken ? '#facc15' : state.duelPhase >= 3 ? '#ef4444' : '#c026d3';
+      this.roundRect(ctx, tx + 1, ty + 1, Math.max(4, (tw - 2) * hpRatio), th - 2, 5);
+      ctx.fill();
+    }
+
+    // Phase divider ticks at 33% and 66%
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(tx + tw * 0.33, ty);
+    ctx.lineTo(tx + tw * 0.33, ty + th);
+    ctx.moveTo(tx + tw * 0.66, ty);
+    ctx.lineTo(tx + tw * 0.66, ty + th);
+    ctx.stroke();
+
+    // Shield overlay bar if boss currently has hex shield
+    if ((boss.demonShieldHp || 0) > 0 && (boss.demonShieldMaxHp || 0) > 0) {
+      const sRatio = Math.max(0, Math.min(1, boss.demonShieldHp / boss.demonShieldMaxHp));
+      ctx.fillStyle = '#e879f9';
+      this.roundRect(ctx, tx + 1, ty - 3, Math.max(4, (tw - 2) * sRatio), 4, 2);
+      ctx.fill();
+    }
+
+    // HP text centered inside bar
+    ctx.font = '700 12px "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = isBroken ? '#0f172a' : '#ffffff';
+    ctx.fillText(`${Math.max(0, Math.round(boss.hp)).toLocaleString()} / ${Math.round(boss.maxHp).toLocaleString()}`, tx + tw * 0.5, ty + 10);
+
+    // Optional Sub-Boss bar (Demon 6 Phase 2 Yokai Gattai)
+    if (subBoss) {
+      const sw = 240;
+      const sx = Math.round((W - sw) * 0.5);
+      const sy = by + bh + 4;
+      const sRatio = Math.max(0, Math.min(1, subBoss.hp / Math.max(1, subBoss.maxHp)));
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.8;
+      this.roundRect(ctx, sx, sy, sw, 18, 9);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f97316';
+      if (sRatio > 0) {
+        this.roundRect(ctx, sx + 2, sy + 2, Math.max(4, (sw - 4) * sRatio), 14, 7);
+        ctx.fill();
+      }
+      ctx.font = '700 12px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`👺 ${subBoss.duelTitle || '助陣強敵'}`, sx + sw * 0.5, sy + 13);
+    }
+
+    ctx.restore();
+  }
+
+  drawDuelBanner(ctx, W, H, banner) {
+    const dur = Math.max(0.1, banner.duration || 2.3);
+    const p = 1 - Math.max(0, banner.timer / dur);
+    const fadeIn = Math.min(1, p / 0.14);
+    const fadeOut = p > 0.78 ? Math.max(0, (1 - p) / 0.22) : 1;
+    const alpha = Math.min(1, fadeIn, fadeOut);
+    const pillW = Math.min(W - 40, 390);
+    const pillH = banner.subtitle ? 58 : 44;
+    const px = Math.round((W - pillW) * 0.5);
+    const py = Math.round(Math.max(82, H * 0.22));
+    const accent = banner.color || '#c026d3';
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.96)';
+    ctx.strokeStyle = '#090514';
+    ctx.lineWidth = 6;
+    this.roundRect(ctx, px, py, pillW, pillH, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.6;
+    this.roundRect(ctx, px, py, pillW, pillH, 16);
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = '900 17px "Noto Sans TC", sans-serif';
+    ctx.fillText(banner.title || '', W * 0.5, py + (banner.subtitle ? 25 : 28));
+    if (banner.subtitle) {
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '700 13px "Noto Sans TC", sans-serif';
+      ctx.fillText(banner.subtitle, W * 0.5, py + 46);
     }
     ctx.restore();
   }
