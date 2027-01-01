@@ -1617,9 +1617,11 @@ export class BattleRenderer {
           ctx.stroke();
         } else {
           // Erupting cel-shaded magma geyser column
-          const colH = 128 + Math.sin(state.time * 22 + g.uid) * 14;
-          const colW = rx * 0.72;
-          ctx.fillStyle = '#ea580c';
+          const colH = g.intense
+            ? 152 + Math.sin(state.time * 24 + g.uid) * 18
+            : 128 + Math.sin(state.time * 22 + g.uid) * 14;
+          const colW = rx * (g.intense ? 0.78 : 0.72);
+          ctx.fillStyle = g.intense ? '#dc2626' : '#ea580c';
           ctx.strokeStyle = '#431407';
           ctx.lineWidth = 3;
           this.roundRect(ctx, sx - colW * 0.5, this.groundY - colH, colW, colH - 2, 16);
@@ -1630,12 +1632,38 @@ export class BattleRenderer {
           this.roundRect(ctx, sx - colW * 0.24, this.groundY - colH + 10, colW * 0.48, colH - 14, 10);
           ctx.fill();
 
+          if (g.intense) {
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.34)';
+            ctx.beginPath();
+            ctx.ellipse(sx, this.groundY - 4, rx * 1.16, 17, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
           // Base lava ring
           ctx.fillStyle = 'rgba(251, 146, 60, 0.75)';
           ctx.beginPath();
           ctx.ellipse(sx, this.groundY - 4, rx, 14, 0, 0, Math.PI * 2);
           ctx.fill();
         }
+      }
+      ctx.restore();
+    }
+
+    // Ambient rising volcanic embers (pure deterministic time-based circles, zero shadowBlur)
+    if (state.gimmickConfig?.lavaEmbers || state.stage?.theme === 'volcano') {
+      ctx.save();
+      for (let i = 0; i < 14; i++) {
+        const speed = 38 + (i % 4) * 14;
+        const rawY = (state.time * speed + i * 47) % (H + 24);
+        const ey = H + 12 - rawY;
+        const baseEx = ((i * 97 + 41) % (W - 40)) + 20;
+        const ex = baseEx + Math.sin(state.time * (1.8 + (i % 3) * 0.6) + i * 1.7) * 16;
+        const er = i % 3 === 0 ? 3.2 : 2.2;
+        ctx.globalAlpha = 0.38 + (i % 3) * 0.2;
+        ctx.fillStyle = i % 2 === 0 ? '#fde047' : '#f97316';
+        ctx.beginPath();
+        ctx.arc(ex, ey, er, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -2184,11 +2212,14 @@ export class BattleRenderer {
     if (state.windState && state.windState.dir === 1) {
       pills.push({ label: '💨 順風加速', border: '#38bdf8' });
     } else if (state.windState && state.windState.dir === -1) {
-      pills.push({ label: state.isDemon ? '⛈️ 雷暴逆風' : '💨 逆風阻礙', border: '#f472b6' });
+      pills.push({ label: (state.isDemon || state.gimmickIntense) ? '⛈️ 雷暴逆風' : '💨 逆風阻礙', border: '#f472b6' });
     } else if (state.hasActiveShadowCrystal?.()) {
       pills.push({ label: '🔮 敵軍結界減傷', border: '#c084fc' });
     } else if ((state.getActiveLanternCount?.() || 0) > 0) {
       pills.push({ label: '🏮 妖怪加速回血', border: '#fb923c' });
+    }
+    if (state.stageGimmick === 'geothermal' && state.gimmickLevel >= 3 && state.geysers?.some((g) => g.phase === 'erupt')) {
+      pills.push({ label: '🌋 烈焰大噴發', border: '#f97316' });
     }
     if (state.allyWarpGate && state.allyWarpGate.timer > 0) {
       pills.push({ label: `🌌 我方星門 ${Math.ceil(state.allyWarpGate.timer)}秒`, border: '#5ce1e6' });
@@ -2871,7 +2902,7 @@ export class BattleRenderer {
       const rx = Math.max(isEnemy ? 28 : 26, (z.radius || 58) * (isEnemy ? 0.7 : 0.68));
       ctx.globalAlpha = alpha;
       ctx.fillStyle = isEnemy
-        ? 'rgba(112, 26, 117, 0.62)'
+        ? (z.volcanic ? 'rgba(220, 38, 38, 0.56)' : 'rgba(112, 26, 117, 0.62)')
         : z.armorBreak
           ? 'rgba(234, 88, 12, 0.52)'
           : 'rgba(249, 115, 22, 0.44)';
@@ -2879,7 +2910,7 @@ export class BattleRenderer {
       ctx.ellipse(sx, this.groundY + 2, rx, isEnemy ? 12 : 11, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = isEnemy ? '#f97316' : '#fde047';
+      ctx.strokeStyle = isEnemy ? (z.volcanic ? '#fde047' : '#f97316') : '#fde047';
       ctx.lineWidth = isEnemy ? 2.4 : 2;
       ctx.beginPath();
       ctx.ellipse(sx, this.groundY + 2, rx * (isEnemy ? 0.82 : 0.72), isEnemy ? 7.5 : 6, 0, 0, Math.PI * 2);
@@ -2893,7 +2924,11 @@ export class BattleRenderer {
       for (let i = -2; i <= 2; i++) {
         const fx = sx + i * (rx * step);
         const fh = (isEnemy ? 12 : 10) + Math.sin(time * freq + i * (isEnemy ? 2.4 : 2.1) + z.x) * (isEnemy ? 6 : 5);
-        if (isEnemy) ctx.fillStyle = i % 2 === 0 ? '#e879f9' : '#f97316';
+        if (isEnemy) {
+          ctx.fillStyle = z.volcanic
+            ? (i % 2 === 0 ? '#fde047' : '#f97316')
+            : (i % 2 === 0 ? '#e879f9' : '#f97316');
+        }
         ctx.beginPath();
         ctx.moveTo(fx - halfW, this.groundY + 1);
         ctx.lineTo(fx, this.groundY - fh);

@@ -1335,7 +1335,16 @@ export const BOSS_SKILLS = {
 
 export function getStageGimmickDef(stage) {
   if (!stage?.gimmick) return null;
-  return STAGE_GIMMICKS[stage.gimmick] || null;
+  const base = STAGE_GIMMICKS[stage.gimmick];
+  if (!base) return null;
+  if (!stage.gimmickBadge && !stage.gimmickDesc && (stage.gimmickLevel || 1) < 2) {
+    return base;
+  }
+  return {
+    ...base,
+    badge: stage.gimmickBadge || base.badge,
+    desc: stage.gimmickDesc || ((stage.gimmickLevel || 1) >= 2 && base.demonDesc ? base.demonDesc : base.desc),
+  };
 }
 
 export function getEnemyBaseSize(stage, maxHeight = Infinity) {

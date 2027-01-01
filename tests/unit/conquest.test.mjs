@@ -500,3 +500,21 @@ test('long-term conquest achievements unlock for all 6 caches, 3 weekly clear ch
   });
   assert.equal(clamped.totalWeeklyClearClaims, 0);
 });
+
+test('conquest map SVG labels and coin-burst labels maintain readable font sizes', () => {
+  const mapSrc = fs.readFileSync(path.resolve('src/ui/conquestMap.js'), 'utf8');
+  const labelLines = mapSrc
+    .split('\n')
+    .filter((line) => /未探索|隱藏寶箱|漂流寶箱|\$\{node\.name\}|\$\{nextUnlocked \? nextRegion\.name/.test(line) && line.includes('font-size='));
+  assert.ok(labelLines.length >= 5, 'Expected all conquest map SVG label lines to be checked');
+  for (const line of labelLines) {
+    const match = line.match(/font-size="([\d.]+)"/);
+    assert.ok(match, `Missing numeric font-size in: ${line.trim()}`);
+    assert.ok(Number(match[1]) >= 15, `SVG label font-size must be >= 15 for scaled readability, got ${match[1]} in: ${line.trim()}`);
+  }
+
+  const cssSrc = fs.readFileSync(path.resolve('src/style.css'), 'utf8');
+  const coinLabelMatch = cssSrc.match(/\.cq-coin-label\s*\{[^}]*font-size:\s*([\d.]+)px/);
+  assert.ok(coinLabelMatch, '.cq-coin-label must specify font-size');
+  assert.ok(Number(coinLabelMatch[1]) >= 13, `.cq-coin-label must be >= 13px, got ${coinLabelMatch[1]}px`);
+});

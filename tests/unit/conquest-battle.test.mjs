@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { STAGES, DEMON_STAGES, getEnemyBasePassiveStats } from '../../src/data/gameData.js';
+import { STAGES, DEMON_STAGES, getEnemyBasePassiveStats, getStageGimmickDef } from '../../src/data/gameData.js';
 import { CONQUEST_STRONGHOLDS, CONQUEST_DEFENSE_REWARD_MULT } from '../../src/data/conquestData.js';
 import { createDefaultSave } from '../../src/engine/storage.js';
 import { buildConquestStageConfig } from '../../src/engine/conquest.js';
@@ -148,6 +148,7 @@ test('Anti-AFK redline: 18/18 maxed conquest bonuses + Lv.10 roster still loses 
   const targets = [
     STAGES[0],
     buildConquestStageConfig(save, 'c1_outpost'),
+    buildConquestStageConfig(save, 'c3_caldera'),
   ];
 
   for (const stage of targets) {
@@ -201,4 +202,96 @@ test('Conquest enemy fortress applies Demon-parity boss-alive damage reduction, 
   engine.damageEnemyBase(200, false);
   assert.ok(engine.enemyBaseShieldHp > 0, 'Conquest enemy barrier passive must resume once boss is defeated');
   assert.ok(engine.enemyBaseShieldHp <= Math.round(engine.enemyBaseMaxHp * 0.08), 'Conquest barrier cap must align with Demon 8%');
+});
+
+test('c3_caldera (火山隘口) erupts 3 volcanic geysers with lingering fire pools while staying non-demon', () => {
+  const save = createDefaultSave();
+  save.demonStageStars = { 4: 3 };
+  const stage = buildConquestStageConfig(save, 'c3_caldera');
+  assert.equal(stage.isDemon, false);
+  assert.equal(stage.gimmickLevel, 3);
+  assert.equal(getStageGimmickDef(stage).badge, '烈焰大噴發');
+
+  const engine = new BattleEngine(stage, save, null, {
+    onHudUpdate: () => {},
+    onBattleEnd: () => {},
+    onKeyFeedback: () => {},
+    onExpGain: () => {},
+  });
+  engine.running = true;
+  engine.nextGeyserAt = 0.05;
+  engine.time = 0.1;
+  engine.updateStageGimmick(0.05);
+  assert.equal(engine.geysers.length, 3, '火山隘口 must spawn 3 simultaneous lava geysers');
+  assert.ok(engine.geysers.every((g) => g.intense), 'c3_caldera geysers should be marked intense');
+
+  // Step past 2.2s warn duration so geysers erupt and leave volcanic ground fire pools
+  for (let i = 0; i < 50; i++) {
+    engine.updateStageGimmick(0.05);
+  }
+  assert.ok(engine.geysers.every((g) => g.phase === 'erupt'));
+  const volcanicZones = engine.enemyFireZones.filter((z) => z.volcanic);
+  assert.equal(volcanicZones.length, 3, 'All 3 erupting volcanic geysers should leave volcanic fire pools');
+});
+
+test('Region 2-4 strongholds activate differentiated gimmick tiers without flipping isDemon', () => {
+  const save = createDefaultSave();
+  save.demonStageStars = { 4: 3 };
+
+  // c3_sanctum uses rune_wall
+  const sanctum = buildConquestStageConfig(save, 'c3_sanctum');
+  assert.equal(sanctum.gimmick, 'rune_wall');
+  const sanctumEngine = new BattleEngine(sanctum, save, null, {
+    onHudUpdate: () => {},
+    onBattleEnd: () => {},
+    onKeyFeedback: () => {},
+    onExpGain: () => {},
+  });
+  sanctumEngine.running = true;
+  sanctumEngine.nextGimmickTargetAt = 0;
+  sanctumEngine.updateStageGimmick(0.05);
+  assert.ok(sanctumEngine.gimmickTargets.some((g) => g.kind === 'rune_wall'));
+
+  // c2_skydeck and c4_tempest spawn windLightnings during headwind
+  for (const id of ['c2_skydeck', 'c4_tempest']) {
+    const st = buildConquestStageConfig(save, id);
+    assert.equal(st.isDemon, false);
+    const eng = new BattleEngine(st, save, null, {
+      onHudUpdate: () => {},
+      onBattleEnd: () => {},
+      onKeyFeedback: () => {},
+      onExpGain: () => {},
+    });
+    eng.running = true;
+    eng.windState.dir = -1;
+    eng.windState.timer = 10;
+    eng.windState.lightningTimer = 0.01;
+    eng.updateStageGimmick(0.05);
+    assert.ok(eng.windLightnings.length >= 1, `${id} should trigger lightning during headwind`);
+  }
+
+  // c3_kitsune spawns 2 yokai_lantern targets simultaneously
+  const kitsune = buildConquestStageConfig(save, 'c3_kitsune');
+  const kitsuneEngine = new BattleEngine(kitsune, save, null, {
+    onHudUpdate: () => {},
+    onBattleEnd: () => {},
+    onKeyFeedback: () => {},
+    onExpGain: () => {},
+  });
+  kitsuneEngine.running = true;
+  kitsuneEngine.nextGimmickTargetAt = 0;
+  kitsuneEngine.updateStageGimmick(0.05);
+  assert.equal(kitsuneEngine.getActiveLanternCount(), 2, 'c3_kitsune must spawn 2 yokai lanterns');
+
+  // c2_admiral spawns naval_core with intense 9.5s TTL
+  const admiral = buildConquestStageConfig(save, 'c2_admiral');
+  const admiralEngine = new BattleEngine(admiral, save, null, {
+    onHudUpdate: () => {},
+    onBattleEnd: () => {},
+    onKeyFeedback: () => {},
+    onExpGain: () => {},
+  });
+  admiralEngine.running = true;
+  const core = admiralEngine.spawnStageGimmickTarget('naval_core');
+  assert.equal(core.maxTtl, 9.5, 'c2_admiral naval_core should use intense 9.5s TTL');
 });

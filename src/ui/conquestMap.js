@@ -382,12 +382,16 @@ export function renderConquestView(container, opts) {
   if (nextRegion && bossNode && portalPos) {
     const px = portalPos.x;
     const py = portalPos.y;
+    const pillW = 94;
+    const pillX = Math.min(px - pillW / 2, 920 - pillW - 6);
+    const pillY = py + 31;
     nextPortalSvg = `
       <line class="${nextUnlocked ? 'cq-route-lit' : ''}" x1="${bossNode.x + 38}" y1="${bossNode.y}" x2="${px - 28}" y2="${py}" stroke="${nextUnlocked ? '#facc15' : '#64748b'}" stroke-width="${nextUnlocked ? 5 : 3}" stroke-dasharray="${nextUnlocked ? '10 6' : '4 8'}" opacity="${nextUnlocked ? 0.96 : 0.5}"/>
       <g class="cq-portal ${nextUnlocked ? 'is-open' : 'is-locked'}" data-cq-jump-region="${nextRegion.id}" ${nextUnlocked ? 'tabindex="0" role="button"' : 'aria-disabled="true"'}>
         <circle cx="${px}" cy="${py}" r="27" fill="${nextUnlocked ? '#0f172a' : '#1e293b'}" stroke="${nextUnlocked ? '#facc15' : '#64748b'}" stroke-width="3.5"/>
         <text x="${px}" y="${py + 6}" text-anchor="middle" font-size="22" font-weight="900" fill="${nextUnlocked ? '#fde047' : '#94a3b8'}">${nextUnlocked ? '➔' : '?'}</text>
-        <text x="${px}" y="${py + 44}" text-anchor="middle" font-size="13" font-weight="900" fill="${nextUnlocked ? '#fef08a' : '#cbd5e1'}">${nextUnlocked ? nextRegion.name : '未知區域'}</text>
+        <rect x="${pillX}" y="${pillY}" width="${pillW}" height="26" rx="13" fill="#0f172a" fill-opacity="0.94" stroke="${nextUnlocked ? '#facc15' : '#64748b'}" stroke-width="1.8"/>
+        <text x="${pillX + pillW / 2}" y="${pillY + 18}" text-anchor="middle" font-size="15.5" font-weight="700" fill="${nextUnlocked ? '#fef08a' : '#cbd5e1'}">${nextUnlocked ? nextRegion.name : '未知區域'}</text>
       </g>
     `;
   }
@@ -408,8 +412,8 @@ export function renderConquestView(container, opts) {
           ${buildFogCloudBankSvg(node.x, node.y)}
           <circle cx="${node.x}" cy="${node.y - 2}" r="${radius - 8}" fill="#0f172a" fill-opacity="0.9" stroke="#64748b" stroke-width="2.5" stroke-dasharray="5 4"/>
           <text x="${node.x}" y="${node.y + 8}" text-anchor="middle" font-size="26" font-weight="900" fill="#e2e8f0">?</text>
-          <rect x="${node.x - 42}" y="${node.y + radius + 2}" width="84" height="22" rx="11" fill="#0f172a" fill-opacity="0.95" stroke="#475569" stroke-width="1.6"/>
-          <text x="${node.x}" y="${node.y + radius + 17}" text-anchor="middle" font-size="12" font-weight="800" fill="#cbd5e1">未探索</text>
+          <rect x="${node.x - 47}" y="${node.y + radius + 2}" width="94" height="27" rx="13.5" fill="#0f172a" fill-opacity="0.95" stroke="#475569" stroke-width="1.6"/>
+          <text x="${node.x}" y="${node.y + radius + 20.5}" text-anchor="middle" font-size="15.5" font-weight="700" fill="#cbd5e1">未探索</text>
         </g>
       `;
     }
@@ -461,7 +465,7 @@ export function renderConquestView(container, opts) {
            </g>`
         : '';
 
-    const labelWidth = Math.max(92, node.name.length * 16 + 22);
+    const labelWidth = Math.max(108, node.name.length * 19 + 26);
 
     return `
       <g class="cq-node cq-node-${state} ${isSelected ? 'is-selected' : ''} ${justCapturedCls} ${justRevealedCls}" data-cq-node="${node.id}" tabindex="0" role="button" aria-label="${node.name}">
@@ -472,8 +476,8 @@ export function renderConquestView(container, opts) {
         ${spriteSvg}
         ${starsDots}
         ${flagTag}
-        <rect x="${node.x - labelWidth / 2}" y="${node.y + radius + 5}" width="${labelWidth}" height="24" rx="12" fill="#0f172a" fill-opacity="0.94" stroke="${isSelected ? '#fef08a' : ringColor}" stroke-width="2"/>
-        <text x="${node.x}" y="${node.y + radius + 21}" text-anchor="middle" font-size="13.5" font-weight="900" fill="#f8fafc">${node.name}</text>
+        <rect x="${node.x - labelWidth / 2}" y="${node.y + radius + 4}" width="${labelWidth}" height="30" rx="15" fill="#0f172a" fill-opacity="0.94" stroke="${isSelected ? '#fef08a' : ringColor}" stroke-width="2"/>
+        <text x="${node.x}" y="${node.y + radius + 24.5}" text-anchor="middle" font-size="17" font-weight="700" fill="#f8fafc">${node.name}</text>
       </g>
     `;
   }).join('');
@@ -485,8 +489,8 @@ export function renderConquestView(container, opts) {
       <g class="cq-chest cq-chest-drift ${revealedCacheSet.has(c.id) ? 'cq-just-revealed' : ''}" data-cq-cache="${c.id}" tabindex="0" role="button" aria-label="${c.name}">
         <circle cx="${c.x}" cy="${c.y}" r="24" fill="#422006" stroke="#facc15" stroke-width="3"/>
         <text x="${c.x}" y="${c.y + 8}" text-anchor="middle" font-size="22">🎁</text>
-        <rect x="${c.x - 42}" y="${c.y + 26}" width="84" height="20" rx="10" fill="#0f172a" stroke="#facc15" stroke-width="1.6"/>
-        <text x="${c.x}" y="${c.y + 40}" text-anchor="middle" font-size="11.5" font-weight="900" fill="#fef08a">隱藏寶箱</text>
+        <rect x="${c.x - 48}" y="${c.y + 26}" width="96" height="26" rx="13" fill="#0f172a" stroke="#facc15" stroke-width="1.6"/>
+        <text x="${c.x}" y="${c.y + 44}" text-anchor="middle" font-size="15" font-weight="700" fill="#fef08a">隱藏寶箱</text>
       </g>
     `).join('');
 
@@ -501,8 +505,8 @@ export function renderConquestView(container, opts) {
         <g class="cq-chest cq-chest-drift" data-cq-random-chest="1" tabindex="0" role="button" aria-label="漂流寶箱">
           <circle cx="${rx}" cy="${ry}" r="24" fill="#172554" stroke="#38bdf8" stroke-width="3"/>
           <text x="${rx}" y="${ry + 8}" text-anchor="middle" font-size="22">✨</text>
-          <rect x="${rx - 42}" y="${ry + 26}" width="84" height="20" rx="10" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/>
-          <text x="${rx}" y="${ry + 40}" text-anchor="middle" font-size="11.5" font-weight="900" fill="#bae6fd">漂流寶箱</text>
+          <rect x="${rx - 48}" y="${ry + 26}" width="96" height="26" rx="13" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/>
+          <text x="${rx}" y="${ry + 44}" text-anchor="middle" font-size="15" font-weight="700" fill="#bae6fd">漂流寶箱</text>
         </g>
       `;
     }

@@ -4759,8 +4759,8 @@ body:not(.in-battle) textarea {
   border: 2px solid #334155;
   background: #0f1c36;
   color: #e2e8f0;
-  font-size: 13.5px;
-  font-weight: 900;
+  font-size: 14.5px;
+  font-weight: 700;
   cursor: var(--cursor-mecha-pointer);
   transition: transform 0.12s ease, border-color 0.12s ease;
 }
@@ -4787,8 +4787,8 @@ body:not(.in-battle) textarea {
 }
 
 .conquest-region-prog {
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 12.5px;
+  font-weight: 700;
   padding: 1px 6px;
   border-radius: 999px;
   background: #091326;
@@ -4826,8 +4826,8 @@ body:not(.in-battle) textarea {
   background: #0f1c36;
   border: 1.5px solid #2e4a79;
   color: #cbd5e1;
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 13.5px;
+  font-weight: 700;
 }
 
 .conquest-chip.is-flag {
@@ -4855,8 +4855,8 @@ body:not(.in-battle) textarea {
   border: 2px solid #f97316;
   background: #431407;
   color: #fed7aa;
-  font-size: 13px;
-  font-weight: 900;
+  font-size: 13.5px;
+  font-weight: 700;
   cursor: var(--cursor-mecha-pointer);
 }
 
@@ -4881,8 +4881,8 @@ body:not(.in-battle) textarea {
   background: rgba(15, 23, 42, 0.85);
   border: 1.5px solid #38bdf8;
   color: #bae6fd;
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 13.5px;
+  font-weight: 700;
 }
 
 .conquest-fog-hint {
@@ -4897,8 +4897,8 @@ body:not(.in-battle) textarea {
   background: rgba(15, 23, 42, 0.94);
   border: 2px solid #38bdf8;
   color: #e0f2fe;
-  font-size: 13px;
-  font-weight: 900;
+  font-size: 13.5px;
+  font-weight: 700;
   white-space: nowrap;
   pointer-events: none;
   box-shadow: 0 4px 12px rgba(2, 6, 23, 0.55);
@@ -4921,7 +4921,7 @@ body:not(.in-battle) textarea {
   display: block;
   width: 100%;
   height: auto;
-  max-height: clamp(220px, 34vh, 330px);
+  max-height: clamp(270px, 44vh, 420px);
   margin: 0 auto;
   user-select: none;
 }
@@ -5104,8 +5104,8 @@ body:not(.in-battle) textarea {
 }
 
 .cq-coin-label {
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 700;
   color: #e2e8f0;
   white-space: nowrap;
 }
@@ -5154,8 +5154,8 @@ body:not(.in-battle) textarea {
   border: 1.5px solid #38bdf8;
   background: #0f1c36;
   color: #bae6fd;
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 700;
   gap: 4px;
   cursor: var(--cursor-mecha-pointer);
   font-family: inherit;
@@ -5227,7 +5227,7 @@ body:not(.in-battle) textarea {
 }
 
 .conquest-detail-title {
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 900;
   color: #f8fafc;
 }
@@ -5238,8 +5238,8 @@ body:not(.in-battle) textarea {
   background: #1e293b;
   border: 1.5px solid #38bdf8;
   color: #bae6fd;
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .conquest-alert-pill {
@@ -5248,8 +5248,8 @@ body:not(.in-battle) textarea {
   background: #7c2d12;
   border: 1.5px solid #f97316;
   color: #ffedd5;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .conquest-detail-tags {
@@ -5265,8 +5265,8 @@ body:not(.in-battle) textarea {
   background: #0f172a;
   border: 1.5px solid #475569;
   color: #e2e8f0;
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .conquest-detail-cta {
@@ -5282,7 +5282,10 @@ body:not(.in-battle) textarea {
   }
   .conquest-region-pill {
     padding: 6px 10px;
-    font-size: 13px;
+    font-size: 13.5px;
+  }
+  .conquest-map-svg {
+    max-height: 300px;
   }
   .conquest-detail-body {
     padding: 10px 12px;

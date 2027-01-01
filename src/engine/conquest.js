@@ -789,6 +789,10 @@ export function buildConquestStageConfig(save, nodeOrId, { forceReplay = false }
     theme: node.theme,
     enemyBaseScale: node.enemyBaseScale,
     gimmick: node.gimmick,
+    gimmickLevel: node.gimmickLevel || 1,
+    gimmickBadge: node.gimmickBadge || null,
+    gimmickDesc: node.gimmickDesc || null,
+    gimmickConfig: node.gimmickConfig ? { ...node.gimmickConfig } : null,
     enemyBaseHp: node.enemyBaseHp,
     enemyBaseDef: node.enemyBaseDef,
     enemyBaseGuardChance: node.enemyBaseGuardChance,
@@ -854,13 +858,13 @@ export function pickDriftingChestCoords(regionNodes, regionCaches, anchorNode, p
 
   for (const [dx, dy] of offsets) {
     const x = Math.min(846, Math.max(66, anchorNode.x + dx));
-    const y = Math.min(324, Math.max(58, anchorNode.y + dy));
+    const y = Math.min(320, Math.max(58, anchorNode.y + dy));
     let minClearance = Infinity;
 
     for (const n of regionNodes) {
       const r = n.isRegionBoss ? 40 : 35;
       const dBody = Math.hypot(x - n.x, y - n.y) - (r + 30);
-      const dLabel = Math.hypot(x - n.x, y - (n.y + r + 16)) - 54;
+      const dLabel = Math.hypot(x - n.x, y - (n.y + r + 20)) - 60;
       const dStars = Math.hypot(x - n.x, y - (n.y - r - 12)) - 34;
       minClearance = Math.min(minClearance, dBody, dLabel, dStars);
     }
