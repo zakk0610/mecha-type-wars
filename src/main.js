@@ -156,6 +156,8 @@ import {
   renderSaveTab as renderSharedSaveTab,
   bindFirstGestureAudioUnlock,
   updateCloudStatusPill,
+  renderTopbarPilotPillHtml,
+  updateTopbarPilotCloudStatus,
 } from './ui/sharedSaveTab.js';
 import { showCloudConflictModal, closeCloudConflictModal } from './ui/cloudConflictModal.js';
 import { openModal, closeModalById } from './ui/sharedModal.js';
@@ -352,8 +354,11 @@ cloudSync = DEV_MODE
       },
       onConflict: openCloudConflict,
       onStatusChange: (status) => {
-        if (!activeBattle && activeTab === 'save') {
-          updateCloudStatusPill(status);
+        if (!activeBattle) {
+          updateTopbarPilotCloudStatus({ status, save, mode: 'classic' });
+          if (activeTab === 'save') {
+            updateCloudStatusPill(status);
+          }
         }
       },
     });
@@ -482,7 +487,13 @@ function renderHome() {
       <div class="pilot-pill-row">
         ${DEV_MODE ? '<button type="button" class="pill pill-dev" id="btn-dev-tools" title="開啟開發者測試工具">🛠️ 測試</button>' : ''}
         <a class="mode-switch-link ui-inline" href="./pvz.html" title="多路防線守城">${uiIcon('switch', { size: 15 })}<span>守城模式</span></a>
-        <span class="pill pill-lv">${uiIcon(badgePrefix, { size: 16 })}<span>${save.level} 級</span></span>
+        ${renderTopbarPilotPillHtml({
+          save,
+          badgeIcon: badgePrefix,
+          mode: 'classic',
+          cloudStatus: cloudSync?.getStatus?.(),
+          cloudAvailable: DEV_MODE ? false : undefined,
+        })}
         <span class="pill pill-gold">${uiIcon('gold', { size: 16 })}<span>${save.gold}</span></span>
         <button class="pill pill-star pill-help" id="btn-star-help" type="button" aria-label="關卡星數說明">${uiIcon('star', { size: 16 })}<span>${totalStars}/${STAGES.length * 3}</span><span class="help-dot" aria-hidden="true">?</span></button>
         ${demonUnlocked || demonStars > 0 ? `<span class="pill pill-demon" title="魔王級星數">${uiIcon('crown', { size: 16 })}<span>${demonStars}/${DEMON_STAGES.length * 3}</span></span>` : ''}

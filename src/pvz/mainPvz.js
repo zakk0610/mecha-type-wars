@@ -59,6 +59,8 @@ import {
   renderSaveTab as renderSharedSaveTab,
   bindFirstGestureAudioUnlock,
   updateCloudStatusPill,
+  renderTopbarPilotPillHtml,
+  updateTopbarPilotCloudStatus,
 } from '../ui/sharedSaveTab.js';
 import { showCloudConflictModal, closeCloudConflictModal } from '../ui/cloudConflictModal.js';
 import { createCloudSyncController } from '../engine/cloudSave.js';
@@ -143,8 +145,11 @@ cloudSync = createCloudSyncController({
   },
   onConflict: openCloudConflict,
   onStatusChange: (status) => {
-    if (!activeBattle && activeTab === 'save') {
-      updateCloudStatusPill(status);
+    if (!activeBattle) {
+      updateTopbarPilotCloudStatus({ status, save, mode: 'pvz' });
+      if (activeTab === 'save') {
+        updateCloudStatusPill(status);
+      }
     }
   },
 });
@@ -180,7 +185,12 @@ function renderHome() {
       </div>
       <div class="pilot-pill-row">
         <a class="mode-switch-link ui-inline" href="./index.html" title="單線對推模式">${uiIcon('switch', { size: 15 })}<span>經典模式</span></a>
-        <span class="pill pill-lv">${uiIcon('pilot', { size: 16 })}<span>${save.level} 級</span></span>
+        ${renderTopbarPilotPillHtml({
+          save,
+          badgeIcon: 'pilot',
+          mode: 'pvz',
+          cloudStatus: cloudSync?.getStatus?.(),
+        })}
         <span class="pill pill-gold">${uiIcon('gold', { size: 16 })}<span>${save.gold}</span></span>
         <button class="pill pill-star pill-help" id="btn-star-help" type="button" aria-label="關卡星數說明">${uiIcon('star', { size: 16 })}<span>${totalStars}/${STAGES.length * 3}</span><span class="help-dot" aria-hidden="true">?</span></button>
         <button class="icon-btn icon-btn-sq ${save.settings.bgm ? '' : 'is-off'}" id="btn-bgm" title="背景音樂" aria-label="背景音樂">${uiIcon('bgm', { size: 18 })}</button>

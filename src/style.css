@@ -5475,6 +5475,7 @@ body:not(.in-battle) textarea {
   font-size: 12.5px;
   font-weight: 700;
   line-height: 1.45;
+  white-space: pre-line;
   box-shadow: 0 8px 20px rgba(2, 6, 23, 0.72);
   opacity: 0;
   transition: opacity 0.12s ease;
@@ -5617,9 +5618,71 @@ body:not(.in-battle) textarea {
   margin-right: 4px;
 }
 
+/* Topbar pilot pill cloud handle & sync status dot */
+.pill-lv.has-cloud-handle {
+  gap: 5px;
+  min-width: 0;
+}
+
+.pilot-sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #94a3b8;
+  flex-shrink: 0;
+}
+
+.pilot-sync-dot.is-synced {
+  background: #4ade80;
+}
+
+.pilot-sync-dot.is-syncing,
+.pilot-sync-dot.is-pending {
+  background: #facc15;
+}
+
+.pilot-sync-dot.is-syncing {
+  animation: pilotDotPulse 1s ease-in-out infinite;
+}
+
+.pilot-sync-dot.is-conflict {
+  background: #fb923c;
+}
+
+.pilot-sync-dot.is-offline {
+  background: #94a3b8;
+}
+
+.pilot-handle-text {
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #f8fafc;
+}
+
+.pilot-lv-sep {
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+
+.pilot-lv-text {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@keyframes pilotDotPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
 @media (max-width: 640px) {
   .dev-modal-grid {
     grid-template-columns: 1fr;
+  }
+
+  .pilot-handle-text {
+    max-width: 84px;
   }
 }
 

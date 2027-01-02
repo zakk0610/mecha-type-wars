@@ -4,6 +4,8 @@
 import { uiIcon, splitLeadingIcon } from './icons.js';
 import { showInfoModal } from './infoModal.js';
 import { openModal, escapeHtml } from './sharedModal.js';
+import { refreshHoverTooltipIfActive } from './hoverTooltip.js';
+import { expForNextLevel } from '../engine/saveCodec.js';
 import {
   CLOUD_INVITE_UNLOCK_LEVEL,
   CLOUD_INVITE_QUOTA,
@@ -382,6 +384,86 @@ export function renderSaveTab(container, {
       renderHome,
     });
   };
+}
+
+export function buildTopbarPilotTooltip({
+  save,
+  session = null,
+  status = '',
+  mode = 'classic',
+  cloudAvailable = false,
+} = {}) {
+  const level = Math.max(1, Math.floor(Number(save?.level) || 1));
+  const exp = Math.max(0, Math.floor(Number(save?.exp) || 0));
+  const remaining = Math.max(1, expForNextLevel(level) - exp);
+  const nextLine = `再 ${remaining} 點升到 ${level + 1} 級`;
+
+  if (cloudAvailable && session?.handle) {
+    const statusKey = status || 'synced';
+    const badge = STATUS_BADGE_MAP[statusKey] || STATUS_BADGE_MAP.synced;
+    const syncTime = formatShortTime(session.lastSyncedAt?.[mode]);
+    const headerLine = `${session.handle}・${badge.label}${syncTime ? `（${syncTime}）` : ''}`;
+    const lines = [headerLine, nextLine];
+    if (session.sharedDevice) {
+      lines.push('共用電腦（關分頁登出）');
+    }
+    return lines.join('\n');
+  }
+  return nextLine;
+}
+
+export function renderTopbarPilotPillHtml({
+  save,
+  badgeIcon = 'pilot',
+  mode = 'classic',
+  cloudStatus,
+  cloudAvailable,
+  session,
+} = {}) {
+  const avail = cloudAvailable !== undefined
+    ? { available: Boolean(cloudAvailable) }
+    : getCloudAvailability();
+  const activeSession = session !== undefined
+    ? session
+    : (avail.available ? loadCloudSession() : null);
+  const statusKey = cloudStatus || (activeSession ? 'synced' : 'idle');
+  const level = Math.max(1, Math.floor(Number(save?.level) || 1));
+  const tip = buildTopbarPilotTooltip({
+    save,
+    session: activeSession,
+    status: statusKey,
+    mode,
+    cloudAvailable: avail.available,
+  });
+  const tipAttr = escapeHtml(tip).replace(/\n/g, '&#10;');
+
+  if (avail.available && activeSession?.handle) {
+    const badge = STATUS_BADGE_MAP[statusKey] || STATUS_BADGE_MAP.synced;
+    return `<span class="pill pill-lv has-cloud-handle" id="topbar-pilot-pill" data-tip="${tipAttr}">${uiIcon(badgeIcon, { size: 16 })}<span class="pilot-sync-dot ${badge.cls}" id="topbar-cloud-dot" aria-hidden="true"></span><span class="pilot-handle-text">${escapeHtml(activeSession.handle)}</span><span class="pilot-lv-sep" aria-hidden="true">·</span><span class="pilot-lv-text">${level} 級</span></span>`;
+  }
+  return `<span class="pill pill-lv" id="topbar-pilot-pill" data-tip="${tipAttr}">${uiIcon(badgeIcon, { size: 16 })}<span class="pilot-lv-text">${level} 級</span></span>`;
+}
+
+export function updateTopbarPilotCloudStatus({ status, save, mode = 'classic' } = {}) {
+  if (typeof document === 'undefined') return;
+  const pill = document.getElementById('topbar-pilot-pill');
+  if (!pill) return;
+  const avail = getCloudAvailability();
+  const session = avail.available ? loadCloudSession() : null;
+  const dot = document.getElementById('topbar-cloud-dot');
+  if (dot && avail.available && session?.handle) {
+    const badge = STATUS_BADGE_MAP[status || 'synced'] || STATUS_BADGE_MAP.synced;
+    dot.className = `pilot-sync-dot ${badge.cls}`;
+  }
+  const tip = buildTopbarPilotTooltip({
+    save,
+    session,
+    status,
+    mode,
+    cloudAvailable: avail.available,
+  });
+  pill.setAttribute('data-tip', tip);
+  refreshHoverTooltipIfActive(pill);
 }
 
 export function updateCloudStatusPill(status) {

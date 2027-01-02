@@ -108,6 +108,23 @@ export function hideHoverTooltip() {
   }
 }
 
+/**
+ * Updates the visible tooltip text and position if `target` is currently hovered/focused.
+ * Safe in headless Node environments.
+ */
+export function refreshHoverTooltipIfActive(target) {
+  if (!target || target !== activeTarget || !tooltipEl || !tooltipEl.classList.contains('is-visible')) {
+    return;
+  }
+  const text = resolveTooltipText(target);
+  if (!text) {
+    hideHoverTooltip();
+    return;
+  }
+  tooltipEl.textContent = text;
+  positionTooltip(target, tooltipEl);
+}
+
 function findTooltipTarget(node) {
   if (!node || typeof node.closest !== 'function') return null;
   return node.closest('[data-tip], [title], [data-native-title]');
